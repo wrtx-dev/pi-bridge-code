@@ -26,6 +26,8 @@ export interface DialogBridgePorts {
   appendNotice(level: Notice["level"], text: string): void;
   /** 写入输入框（`set_editor_text`）。 */
   setComposerText(text: string): void;
+  /** `editor` 请求：在编辑器区打开面板（关闭面板不取消请求）。 */
+  openEditor?(request: Extract<DialogRequest, { method: "editor" }>): void;
   /** 诊断日志（`setTitle` 等单向方法的落点）。 */
   log(line: string): void;
   /** 无 timeout 的请求在此毫秒后主动取消；0 表示一直等。 */
@@ -163,6 +165,8 @@ export class DialogBridge {
     }
 
     this.queue.push(item);
+    // `editor` 走编辑器面板；面板关闭不取消请求，队列里仍然保留。
+    if (request.method === "editor") this.ports.openEditor?.(request);
     this.syncQueue();
     // 静默到达：用一条流内记录提示，避免用户以为卡住（不抢焦点）。
     this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.queueNotice"));

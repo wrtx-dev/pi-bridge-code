@@ -6,7 +6,7 @@
  */
 import { t } from "../../shared/i18n";
 import { formatTokens } from "../../shared/format";
-import type { DialogResponse, Locale, Notice, PromptMode, ThinkingLevel } from "../../shared/protocol";
+import type { DialogRequest, DialogResponse, Locale, Notice, PromptMode, ThinkingLevel } from "../../shared/protocol";
 import { systemClock, type ClockPort } from "../ports/clock";
 import { RpcClient } from "../rpc/client";
 import { CommandRejected, ProtocolError, TimeoutError } from "../rpc/errors";
@@ -43,6 +43,8 @@ export interface SessionDeps {
   getNoticesInStream: () => boolean;
   /** 本地 `/new` 交给宿主重建会话（这里不直接 spawn）。 */
   onLocalNewSession: () => void;
+  /** `editor` 请求交给宿主打开编辑器面板。 */
+  openEditorDialog?: (request: Extract<DialogRequest, { method: "editor" }>) => void;
   clock?: ClockPort;
 }
 
@@ -379,6 +381,7 @@ export class PiSession {
       notify: (level, text) => this.deps.notify(level, text),
       appendNotice: (level, text) => this.deps.vm.addNotice(level, text),
       setComposerText: (text) => this.deps.onComposerText(text),
+      openEditor: (request) => this.deps.openEditorDialog?.(request),
       log: (line) => this.deps.log(line),
       dialogTimeoutMs: this.deps.getDialogTimeoutMs(),
       noticesInStream: this.deps.getNoticesInStream(),

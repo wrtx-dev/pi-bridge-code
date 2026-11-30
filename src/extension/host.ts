@@ -19,6 +19,7 @@ import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
+import { EditorDialogPanel } from "./views/editor-dialog-panel";
 import { WorkspaceFileIndex } from "./views/file-index";
 import { createOutputs, type Outputs } from "./views/output";
 import { SidebarViewProvider } from "./views/sidebar";
@@ -34,6 +35,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly statusBar: StatusBar;
   private readonly provider: SidebarViewProvider;
   private readonly fileIndex = new WorkspaceFileIndex();
+  private readonly editorPanel: EditorDialogPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private session: PiSession | null = null;
   private startInFlight: Promise<void> | null = null;
@@ -43,6 +45,12 @@ export class PiBridgeHost implements vscode.Disposable {
     this.vm = new SessionViewModel(this.currentLocale());
     this.outputs = createOutputs();
     this.statusBar = new StatusBar();
+    this.editorPanel = new EditorDialogPanel({
+      onRespond: (id, value) => this.session?.respondDialog(id, { value }),
+      onCancel: (id) => this.session?.cancelDialog(id),
+      getLocale: () => this.vm.getState().locale,
+      log: (line) => this.outputs.log(line),
+    });
     this.provider = new SidebarViewProvider(context.extensionUri, this.vm, {
       onMessage: (message) => this.handleWebviewMessage(message),
     }, (line) => this.outputs.log(line));
@@ -51,6 +59,7 @@ export class PiBridgeHost implements vscode.Disposable {
     this.disposables.push(
       this.statusBar,
       this.provider,
+      this.editorPanel,
       { dispose: unsubscribeVm },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
       vscode.workspace.onDidCreateFiles(() => this.fileIndex.invalidate()),
@@ -126,10 +135,17 @@ export class PiBridgeHost implements vscode.Disposable {
         return;
       case "dialog/respond":
         this.session?.respondDialog(message.id, message.response);
+        this.editorPanel.close();
         return;
       case "dialog/dismiss":
         this.session?.cancelDialog(message.id);
+        this.editorPanel.close();
         return;
+      case "dialog/open-editor": {
+        const dialog = this.vm.getState().dialogs.find((item) => item.id === message.id);
+        if (dialog?.method === "editor") this.editorPanel.open(dialog);
+        return;
+      }
       case "action":
         switch (message.action) {
           case "detect":
@@ -301,6 +317,7 @@ export class PiBridgeHost implements vscode.Disposable {
       getDialogTimeoutMs: () => vscode.workspace.getConfiguration("piBridge").get<number>("dialogTimeoutMs", 0),
       getNoticesInStream: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("extensionUiNotices", true),
       onLocalNewSession: () => void this.newSession(),
+      openEditorDialog: (request) => this.editorPanel.open(request),
     });
     this.session = session;
 
@@ -392,6 +409,7 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   private async stopSession(): Promise<void> {
+    this.editorPanel.close();
     const session = this.session;
     this.session = null;
     if (session) await session.dispose();

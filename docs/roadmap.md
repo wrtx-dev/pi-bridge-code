@@ -59,8 +59,8 @@
 - ✅ 队列：`queue_update` 渲染、运行中 Enter = steer / Alt+Enter = follow-up、Esc = `clear_queue` + `abort` 并回填文本。
 - ✅ 模型与 thinking 下拉（L1 即时生效），`⌥⌘M` / `⌥⌘T` 循环快捷键（`focusedView == piBridge.chat`）。
 - ✅ `get_commands` / `get_available_models` / `get_available_thinking_levels` 的能力探测与禁用逻辑。
-- ✅ 交互层两形态已落地：`select` 按 §5.2 规则自动升格为可拖拽抽屉（30–80% 高度、底部固定动作、键盘）；
-  其余方法保持内联卡。⏳ `editor` 的编辑器面板形态待做。
+- ✅ 交互层三形态落地：短 `select` / `confirm` / `input` 用内联卡；长 `select` 按 §5.2 自动升格为
+  可拖拽抽屉（30–80%、底部固定动作、键盘）；`editor` 进编辑器区 WebviewPanel（关闭面板不取消请求，草稿保留）。
 - ✅ 状态面：头部 chips、状态行、按需展开的状态抽屉（会话/模型/tokens/进程/能力/已加载命令）、队列条、压缩分隔条。
   ⏳ 重试条（依赖 `auto_retry_*`，M4 交付）与待审批计数（M3）。
 

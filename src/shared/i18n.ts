@@ -80,6 +80,11 @@ export const MESSAGES = {
   "dialog.input.submit": { en: "Submit", "zh-CN": "提交" },
   "dialog.input.emptyConfirm": { en: "Send empty text?", "zh-CN": "确认提交空文本？" },
   "dialog.editor.submit": { en: "Submit", "zh-CN": "提交" },
+  "dialog.editor.open": { en: "Open in editor", "zh-CN": "在编辑器中打开" },
+  "dialog.editor.hint": {
+    en: "Multi-line editing happens in an editor panel. Closing the panel keeps the request in the queue.",
+    "zh-CN": "多行编辑在编辑器面板中完成；关闭面板不会取消请求。",
+  },
   "dialog.cancelled": { en: "Request cancelled", "zh-CN": "请求已取消" },
   "dialog.timedOut": { en: "Request timed out and was cancelled", "zh-CN": "请求已超时并自动取消" },
   "dialog.queueNotice": { en: "Extension request arrived", "zh-CN": "收到扩展请求" },

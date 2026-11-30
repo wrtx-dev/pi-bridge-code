@@ -40,7 +40,7 @@ export function DialogLayer(): ReactNode {
 
 function DialogCard({ request, pending }: { request: DialogRequest; pending: number }): ReactNode {
   const t = useT();
-  const [text, setText] = useState(request.method === "editor" ? (request.prefill ?? "") : "");
+  const [text, setText] = useState("");
   const [selected, setSelected] = useState(0);
   const [emptyConfirm, setEmptyConfirm] = useState(false);
 
@@ -136,25 +136,7 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
         />
       ) : null}
 
-      {request.method === "editor" ? (
-        <textarea
-          className={styles.dialogTextarea}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              cancel();
-              return;
-            }
-            // 多行编辑用 ⌘/Ctrl+Enter 提交，Enter 留给换行。
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              respond({ value: text });
-            }
-          }}
-        />
-      ) : null}
+      {request.method === "editor" ? <div className={styles.dialogMessage}>{t("dialog.editor.hint")}</div> : null}
 
       {emptyConfirm ? <div className={styles.dialogMessage}>{t("dialog.input.emptyConfirm")}</div> : null}
 
@@ -212,9 +194,9 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
           <button
             type="button"
             className={`${styles.button} ${styles.primary}`}
-            onClick={() => respond({ value: text })}
+            onClick={() => postToHost({ kind: "dialog/open-editor", id: request.id })}
           >
-            {t("dialog.editor.submit")}
+            {t("dialog.editor.open")}
           </button>
         ) : null}
       </div>

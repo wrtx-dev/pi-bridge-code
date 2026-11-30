@@ -227,6 +227,8 @@ export type WebviewToHost =
   | { kind: "set-thinking"; level: ThinkingLevel }
   | { kind: "dialog/respond"; id: string; response: DialogResponse }
   | { kind: "dialog/dismiss"; id: string }
+  /** `editor` 请求：在编辑器区打开多行编辑面板。 */
+  | { kind: "dialog/open-editor"; id: string }
   | { kind: "action"; action: "detect" | "new-session" | "restart" | "open-output" | "open-settings" };
 
 /** 初始 VM。宿主与 webview 共用，保证首帧不出现 `undefined`。 */

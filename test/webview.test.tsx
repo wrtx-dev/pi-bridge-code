@@ -113,6 +113,15 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/dismiss", id: "ui-drawer" });
   });
 
+  it("editor 请求通过「在编辑器中打开」进入面板形态", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-editor", method: "editor", title: "编辑说明", prefill: "预填" }] }),
+    );
+    expect(screen.getByText(/多行编辑在编辑器面板中完成/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "在编辑器中打开" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/open-editor", id: "ui-editor" });
+  });
+
   it("状态抽屉按需展开，显示 pid 与能力", async () => {
     await mountWith(
       readyState({
