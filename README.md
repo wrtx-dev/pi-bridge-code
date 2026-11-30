@@ -139,8 +139,17 @@ F5 的两个 `extensionHost` 配置都带 `--disable-extensions`：本机验证�
 **断点调试（推荐）**：在"运行和调试"里选 **Attach to Dev Host (9229)** 按 F5 即可。这一条配置的 preLaunchTask 会自动：
 
 1. `build:debug`（带 sourcemap 构建）
-2. 起一个隔离的开发宿主，扩展宿主**停在 9229**等调试器
-3. inspector 可连接后退出任务，attach 接上并自动继续，断点命中 `src/`
+2. 起一个隔离的开发宿主，并开启 9229 inspector（默认非暂停式）
+3. inspector 可连接后退出任务，attach 直接接上，后续断点命中 `src/`
+
+需要在**激活阶段**就停下来（例如调 `activate()` 里的代码）时，手动启动并加 `--break`：
+
+```bash
+npm run build:debug
+npm run dev:host -- --inspect --break   # 扩展宿主停在启动处
+```
+
+然后同样选 **Attach to Dev Host (9229)** 按 F5，attach 后自动继续。
 
 改完代码后在开发宿主里 `Developer: Reload Window`，再按一次该配置的 F5 会**复用**现有的 inspector，不会重复开窗口。
 

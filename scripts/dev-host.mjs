@@ -16,6 +16,7 @@
  *   npm run dev:host                     # 普通开发宿主
  *   npm run dev:host -- --inspect        # 开启 9229 inspector，供调试器 attach
  *   npm run dev:host -- --inspect --wait # 等 9229 可连接后退出（供 preLaunchTask 用）
+ *   npm run dev:host -- --inspect --break # 扩展宿主停在启动处（启动断点用；需手动 resume）
  *   npm run dev:host -- --inspect --port 9339
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -39,6 +40,7 @@ if (!executable) {
 const root = process.cwd();
 const inspectFlag = process.argv.indexOf("--inspect");
 const waitFlag = process.argv.indexOf("--wait");
+const breakFlag = process.argv.indexOf("--break");
 const portFlag = process.argv.indexOf("--port");
 const inspectPort = portFlag > -1 ? (process.argv[portFlag + 1] ?? "9229") : "9229";
 const profileFlag = process.argv.indexOf("--profile");
@@ -157,8 +159,11 @@ const args = [
   root,
 ];
 
-// 使用非暂停式 inspector，避免在 Electron 初始化阶段暂停扩展宿主。
-if (inspectFlag > -1) args.push(`--inspect-extensions=${inspectPort}`);
+// 默认用非暂停式 inspector：attach 后直接接上正在运行的扩展宿主。
+// 需要命中激活阶段的断点时显式加 `--break`（会停在启动处，等调试器 resume）。
+if (inspectFlag > -1) {
+  args.push(breakFlag > -1 ? `--inspect-brk-extensions=${inspectPort}` : `--inspect-extensions=${inspectPort}`);
+}
 
 const logFd = openSync(diagnosticsPath, "a", 0o600);
 await logDiagnostic("host:launch-requested", {
@@ -186,7 +191,11 @@ console.log("已启动开发宿主窗口（独立 profile，不加载其它扩�
 console.log(`  profile: ${resolvedProfile}`);
 console.log(`  扩展目录: ${root}`);
 if (inspectFlag > -1) {
-  console.log(`扩展宿主 inspector 已启动，等待调试器 attach 到 127.0.0.1:${inspectPort}`);
+  console.log(
+    breakFlag > -1
+      ? `扩展宿主已停在启动处，等待调试器 attach 到 127.0.0.1:${inspectPort}`
+      : `扩展宿主 inspector 已开启（127.0.0.1:${inspectPort}），等调试器 attach`,
+  );
   console.log('在本仓库窗口的“运行和调试”里选择 “Attach to Dev Host”，再按 F5。');
 }
 console.log("改完代码后：npm run build → 在开发宿主窗口执行 “Developer: Reload Window”。");

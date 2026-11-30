@@ -66,8 +66,9 @@ export class PiBridgeHost implements vscode.Disposable {
       { dispose: unsubscribeVm },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
-        // 开发宿主可能先于工作区分配完成激活；工作区变更后重试启动。
-        void this.start();
+        // 开发宿主可能先于工作区分配完成激活；只在还没有可用会话时补启动，
+        // 避免用户增删多根目录时把正在跑的 pi 进程重启。
+        if (this.session === null || this.vm.getState().connection === "missing") void this.start();
       }),
       vscode.workspace.onDidCreateFiles(() => this.fileIndex.invalidate()),
       vscode.workspace.onDidDeleteFiles(() => this.fileIndex.invalidate()),

@@ -110,7 +110,7 @@ React 组件同样适用：组件顶部写清「渲染什么 + 数据来源 + �
 | --- | --- | --- |
 | 隔离（默认，F5 第一个） | `--disable-extensions` | 只加载本扩展与内置扩展；排查"扩展宿主被杀/闪退"时先切到这里 |
 | 隔离 + 调试器 | `--disable-extensions` | 需要在启动阶段就挂调试器时尝试；若扩展宿主被终止，改用下面的 attach |
-| Attach to Dev Host (9229) | `pwa-node` attach + `preLaunchTask: npm: dev:host:debug` | 调试断点：一条配置完成源码构建、起暂停宿主、等待 inspector、attach 并继续；Reload 后再次 F5 复用现有 inspector |
+| Attach to Dev Host (9229) | `pwa-node` attach + `preLaunchTask: npm: dev:host:debug` | 调试断点：一条配置完成源码构建、起宿主、等待 inspector、attach 并继续；默认非暂停式，激活阶段断点用 `--break`；Reload 后再次 F5 复用现有 inspector |
 
 `extensionHost` 调试启动在本机 VS Code 上不可靠：扩展宿主会先正常加载，随后在 ~2s 内被终止（`main.log` 里 `exited with code: 15`/`killed`，内置 Copilot 等即使隔离也会加载）。断点调试统一走 attach 配置；`extensionHost` 的两条配置只用于快速冒烟。
 
