@@ -173,6 +173,8 @@ export function reduceTranscript(state: TranscriptState, event: PiEvent): Transc
       return onToolUpdate(state, event);
     case "tool_execution_end":
       return onToolEnd(state, event);
+    case "bash_delta":
+      return onBashDelta(state, event);
     case "compaction_start":
       return onCompactionStart(state, event.reason);
     case "compaction_end":
@@ -401,6 +403,28 @@ function onToolEnd(
     isError: event.isError,
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
     ...(truncated.truncated || node.outputTruncated ? { outputTruncated: true } : {}),
+  };
+  return commit(draft);
+}
+
+/** `bash_execution_update`：追加到对应的 bash 卡片（不是整段替换）。 */
+function onBashDelta(
+  state: TranscriptState,
+  event: Extract<PiEvent, { type: "bash_delta" }>,
+): TranscriptState {
+  const id = `tool-${event.id}`;
+  const index = state.indexes.get(id);
+  if (index === undefined) return state;
+  const node = state.messages[index];
+  if (!node || node.kind !== "tool") return state;
+
+  const merged = truncateText(`${node.output ?? ""}${event.delta}`, MAX_TOOL_OUTPUT_CHARS);
+  const draft = draftOf(state);
+  draft.messages[index] = {
+    ...node,
+    status: "running",
+    output: merged.text,
+    ...(merged.truncated ? { outputTruncated: true } : {}),
   };
   return commit(draft);
 }

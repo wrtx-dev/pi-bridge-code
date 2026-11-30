@@ -110,6 +110,7 @@ export type PiEvent =
       isError: boolean;
       durationMs?: number;
     }
+  | { type: "bash_delta"; id: string; delta: string }
   | { type: "queue_update"; steering: string[]; followUp: string[] }
   | { type: "session_info_changed"; name: string | null }
   | { type: "thinking_level_changed"; level: ThinkingLevel }
@@ -354,6 +355,12 @@ export function toPiEvent(record: Record<string, unknown>): PiEvent {
         isError: asBoolean(record.isError) ?? false,
         durationMs: asNumber(record.durationMs),
       };
+    }
+    case "bash_execution_update": {
+      const id = asString(record.id);
+      const delta = asString(record.delta);
+      if (!id || delta === undefined) return { type: "unknown", raw: record };
+      return { type: "bash_delta", id, delta };
     }
     case "queue_update":
       return {

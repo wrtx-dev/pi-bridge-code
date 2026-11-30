@@ -94,6 +94,15 @@ export interface CycleModelData {
   isScoped?: unknown;
 }
 
+/** `bash` 的 data（pi 1.7.0）。 */
+export interface BashResultData {
+  output?: unknown;
+  exitCode?: unknown;
+  cancelled?: unknown;
+  truncated?: unknown;
+  fullOutputPath?: unknown;
+}
+
 /** `compact` 的 data。 */
 export interface CompactData {
   tokensBefore?: unknown;
@@ -120,6 +129,8 @@ const COMMAND_TIMEOUTS: Record<string, number | null> = {
   steer: null,
   follow_up: null,
   abort: 60_000,
+  // shell 可能跑得比普通写命令久；给 2 分钟，仍不是无限等待。
+  bash: 120_000,
 };
 
 const DEFAULT_READ_TIMEOUT = 10_000;
@@ -202,11 +213,19 @@ export class RpcClient {
     return () => this.closeListeners.delete(listener);
   }
 
-  /** 发一条命令并等响应数据；`null` 表示 pi 没给 data。 */
-  async request<T>(command: string, params: Record<string, unknown> = {}): Promise<T> {
+  /**
+   * 发一条命令并等响应数据；`null` 表示 pi 没给 data。
+   *
+   * `options.id` 允许调用方指定 id（`bash` 需要用它关联 `bash_execution_update`）。
+   */
+  async request<T>(
+    command: string,
+    params: Record<string, unknown> = {},
+    options: { id?: string } = {},
+  ): Promise<T> {
     if (this.closed) throw new TransportError("RPC 通道已关闭");
 
-    const id = `req-${this.nextRequestId++}`;
+    const id = options.id ?? `req-${this.nextRequestId++}`;
     const timeoutMs = timeoutFor(command);
 
     const promise = new Promise<unknown>((resolve, reject) => {
@@ -316,6 +335,26 @@ export class RpcClient {
 
   cycleThinking(): Promise<{ level?: unknown } | null> {
     return this.request<{ level?: unknown } | null>("cycle_thinking_level");
+  }
+
+  /** 直接跑 shell；`id` 用于把 `bash_execution_update` 关联到同一张卡片。 */
+  bash(
+    command: string,
+    options: { id?: string; excludeFromContext?: boolean } = {},
+  ): Promise<BashResultData> {
+    return this.request<BashResultData>(
+      "bash",
+      {
+        command,
+        ...(options.excludeFromContext ? { excludeFromContext: true } : {}),
+      },
+      options.id ? { id: options.id } : {},
+    );
+  }
+
+  /** 中止正在运行的 shell 命令。 */
+  abortBash(): Promise<void> {
+    return this.request("abort_bash").then(() => undefined);
   }
 
   compact(customInstructions?: string): Promise<CompactData> {

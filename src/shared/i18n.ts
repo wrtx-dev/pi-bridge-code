@@ -39,6 +39,12 @@ export const MESSAGES = {
     "zh-CN": "运行中：Enter 插入引导 · ⌥/Alt+Enter 排队后续 · Esc 停止",
   },
   "composer.removePill": { en: "Remove context", "zh-CN": "移除上下文" },
+  "composer.bashMode": { en: "bash · shell passthrough", "zh-CN": "bash · shell 直通" },
+  "composer.bashEmpty": { en: "Type a command after !", "zh-CN": "在 ! 后面输入要执行的命令" },
+  "composer.bashPillsIgnored": {
+    en: "Shell passthrough ignores context pills",
+    "zh-CN": "shell 直通不使用上下文 pill",
+  },
   "composer.hostText.title": {
     en: "An extension wants to write into the composer",
     "zh-CN": "扩展要写入输入框",

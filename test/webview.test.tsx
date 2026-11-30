@@ -319,6 +319,16 @@ describe("webview App", () => {
     await waitFor(() => expect(screen.queryByText(/⧉ src\/a\.ts/)).toBeNull());
   });
 
+  it("输入 ! 前缀时显示 shell 直通标签，并按普通 prompt 发出", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "!ls -la" } });
+    expect(screen.getByText("bash · shell 直通")).toBeTruthy();
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "!ls -la", pills: [], mode: "send" });
+  });
+
   it("运行中显示停止并回 abort", async () => {
     await mountWith(readyState({ run: "running" }));
     fireEvent.click(screen.getByRole("button", { name: /停止/ }));

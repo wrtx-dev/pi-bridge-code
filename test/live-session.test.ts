@@ -119,6 +119,50 @@ describe.skipIf(!LIVE)("live pi session", () => {
   );
 
   it(
+    "`!` 直通 shell：卡片带命令与输出",
+    async () => {
+      const probe = await resolvePiExecutable({});
+      if (!probe) return;
+
+      const vm = new SessionViewModel("zh-CN");
+      const session = new PiSession({
+        vm,
+        executable: probe.path,
+        cwd: process.cwd(),
+        args: ["--mode", "rpc", "--no-session"],
+        getLocale: () => "zh-CN",
+        log: () => undefined,
+        logPi: () => undefined,
+        notify: () => undefined,
+        onComposerText: () => undefined,
+        getDialogTimeoutMs: () => 0,
+        getNoticesInStream: () => true,
+        onLocalNewSession: () => undefined,
+      });
+
+      try {
+        expect(await session.start()).toBe(true);
+        await session.runBash("echo hello-pi-bridge");
+
+        await waitFor(
+          () =>
+            vm.getMessages().some(
+              (node) =>
+                node.kind === "tool" &&
+                node.toolName === "bash" &&
+                node.status === "ok" &&
+                (node.output ?? "").includes("hello-pi-bridge"),
+            ),
+          20_000,
+        );
+      } finally {
+        await session.dispose();
+      }
+    },
+    120_000,
+  );
+
+  it(
     "扩展交互：confirm / select / input / editor / notify 在真实 pi 上往返正确",
     async () => {
       const probe = await resolvePiExecutable({});

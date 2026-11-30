@@ -182,6 +182,29 @@ describe("transcript reducer（边界）", () => {
     expect(tool.outputTruncated).toBe(true);
   });
 
+  it("bash 直通：start 建卡片，bash_delta 追加输出", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      args: { command: "ls" },
+    });
+    state = reduceTranscript(state, { type: "bash_delta", id: "bash-1", delta: "a.txt\n" });
+    state = reduceTranscript(state, { type: "bash_delta", id: "bash-1", delta: "b.txt\n" });
+
+    const node = state.messages[0];
+    expect(node?.kind).toBe("tool");
+    if (node?.kind !== "tool") throw new Error("expected tool");
+    expect(node.output).toBe("a.txt\nb.txt\n");
+    expect(node.status).toBe("running");
+  });
+
+  it("bash_execution_update 归一化成 bash_delta", () => {
+    const event = toPiEvent({ type: "bash_execution_update", id: "bash-1", delta: "x\n" });
+    expect(event).toEqual({ type: "bash_delta", id: "bash-1", delta: "x\n" });
+  });
+
   it("压缩事件生成一条带 token 数字的分隔条", () => {
     let state = createTranscriptState();
     state = reduceTranscript(state, { type: "compaction_start", reason: "threshold" });

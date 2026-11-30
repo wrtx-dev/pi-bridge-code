@@ -83,6 +83,7 @@ export function Composer(): ReactNode {
   const [imageError, setImageError] = useState<string | null>(null);
 
   const running = state.run === "running" || state.run === "waiting-user";
+  const bashMode = value.trimStart().startsWith("!");
   const disabled = state.connection === "missing" || state.connection === "crashed";
   const popupOpen = trigger !== null && items.length > 0;
 
@@ -300,6 +301,12 @@ export function Composer(): ReactNode {
               {t("composer.hostText.overwrite")}
             </button>
           </div>
+        </div>
+      ) : null}
+
+      {bashMode ? (
+        <div className={styles.pills}>
+          <span className={styles.chip}>{t("composer.bashMode")}</span>
         </div>
       ) : null}
 

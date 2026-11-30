@@ -69,6 +69,7 @@ export class PiSession {
   private statsTimer: unknown | null = null;
   private lastStatsAt = 0;
   private lastCloseReason = "";
+  private bashSeq = 0;
 
   constructor(private readonly deps: SessionDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -317,6 +318,55 @@ export class PiSession {
   /** 取消扩展交互（面板关闭 / Esc）。 */
   cancelDialog(id: string): void {
     this.dialogs?.cancel(id);
+  }
+
+  /**
+   * 直接跑 shell（`!` 前缀）：立刻插一张 bash 卡片，输出按 `bash_execution_update` 流式追加。
+   *
+   * 注意：pi 会把结果放进下一次 prompt 的上下文（见 rpc-commands.md 的 bash 说明）。
+   */
+  async runBash(command: string): Promise<void> {
+    const trimmed = command.trim();
+    if (!trimmed) return;
+    const client = this.client;
+    if (!client) {
+      this.deps.vm.addNotice("error", t(this.deps.getLocale(), "composer.disabled.crashed"));
+      return;
+    }
+
+    const id = `bash-${++this.bashSeq}`;
+    const startedAt = this.clock.now();
+    this.deps.vm.applyEvent({
+      type: "tool_execution_start",
+      toolCallId: id,
+      toolName: "bash",
+      args: { command: trimmed },
+    });
+
+    try {
+      const result = await client.bash(trimmed, { id });
+      const output = typeof result.output === "string" ? result.output : "";
+      const exitCode = typeof result.exitCode === "number" ? result.exitCode : 0;
+      const cancelled = result.cancelled === true;
+      this.deps.vm.applyEvent({
+        type: "tool_execution_end",
+        toolCallId: id,
+        toolName: "bash",
+        text: output,
+        isError: cancelled || exitCode !== 0,
+        durationMs: this.clock.now() - startedAt,
+      });
+    } catch (error) {
+      this.deps.vm.applyEvent({
+        type: "tool_execution_end",
+        toolCallId: id,
+        toolName: "bash",
+        text: errorText(error),
+        isError: true,
+        durationMs: this.clock.now() - startedAt,
+      });
+      this.deps.vm.addNotice("error", errorText(error));
+    }
   }
 
   /**

@@ -196,8 +196,24 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
 
+    const trimmed = text.trim();
+
+    // `!` 前缀 → 直接跑 shell，输出进入 pi 的上下文（M2）。
+    if (mode === "send" && trimmed.startsWith("!")) {
+      const command = trimmed.slice(1).trim();
+      if (!command) {
+        this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.bashEmpty"));
+        return;
+      }
+      if (pills.length > 0) {
+        this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.bashPillsIgnored"));
+      }
+      await session.runBash(command);
+      return;
+    }
+
     // 本地命令只在普通发送时生效，避免运行中被 `/stop` 之类钻空子。
-    if (mode === "send" && text.trim().startsWith("/")) {
+    if (mode === "send" && trimmed.startsWith("/")) {
       if (await session.runLocalCommand(text)) return;
     }
 

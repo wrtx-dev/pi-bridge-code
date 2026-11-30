@@ -160,6 +160,24 @@ describe("RpcClient", () => {
     expect(commands[1]).not.toHaveProperty("images");
   });
 
+  it("bash 用指定 id 发送，便于关联 bash_execution_update", async () => {
+    const { channel, feed, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+
+    const promise = client.bash("ls -la", { id: "bash-7" });
+    expect(JSON.parse(writes[0] ?? "{}")).toEqual({ id: "bash-7", type: "bash", command: "ls -la" });
+
+    feed({
+      id: "bash-7",
+      type: "response",
+      command: "bash",
+      success: true,
+      data: { output: "total 0", exitCode: 0, cancelled: false, truncated: false },
+    });
+
+    await expect(promise).resolves.toMatchObject({ output: "total 0", exitCode: 0 });
+  });
+
   it("扩展 UI 请求单独回调，并可按 id 回包", async () => {
     const { channel, feed, writes } = createMemoryChannel();
     const client = new RpcClient(channel, { clock: createFakeClock().clock });
