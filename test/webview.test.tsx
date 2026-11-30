@@ -181,6 +181,18 @@ describe("webview App", () => {
     });
   });
 
+  it("有可撤销文件时状态行显示撤销按钮；非 git 仓库时禁用", async () => {
+    await mountWith(readyState({ git: { isRepo: true, revertableFiles: 2 } }));
+    const button = screen.getByRole("button", { name: "撤销 2" });
+    fireEvent.click(button);
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "revert" });
+
+    cleanup();
+    await mountWith(readyState({ git: { isRepo: false, revertableFiles: 2 } }));
+    const disabled = screen.getByRole("button", { name: "撤销 2" }) as HTMLButtonElement;
+    expect(disabled.disabled).toBe(true);
+  });
+
   it("状态抽屉按需展开，显示 pid 与能力", async () => {
     await mountWith(
       readyState({

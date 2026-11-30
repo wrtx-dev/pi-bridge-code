@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { formatCost, formatPercent, formatTokens } from "../../shared/format";
 import { useT } from "../i18n";
+import { postToHost } from "../bridge";
 import { useAppStore } from "../state/store";
 import { cx } from "../styles/classnames";
 import styles from "../styles/app.module.css";
@@ -12,9 +13,10 @@ import styles from "../styles/app.module.css";
 export function StatusLine(): ReactNode {
   const stats = useAppStore((store) => store.state.stats);
   const statusOpen = useAppStore((store) => store.statusOpen);
+  const git = useAppStore((store) => store.state.git);
   const toggleStatus = useAppStore((store) => store.toggleStatus);
   const t = useT();
-  if (!stats && !statusOpen) return null;
+  if (!stats && !statusOpen && git.revertableFiles === 0) return null;
 
   const percent = stats?.context?.percent ?? null;
   const percentClass =
@@ -31,6 +33,17 @@ export function StatusLine(): ReactNode {
       ) : (
         <span>—</span>
       )}
+      {git.revertableFiles > 0 ? (
+        <button
+          type="button"
+          className={styles.bannerLink}
+          disabled={git.isRepo === false}
+          title={git.isRepo === false ? t("revert.notGit") : undefined}
+          onClick={() => postToHost({ kind: "action", action: "revert" })}
+        >
+          {t("revert.button", { count: git.revertableFiles })}
+        </button>
+      ) : null}
       <button
         type="button"
         className={cx(styles.bannerLink, styles.statusToggle)}

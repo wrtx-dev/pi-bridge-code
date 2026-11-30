@@ -152,6 +152,12 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
+  /** git 撤销能力（是否仓库 + 待撤销文件数）。 */
+  setGit(git: ChatState["git"]): void {
+    this.chat = { ...this.chat, git };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   /** 模型信息。 */
   setModel(model: ModelInfo | null): void {
     this.chat = { ...this.chat, model };

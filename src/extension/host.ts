@@ -13,6 +13,7 @@ import {
   PROPOSAL_TITLE_PREFIX,
   type ComposerPill,
   type Locale,
+  type DialogResponse,
   type PromptMode,
   type ThinkingLevel,
   type WebviewToHost,
@@ -21,6 +22,7 @@ import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
 import { decideShellCommand } from "../pi-guard/guard-core";
 import { readProposal, readProposalDetail } from "./core/approvals";
 import { computeDiff } from "./core/diff";
+import { cleanUntracked, isGitRepo, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
 import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
@@ -53,6 +55,11 @@ export class PiBridgeHost implements vscode.Disposable {
   private startInFlight: Promise<void> | null = null;
   private guardSpoolDir = "";
   private guardConfigPath = "";
+  private workspaceCwd: string | null = null;
+  /** 本轮已应用、可 git 撤销的文件（来自被 Apply 的提案）。 */
+  private readonly appliedFiles = new Set<string>();
+  /** 被 agent 新建的文件：撤销时用 `git clean` 删除，而不是 `git restore`。 */
+  private readonly createdFiles = new Set<string>();
   private disposed = false;
 
   constructor(
@@ -70,7 +77,7 @@ export class PiBridgeHost implements vscode.Disposable {
       log: (line) => this.outputs.log(line),
     });
     this.diffPanel = new DiffPanel({
-      onDecision: (id, response) => this.session?.respondDialog(id, response),
+      onDecision: (id, response) => this.respondDialog(id, response),
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
@@ -140,6 +147,7 @@ export class PiBridgeHost implements vscode.Disposable {
       await vscode.commands.executeCommand("workbench.action.openSettings", "piBridge");
     });
     register("piBridge.referenceSelection", () => this.referenceSelection());
+    register("piBridge.revertLastChange", () => this.revertLastChange());
     register("piBridge.cycleModel", () => this.session?.cycleModel());
     register("piBridge.cycleThinking", () => this.session?.cycleThinking());
   }
@@ -166,7 +174,7 @@ export class PiBridgeHost implements vscode.Disposable {
         void this.session?.clearQueueToComposer();
         return;
       case "dialog/respond":
-        this.session?.respondDialog(message.id, message.response);
+        this.respondDialog(message.id, message.response);
         this.editorPanel.close();
         this.diffPanel.close();
         return;
@@ -199,6 +207,9 @@ export class PiBridgeHost implements vscode.Disposable {
             return;
           case "open-settings":
             void vscode.commands.executeCommand("workbench.action.openSettings", "piBridge");
+            return;
+          case "revert":
+            void this.revertLastChange();
             return;
           default:
             return;
@@ -298,6 +309,57 @@ export class PiBridgeHost implements vscode.Disposable {
       requestId,
       items: await this.fileIndex.search(query, 20),
     });
+  }
+
+  /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
+  private respondDialog(id: string, response: DialogResponse): void {
+    const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
+    const applied =
+      dialog?.method === "select" &&
+      dialog.proposal !== undefined &&
+      "value" in response &&
+      (response.value === "Apply" || response.value === "Apply all");
+    if (applied && dialog) void this.rememberApplied(dialog.title);
+    this.session?.respondDialog(id, response);
+  }
+
+  /** 记录被应用的提案文件；只更新可撤销数量，不打断用户。 */
+  private async rememberApplied(title: string): Promise<void> {
+    const toolCallId = title.startsWith(PROPOSAL_TITLE_PREFIX) ? title.slice(PROPOSAL_TITLE_PREFIX.length) : "";
+    if (!toolCallId) return;
+    const detail = await readProposalDetail(this.guardSpoolDir, toolCallId);
+    if (!detail) return;
+    for (const file of detail.files) {
+      if (file.existed) this.appliedFiles.add(file.path);
+      else this.createdFiles.add(file.path);
+    }
+    this.vm.setGit({
+      isRepo: this.vm.getState().git.isRepo,
+      revertableFiles: this.appliedFiles.size + this.createdFiles.size,
+    });
+  }
+
+  /** 用 git 撤销已应用的文件；非 git 仓库明确拒绝。 */
+  private async revertLastChange(): Promise<void> {
+    const files = [...this.appliedFiles];
+    const created = [...this.createdFiles];
+    if (files.length + created.length === 0 || !this.workspaceCwd) return;
+    const locale = this.vm.getState().locale;
+    if (this.vm.getState().git.isRepo === false) {
+      this.vm.addNotice("error", t(locale, "revert.notGit"));
+      return;
+    }
+
+    try {
+      const count = (await restoreFiles(this.workspaceCwd, files)) + (await cleanUntracked(this.workspaceCwd, created));
+      this.appliedFiles.clear();
+      this.createdFiles.clear();
+      this.vm.setGit({ isRepo: true, revertableFiles: 0 });
+      this.vm.addNotice("info", t(locale, "revert.done", { count }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.vm.addNotice("error", t(locale, "revert.failed", { error: message }));
+    }
   }
 
   /**
@@ -434,6 +496,10 @@ export class PiBridgeHost implements vscode.Disposable {
       this.vm.setGuide({ reason: "no-workspace", installCommand: INSTALL_COMMAND });
       return;
     }
+
+    this.workspaceCwd = cwd;
+    const gitRepo = await isGitRepo(cwd);
+    this.vm.setGit({ isRepo: gitRepo, revertableFiles: this.appliedFiles.size });
 
     const config = this.readConfig();
     const probe = await resolvePiExecutable({ configured: config.executablePath });

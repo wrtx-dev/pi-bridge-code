@@ -131,6 +131,13 @@ export const MESSAGES = {
     en: "allowUnsafe is on: all write and shell guards are disabled",
     "zh-CN": "allowUnsafe 已开启：写入与 shell 的全部硬拦截已关闭",
   },
+  "revert.button": { en: "Revert {count}", "zh-CN": "撤销 {count}" },
+  "revert.notGit": {
+    en: "This workspace is not a git repository, so changes cannot be reverted",
+    "zh-CN": "当前工作区不是 git 仓库，无法撤销",
+  },
+  "revert.done": { en: "Reverted {count} file(s)", "zh-CN": "已撤销 {count} 个文件" },
+  "revert.failed": { en: "Revert failed: {error}", "zh-CN": "撤销失败：{error}" },
   "approval.title": { en: "Write approval", "zh-CN": "写入审批" },
   "approval.files": { en: "{count} file(s)", "zh-CN": "{count} 个文件" },
   "approval.command": { en: "Command", "zh-CN": "命令" },

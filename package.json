@@ -89,6 +89,11 @@
         "command": "piBridge.cycleThinking",
         "title": "循环切换推理等级",
         "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.revertLastChange",
+        "title": "撤销上一次应用的写入",
+        "category": "Pi Bridge"
       }
     ],
     "configuration": {

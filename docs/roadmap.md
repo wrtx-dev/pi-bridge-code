@@ -106,7 +106,9 @@
 > - 编辑器区 `DiffPanel`：文件 rail、unified hunk（上下文折叠）、`+N −M`、Apply/Reject/Apply all、
 >   `⌘/Ctrl+Enter` 应用、Esc 关闭不取消；行内评论随驳回回传给模型；提案到达可自动打开
 >
-> 待做：`git restore` 撤销、`editApproval` 与工具卡片的状态联动、审批面板的并排视图。
+> - `git restore` 撤销：Apply / Apply all 后记录文件，状态行出现「撤销 N」；非 git 仓库禁用并提示原因
+>
+> 待做：`editApproval` 与工具卡片的状态联动、审批面板的并排视图、auto 模式下的撤销记录。
 
 
 

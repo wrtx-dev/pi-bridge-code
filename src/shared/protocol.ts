@@ -216,6 +216,8 @@ export interface ChatState {
   identity: { sessionId: string | null; sessionFile: string | null; name: string | null };
   /** 消息 / 待处理计数（status-surfaces.md #7）。 */
   counts: { messages: number; pending: number };
+  /** 撤销能力：是否 git 仓库 + 待撤销文件数。 */
+  git: { isRepo: boolean | null; revertableFiles: number };
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
@@ -260,7 +262,10 @@ export type WebviewToHost =
   | { kind: "dialog/open-editor"; id: string }
   /** 写盘审批：在编辑器区打开 diff 面板。 */
   | { kind: "dialog/open-diff"; id: string }
-  | { kind: "action"; action: "detect" | "new-session" | "restart" | "open-output" | "open-settings" };
+  | {
+      kind: "action";
+      action: "detect" | "new-session" | "restart" | "open-output" | "open-settings" | "revert";
+    };
 
 /** 初始 VM。宿主与 webview 共用，保证首帧不出现 `undefined`。 */
 export function createInitialChatState(locale: Locale): ChatState {
@@ -270,6 +275,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     guide: null,
     identity: { sessionId: null, sessionFile: null, name: null },
     counts: { messages: 0, pending: 0 },
+    git: { isRepo: null, revertableFiles: 0 },
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",

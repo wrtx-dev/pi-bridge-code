@@ -203,6 +203,8 @@ type Block =
 - 审批结束后 `DiffPanel` 不自动关闭，转为“本轮变更”只读视图，直到下一轮。
 - 实现状态：提案到达时按 `piBridge.autoOpenDiffPanel` 自动打开面板；侧边栏审批卡的「审阅 diff」可重复打开；
   面板里填写的评论会作为拒绝原因回给 pi（`Reject: <comment>`）；关闭面板不取消请求。
+- Apply / Apply all 后，状态行出现「撤销 N」：跟踪文件用 `git restore`，新建文件用 `git clean -f`；
+  非 git 仓库时按钮禁用并提示原因。
 
 ### 4.6 交互层：内联卡 / 抽屉 / 面板（`extension_ui_request`）
 
