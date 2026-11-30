@@ -37,9 +37,8 @@
         {
           "type": "webview",
           "id": "piBridge.chat",
-          "name": "Chat",
-          "icon": "assets/icon-activity.svg",
-          "contextualTitle": "Pi Bridge"
+          "name": "",
+          "icon": "assets/icon-activity.svg"
         }
       ]
     },
