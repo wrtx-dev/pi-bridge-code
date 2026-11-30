@@ -83,6 +83,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
       }),
     );
 
+    // 先同步塞一个带 CSP 的骨架：VS Code 在 html 为空时会告警
+    // "created a webview without a content security policy"（真实内容随后替换）。
+    webviewView.webview.html = loadingHtml(webviewView.webview);
+
     try {
       webviewView.webview.html = await this.renderHtml(webviewView.webview);
     } catch (error) {
@@ -157,6 +161,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     this.disposables.length = 0;
     this.view = null;
   }
+}
+
+/** 首帧骨架：带 CSP 与主题底色，避免加载产物前出现无 CSP 的空白页。 */
+function loadingHtml(webview: vscode.Webview): string {
+  const nonce = randomBytes(16).toString("base64");
+  return `<!doctype html><html><head><meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';" />
+<style>body{margin:0;padding:12px;font-family:var(--vscode-font-family);color:var(--vscode-descriptionForeground);background:var(--vscode-sideBar-background);font-size:12px}</style>
+</head><body>Pi Bridge…</body></html>`;
 }
 
 /** 校验来自 webview 的消息；只接受协议里的 kind，其余丢弃并记日志。 */

@@ -134,6 +134,8 @@ npm run dev:host        # 推荐：独立 profile（在仓库外）、只加载�
 
 或在"运行和调试"里选 **Run Pi Bridge（无调试器，推荐）**。F5 的 extensionHost 调试启动在本机这份 VS Code 上会让扩展宿主在 ~1.3s 时退出（exit code 6，与本扩展无关），所以默认配置改成了 `noDebug` + `--disable-extensions`。需要同时加载你自己的扩展时，选第三项配置。
 
+F5 的两个 `extensionHost` 配置都带 `--disable-extensions`：本机验证过，加载全部用户扩展时（Copilot Chat 等）扩展宿主会被拖到被系统/VS Code 终止（`main.log` 里是 `killed`/SIGTERM）。需要和全部扩展共存时，先跑 `npm run dev:host` 再把扩展装回去并二分排查。
+
 **需要断点调试时**，不要用 extensionHost 调试启动，改成 attach：
 
 ```bash

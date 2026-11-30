@@ -109,7 +109,7 @@ React 组件同样适用：组件顶部写清「渲染什么 + 数据来源 + �
 | 配置 | 参数 | 用途 |
 | --- | --- | --- |
 | 隔离（默认，F5 第一个） | `--disable-extensions` | 只加载本扩展与内置扩展；排查"扩展宿主被杀/闪退"时先切到这里 |
-| 全量 | 无额外参数 | 需要验证与其它扩展共存时使用 |
+| 隔离 + 调试器 | `--disable-extensions` | 需要在启动阶段就挂调试器时尝试；若扩展宿主被终止，改用下面的 attach |
 | Attach to Dev Host (9229) | `type: node` attach | 调试断点：先 `npm run dev:host -- --inspect`，再 attach（绕开会崩的 extensionHost 调试启动） |
 
 开发宿主里的扩展宿主若在启动 ~1s 内以 exit code 6 退出，通常不是本扩展的问题（先用隔离配置对照）；重点看 `~/Library/Application Support/Code/logs/<会话>/main.log` 里的 `Extension host ... exited with code`。
