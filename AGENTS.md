@@ -37,13 +37,13 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 1. **对话闭环**：启动/停止 pi 进程、发送 prompt、流式渲染文本/思考/工具调用、中止运行、清空队列。
 2. **完整事件呈现**：`message_update`（delta 流）、`tool_execution_*`、`bash_execution_update`、`compaction_*`、`auto_retry_*`、`queue_update`、`thinking_level_changed`、`extension_error` 全部有对应 UI。
 3. **扩展 UI 全量支持**：9 种 `extension_ui_request` 方法全部实现——`select` / `confirm` / `input` / `editor` 四个阻塞对话框（必须回包、FIFO 串行、可超时），`notify` / `setStatus` / `setWidget` / `setTitle` / `set_editor_text` 五个单向方法。缺任何一个都会让依赖它的 pi 扩展卡死或静默失效。
-3. **输入增强**：`@` 文件引用、`/` 斜杠命令（来自 `get_commands`）、编辑器选区引用、剪贴板截图（走 `images` 字段）。
-4. **写入审批**：`edit` / `write` / 高危 `bash` 在用户批准前不落盘（默认行为，可配置为自动）。
-5. **会话管理**：新建、切换、fork、clone、重命名，会话树可视化，`export_html` 导出。
-6. **设置面板**：覆盖 RPC 相关的全部设置子集（详见 `docs/settings-mapping.md`），并明确指引其余项去 `settings.json`。
-7. **模型控制**：切换模型、切换 thinking level、队列模式（steering / follow-up）、自动压缩、自动重试开关。
-8. **错误与降级**：pi 未安装、进程崩溃、协议解析失败、命令超时、pi 版本不匹配——每种都有明确的可见反馈与恢复路径。
-9. **图标与品牌资源**：提供扩展图标 SVG（全彩 + 单色 activity bar 两版），其余尺寸/格式由它派生（见 D12）。
+4. **输入增强**：`@` 文件引用、`/` 斜杠命令（来自 `get_commands`）、编辑器选区引用、剪贴板截图（走 `images` 字段）。
+5. **写入审批**：`edit` / `write` / 高危 `bash` 在用户批准前不落盘（默认行为，可配置为自动）。
+6. **会话管理**：新建、切换、fork、clone、重命名，会话树可视化，`export_html` 导出。
+7. **设置面板**：覆盖 RPC 相关的全部设置子集（详见 `docs/settings-mapping.md`），并明确指引其余项去 `settings.json`。
+8. **模型控制**：切换模型、切换 thinking level、队列模式（steering / follow-up）、自动压缩、自动重试开关。
+9. **错误与降级**：pi 未安装、进程崩溃、协议解析失败、命令超时、pi 版本不匹配——每种都有明确的可见反馈与恢复路径。
+10. **图标与品牌资源**：提供扩展图标 SVG（全彩 + 单色 activity bar 两版），其余尺寸/格式由它派生（见 D12）。
 
 ### 2.2 v1 非目标（明确不做，不要顺手加）
 
