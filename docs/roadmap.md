@@ -146,7 +146,11 @@
 >   （换进程 + `--session`，符合 D1）；新增 `piBridge.sessionDir`（L2）
 > - 可视 fork 树（`get_tree`）：按分支缩进、当前 leaf 路径高亮、200 行上限截断，可直接 fork
 > - i18n：设置面板的分组与选项文案跟随 `piBridge.language` 切换（zh-CN/en）
-> 仍待做：进程 LRU / 空闲回收、其余零散文案的 i18n 巡检。
+> - 多会话进程池：`Map<sessionFile, {session, vm}>`，切换只换活跃 VM；后台阻塞交互自动取消；
+>   后台最多 `maxIdleProcesses`（默认 2），超出按 LRU 回收，`idleTimeoutMs` 空闲回收（运行中跳过）
+> - 设置面板补齐 L1 队列模式（steering / follow-up，即时生效）
+>
+> M4 功能面完成。剩余的小尾巴：guard 的拒因文案目前固定中文、少数技术标签保持英文，列入 i18n 巡检。
 
 - `HistoryPanel`：会话列表（名称/模型/时间/token）、fork 树（`get_tree`）、`get_fork_messages`、fork/clone/resume、`set_session_name`、`export_html`、`compact`。
 - `SettingsPanel`：三层映射（`settings-mapping.md`），含 L3 项的 `↗ settings.json` 跳转。

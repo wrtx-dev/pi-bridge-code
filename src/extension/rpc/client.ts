@@ -407,6 +407,16 @@ export class RpcClient {
     return typeof data?.path === "string" ? data.path : null;
   }
 
+  /** 设置 steering 队列模式（L1）。 */
+  setSteeringMode(mode: "all" | "one-at-a-time"): Promise<void> {
+    return this.request("set_steering_mode", { mode }).then(() => undefined);
+  }
+
+  /** 设置 follow-up 队列模式（L1）。 */
+  setFollowUpMode(mode: "all" | "one-at-a-time"): Promise<void> {
+    return this.request("set_follow_up_mode", { mode }).then(() => undefined);
+  }
+
   /** 停止自动重试（`abort_retry`）。 */
   abortRetry(): Promise<void> {
     return this.request("abort_retry").then(() => undefined);

@@ -167,6 +167,12 @@ export class SessionViewModel {
     this.emit({ ops: diffMessages(before, messages), stateChanged: false });
   }
 
+  /** 队列模式（L1）。 */
+  setModes(modes: ChatState["modes"]): void {
+    this.chat = { ...this.chat, modes };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   /** 自动重试状态。 */
   setRetry(retry: ChatState["retry"]): void {
     this.chat = { ...this.chat, retry };

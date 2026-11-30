@@ -14,7 +14,7 @@ export interface SettingOption {
 }
 
 import { t } from "../../shared/i18n";
-import type { Locale } from "../../shared/protocol";
+import type { ChatState, Locale } from "../../shared/protocol";
 
 export interface SettingField {
   key: string;
@@ -123,14 +123,30 @@ function launchFields(read: ConfigReader, locale: Locale): SettingField[] {
   ];
 }
 
-/** 组装面板数据；L1 只读展示（实际控件在输入区动作行）。 */
-export function buildSettingsGroups(read: ConfigReader, locale: Locale): SettingsGroup[] {
+/** 组装面板数据；模型/thinking 只读指向输入区，队列模式可直接改（L1）。 */
+export function buildSettingsGroups(
+  read: ConfigReader,
+  locale: Locale,
+  modes: ChatState["modes"] = { steering: "one-at-a-time", followUp: "one-at-a-time" },
+): SettingsGroup[] {
+  const modeOptions = [
+    { value: "one-at-a-time", label: t(locale, "settings.mode.one") },
+    { value: "all", label: t(locale, "settings.mode.all") },
+  ];
+
   return [
     { title: t(locale, "settings.group.approval"), fields: approvalFields(read, locale) },
     { title: t(locale, "settings.group.interaction"), fields: interactionFields(read, locale) },
     {
       title: t(locale, "settings.group.launch"),
       fields: launchFields(read, locale),
+    },
+    {
+      title: t(locale, "settings.group.modes"),
+      fields: [
+        { key: "steeringMode", layer: "L1", kind: "enum", options: modeOptions, value: modes.steering },
+        { key: "followUpMode", layer: "L1", kind: "enum", options: modeOptions, value: modes.followUp },
+      ],
     },
     {
       title: t(locale, "settings.group.runtime"),

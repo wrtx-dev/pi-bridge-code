@@ -73,6 +73,11 @@ WorkspaceFolder (单根)
         └── idleSessions: Map<sessionId, PiProcess>（LRU，上限 piBridge.maxIdleProcesses，默认 2）
 ```
 
+- **每个会话一个独立进程 + 独立 Webview 视图模型**。宿主持有 `Map<sessionFile, {session, vm, lastUsed}>`；
+  切换会话只交换活跃的 VM/订阅，不重建进程（进程被 LRU 回收或崩溃后才重新 spawn）。
+  后台会话的**阻塞式扩展交互会被自动取消**（没有可见界面，回包 `cancelled` 防止 pi 挂死）。
+- 后台进程数受 `maxIdleProcesses`（默认 2）约束，超出按 `lastUsed` LRU 回收；非活跃会话在
+  `idleTimeoutMs`（默认 10 分钟）后回收，正在运行的会话会跳过本轮空闲回收。
 - **每个会话一个独立进程**。会话身份 = pi 的 `sessionId`（从 `get_state` 读取）/ `sessionFile`。
 - **指向另一个已有会话**（历史列表 / 新建）→ **销毁旧进程 + 拉起新进程**，参数按目标会话构造（见 3.2）。绝不复用进程承载不同会话。
 - **fork / clone** 是同一个进程内的身份迁移：调用 `fork` / `clone` 命令，pi 会切到新的 session 文件，随后重新 `get_state` 刷新 `sessionId` / `sessionFile`；失败时降级为「重启进程 + `--fork <path|id>`」。

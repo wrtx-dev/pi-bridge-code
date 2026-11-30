@@ -178,6 +178,16 @@ describe("RpcClient", () => {
     await expect(promise).resolves.toMatchObject({ output: "total 0", exitCode: 0 });
   });
 
+  it("队列模式命令 set_steering_mode / set_follow_up_mode", async () => {
+    const { channel, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+    void client.setSteeringMode("all");
+    void client.setFollowUpMode("one-at-a-time");
+    const commands = writes.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(commands[0]).toMatchObject({ type: "set_steering_mode", mode: "all" });
+    expect(commands[1]).toMatchObject({ type: "set_follow_up_mode", mode: "one-at-a-time" });
+  });
+
   it("会话命令：fork / clone / 重命名 / 导出 / fork 列表", async () => {
     const { channel, feed, writes } = createMemoryChannel();
     const client = new RpcClient(channel, { clock: createFakeClock().clock });

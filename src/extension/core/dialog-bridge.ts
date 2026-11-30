@@ -39,6 +39,8 @@ export interface DialogBridgePorts {
   loadProposal?(toolCallId: string): Promise<ProposalSummary | null>;
   /** 提案摘要已附着到队首时回调（宿主可自动打开 diff 面板）。 */
   onProposalAttached?(id: string): void;
+  /** 该会话是否是当前活跃会话；非活跃时阻塞请求直接取消，避免 pi 永久挂起。 */
+  isActive?(): boolean;
   /** 诊断日志（`setTitle` 等单向方法的落点）。 */
   log(line: string): void;
   /** 无 timeout 的请求在此毫秒后主动取消；0 表示一直等。 */
@@ -74,6 +76,12 @@ export class DialogBridge {
       case "select":
       case "input":
       case "editor":
+        if (this.ports.isActive && !this.ports.isActive()) {
+          // 后台会话的交互没有可渲染的界面，必须立即回包，否则 pi 会一直等。
+          this.ports.sendResponse(wire.id, { cancelled: true });
+          this.ports.log(`[extension-ui] 后台会话的 ${wire.method} 已自动取消`);
+          return;
+        }
         this.enqueue(wire);
         return;
       case "notify":

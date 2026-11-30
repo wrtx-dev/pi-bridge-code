@@ -67,7 +67,9 @@ export function renderSettingsPanelHtml(options: SettingsPanelHtmlOptions): stri
             (field) => `<div class="row">
               <span class="label" title="${escapeHtml(field.key)}">${escapeHtml(field.key)}</span>
               <div class="control">${renderControl(field, locale)}</div>
-              ${field.layer === "C" || field.layer === "L2"
+              ${!
+
+field.readOnly
                 ? `<button class="save" data-save="${escapeHtml(field.key)}">${escapeHtml(t(locale, "settings.save"))}</button>`
                 : `<span class="layer">${field.layer}</span>`}
             </div>`,

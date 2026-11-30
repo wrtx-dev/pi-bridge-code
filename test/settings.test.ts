@@ -16,6 +16,7 @@ describe("settings schema", () => {
     const groups = buildSettingsGroups(
       reader({ editApproval: "auto", showThinking: false, executablePath: "/opt/pi", enabledModels: ["a", "b"] }),
       "zh-CN",
+      { steering: "all", followUp: "one-at-a-time" },
     );
     const all = groups.flatMap((group) => group.fields);
 
@@ -23,9 +24,13 @@ describe("settings schema", () => {
       "审批与安全 (C)",
       "交互与上下文 (C)",
       "启动参数 (L2 · 需重启 pi)",
+      "队列模式 (L1 · 即时生效)",
       "运行时 (L1 · 在输入区切换)",
       "pi settings.json (L3 · 只读)",
     ]);
+    const modes = groups.find((group) => group.title.startsWith("队列模式"))?.fields ?? [];
+    expect(modes.map((field) => field.key)).toEqual(["steeringMode", "followUpMode"]);
+    expect(modes[0]?.value).toBe("all");
     expect(all.find((field) => field.key === "editApproval")?.value).toBe("auto");
     expect(all.find((field) => field.key === "showThinking")?.value).toBe(false);
     expect(all.find((field) => field.key === "executablePath")?.value).toBe("/opt/pi");
@@ -45,6 +50,7 @@ describe("settings schema", () => {
     expect(writable.has("editApproval")).toBe(true);
     expect(writable.has("executablePath")).toBe(true);
     expect(writable.has("l1Note")).toBe(false);
+    expect(writable.has("steeringMode")).toBe(false);
     expect(writable.has("piSettings")).toBe(false);
   });
 });

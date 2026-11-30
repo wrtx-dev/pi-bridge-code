@@ -233,6 +233,8 @@ export interface ChatState {
   trusted: boolean;
   /** 自动重试中；null 表示没有重试。 */
   retry: RetryState | null;
+  /** L1 队列模式（get_state / set_*_mode）。 */
+  modes: { steering: "all" | "one-at-a-time"; followUp: "all" | "one-at-a-time" };
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
@@ -304,6 +306,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     git: { isRepo: null, revertableFiles: 0 },
     trusted: true,
     retry: null,
+    modes: { steering: "one-at-a-time", followUp: "one-at-a-time" },
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",

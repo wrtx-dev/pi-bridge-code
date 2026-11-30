@@ -34,16 +34,34 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
   private pendingOps: TranscriptOp[] = [];
   private stateDirty = true;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
-  private readonly unsubscribe: () => void;
+  private unsubscribe: () => void;
   private readonly disposables: vscode.Disposable[] = [];
+  private vm: SessionViewModel;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly vm: SessionViewModel,
+    vm: SessionViewModel,
     private readonly handlers: SidebarHandlers,
     private readonly log: (line: string) => void,
   ) {
-    this.unsubscribe = this.vm.onChange((change) => {
+    this.vm = vm;
+    this.unsubscribe = this.subscribeVm();
+  }
+
+  /** 切换到另一个会话的 VM（多会话 LRU 切换时由宿主调用）。 */
+  setViewModel(vm: SessionViewModel): void {
+    if (this.vm === vm) return;
+    this.unsubscribe();
+    this.vm = vm;
+    this.unsubscribe = this.subscribeVm();
+    this.pendingOps = [];
+    this.stateDirty = true;
+    this.postSnapshot();
+  }
+
+  /** 订阅当前 VM 的增量补丁，并按帧合并。 */
+  private subscribeVm(): () => void {
+    return this.vm.onChange((change) => {
       for (const op of change.ops) {
         // reset 会作废之前的增量，直接丢掉前面的补丁。
         if (op.kind === "reset") this.pendingOps = [];

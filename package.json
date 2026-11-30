@@ -316,6 +316,19 @@
           "type": "string",
           "default": "",
           "markdownDescription": "传给 pi 的 `--session-dir`（空则用 pi 的 `sessionDir` 设置或 `~/.pi/agent/sessions`）。"
+        },
+        "piBridge.maxIdleProcesses": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 10,
+          "markdownDescription": "后台会话进程上限；切换会话超过上限时按 LRU 回收最久未用的会话。"
+        },
+        "piBridge.idleTimeoutMs": {
+          "type": "number",
+          "default": 600000,
+          "minimum": 0,
+          "markdownDescription": "后台会话空闲回收阈值（毫秒）。`0` 表示不按空闲回收。"
         }
       }
     },

@@ -58,6 +58,8 @@ export interface SessionDeps {
   extraEnv?: Record<string, string>;
   /** 读取 guard 提案摘要（写盘审批卡片用）。 */
   loadProposal?: (toolCallId: string) => Promise<ProposalSummary | null>;
+  /** 当前会话是否是活跃会话（后台会话的阻塞交互直接取消）。 */
+  isActive?: () => boolean;
   /** 提案附着后回调（宿主按设置自动打开 diff 面板）。 */
   onProposalAttached?: (id: string) => void;
   /** 工具结束回调：宿主用来标注审批结果与 auto 模式的撤销记录。 */
@@ -523,6 +525,30 @@ export class PiSession {
     await this.refreshStats(true);
   }
 
+  /** 设置 steering 队列模式（L1，立即生效）。 */
+  async setSteeringMode(mode: "all" | "one-at-a-time"): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      await client.setSteeringMode(mode);
+      this.deps.vm.setModes({ ...this.deps.vm.getState().modes, steering: mode });
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /** 设置 follow-up 队列模式（L1，立即生效）。 */
+  async setFollowUpMode(mode: "all" | "one-at-a-time"): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      await client.setFollowUpMode(mode);
+      this.deps.vm.setModes({ ...this.deps.vm.getState().modes, followUp: mode });
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
   /** 停止自动重试（重试条上的按钮）。 */
   async abortRetry(): Promise<void> {
     const client = this.client;
@@ -577,6 +603,11 @@ export class PiSession {
     }
   }
 
+  /** 切换到后台时取消所有挂起的阻塞交互（回包给 pi，避免挂死）。 */
+  cancelDialogs(): void {
+    this.dialogs?.cancelAll(false);
+  }
+
   /** 释放：清定时器 → 拒绝挂起命令 → 优雅关停子进程。可重入。 */
   async dispose(): Promise<void> {
     if (this.disposed) return;
@@ -604,6 +635,7 @@ export class PiSession {
       openEditor: (request) => this.deps.openEditorDialog?.(request),
       loadProposal: (toolCallId) => this.deps.loadProposal?.(toolCallId) ?? Promise.resolve(null),
       onProposalAttached: (id) => this.deps.onProposalAttached?.(id),
+      isActive: () => this.deps.isActive?.() ?? true,
       log: (line) => this.deps.log(line),
       dialogTimeoutMs: this.deps.getDialogTimeoutMs(),
       noticesInStream: this.deps.getNoticesInStream(),
@@ -627,6 +659,10 @@ export class PiSession {
     vm.setCounts({
       messages: typeof state.messageCount === "number" ? state.messageCount : 0,
       pending: typeof state.pendingMessageCount === "number" ? state.pendingMessageCount : 0,
+    });
+    vm.setModes({
+      steering: state.steeringMode === "all" ? "all" : "one-at-a-time",
+      followUp: state.followUpMode === "all" ? "all" : "one-at-a-time",
     });
     vm.setModel(toModelInfo(state.model));
     vm.setThinking(
