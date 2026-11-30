@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatContextUsage,
   formatCost,
   formatDuration,
   formatPercent,
@@ -39,6 +40,14 @@ describe("format（status-surfaces.md §4）", () => {
     expect(formatDuration(840)).toBe("840ms");
     expect(formatDuration(1800)).toBe("1.8s");
     expect(formatDuration(undefined)).toBe("—");
+  });
+
+  it("上下文用量：used/window，缺失显示 —", () => {
+    expect(formatContextUsage(205_000, 1_000_000)).toBe("205k/1M");
+    expect(formatContextUsage(1000, 200_000)).toBe("1k/200k");
+    expect(formatContextUsage(null, 1_000_000)).toBe("—/1M");
+    expect(formatContextUsage(205_000, 0)).toBe("205k");
+    expect(formatContextUsage(null, null)).toBe("—");
   });
 
   it("相对时间：刚刚 / 分钟 / 小时 / 天 / 日期", () => {

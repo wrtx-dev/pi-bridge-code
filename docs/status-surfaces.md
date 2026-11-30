@@ -27,7 +27,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 7 | 消息数 / 待处理数 | `get_state.messageCount` / `pendingMessageCount` | 握手、`agent_settled` | 状态抽屉；历史列表行 | 显示 `—` |
 | 8 | token 汇总（`input` `output` `cacheRead` `cacheWrite` `total`） | `get_session_stats.tokens` | `agent_settled` + 2s 节流 | 状态行 tooltip、状态抽屉明细 | 未产生用量时不显示 |
 | 9 | 费用 | `get_session_stats.cost` | 同上 | 状态行（`$0.07`，两位小数） | `—` |
-| 10 | 上下文占用（`tokens` `contextWindow` `percent`） | `get_session_stats.contextUsage` | 同上 | 头部环形 + 状态行百分比；≥80% 转警告色并在压缩条预告 | 压缩后可能为 `null` → 显示 `—`，不得显示 0% |
+| 10 | 上下文占用（`tokens` `contextWindow` `percent`） | `get_session_stats.contextUsage` | 同上 | **输入框下方状态行**：环形图标 + `used/window`（`205k/1M`）；≥70% 警告、≥90% 危险色，tooltip 显示百分比 | 压缩后可能为 `null` → `—/1M`，不得显示 0% |
 | 11 | 单条消息用量 | `message_end.message.usage` | 消息落定 | 助手消息脚注（悬停显示 input/output/cache） | 不显示 |
 | 12 | 工具耗时 | `tool_execution_end.durationMs` | 工具结束 | 工具卡片右侧（`1.8s`） | 未执行时显示 `—` |
 | 13 | 工具调用 / 结果数 | `get_session_stats.toolCalls` / `toolResults` | `agent_settled` | 状态抽屉 | `—` |
@@ -83,7 +83,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 
 | 呈现位置 | 原型 |
 | --- | --- |
-| 输入区动作行（模型/thinking）、头部状态点、状态行 | `chat-main.*.svg` ①⑥⑧ |
+| 输入区动作行（模型/thinking）、输入框下方状态行（上下文图标 + used/window）、头部状态点 | `chat-main.*.svg` ①⑥⑧ |
 | 队列条、压缩条、重试条 | `chat-main.*.svg` ⑤（队列）、折叠分隔条 |
 | 状态抽屉、扩展对话框队列、widget 行、通知 | `extension-ui.*.svg` |
 | 待审批徽标、审批状态 | `chat-main.*.svg` ③、`diff-review.*.svg` ② |

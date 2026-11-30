@@ -909,6 +909,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.contextUsage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.contextIcon {
+  flex: 0 0 auto;
+  color: currentColor;
+}
+
 .statusToggle {
   margin-left: auto;
 }

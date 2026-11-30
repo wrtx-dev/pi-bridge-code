@@ -3,7 +3,7 @@
  * 数字来自 `get_session_stats`，由宿主节流刷新；组件只格式化，不计算。
  */
 import type { ReactNode } from "react";
-import { formatCost, formatPercent, formatTokens } from "../../shared/format";
+import { formatContextUsage, formatCost, formatPercent, formatTokens } from "../../shared/format";
 import { useT } from "../i18n";
 import { postToHost } from "../bridge";
 import { useAppStore } from "../state/store";
@@ -21,12 +21,39 @@ export function StatusLine(): ReactNode {
   const percent = stats?.context?.percent ?? null;
   const percentClass =
     percent !== null && percent >= 90 ? styles.statusDanger : percent !== null && percent >= 70 ? styles.statusWarn : "";
+  const used = stats?.context?.tokens ?? null;
+  const window = stats?.context?.contextWindow ?? null;
+  // 圆环按百分比画；没有百分比时只画底环。
+  const circumference = 2 * Math.PI * 5;
+  const dash = percent === null ? 0 : (Math.max(0, Math.min(100, percent)) / 100) * circumference;
 
   return (
     <div className={styles.statusLine}>
+      <span
+        className={cx(styles.contextUsage, percentClass)}
+        title={t("status.context", { value: formatPercent(percent) })}
+        aria-label={t("status.context", { value: formatContextUsage(used, window) })}
+      >
+        <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden="true" className={styles.contextIcon}>
+          <circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" />
+          {dash > 0 ? (
+            <circle
+              cx="7"
+              cy="7"
+              r="5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeDasharray={`${dash} ${circumference}`}
+              transform="rotate(-90 7 7)"
+            />
+          ) : null}
+        </svg>
+        <span className="tabular-nums">{formatContextUsage(used, window)}</span>
+      </span>
       {stats ? (
         <>
-          <span className={cx(percentClass)}>{t("status.context", { value: formatPercent(percent) })}</span>
           <span>{formatCost(stats.cost)}</span>
           <span>{t("status.tokens", { value: formatTokens(stats.tokens.total) })}</span>
         </>

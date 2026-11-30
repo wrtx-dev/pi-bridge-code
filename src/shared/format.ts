@@ -19,6 +19,20 @@ export function formatCost(value: number | null | undefined): string {
   return `$${value.toFixed(2)}`;
 }
 
+/**
+ * 上下文用量（输入框下方的图标旁）：`205k/1M`；缺失侧显示 `—`。
+ */
+export function formatContextUsage(
+  used: number | null | undefined,
+  window: number | null | undefined,
+): string {
+  const hasUsed = typeof used === "number" && Number.isFinite(used);
+  const hasWindow = typeof window === "number" && Number.isFinite(window) && window > 0;
+  if (!hasUsed && !hasWindow) return "—";
+  if (!hasWindow) return formatTokens(used);
+  return `${hasUsed ? formatTokens(used) : "—"}/${formatTokens(window)}`;
+}
+
 /** 百分比：整数；缺失显示 `—`（压缩后上下文占用为 null，不能冒充 0%）。 */
 export function formatPercent(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";

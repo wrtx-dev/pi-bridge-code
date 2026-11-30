@@ -5,7 +5,7 @@
  * 数据全部来自 VM（status-surfaces.md）：这里不调用任何 RPC，也不自己算百分比。
  */
 import type { ReactNode } from "react";
-import { formatPercent } from "../../shared/format";
+
 import { useT } from "../i18n";
 import { postToHost } from "../bridge";
 import { useAppStore } from "../state/store";
@@ -17,8 +17,6 @@ export function Header(): ReactNode {
   const t = useT();
 
   const name = state.identity.name ?? t("header.session.untitled");
-  // stats 存在但 context 为 null（压缩后 / 无模型）时要显示 `—`，不能直接省略。
-  const percent = state.stats === null ? undefined : (state.stats.context?.percent ?? null);
   const runDot =
     state.run === "waiting-user" ? styles.waiting : state.run === "running" ? styles.running : "";
 
@@ -72,18 +70,6 @@ export function Header(): ReactNode {
       </div>
 
       <div className={styles.chips}>
-        {percent !== undefined ? (
-          <span
-            className={cx(
-              styles.chip,
-              styles.chipSubtle,
-              typeof percent === "number" && percent >= 80 ? styles.warn : "",
-            )}
-          >
-            {t("header.context", { value: formatPercent(percent) })}
-          </span>
-        ) : null}
-
         {state.run !== "idle" ? (
           <span className={styles.chip}>
             <span className={cx(styles.dot, runDot)} />

@@ -254,10 +254,6 @@ def screen_chat(p, dark):
     e.append(R(0, 36, W, 44, p["panel"]))
     e.append(T(16, 57, "登录测试修复", 13, p["fg_strong"], weight="600"))
     e.append(T(16, 72, "session 8f2a · 12 条消息", 9.5, p["dim"]))
-    e.append(C(W - 58, 55, 7, "none", p["border"], 3))
-    e.append(f'<path d="M{W - 58} 48 a7 7 0 0 1 0 14" fill="none" stroke="{p["accent"]}" '
-             f'stroke-width="3" stroke-linecap="round"/>')
-    e.append(T(W - 44, 59, "32%", 9.5, p["muted"]))
     e.append(L(0, 80, W, 80, p["hair"]))
 
     # user message
@@ -332,28 +328,34 @@ def screen_chat(p, dark):
     e.append(T(30, 646, "Tab 补全 · ↑↓ 导航 · 只插入路径，内容由 pi 展开", 9, p["dim"]))
 
     # queue bar
-    e.append(R(0, 662, W, 30, p["warn_soft"]))
-    e.append(R(0, 662, 3, 30, p["warn"]))
-    e.append(T(22, 681, "排队 1 · steer：顺便补一条过期用例", 10, p["warn"]))
-    e.append(T(372, 681, "清空", 9.5, p["warn"], "end"))
+    e.append(R(0, 650, W, 28, p["warn_soft"]))
+    e.append(R(0, 650, 3, 28, p["warn"]))
+    e.append(T(22, 668, "排队 1 · steer：顺便补一条过期用例", 10, p["warn"]))
+    e.append(T(372, 668, "清空", 9.5, p["warn"], "end"))
 
-    # status line
-    e.append(R(0, 692, W, 20, p["panel"]))
-    e.append(T(22, 705, "context 32% · $0.07 · 3.1k tok", 9.5, p["dim"]))
-    e.append(T(372, 705, "pi 1.7.0 · rpc", 9.5, p["dim"], "end"))
+    # 提示行在输入框上方（D21）
+    e.append(T(16, 694, "Enter 发送 · ⇧Enter 换行 · Esc 停止", 9.3, p["dim"]))
 
     # composer（单容器，D21）
-    composer_block(p, e, W, 712, "问点什么…")
+    composer_block(p, e, W, 700, "问点什么…")
+
+    # 输入框下方状态行：上下文图标 + used/window、费用、token
+    e.append(R(0, 834, W, 22, p["panel"]))
+    e.append(C(24, 845, 5.5, "none", p["muted"], 2))
+    e.append(f'<path d="M24 839.5 a5.5 5.5 0 0 1 0 11" fill="none" stroke="{p["accent"]}" '
+             f'stroke-width="2" stroke-linecap="round"/>')
+    e.append(T(36, 849, "205k/1M · $0.07 · 3.1k tok", 9.5, p["dim"]))
+    e.append(T(372, 849, "详情", 9.3, p["accent"], "end"))
 
     pins = [(1, "l", 58), (2, "l", 264), (3, "l", 352), (4, "l", 560),
             (5, "l", 677), (6, "l", 702), (7, "l", 732), (8, "l", 835)]
     legend = [
-        (1, "头部：会话名、上下文占用百分比，右侧为新会话、重启与设置入口"),
+        (1, "头部：会话名、运行态与动作入口（上下文用量移到输入框下方）"),
         (2, "工具卡片：read 显示折叠摘要，bash 带输出与耗时，全部来自 tool_execution_* 事件"),
         (3, "写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 tool_call 驱动"),
         (4, "@ / 补全弹层：只插入路径，文件内容交给 pi 展开"),
         (5, "队列条：steer / follow-up 分组显示，可单条清空"),
-        (6, "状态行：上下文占用、费用与 token，来自 get_session_stats"),
+        (6, "输入框下方状态行：上下文图标 + used/window（如 205k/1M）、费用与 token，来自 get_session_stats"),
         (7, "上下文 pill：文件引用、编辑器选区、剪贴板截图"),
         (8, "动作行：模型与 thinking 下拉（唯一出现位置）、停止、发送"),
     ]
@@ -394,15 +396,20 @@ def screen_chat_empty(p, dark):
     e += btn(16, 312, 154, 26, "＋ 新建会话", p, "primary", 11)
     e.append(T(184, 329, "或直接输入 / @", 10, p["dim"]))
 
-    # 输入区与聊天界面同构
+    # 提示行 + 输入区与聊天界面同构
+    e.append(T(16, 686, "Enter 发送 · ⇧Enter 换行", 9.3, p["dim"]))
     composer_block(p, e, W, 700, "描述任务，或 @ 引用文件…")
+    e.append(R(0, 834, W, 22, p["panel"]))
+    e.append(C(24, 845, 5.5, "none", p["muted"], 2))
+    e.append(T(36, 849, "—/1M · $0.00 · 0 tok", 9.5, p["dim"]))
+    e.append(T(372, 849, "详情", 9.3, p["accent"], "end"))
 
-    pins = [(1, "l", 60), (2, "l", 200), (3, "l", 324), (4, "l", 800)]
+    pins = [(1, "l", 60), (2, "l", 200), (3, "l", 324), (4, "l", 820)]
     legend = [
         (1, "头部：未命名会话、上下文不可用、新会话/重启/设置入口"),
         (2, "最近会话：按当前工作目录过滤（名称/模型/相对时间），点击直接切换"),
         (3, "「＋ 新建会话」；也可以直接在下方输入开始"),
-        (4, "输入区单容器：📎 附件、@ 文件、/ 命令、模型/thinking、发送"),
+        (4, "输入区单容器：📎 附件、@ 文件、/ 命令、模型/thinking、发送；下方是上下文图标 + used/window"),
     ]
     return W, H, e, legend, pins, ("新会话空态", "chat-empty", "侧边栏 · WebviewView", dark)
 

@@ -294,7 +294,7 @@ describe("webview App", () => {
     expect(screen.getByText("列出当前目录的文件")).toBeTruthy();
     expect(screen.getByText("bash")).toBeTruthy();
     expect(screen.getAllByText(/AGENTS\.md/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/12%/).length).toBeGreaterThan(0);
+    expect(screen.getByText("1k/200k")).toBeTruthy();
   });
 
   it("空会话显示最近会话与新建会话；可切入历史会话", async () => {
