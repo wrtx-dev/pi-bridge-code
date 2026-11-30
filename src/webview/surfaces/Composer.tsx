@@ -473,7 +473,7 @@ export function Composer(): ReactNode {
             >
               {state.thinking.available.map((level) => (
                 <option key={level} value={level}>
-                  {t("header.thinking", { level })}
+                  {level}
                 </option>
               ))}
             </select>

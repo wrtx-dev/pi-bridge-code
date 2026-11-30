@@ -17,6 +17,9 @@ coverage/
 # 旧版 dev host 把 profile 放在仓库里（已改为 ~/.pi-bridge-dev-profile）
 .dev-profile/
 
+# 本地截图（不要入库）
+/ScreenShot*.png
+
 # 编辑器 / 系统
 .DS_Store
 Thumbs.db

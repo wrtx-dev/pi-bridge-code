@@ -19,6 +19,8 @@ export interface SessionSummary {
   /** 扫描到的 assistant usage 汇总；文件过大时为 null。 */
   tokens: number | null;
   isCurrent: boolean;
+  /** 第一条用户消息摘要（无命名的会话用它做标题）。 */
+  firstUserMessage: string;
 }
 
 /** 只解析元信息；单文件超过该大小只读头部，不算 token。 */
@@ -31,6 +33,7 @@ interface ParsedSession {
   model: string;
   messages: number;
   tokens: number | null;
+  firstUserMessage: string;
 }
 
 /**
@@ -46,6 +49,7 @@ export function parseSessionFile(content: string, complete = true): ParsedSessio
   let model = "";
   let messages = 0;
   let tokens = 0;
+  let firstUserMessage = "";
 
   for (const line of content.split("\n")) {
     if (line.trim().length === 0) continue;
@@ -68,7 +72,25 @@ export function parseSessionFile(content: string, complete = true): ParsedSessio
 
     const message = typeof entry.message === "object" && entry.message !== null ? (entry.message as Record<string, unknown>) : null;
     if (!message) continue;
-    if (message.role === "user") messages += 1;
+    if (message.role === "user") {
+      messages += 1;
+      if (firstUserMessage.length === 0 && typeof message.content !== "undefined") {
+        const content = message.content;
+        const text =
+          typeof content === "string"
+            ? content
+            : Array.isArray(content)
+              ? content
+                  .map((block) => {
+                    const item = typeof block === "object" && block !== null ? (block as Record<string, unknown>) : null;
+                    return item && item.type === "text" && typeof item.text === "string" ? item.text : "";
+                  })
+                  .filter(Boolean)
+                  .join(" ")
+              : "";
+        firstUserMessage = text.replace(/\s+/g, " ").trim().slice(0, 80);
+      }
+    }
     if (message.role === "assistant") {
       messages += 1;
       if (typeof message.model === "string" && message.model.length > 0) model = message.model;
@@ -77,7 +99,7 @@ export function parseSessionFile(content: string, complete = true): ParsedSessio
     }
   }
 
-  return { id, cwd, name, model, messages, tokens: complete ? tokens : null };
+  return { id, cwd, name, model, messages, tokens: complete ? tokens : null, firstUserMessage };
 }
 
 /** 列出最近会话；按 mtime 倒序，最多 `limit` 条。 */
@@ -137,6 +159,7 @@ export async function listSessions(options: {
       messages: parsed.messages,
       tokens: parsed.tokens,
       isCurrent: options.currentFile === candidate.file,
+      firstUserMessage: parsed.firstUserMessage,
     });
   }
   return summaries;

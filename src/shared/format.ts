@@ -32,6 +32,37 @@ export function formatDuration(ms: number | null | undefined): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
+/**
+ * 相对时间（status-surfaces.md §4）：刚刚 / N 分钟前 / N 小时前 / N 天前，>7 天显示日期。
+ */
+export function formatRelativeTime(
+  timestamp: number,
+  locale: "zh-CN" | "en",
+  now: number = Date.now(),
+): string {
+  const diff = Math.max(0, now - timestamp);
+  const minute = 60_000;
+  const hour = 60 * minute;
+  const day = 24 * hour;
+
+  const text = (key: "time.justNow" | "time.minutesAgo" | "time.hoursAgo" | "time.daysAgo", count?: number): string => {
+    const dict: Record<string, { "zh-CN": string; en: string }> = {
+      "time.justNow": { "zh-CN": "刚刚", en: "just now" },
+      "time.minutesAgo": { "zh-CN": "{count} 分钟前", en: "{count}m ago" },
+      "time.hoursAgo": { "zh-CN": "{count} 小时前", en: "{count}h ago" },
+      "time.daysAgo": { "zh-CN": "{count} 天前", en: "{count}d ago" },
+    };
+    const template = dict[key]?.[locale] ?? "";
+    return template.replace("{count}", String(count ?? ""));
+  };
+
+  if (diff < minute) return text("time.justNow");
+  if (diff < hour) return text("time.minutesAgo", Math.floor(diff / minute));
+  if (diff < day) return text("time.hoursAgo", Math.floor(diff / hour));
+  if (diff < 7 * day) return text("time.daysAgo", Math.floor(diff / day));
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
 /** 文本截断：保留前 `limit` 个码点，超出时加标记（工具输出 200KB 上限）。 */
 export function truncateText(text: string, limit: number): { text: string; truncated: boolean } {
   if (text.length <= limit) return { text, truncated: false };

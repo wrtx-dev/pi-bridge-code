@@ -94,6 +94,12 @@
   white-space: nowrap;
 }
 
+.chipSubtle {
+  background: transparent;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-descriptionForeground));
+  color: var(--vscode-descriptionForeground);
+}
+
 .chip.warn {
   background: var(--vscode-inputValidation-warningBackground);
   color: var(--vscode-inputValidation-warningForeground, var(--vscode-foreground));
@@ -197,6 +203,8 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: 240px;
+  overflow-y: auto;
 }
 
 .recentHeader {
@@ -1024,6 +1032,15 @@
   display: flex;
   align-items: center;
   gap: 3px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+/* 400px 侧边栏里必须给发送按钮留位置：下拉收窄并允许省略。 */
+.composerToolbar .select {
+  flex: 0 1 auto;
+  min-width: 56px;
+  max-width: 104px;
 }
 
 .composerIconButton {

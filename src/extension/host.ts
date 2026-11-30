@@ -27,7 +27,7 @@ import { readProposal, readProposalDetail } from "./core/approvals";
 import { selectLruVictims } from "./core/lru";
 import { listSessions } from "./core/session-index";
 import { computeDiff } from "./core/diff";
-import { formatTokens } from "../shared/format";
+import { formatRelativeTime, formatTokens } from "../shared/format";
 import { cleanUntracked, isGitRepo, isTracked, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
@@ -557,8 +557,8 @@ export class PiBridgeHost implements vscode.Disposable {
       treeTruncated: tree.truncated,
       sessions: sessions.map((item) => ({
         file: item.file,
-        label: item.name || (item.cwd ? basename(item.cwd) : item.id),
-        meta: `${item.model || "—"} · ${item.tokens === null ? "—" : formatTokens(item.tokens)} · ${new Date(item.modifiedAt).toLocaleString()}`,
+        label: item.name || item.firstUserMessage || (item.cwd ? basename(item.cwd) : item.id),
+        meta: `${item.model || "—"} · ${item.tokens === null ? "—" : formatTokens(item.tokens)} · ${formatRelativeTime(item.modifiedAt, state.locale)}`,
         current: item.isCurrent,
       })),
     };
@@ -982,8 +982,8 @@ export class PiBridgeHost implements vscode.Disposable {
         .slice(0, 5)
         .map((item) => ({
           file: item.file,
-          label: item.name || (item.cwd ? basename(item.cwd) : item.id),
-          meta: `${item.model || "—"} · ${new Date(item.modifiedAt).toLocaleString()}`,
+          label: item.name || item.firstUserMessage || (item.cwd ? basename(item.cwd) : item.id),
+          meta: `${item.model || "—"} · ${formatRelativeTime(item.modifiedAt, this.vm.getState().locale)}`,
         })),
     );
   }

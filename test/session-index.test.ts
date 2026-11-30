@@ -50,6 +50,7 @@ describe("parseSessionFile", () => {
       model: "test-model",
       messages: 2,
       tokens: 1200,
+      firstUserMessage: "hi",
     });
   });
 

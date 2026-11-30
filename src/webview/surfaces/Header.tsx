@@ -73,7 +73,13 @@ export function Header(): ReactNode {
 
       <div className={styles.chips}>
         {percent !== undefined ? (
-          <span className={cx(styles.chip, typeof percent === "number" && percent >= 80 ? styles.warn : "")}>
+          <span
+            className={cx(
+              styles.chip,
+              styles.chipSubtle,
+              typeof percent === "number" && percent >= 80 ? styles.warn : "",
+            )}
+          >
             {t("header.context", { value: formatPercent(percent) })}
           </span>
         ) : null}

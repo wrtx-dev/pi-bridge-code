@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatCost, formatDuration, formatPercent, formatTokens, truncateText } from "../src/shared/format";
+import {
+  formatCost,
+  formatDuration,
+  formatPercent,
+  formatRelativeTime,
+  formatTokens,
+  truncateText,
+} from "../src/shared/format";
 import { diffMessages } from "../src/extension/core/projector";
 import type { MessageNode } from "../src/shared/protocol";
 
@@ -32,6 +39,15 @@ describe("format（status-surfaces.md §4）", () => {
     expect(formatDuration(840)).toBe("840ms");
     expect(formatDuration(1800)).toBe("1.8s");
     expect(formatDuration(undefined)).toBe("—");
+  });
+
+  it("相对时间：刚刚 / 分钟 / 小时 / 天 / 日期", () => {
+    const now = Date.UTC(2026, 0, 10, 12, 0, 0);
+    expect(formatRelativeTime(now - 10_000, "zh-CN", now)).toBe("刚刚");
+    expect(formatRelativeTime(now - 5 * 60_000, "zh-CN", now)).toBe("5 分钟前");
+    expect(formatRelativeTime(now - 3 * 3_600_000, "en", now)).toBe("3h ago");
+    expect(formatRelativeTime(now - 2 * 86_400_000, "zh-CN", now)).toBe("2 天前");
+    expect(formatRelativeTime(now - 30 * 86_400_000, "zh-CN", now)).toBe("2025-12-11");
   });
 
   it("截断保留前 N 个字符并给出标记", () => {
