@@ -84,7 +84,8 @@
 
 | 项 | 要求 |
 | --- | --- |
-| 发布者 | 在 Marketplace 注册 publisher，`package.json` 的 `publisher` 字段与之完全一致（扩展 ID 由 `publisher.name` 组成） |
+| 发布者 | 在 Marketplace 注册 publisher，`package.json` 的 `publisher` 字段与之完全一致；扩展 ID 形如 `<publisher>.pi-bridge` |
+| 名称 | `name` 必须是 `pi-bridge`（不是仓库目录名），`displayName` 必须是 `Pi Bridge`（不翻译、不改大小写，见 `AGENTS.md §1.1`） |
 | 凭据 | Azure DevOps PAT（Marketplace 权限），通过 `VSCE_PAT` 环境变量注入；**永不写入仓库、日志、CI 配置文件** |
 | 清单 | `name` `displayName` `description` `version` `publisher` `engines.vscode` `icon` `categories` `repository` `license` 全部填写 |
 | 图标 | `assets/icon-128.png`（≥128×128，PNG） |

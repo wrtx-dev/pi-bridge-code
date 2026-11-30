@@ -11,7 +11,7 @@
 
 ### 交付物
 
-- 扩展骨架：`package.json`（view container + webview view + 命令）、esbuild + Vite 构建、tsconfig 三份。
+- 扩展骨架：`package.json`（`name: pi-bridge`、`displayName: Pi Bridge`、view container + webview view + 命令）、esbuild + Vite 构建、tsconfig 三份。
 - `rpc/framing.ts`、`rpc/records.ts`、`rpc/client.ts`、`rpc/supervisor.ts`。
 - 侧边栏 webview：头部（会话名/模型）、消息流（用户/助手/思考折叠/代码块）、工具卡片（只读）、输入框、停止按钮。
 - `transcript.ts` 归约器 + 流式渲染节流。
@@ -22,6 +22,7 @@
 ### 验收标准
 
 - [ ] `npm run typecheck && npm run lint && npm run test && npm run build` 全绿。
+- [ ] `package.json` 命名符合 `AGENTS.md §1.1`：`name` = `pi-bridge`、`displayName` = `Pi Bridge`、命令与配置全部 `piBridge.` 前缀、视图容器 id 为 `piBridge`。
 - [ ] 在干净环境（无 pi）打开侧边栏 → 显示引导页与安装命令，不出现红色异常栈。
 - [ ] 安装 pi 后点击「重新检测」→ 进入可用状态，头部显示真实模型名。
 - [ ] 发送 “列出当前目录的文件” → 文本逐字流式出现，`bash`/`ls` 工具卡片在对应位置出现并显示输出。

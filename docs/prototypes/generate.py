@@ -213,7 +213,7 @@ def pin(n, x, y, p, r=9.5):
 def titlebar(p, w):
     return [R(0, 0, w, 36, p["frame"]), L(0, 36, w, 36, p["hair"]),
             C(14, 18, 4, p["accent"]),
-            T(24, 22, "PI BRIDGE", 10.5, p["fg"], weight="700", ls="1.4")]
+            T(24, 22, "Pi Bridge", 11.5, p["fg"], weight="700", ls="0.4")]
 
 
 # ----------------------------------------------------------------------------- screen 1

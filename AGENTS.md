@@ -22,6 +22,23 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 技术栈：TypeScript + React + Vite（webview）+ esbuild（extension host）+ Zustand + Vitest。
 当前阶段：**设计与骨架阶段**，代码尚未落地。进度见 `docs/roadmap.md`。
 
+### 1.1 命名（唯一真源）
+
+产品的名字就是 **Pi Bridge**，没有别名、不做翻译、不改大小写。
+
+| 用途 | 值 | 说明 |
+| --- | --- | --- |
+| 产品名 / `displayName` | `Pi Bridge` | 任何语言下都是这个写法；不要 `PiBridge`、`Pi-Bridge`、`pi bridge` |
+| 扩展 `name`（`package.json`） | `pi-bridge` | 小写连字符；扩展 ID = `<publisher>.pi-bridge` |
+| 命令 / 配置前缀 | `piBridge.` | 如 `piBridge.openChat`、`piBridge.executablePath` |
+| 视图容器 / 视图 id | `piBridge` / `piBridge.chat` | 供 `viewsContainers`、`views` 引用 |
+| 注入 pi 的守卫扩展 | `pi-bridge-guard` | 产物 `dist/pi-guard.js`，进程内不可见 |
+| 输出通道 | `Pi Bridge`、`Pi Bridge (pi)` | 后者承接 pi 的 stderr |
+| 仓库 / 根目录 | `pi-bridge-code` | **只是仓库名，不是扩展名**；`package.json` 的 `name` 不能写它 |
+| 原型与文档里的品牌字标 | `Pi Bridge` | 侧边栏头部、README、市场页一致 |
+
+> 提交信息、文案、注释里提到产品一律写 `Pi Bridge`。看到 `PI BRIDGE`、`pi-bridge` 作为**产品名**使用，即为错误（作为 `name` 字段、目录名、npm 包名时除外）。
+
 ---
 
 ## 2. 红线（不可协商，违反即打回）
@@ -79,6 +96,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D16 | **状态信息清单化**：同一数据只有一个权威呈现位置 | 两处各算一遍必然不同步 | `docs/status-surfaces.md` |
 | D17 | 许可证 **MIT**（与 pi 一致） | 与上游生态一致，降低采用门槛 | `LICENSE` |
 | D18 | **架构按注册表 + 端口分层组件化**：工具渲染器/命令/上下文/界面面/状态/设置全部经注册表接入，核心服务只依赖端口接口 | 新增能力不改核心；pi 升级只动 Normalizer；单测可替换实现 | `docs/architecture.md §11` |
+| D19 | **产品名固定为 `Pi Bridge`**（不翻译、不改大小写），扩展 `name` 为 `pi-bridge`，扩展 ID 为 `<publisher>.pi-bridge` | 名字是最便宜的接口；一旦在市场、文档、代码里出现三种写法就再也收不回来 | 本文 §1.1 |
 
 ---
 
