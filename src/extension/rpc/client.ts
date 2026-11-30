@@ -80,6 +80,27 @@ export interface PromptData {
   disposition?: unknown;
 }
 
+/** `prompt.images` 的载荷（pi 的 ImageContent）。 */
+export interface ImagePayload {
+  type: "image";
+  data: string;
+  mimeType: string;
+}
+
+/** `cycle_model` 的 data；只有一个模型时 pi 返回 null。 */
+export interface CycleModelData {
+  model?: unknown;
+  thinkingLevel?: unknown;
+  isScoped?: unknown;
+}
+
+/** `compact` 的 data。 */
+export interface CompactData {
+  tokensBefore?: unknown;
+  estimatedTokensAfter?: unknown;
+  summary?: unknown;
+}
+
 /** 命令超时表（docs/rpc-adapter.md §8）：读 10s，写 30s，abort 60s，prompt 不设超时。 */
 const READ_COMMANDS = new Set([
   "get_state",
@@ -269,8 +290,39 @@ export class RpcClient {
     );
   }
 
-  prompt(message: string): Promise<PromptData> {
-    return this.request<PromptData>("prompt", { message });
+  prompt(message: string, images: readonly ImagePayload[] = []): Promise<PromptData> {
+    return this.request<PromptData>("prompt", images.length > 0 ? { message, images } : { message });
+  }
+
+  steer(message: string, images: readonly ImagePayload[] = []): Promise<PromptData> {
+    return this.request<PromptData>("steer", images.length > 0 ? { message, images } : { message });
+  }
+
+  followUp(message: string, images: readonly ImagePayload[] = []): Promise<PromptData> {
+    return this.request<PromptData>("follow_up", images.length > 0 ? { message, images } : { message });
+  }
+
+  setModel(provider: string, modelId: string): Promise<unknown> {
+    return this.request("set_model", { provider, modelId });
+  }
+
+  setThinkingLevel(level: ThinkingLevel): Promise<void> {
+    return this.request("set_thinking_level", { level }).then(() => undefined);
+  }
+
+  cycleModel(): Promise<CycleModelData | null> {
+    return this.request<CycleModelData | null>("cycle_model");
+  }
+
+  cycleThinking(): Promise<{ level?: unknown } | null> {
+    return this.request<{ level?: unknown } | null>("cycle_thinking_level");
+  }
+
+  compact(customInstructions?: string): Promise<CompactData> {
+    return this.request<CompactData>(
+      "compact",
+      customInstructions && customInstructions.trim() ? { customInstructions } : {},
+    );
   }
 
   abort(): Promise<void> {

@@ -104,6 +104,11 @@ export const workspace = {
     };
   },
   onDidChangeConfiguration: () => disposable(),
+  onDidCreateFiles: () => disposable(),
+  onDidDeleteFiles: () => disposable(),
+  onDidRenameFiles: () => disposable(),
+  findFiles: async () => [],
+  asRelativePath: (uri: unknown) => String(uri),
 };
 
 export const env = { language: "zh-cn" };

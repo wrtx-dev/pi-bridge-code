@@ -49,6 +49,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
         getNoticesInStream: () => true,
+        onLocalNewSession: () => undefined,
       });
 
       try {
@@ -74,6 +75,50 @@ describe.skipIf(!LIVE)("live pi session", () => {
   );
 
   it(
+    "切换模型与 thinking 立即生效",
+    async () => {
+      const probe = await resolvePiExecutable({});
+      if (!probe) return;
+
+      const vm = new SessionViewModel("zh-CN");
+      const session = new PiSession({
+        vm,
+        executable: probe.path,
+        cwd: process.cwd(),
+        args: ["--mode", "rpc", "--no-session"],
+        getLocale: () => "zh-CN",
+        log: () => undefined,
+        logPi: () => undefined,
+        notify: () => undefined,
+        onComposerText: () => undefined,
+        getDialogTimeoutMs: () => 0,
+        getNoticesInStream: () => true,
+        onLocalNewSession: () => undefined,
+      });
+
+      try {
+        expect(await session.start()).toBe(true);
+        const state = vm.getState();
+        const other = state.models.find((model) => model.id !== state.model?.id);
+        if (!other) return;
+
+        await session.setModel(other.provider, other.id);
+        expect(vm.getState().model?.id).toBe(other.id);
+
+        const levels = vm.getState().thinking.available;
+        const target = levels.find((level) => level !== vm.getState().thinking.current);
+        if (target) {
+          await session.setThinking(target);
+          expect(vm.getState().thinking.current).toBe(target);
+        }
+      } finally {
+        await session.dispose();
+      }
+    },
+    120_000,
+  );
+
+  it(
     "扩展交互：confirm / select / input / editor / notify 在真实 pi 上往返正确",
     async () => {
       const probe = await resolvePiExecutable({});
@@ -92,6 +137,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
         getNoticesInStream: () => true,
+        onLocalNewSession: () => undefined,
       });
 
       /** 跑一个子命令：等对话框 → 回包 → 等扩展通过 notify 回显它收到的值。 */

@@ -50,14 +50,18 @@
 
 ### 交付物
 
-- 上下文：`context/mentions.ts`（`@` 补全）、`selection.ts`（选区代码块）、`images.ts`（粘贴/拖拽图片）。
-- `Composer`：上下文 pill、自动增高、`/` 与 `@` 补全弹层（tab 切换）。
-- `commands/slash.ts`：`get_commands` 透传；`builtin.ts` 里的本地命令（新会话/停止/切换模型/压缩/导出）。
-- 队列：`queue_update` 渲染、steer / follow_up、`clear_queue` + `abort` 的 Esc 语义。
-- 模型与 thinking 切换控件（含 `cycle_*` 快捷键）。
-- `get_commands` / `get_available_models` / `get_available_thinking_levels` 的能力探测与禁用逻辑。
-- **扩展交互层三形态**（`rpc-adapter.md §5`、决策 D13）：内联卡 / 抽屉 / 编辑器面板；9 种方法全通；FIFO 串行、超时取消、视图隐藏不丢包。原型见 `docs/prototypes/extension-ui.*.svg`。
-- **状态面落地**（`status-surfaces.md`）：头部 chips、状态行、状态抽屉、队列/压缩/重试条、待审批与待处理计数；所有数字来自唯一权威位置。
+> 状态：输入、上下文与能力控制已落地（✅，含单测与真实 pi 冒烟）；交互层三形态与状态面仍在进行。
+
+- ✅ 上下文：`core/completions.ts`（`@` 文件补全的排序/截断）、`views/file-index.ts`（`findFiles` 索引）、
+  `core/prompt-builder.ts`（选区代码块 + 图片上限）与 webview `Composer`（粘贴/拖拽图片）。
+- ✅ `Composer`：上下文 pill、自动增高、`/` 与 `@` 补全弹层（同一弹层按触发切换，键盘 ↑↓ / Tab / Esc）。
+- ✅ `core/slash.ts`：`get_commands` 透传；本地命令 `/new` `/stop` `/compact`（导出留到 M4）。
+- ✅ 队列：`queue_update` 渲染、运行中 Enter = steer / Alt+Enter = follow-up、Esc = `clear_queue` + `abort` 并回填文本。
+- ✅ 模型与 thinking 下拉（L1 即时生效），`⌥⌘M` / `⌥⌘T` 循环快捷键（`focusedView == piBridge.chat`）。
+- ✅ `get_commands` / `get_available_models` / `get_available_thinking_levels` 的能力探测与禁用逻辑。
+- ⏳ **扩展交互层三形态**（`rpc-adapter.md §5`、决策 D13）：内联卡 / 抽屉 / 编辑器面板；9 种方法已全通（M1 的基础形态），
+  抽屉与编辑器面板的呈现升级待做。
+- ⏳ **状态面落地**（`status-surfaces.md`）：头部 chips 与状态行已就绪，状态抽屉、队列/压缩/重试条、待处理计数待补。
 
 ### 验收标准
 

@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from "react";
 import { formatPercent } from "../../shared/format";
+import type { ThinkingLevel } from "../../shared/protocol";
 import { useT } from "../i18n";
 import { postToHost } from "../bridge";
 import { useAppStore } from "../state/store";
@@ -63,11 +64,50 @@ export function Header(): ReactNode {
       </div>
 
       <div className={styles.chips}>
-        <span className={styles.chip} title={model ? `${model.provider}/${model.id}` : undefined}>
-          {model ? model.name : t("header.model.none")}
-        </span>
+        {state.models.length > 0 ? (
+          <select
+            className={styles.select}
+            aria-label="model"
+            title={model ? `${model.provider}/${model.id}` : t("header.model.none")}
+            value={model ? `${model.provider}/${model.id}` : ""}
+            onChange={(event) => {
+              const [provider = "", ...rest] = event.target.value.split("/");
+              postToHost({ kind: "set-model", provider, modelId: rest.join("/") });
+            }}
+          >
+            {model ? null : <option value="">{t("header.model.none")}</option>}
+            {state.models.map((item) => (
+              <option key={`${item.provider}/${item.id}`} value={`${item.provider}/${item.id}`}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className={styles.chip}>{model ? model.name : t("header.model.none")}</span>
+        )}
 
-        {state.thinking.current ? (
+        {state.thinking.available.length > 0 ? (
+          <select
+            className={styles.select}
+            aria-label="thinking"
+            title={
+              state.thinking.available.length <= 1
+                ? t("notice.noThinking")
+                : t("header.thinking", { level: state.thinking.current ?? "off" })
+            }
+            disabled={state.thinking.available.length <= 1}
+            value={state.thinking.current ?? state.thinking.available[0] ?? "off"}
+            onChange={(event) => {
+              postToHost({ kind: "set-thinking", level: event.target.value as ThinkingLevel });
+            }}
+          >
+            {state.thinking.available.map((level) => (
+              <option key={level} value={level}>
+                {t("header.thinking", { level })}
+              </option>
+            ))}
+          </select>
+        ) : state.thinking.current ? (
           <span className={styles.chip}>{t("header.thinking", { level: state.thinking.current })}</span>
         ) : null}
 

@@ -592,6 +592,114 @@
   color: var(--vscode-errorForeground);
 }
 
+/* ---- 输入区：pill / 补全 ---- */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 0 2px 0 6px;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--vscode-badge-background);
+  color: var(--vscode-badge-foreground);
+  font-size: 11px;
+}
+
+.pillText {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--vscode-editor-font-family);
+}
+
+.pillRemove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+.pillRemove:hover {
+  opacity: 1;
+}
+
+.completion {
+  display: flex;
+  flex-direction: column;
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background);
+}
+
+.completionItem {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 8px;
+  border: none;
+  background: transparent;
+  color: var(--vscode-foreground);
+  text-align: left;
+  cursor: pointer;
+}
+
+.completionItem.selected,
+.completionItem:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.completionLabel {
+  font-family: var(--vscode-editor-font-family);
+  font-size: 12px;
+}
+
+.completionDetail {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.imageError {
+  font-size: 11px;
+  color: var(--vscode-errorForeground);
+}
+
+.select {
+  max-width: 190px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 9px;
+  border: 1px solid var(--vscode-dropdown-border, transparent);
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+  font-size: 11px;
+  font-family: inherit;
+}
+
+.select:disabled {
+  opacity: 0.6;
+}
+
+.select:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
 /* ---- 输入区 ---- */
 .composer {
   flex: 0 0 auto;

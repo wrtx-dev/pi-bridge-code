@@ -11,6 +11,7 @@ import type {
   Locale,
   MessageNode,
   ModelInfo,
+  SlashCommandInfo,
   Notice,
   ProcessInfo,
   RunState,
@@ -160,6 +161,18 @@ export class SessionViewModel {
   /** token / 费用 / 上下文占用。 */
   setStats(stats: SessionStats | null): void {
     this.chat = { ...this.chat, stats };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 可用模型列表（右下拉数据源）。 */
+  setModels(models: ModelInfo[]): void {
+    this.chat = { ...this.chat, models };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 可用斜杠命令（本地内置 + `get_commands`）。 */
+  setCommands(commands: SlashCommandInfo[]): void {
+    this.chat = { ...this.chat, commands };
     this.emit({ ops: [], stateChanged: true });
   }
 

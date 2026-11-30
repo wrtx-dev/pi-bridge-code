@@ -4,12 +4,12 @@
  *
  * 重点不是像素，而是：消息补丁能渲染、交互按钮能回意图、引导页可操作。
  */
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
-
-const postMessage = vi.fn();
+import { detectTrigger } from "../src/webview/surfaces/Composer";
+import { postMessage } from "./setup-webview";
 
 /** 渲染 App 并注入状态/消息；返回宿主消息分发函数。 */
 async function mountWith(state: ChatState, messages: MessageNode[] = []): Promise<void> {
@@ -45,15 +45,21 @@ function readyState(overrides: Partial<ChatState> = {}): ChatState {
   };
 }
 
-beforeAll(() => {
-  vi.stubGlobal("acquireVsCodeApi", () => ({ postMessage, getState: () => undefined, setState: () => undefined }));
-});
-
 afterEach(() => {
   cleanup();
   postMessage.mockClear();
   // zustand store 是模块级的，测试之间要清掉输入框残留。
-  useAppStore.setState({ composerText: "" });
+  useAppStore.setState({ composerText: "", pills: [], completion: null });
+});
+
+describe("detectTrigger", () => {
+  it("只识别行首或空白后的 @，以及整条输入是 /token 的情况", () => {
+    expect(detectTrigger("看下 @src/a", 9)).toEqual({ kind: "file", query: "src/a", start: 3, end: 9 });
+    expect(detectTrigger("/com", 4)).toEqual({ kind: "command", query: "com", start: 0, end: 4 });
+    expect(detectTrigger("a/b 不是命令", 3)).toBeNull();
+    expect(detectTrigger("email@x.com", 11)).toBeNull();
+    expect(detectTrigger("/compact 参数", 13)).toBeNull();
+  });
 });
 
 describe("webview App", () => {
@@ -101,8 +107,95 @@ describe("webview App", () => {
     fireEvent.change(textarea, { target: { value: "你好" } });
     fireEvent.keyDown(textarea, { key: "Enter" });
 
-    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "你好" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "你好", pills: [], mode: "send" });
     expect(textarea.value).toBe("");
+  });
+
+  it("运行中 Enter 走 steer，Alt+Enter 走 followUp", async () => {
+    await mountWith(readyState({ run: "running" }));
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "换个方向" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "换个方向", pills: [], mode: "steer" });
+
+    fireEvent.change(textarea, { target: { value: "做完再看这个" } });
+    fireEvent.keyDown(textarea, { key: "Enter", altKey: true });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "做完再看这个", pills: [], mode: "followUp" });
+  });
+
+  it("运行中按 Esc 回 abort（宿主负责 clear_queue）", async () => {
+    await mountWith(readyState({ run: "running" }));
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "abort" });
+  });
+
+  it("/ 补全：请求、结果与插入", async () => {
+    await mountWith(
+      readyState({ commands: [{ name: "compact", description: "压缩上下文", source: "local" }] }),
+    );
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "/" } });
+
+    await waitFor(() => {
+      expect(postMessage.mock.calls.some(([message]) => (message as { kind?: string }).kind === "completion/request")).toBe(true);
+    });
+    const request = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; requestId?: string })
+      .find((message) => message.kind === "completion/request");
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: request?.requestId ?? "",
+            items: [{ label: "/compact", detail: "压缩上下文", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+
+    const listbox = await screen.findByRole("listbox");
+    const item = within(listbox).getByRole("option");
+    fireEvent.mouseDown(item);
+    await waitFor(() => expect(textarea.value).toBe("/compact "));
+  });
+
+  it("选区 pill 渲染、随消息发送并在发送后清空", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "composer/pill",
+            pill: {
+              id: "sel-1",
+              kind: "selection",
+              path: "src/a.ts",
+              startLine: 10,
+              endLine: 12,
+              language: "ts",
+              code: "const a = 1;",
+              label: "src/a.ts:10-12",
+            },
+          },
+        }),
+      );
+    });
+
+    expect(screen.getByText(/⧉ src\/a\.ts:10-12/)).toBeTruthy();
+
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "看看这段" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    const call = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; pills?: unknown[] })
+      .find((message) => message.kind === "prompt");
+    expect(call?.pills).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText(/⧉ src\/a\.ts/)).toBeNull());
   });
 
   it("运行中显示停止并回 abort", async () => {

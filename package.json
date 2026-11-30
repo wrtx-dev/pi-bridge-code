@@ -74,6 +74,21 @@
         "command": "piBridge.openSettings",
         "title": "打开设置",
         "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.referenceSelection",
+        "title": "引用选区",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.cycleModel",
+        "title": "循环切换模型",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.cycleThinking",
+        "title": "循环切换推理等级",
+        "category": "Pi Bridge"
       }
     ],
     "configuration": {
@@ -182,9 +197,69 @@
           ],
           "default": "auto",
           "markdownDescription": "界面语言。"
+        },
+        "piBridge.maxSelectionLines": {
+          "type": "number",
+          "default": 400,
+          "minimum": 1,
+          "maximum": 5000,
+          "markdownDescription": "「引用选区」一次最多发送的行数，超出截断并提示。"
+        },
+        "piBridge.maxPromptImages": {
+          "type": "number",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 20,
+          "markdownDescription": "单条消息的图片上限。"
+        },
+        "piBridge.streamingDefault": {
+          "type": "string",
+          "enum": [
+            "steer",
+            "followUp"
+          ],
+          "enumDescriptions": [
+            "插入引导（steer）",
+            "排队到本轮之后（follow-up）"
+          ],
+          "default": "steer",
+          "markdownDescription": "运行中按 Enter 的默认行为；Alt+Enter 使用另一种。"
         }
       }
-    }
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "piBridge.referenceSelection",
+          "when": "editorHasSelection",
+          "group": "piBridge@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "piBridge.cycleModel",
+          "when": "focusedView == piBridge.chat"
+        },
+        {
+          "command": "piBridge.cycleThinking",
+          "when": "focusedView == piBridge.chat"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "piBridge.cycleModel",
+        "key": "alt+ctrl+m",
+        "mac": "alt+cmd+m",
+        "when": "focusedView == piBridge.chat"
+      },
+      {
+        "command": "piBridge.cycleThinking",
+        "key": "alt+ctrl+t",
+        "mac": "alt+cmd+t",
+        "when": "focusedView == piBridge.chat"
+      }
+    ]
   },
   "scripts": {
     "typecheck": "tsc -b tsconfig.json && tsc -p tsconfig.test.json",

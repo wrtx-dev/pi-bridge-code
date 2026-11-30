@@ -6,11 +6,20 @@
  */
 import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
-import type { Locale, ThinkingLevel, WebviewToHost } from "../shared/protocol";
+import type {
+  ComposerPill,
+  Locale,
+  PromptMode,
+  ThinkingLevel,
+  WebviewToHost,
+} from "../shared/protocol";
+import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
+import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
+import { WorkspaceFileIndex } from "./views/file-index";
 import { createOutputs, type Outputs } from "./views/output";
 import { SidebarViewProvider } from "./views/sidebar";
 import { StatusBar } from "./views/status-bar";
@@ -24,6 +33,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly outputs: Outputs;
   private readonly statusBar: StatusBar;
   private readonly provider: SidebarViewProvider;
+  private readonly fileIndex = new WorkspaceFileIndex();
   private readonly disposables: vscode.Disposable[] = [];
   private session: PiSession | null = null;
   private startInFlight: Promise<void> | null = null;
@@ -43,6 +53,9 @@ export class PiBridgeHost implements vscode.Disposable {
       this.provider,
       { dispose: unsubscribeVm },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
+      vscode.workspace.onDidCreateFiles(() => this.fileIndex.invalidate()),
+      vscode.workspace.onDidDeleteFiles(() => this.fileIndex.invalidate()),
+      vscode.workspace.onDidRenameFiles(() => this.fileIndex.invalidate()),
     );
   }
 
@@ -88,16 +101,28 @@ export class PiBridgeHost implements vscode.Disposable {
     register("piBridge.openSettings", async () => {
       await vscode.commands.executeCommand("workbench.action.openSettings", "piBridge");
     });
+    register("piBridge.referenceSelection", () => this.referenceSelection());
+    register("piBridge.cycleModel", () => this.session?.cycleModel());
+    register("piBridge.cycleThinking", () => this.session?.cycleThinking());
   }
 
   /** webview 的意图分派；所有副作用都在宿主侧发生。 */
   private handleWebviewMessage(message: WebviewToHost): void {
     switch (message.kind) {
       case "prompt":
-        void this.session?.prompt(message.text);
+        void this.applyPrompt(message.text, message.pills, message.mode);
         return;
       case "abort":
         void this.session?.abort();
+        return;
+      case "completion/request":
+        void this.complete(message.requestId, message.completionKind, message.query);
+        return;
+      case "set-model":
+        void this.session?.setModel(message.provider, message.modelId);
+        return;
+      case "set-thinking":
+        void this.session?.setThinking(message.level);
         return;
       case "dialog/respond":
         this.session?.respondDialog(message.id, message.response);
@@ -128,6 +153,105 @@ export class PiBridgeHost implements vscode.Disposable {
       default:
         return;
     }
+  }
+
+  /**
+   * 发送消息：先执行本地斜杠命令，其余走 prompt / steer / follow_up。
+   * 选区与图片在这里组装成最终载荷（webview 不接触协议）。
+   */
+  private async applyPrompt(text: string, pills: readonly ComposerPill[], mode: PromptMode): Promise<void> {
+    const session = this.session;
+    if (!session) {
+      this.vm.addNotice("error", t(this.vm.getState().locale, "composer.disabled.crashed"));
+      return;
+    }
+
+    // 本地命令只在普通发送时生效，避免运行中被 `/stop` 之类钻空子。
+    if (mode === "send" && text.trim().startsWith("/")) {
+      if (await session.runLocalCommand(text)) return;
+    }
+
+    const built = buildPrompt(text, pills, this.promptLimits());
+    const locale = this.vm.getState().locale;
+    for (const warning of built.warnings) {
+      if (warning.reason === "selectionTruncated") {
+        this.vm.addNotice(
+          "warn",
+          t(locale, "notice.selectionTooLong", { label: warning.detail, limit: warning.limit }),
+        );
+      } else if (warning.reason === "imageTooMany") {
+        this.vm.addNotice("warn", t(locale, "notice.imageTooMany", { count: warning.limit }));
+      } else {
+        this.vm.addNotice("warn", t(locale, "notice.imageTooLarge", { name: warning.detail, mb: warning.limit }));
+      }
+    }
+    if (!built.message) return;
+
+    await session.prompt(built.message, { images: built.images, mode });
+  }
+
+  /** `/` 与 `@` 的补全：命令走缓存，文件走工作区索引。 */
+  private async complete(
+    requestId: string,
+    completionKind: "file" | "command",
+    query: string,
+  ): Promise<void> {
+    if (completionKind === "command") {
+      this.provider.post({
+        kind: "completion/result",
+        requestId,
+        items: filterCommandCandidates(this.vm.getState().commands, query, 20),
+      });
+      return;
+    }
+    this.provider.post({
+      kind: "completion/result",
+      requestId,
+      items: await this.fileIndex.search(query, 20),
+    });
+  }
+
+  /** 「引用选区」命令：读编辑器选区，变成带 path/lines 的 pill（docs/architecture.md §6.1）。 */
+  private async referenceSelection(): Promise<void> {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) {
+      this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.selectionOnly"));
+      return;
+    }
+    if (editor.selection.isEmpty) {
+      this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.selectionOnly"));
+      return;
+    }
+
+    const document = editor.document;
+    const selection = editor.selection;
+    const code = document.getText(selection);
+    const path = vscode.workspace.asRelativePath(document.uri, false);
+    const startLine = selection.start.line + 1;
+    const endLine = selection.end.line + 1;
+
+    const pill: ComposerPill = {
+      id: `selection-${Date.now()}`,
+      kind: "selection",
+      path,
+      startLine,
+      endLine,
+      language: document.languageId,
+      code,
+      label: `${path}:${startLine}-${endLine}`,
+    };
+    this.provider.post({ kind: "composer/pill", pill });
+    await vscode.commands.executeCommand("piBridge.chat.focus");
+  }
+
+  /** C 层设置里的输入限制（每次读取，改配置立即生效）。 */
+  private promptLimits(): PromptLimits {
+    const config = vscode.workspace.getConfiguration("piBridge");
+    return {
+      maxSelectionLines: config.get<number>("maxSelectionLines", 400),
+      maxImages: config.get<number>("maxPromptImages", 4),
+      maxImageBytes: 5 * 1024 * 1024,
+    };
   }
 
   /** 启动/重建会话：解析可执行文件 → 构造参数 → 交给 PiSession。 */
@@ -176,6 +300,7 @@ export class PiBridgeHost implements vscode.Disposable {
       onComposerText: (text) => this.provider.post({ kind: "composer/text", text }),
       getDialogTimeoutMs: () => vscode.workspace.getConfiguration("piBridge").get<number>("dialogTimeoutMs", 0),
       getNoticesInStream: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("extensionUiNotices", true),
+      onLocalNewSession: () => void this.newSession(),
     });
     this.session = session;
 
@@ -212,7 +337,9 @@ export class PiBridgeHost implements vscode.Disposable {
     }
     if (
       event.affectsConfiguration("piBridge.showThinking") ||
-      event.affectsConfiguration("piBridge.maxToolOutputLines")
+      event.affectsConfiguration("piBridge.maxToolOutputLines") ||
+      event.affectsConfiguration("piBridge.streamingDefault") ||
+      event.affectsConfiguration("piBridge.maxPromptImages")
     ) {
       this.vm.setSettings(this.readClientSettings());
     }
@@ -231,11 +358,13 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 读取 C 层客户端设置（立即生效，不重启 pi）。 */
-  private readClientSettings(): { showThinking: boolean; maxToolOutputLines: number } {
+  private readClientSettings(): { showThinking: boolean; maxToolOutputLines: number; streamingDefault: "steer" | "followUp"; maxPromptImages: number } {
     const config = vscode.workspace.getConfiguration("piBridge");
     return {
       showThinking: config.get<boolean>("showThinking", true),
       maxToolOutputLines: config.get<number>("maxToolOutputLines", 8),
+      streamingDefault: config.get<string>("streamingDefault", "steer") === "followUp" ? "followUp" : "steer",
+      maxPromptImages: config.get<number>("maxPromptImages", 4),
     };
   }
 

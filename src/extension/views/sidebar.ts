@@ -9,7 +9,14 @@
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import * as vscode from "vscode";
-import type { HostToWebview, TranscriptOp, WebviewToHost } from "../../shared/protocol";
+import type {
+  ComposerPill,
+  HostToWebview,
+  PromptMode,
+  ThinkingLevel,
+  TranscriptOp,
+  WebviewToHost,
+} from "../../shared/protocol";
 import type { SessionViewModel } from "../core/session-view-model";
 
 /** 合并窗口：一帧的时间，够把一轮 delta 聚成一次 postMessage。 */
@@ -159,10 +166,34 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
   switch (obj.kind) {
     case "webview/ready":
       return { kind: "webview/ready" };
-    case "prompt":
-      return typeof obj.text === "string" ? { kind: "prompt", text: obj.text } : null;
+    case "prompt": {
+      if (typeof obj.text !== "string") return null;
+      const mode: PromptMode = obj.mode === "steer" || obj.mode === "followUp" ? obj.mode : "send";
+      return { kind: "prompt", text: obj.text, pills: parsePills(obj.pills), mode };
+    }
     case "abort":
       return { kind: "abort" };
+    case "completion/request": {
+      if (typeof obj.requestId !== "string" || typeof obj.query !== "string") return null;
+      if (obj.completionKind !== "file" && obj.completionKind !== "command") return null;
+      return {
+        kind: "completion/request",
+        requestId: obj.requestId,
+        completionKind: obj.completionKind,
+        query: obj.query,
+      };
+    }
+    case "set-model": {
+      if (typeof obj.provider !== "string" || typeof obj.modelId !== "string") return null;
+      return { kind: "set-model", provider: obj.provider, modelId: obj.modelId };
+    }
+    case "set-thinking": {
+      const level = obj.level;
+      const allowed = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+      return typeof level === "string" && (allowed as readonly string[]).includes(level)
+        ? { kind: "set-thinking", level: level as ThinkingLevel }
+        : null;
+    }
     case "dialog/dismiss":
       return typeof obj.id === "string" ? { kind: "dialog/dismiss", id: obj.id } : null;
     case "dialog/respond": {
@@ -188,6 +219,57 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
     default:
       return null;
   }
+}
+
+/** 校验来自 webview 的 pill 数组；非法项直接丢弃，不让宿主拿到坏数据。 */
+function parsePills(value: unknown): ComposerPill[] {
+  if (!Array.isArray(value)) return [];
+  const pills: ComposerPill[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const pill = entry as Record<string, unknown>;
+    if (typeof pill.id !== "string") continue;
+    if (pill.kind === "selection") {
+      if (
+        typeof pill.path === "string" &&
+        typeof pill.code === "string" &&
+        typeof pill.startLine === "number" &&
+        typeof pill.endLine === "number" &&
+        typeof pill.language === "string" &&
+        typeof pill.label === "string"
+      ) {
+        pills.push({
+          id: pill.id,
+          kind: "selection",
+          path: pill.path,
+          startLine: pill.startLine,
+          endLine: pill.endLine,
+          language: pill.language,
+          code: pill.code,
+          label: pill.label,
+        });
+      }
+      continue;
+    }
+    if (pill.kind === "image") {
+      if (
+        typeof pill.mimeType === "string" &&
+        typeof pill.data === "string" &&
+        typeof pill.name === "string" &&
+        typeof pill.bytes === "number"
+      ) {
+        pills.push({
+          id: pill.id,
+          kind: "image",
+          mimeType: pill.mimeType,
+          data: pill.data,
+          name: pill.name,
+          bytes: pill.bytes,
+        });
+      }
+    }
+  }
+  return pills;
 }
 
 /** 把构建错误里的尖括号转义掉，避免破坏 HTML。 */

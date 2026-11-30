@@ -34,6 +34,18 @@ export const MESSAGES = {
   "composer.send": { en: "Send", "zh-CN": "发送" },
   "composer.stop": { en: "Stop", "zh-CN": "停止" },
   "composer.enabledHint": { en: "Enter to send · Shift+Enter for a new line", "zh-CN": "Enter 发送 · Shift+Enter 换行" },
+  "composer.runningHint": {
+    en: "Running — Enter steers · ⌥/Alt+Enter queues a follow-up · Esc stops",
+    "zh-CN": "运行中：Enter 插入引导 · ⌥/Alt+Enter 排队后续 · Esc 停止",
+  },
+  "composer.removePill": { en: "Remove context", "zh-CN": "移除上下文" },
+  "composer.imageLimit": { en: "At most {count} images per message", "zh-CN": "一条消息最多 {count} 张图片" },
+  "composer.imageTooLarge": { en: "Image over 5MB: {name}", "zh-CN": "图片超过 5MB：{name}" },
+  "composer.selectionOnly": {
+    en: "Select some code in the editor first",
+    "zh-CN": "先在编辑器里选中一段代码",
+  },
+  "composer.limitsNoticed": { en: "Some context was dropped", "zh-CN": "部分上下文未发送" },
   "composer.disabled.missing": { en: "Install pi to start", "zh-CN": "安装 pi 后即可开始" },
   "composer.disabled.connecting": { en: "Connecting to pi…", "zh-CN": "正在连接 pi…" },
   "composer.disabled.crashed": { en: "pi is not running", "zh-CN": "pi 未运行" },
@@ -86,6 +98,26 @@ export const MESSAGES = {
   "tool.output": { en: "Output", "zh-CN": "输出" },
   "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
+
+  "notice.singleModel": { en: "Only one model available", "zh-CN": "只有一个可用模型" },
+  "notice.noThinking": { en: "This model does not support reasoning levels", "zh-CN": "当前模型不支持推理等级" },
+  "notice.compacted": { en: "Context compacted", "zh-CN": "上下文已压缩" },
+  "notice.compactedTokens": {
+    en: "Context compacted: {before} → {after}",
+    "zh-CN": "上下文已压缩：{before} → {after}",
+  },
+  "notice.selectionTooLong": {
+    en: "Selection {label} is over {limit} lines and was truncated",
+    "zh-CN": "选区 {label} 超过 {limit} 行，已截断",
+  },
+  "notice.imageTooMany": {
+    en: "At most {count} images per message; extra images were ignored",
+    "zh-CN": "一条消息最多 {count} 张图片，多出的图片已忽略",
+  },
+  "notice.imageTooLarge": {
+    en: "Image {name} is over {mb}MB and was ignored",
+    "zh-CN": "图片 {name} 超过 {mb}MB，已忽略",
+  },
 
   "settings.restartNotice": {
     en: "Settings updated — restart pi to apply",

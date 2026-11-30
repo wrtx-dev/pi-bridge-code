@@ -140,6 +140,26 @@ describe("RpcClient", () => {
     await expect(promise).resolves.toEqual({ disposition: "started" });
   });
 
+  it("prompt 带图片时写入 images 字段，steer / follow_up 用各自命令", async () => {
+    const { channel, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+
+    void client.prompt("look", [{ type: "image", data: "AAAA", mimeType: "image/png" }]);
+    void client.steer("change direction");
+    void client.followUp("after this");
+
+    const commands = writes.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(commands[0]).toMatchObject({
+      type: "prompt",
+      message: "look",
+      images: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
+    });
+    expect(commands[1]).toMatchObject({ type: "steer", message: "change direction" });
+    expect(commands[2]).toMatchObject({ type: "follow_up", message: "after this" });
+    // 不带图片时不写空数组，避免协议噪音。
+    expect(commands[1]).not.toHaveProperty("images");
+  });
+
   it("扩展 UI 请求单独回调，并可按 id 回包", async () => {
     const { channel, feed, writes } = createMemoryChannel();
     const client = new RpcClient(channel, { clock: createFakeClock().clock });

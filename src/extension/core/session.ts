@@ -5,13 +5,16 @@
  * 这里只依赖 VM 与端口回调，不 import vscode，便于用内存通道做集成测试。
  */
 import { t } from "../../shared/i18n";
-import type { DialogResponse, Locale, Notice } from "../../shared/protocol";
+import { formatTokens } from "../../shared/format";
+import type { DialogResponse, Locale, Notice, PromptMode, ThinkingLevel } from "../../shared/protocol";
 import { systemClock, type ClockPort } from "../ports/clock";
 import { RpcClient } from "../rpc/client";
 import { CommandRejected, ProtocolError, TimeoutError } from "../rpc/errors";
+import type { ImagePayload } from "../rpc/client";
 import type { PiMessage } from "../rpc/records";
 import { PiSupervisor } from "../rpc/supervisor";
 import { DialogBridge, type DialogBridgePorts } from "./dialog-bridge";
+import { mergeCommands, parseSlashIntent } from "./slash";
 import { toModelInfo, toSessionStats, toStateThinkingLevel } from "./model";
 import type { SessionViewModel } from "./session-view-model";
 
@@ -38,6 +41,8 @@ export interface SessionDeps {
   getDialogTimeoutMs: () => number;
   /** 是否把 `notify` 写入会话流（getter）。 */
   getNoticesInStream: () => boolean;
+  /** 本地 `/new` 交给宿主重建会话（这里不直接 spawn）。 */
+  onLocalNewSession: () => void;
   clock?: ClockPort;
 }
 
@@ -157,8 +162,16 @@ export class PiSession {
     return true;
   }
 
-  /** 发送 prompt；运行中的排队行为由 pi 侧决定（M1 只发普通 prompt）。 */
-  async prompt(text: string): Promise<void> {
+  /**
+   * 发送消息。
+   *
+   * @param text 已组装好的 prompt 文本（含选区代码块）
+   * @param options `mode` 决定走 `prompt` / `steer` / `follow_up`；images 单独传
+   */
+  async prompt(
+    text: string,
+    options: { images?: readonly ImagePayload[]; mode?: PromptMode } = {},
+  ): Promise<void> {
     const message = text.trim();
     if (!message) return;
     const client = this.client;
@@ -166,8 +179,103 @@ export class PiSession {
       this.deps.vm.addNotice("error", t(this.deps.getLocale(), "composer.disabled.crashed"));
       return;
     }
+    const images = options.images ?? [];
     try {
-      await client.prompt(message);
+      if (options.mode === "steer") await client.steer(message, images);
+      else if (options.mode === "followUp") await client.followUp(message, images);
+      else await client.prompt(message, images);
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /** 执行本地斜杠命令（不发给 pi）；返回是否已被本地处理。 */
+  async runLocalCommand(text: string): Promise<boolean> {
+    const intent = parseSlashIntent(text);
+    if (intent.kind === "passthrough") return false;
+
+    if (intent.kind === "local") {
+      if (intent.action === "stop") await this.abort();
+      else this.deps.onLocalNewSession();
+      return true;
+    }
+
+    const client = this.client;
+    if (!client) return true;
+    try {
+      const result = await client.compact(intent.instructions);
+      const before = typeof result.tokensBefore === "number" ? result.tokensBefore : null;
+      const after = typeof result.estimatedTokensAfter === "number" ? result.estimatedTokensAfter : null;
+      const locale = this.deps.getLocale();
+      this.deps.vm.addNotice(
+        "info",
+        before !== null && after !== null
+          ? t(locale, "notice.compactedTokens", { before: formatTokens(before), after: formatTokens(after) })
+          : t(locale, "notice.compacted"),
+      );
+      await this.refreshStats(true);
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+    return true;
+  }
+
+  /** 切换模型（L1，立即生效）；成功后同步头部状态。 */
+  async setModel(provider: string, modelId: string): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      const model = await client.setModel(provider, modelId);
+      this.deps.vm.setModel(toModelInfo(model));
+      await this.refreshState();
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /** 切换 thinking 等级（L1）。 */
+  async setThinking(level: ThinkingLevel): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      await client.setThinkingLevel(level);
+      this.deps.vm.setThinking(level, this.deps.vm.getState().thinking.available);
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /** 循环模型（快捷键）；只有一个模型时 pi 返回 null，给出提示。 */
+  async cycleModel(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      const data = await client.cycleModel();
+      if (!data) {
+        this.deps.vm.addNotice("info", t(this.deps.getLocale(), "notice.singleModel"));
+        return;
+      }
+      const model = toModelInfo(data.model);
+      if (model) this.deps.vm.setModel(model);
+      const level = toStateThinkingLevel(data.thinkingLevel);
+      if (level) this.deps.vm.setThinking(level, this.deps.vm.getState().thinking.available);
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /** 循环 thinking 等级（快捷键）。 */
+  async cycleThinking(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      const data = await client.cycleThinking();
+      const level = data ? toStateThinkingLevel(data.level) : null;
+      if (!level) {
+        this.deps.vm.addNotice("info", t(this.deps.getLocale(), "notice.noThinking"));
+        return;
+      }
+      this.deps.vm.setThinking(level, this.deps.vm.getState().thinking.available);
     } catch (error) {
       this.deps.vm.addNotice("error", errorText(error));
     }
@@ -321,6 +429,17 @@ export class PiSession {
       commands: commandList.length,
     });
     this.deps.vm.setThinking(this.deps.vm.getState().thinking.current, levelList);
+
+    const modelsMapped = modelList.map((model) => toModelInfo(model)).filter((model): model is NonNullable<typeof model> => model !== null);
+    this.deps.vm.setModels(modelsMapped);
+    const remoteCommands = commandList
+      .map((command) => ({
+        name: typeof command.name === "string" ? command.name : "",
+        description: typeof command.description === "string" ? command.description : "",
+        source: command.source === "skill" ? ("skill" as const) : command.source === "extension" ? ("extension" as const) : ("prompt" as const),
+      }))
+      .filter((command) => command.name.length > 0);
+    this.deps.vm.setCommands(mergeCommands(remoteCommands));
   }
 
   /** 历史回放：用 `get_messages` 重建消息树（不重跑模型）。 */

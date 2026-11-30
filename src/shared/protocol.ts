@@ -86,6 +86,46 @@ export type DialogRequest =
 /** 对阻塞式交互的回应；`cancelled` 不能与 `confirmed:false` 混用（§5.6）。 */
 export type DialogResponse = { value: string } | { confirmed: boolean } | { cancelled: true };
 
+/** `/` 补全条目（来自 `get_commands`，或本地内置命令）。 */
+export interface SlashCommandInfo {
+  name: string;
+  description: string;
+  source: "prompt" | "skill" | "extension" | "local";
+}
+
+/** 输入框里的上下文 pill：选区代码块或图片。 */
+export type ComposerPill =
+  | {
+      id: string;
+      kind: "selection";
+      /** 相对工作区根目录的路径。 */
+      path: string;
+      startLine: number;
+      endLine: number;
+      language: string;
+      code: string;
+      label: string;
+    }
+  | {
+      id: string;
+      kind: "image";
+      mimeType: string;
+      /** base64（不含 data: 前缀）。 */
+      data: string;
+      name: string;
+      bytes: number;
+    };
+
+/** `@` / `/` 补全的候选项。 */
+export interface CompletionItem {
+  label: string;
+  detail: string;
+  insertText: string;
+}
+
+/** 输入框发送模式：普通发送 / 运行中插入引导 / 排在当前轮之后。 */
+export type PromptMode = "send" | "steer" | "followUp";
+
 export interface StatusChip {
   key: string;
   text: string;
@@ -135,6 +175,10 @@ export interface GuideInfo {
 export interface ClientSettings {
   showThinking: boolean;
   maxToolOutputLines: number;
+  /** 运行中按 Enter 的默认行为。 */
+  streamingDefault: "steer" | "followUp";
+  /** 单条消息的图片上限。 */
+  maxPromptImages: number;
 }
 
 /** 宿主侧持有的完整界面状态（不含 transcript，transcript 单独走增量补丁）。 */
@@ -155,19 +199,30 @@ export interface ChatState {
   capabilities: Capabilities;
   process: ProcessInfo;
   settings: ClientSettings;
+  /** 可用模型列表（模型下拉的数据源）。 */
+  models: ModelInfo[];
+  /** 可用 `/` 命令（本地内置 + `get_commands`）。 */
+  commands: SlashCommandInfo[];
 }
 
 /** 宿主 → webview。`state` 很小（不含 transcript），可以整份同步。 */
 export type HostToWebview =
   | { kind: "state"; state: ChatState }
   | { kind: "transcript"; ops: TranscriptOp[] }
-  | { kind: "composer/text"; text: string };
+  | { kind: "composer/text"; text: string }
+  /** 命令「引用选区」等来源把 pill 推进输入框。 */
+  | { kind: "composer/pill"; pill: ComposerPill }
+  | { kind: "completion/result"; requestId: string; items: CompletionItem[] };
 
 /** webview → 宿主。webview 只发意图，不自己改业务状态。 */
 export type WebviewToHost =
   | { kind: "webview/ready" }
-  | { kind: "prompt"; text: string }
+  | { kind: "prompt"; text: string; pills: ComposerPill[]; mode: PromptMode }
   | { kind: "abort" }
+  | { kind: "completion/request"; requestId: string; completionKind: "file" | "command"; query: string }
+  /** 调整模型 / 推理等级（L1，立即生效）。 */
+  | { kind: "set-model"; provider: string; modelId: string }
+  | { kind: "set-thinking"; level: ThinkingLevel }
   | { kind: "dialog/respond"; id: string; response: DialogResponse }
   | { kind: "dialog/dismiss"; id: string }
   | { kind: "action"; action: "detect" | "new-session" | "restart" | "open-output" | "open-settings" };
@@ -190,6 +245,8 @@ export function createInitialChatState(locale: Locale): ChatState {
     notices: [],
     capabilities: { models: false, thinking: false, commands: 0 },
     process: { pid: null, restarts: 0, executable: null },
-    settings: { showThinking: true, maxToolOutputLines: 8 },
+    settings: { showThinking: true, maxToolOutputLines: 8, streamingDefault: "steer", maxPromptImages: 4 },
+    models: [],
+    commands: [],
   };
 }
