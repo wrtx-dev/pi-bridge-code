@@ -13,7 +13,7 @@ import type {
   ThinkingLevel,
   WebviewToHost,
 } from "../shared/protocol";
-import { createDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
+import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
 import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
@@ -43,8 +43,11 @@ export class PiBridgeHost implements vscode.Disposable {
   private startInFlight: Promise<void> | null = null;
   private disposed = false;
 
-  constructor(private readonly context: vscode.ExtensionContext) {
-    this.diagnostics = createDiagnosticLogger(context.globalStorageUri.fsPath);
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    options: { diagnostics?: DiagnosticLogger } = {},
+  ) {
+    this.diagnostics = options.diagnostics ?? noopDiagnosticLogger;
     this.vm = new SessionViewModel(this.currentLocale());
     this.outputs = createOutputs();
     this.statusBar = new StatusBar();

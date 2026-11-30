@@ -4,7 +4,7 @@
  * 这里只做三件事：注册、计时、登记 dispose。任何会阻塞的 I/O
  * （探测 pi、启动子进程、读 webview 产物）都必须发生在首次交互之后。
  */
-import type * as vscode from "vscode";
+import * as vscode from "vscode";
 import { createDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
 import { PiBridgeHost } from "./host";
 
@@ -18,10 +18,13 @@ let diagnosticLog: DiagnosticLogger | null = null;
  */
 export function activate(context: vscode.ExtensionContext): void {
   const startedAt = performance.now();
-  diagnosticLog = createDiagnosticLogger(context.globalStorageUri.fsPath);
-  diagnosticLog("activate:start");
+  // 诊断日志只在开发/调试时开启；生产安装不写任何文件。
+  const diagnosticsEnabled =
+    context.extensionMode === vscode.ExtensionMode.Development || process.env.PI_BRIDGE_DIAGNOSTICS === "1";
+  diagnosticLog = createDiagnosticLogger(context.globalStorageUri.fsPath, diagnosticsEnabled);
+  diagnosticLog("activate:start", { mode: context.extensionMode });
   try {
-    host = new PiBridgeHost(context);
+    host = new PiBridgeHost(context, { diagnostics: diagnosticLog });
     context.subscriptions.push(host);
     host.initialize();
     const elapsedMs = performance.now() - startedAt;

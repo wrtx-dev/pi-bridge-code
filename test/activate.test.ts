@@ -21,6 +21,8 @@ describe("extension activate", () => {
       subscriptions: [] as Array<{ dispose(): void }>,
       extensionUri: vscodeStub.Uri.file(process.cwd()),
       globalStorageUri: vscodeStub.Uri.file("/tmp/pi-bridge-activate-test-storage"),
+      // Production：诊断日志必须关闭（只在 Development/显式环境变量时启用）。
+      extensionMode: vscodeStub.ExtensionMode.Production,
     };
 
     activate(context as unknown as ExtensionContext);

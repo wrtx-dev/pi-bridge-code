@@ -153,6 +153,8 @@ npm run dev:host -- --inspect --break   # 扩展宿主停在启动处
 
 改完代码后在开发宿主里 `Developer: Reload Window`，再按一次该配置的 F5 会**复用**现有的 inspector，不会重复开窗口。
 
+诊断日志默认关闭，只在调试时启用：扩展侧由 `ExtensionMode.Development`（或 `PI_BRIDGE_DIAGNOSTICS=1`）触发，启动器日志与 VS Code trace 需要 `npm run dev:host -- --trace`（或 launch.json 的「隔离 + 详细日志」配置）。
+
 然后：
 
 1. 在新窗口里打开任意一个**工作区文件夹**（扩展作用于单根工作区）

@@ -110,7 +110,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | 样式 | CSS Modules + `--vscode-*` 变量（除 diff 语义色外禁止硬编码颜色） |
 | 测试 | Vitest + `@vscode/test-electron`（M3 起） |
 | 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（M3 起） |
-| 启动诊断 | 开发宿主与扩展激活日志见 `docs/engineering.md §7.2`；日志写入独立 profile |
+| 启动诊断 | **仅调试时启用**（Development / `PI_BRIDGE_DIAGNOSTICS=1` / `--trace`），生产不写盘；见 `docs/engineering.md §7.2` |
 | i18n | `vscode.l10n` + `package.nls.*.json` + webview 侧资源文件 |
 
 **依赖白名单**（新增运行时依赖必须先在此登记，写明用途与体积）：

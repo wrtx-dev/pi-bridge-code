@@ -27,6 +27,8 @@ export class Uri {
 
 export const StatusBarAlignment = { Left: 1, Right: 2 } as const;
 
+export const ExtensionMode = { Production: 1, Development: 2, Test: 3 } as const;
+
 export class ThemeColor {
   constructor(readonly id: string) {}
 }

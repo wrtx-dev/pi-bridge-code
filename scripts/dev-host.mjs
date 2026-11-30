@@ -17,6 +17,7 @@
  *   npm run dev:host -- --inspect        # 开启 9229 inspector，供调试器 attach
  *   npm run dev:host -- --inspect --wait # 等 9229 可连接后退出（供 preLaunchTask 用）
  *   npm run dev:host -- --inspect --break # 扩展宿主停在启动处（启动断点用；需手动 resume）
+ *   npm run dev:host -- --trace          # 开启启动诊断日志与 VS Code trace 日志
  *   npm run dev:host -- --inspect --port 9339
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -43,6 +44,8 @@ const waitFlag = process.argv.indexOf("--wait");
 const breakFlag = process.argv.indexOf("--break");
 const portFlag = process.argv.indexOf("--port");
 const inspectPort = portFlag > -1 ? (process.argv[portFlag + 1] ?? "9229") : "9229";
+// 诊断日志只在显式要求时启用（--trace 或 PI_BRIDGE_TRACE=1），普通开发不写盘。
+const traceFlag = process.argv.indexOf("--trace") > -1 || process.env.PI_BRIDGE_TRACE === "1";
 const profileFlag = process.argv.indexOf("--profile");
 const profile = profileFlag > -1 ? process.argv[profileFlag + 1] : join(homedir(), ".pi-bridge-dev-profile");
 if (!profile) {
@@ -76,11 +79,12 @@ function findRunningHost(profile) {
 
 const diagnosticsDir = join(resolvedProfile, "diagnostics");
 const diagnosticsPath = join(diagnosticsDir, "launcher.log");
-await mkdir(diagnosticsDir, { recursive: true });
 await mkdir(join(resolvedProfile, "User"), { recursive: true });
+if (traceFlag) await mkdir(diagnosticsDir, { recursive: true });
 
-/** 追加一条本地启动记录；诊断写入不应让开发宿主启动本身失败。 */
+/** 追加一条本地启动记录；仅在 --trace 时写盘，写入失败不影响启动。 */
 async function logDiagnostic(event, details = {}) {
+  if (!traceFlag) return;
   const record = { timestamp: new Date().toISOString(), event, ...details };
   try {
     await appendFile(diagnosticsPath, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
@@ -154,10 +158,11 @@ const args = [
   "--skip-release-notes",
   `--user-data-dir=${resolvedProfile}`,
   `--extensions-dir=${join(resolvedProfile, "extensions")}`,
-  "--log",
-  "trace",
   root,
 ];
+
+// trace 日志只用于排查启动问题，普通开发不开启（否则日志量很大）。
+if (traceFlag) args.splice(args.length - 1, 0, "--log", "trace");
 
 // 默认用非暂停式 inspector：attach 后直接接上正在运行的扩展宿主。
 // 需要命中激活阶段的断点时显式加 `--break`（会停在启动处，等调试器 resume）。
@@ -165,7 +170,7 @@ if (inspectFlag > -1) {
   args.push(breakFlag > -1 ? `--inspect-brk-extensions=${inspectPort}` : `--inspect-extensions=${inspectPort}`);
 }
 
-const logFd = openSync(diagnosticsPath, "a", 0o600);
+const logFd = traceFlag ? openSync(diagnosticsPath, "a", 0o600) : "ignore";
 await logDiagnostic("host:launch-requested", {
   executable,
   profile: resolvedProfile,
@@ -174,7 +179,7 @@ await logDiagnostic("host:launch-requested", {
   args,
 });
 const child = spawn(executable, args, { detached: true, stdio: ["ignore", logFd, logFd] });
-closeSync(logFd);
+if (traceFlag) closeSync(logFd);
 let childExit = null;
 child.on("error", (error) => {
   void logDiagnostic("host:spawn-error", { error: error.message });
@@ -198,6 +203,7 @@ if (inspectFlag > -1) {
   );
   console.log('在本仓库窗口的“运行和调试”里选择 “Attach to Dev Host”，再按 F5。');
 }
+if (traceFlag) console.log(`启动诊断日志: ${diagnosticsPath}`);
 console.log("改完代码后：npm run build → 在开发宿主窗口执行 “Developer: Reload Window”。");
 
 // 供 attach 配置的 preLaunchTask 使用：等 inspector 真正可连接后再退出，
@@ -208,7 +214,11 @@ if (inspectFlag > -1 && waitFlag > -1) {
   while (Date.now() < deadline) {
     if (childExit) {
       await logDiagnostic("inspector:host-exited-before-ready", childExit);
-      console.error(`开发宿主在 inspector 就绪前已退出；详见 ${diagnosticsPath}`);
+      console.error(
+        traceFlag
+          ? `开发宿主在 inspector 就绪前已退出；详见 ${diagnosticsPath}`
+          : "开发宿主在 inspector 就绪前已退出；加 --trace 重跑可留下启动日志",
+      );
       process.exit(1);
     }
     try {
@@ -223,6 +233,10 @@ if (inspectFlag > -1 && waitFlag > -1) {
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
   await logDiagnostic("inspector:timeout", { port: inspectPort, childExit });
-  console.error(`等待 ${inspectPort} 超时；开发宿主启动日志：${diagnosticsPath}`);
+  console.error(
+    traceFlag
+      ? `等待 ${inspectPort} 超时；开发宿主启动日志：${diagnosticsPath}`
+      : `等待 ${inspectPort} 超时；加 --trace 重跑可留下启动日志`,
+  );
   process.exit(1);
 }
