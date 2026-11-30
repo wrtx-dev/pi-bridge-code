@@ -12,7 +12,21 @@ import styles from "../styles/app.module.css";
 export function Banner(): ReactNode {
   const state = useAppStore((store) => store.state);
   const t = useT();
-  if (state.connection !== "crashed") return null;
+
+  if (state.connection !== "crashed" && state.trusted) return null;
+
+  if (state.connection !== "crashed" && !state.trusted) {
+    return (
+      <div className={styles.banner} role="status">
+        <span className={styles.bannerText}>
+          {t("trust.title")} — {t("trust.body")}
+        </span>
+        <button type="button" className={styles.bannerLink} onClick={() => postToHost({ kind: "action", action: "trust" })}>
+          {t("trust.action")}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className={cx(styles.banner, styles.error)} role="alert">

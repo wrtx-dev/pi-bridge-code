@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanUntracked, isGitRepo, restoreFiles, safePaths, type GitRunner } from "../src/extension/core/git";
+import {
+  cleanUntracked,
+  isGitRepo,
+  isTracked,
+  restoreFiles,
+  safePaths,
+  type GitRunner,
+} from "../src/extension/core/git";
 
 describe("git 撤销", () => {
   it("isGitRepo 识别工作树与失败", async () => {
@@ -20,6 +27,15 @@ describe("git 撤销", () => {
 
     expect(count).toBe(2);
     expect(run).toHaveBeenCalledWith("/repo", ["restore", "--", "src/a.ts", "src/b.ts"]);
+  });
+
+  it("isTracked 用 ls-files 判断", async () => {
+    const tracked: GitRunner = vi.fn().mockResolvedValue({ stdout: "src/a.ts", stderr: "" });
+    expect(await isTracked("/repo", "src/a.ts", tracked)).toBe(true);
+
+    const untracked: GitRunner = vi.fn().mockRejectedValue(new Error("did not match"));
+    expect(await isTracked("/repo", "new.ts", untracked)).toBe(false);
+    expect(await isTracked("/repo", "../x", untracked)).toBe(false);
   });
 
   it("新建文件用 git clean 删除", async () => {

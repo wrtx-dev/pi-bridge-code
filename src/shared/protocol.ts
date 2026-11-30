@@ -66,6 +66,8 @@ export type MessageNode =
       outputTruncated?: boolean;
       isError?: boolean;
       durationMs?: number;
+      /** 写入审批结果（由宿主在 tool_execution_end 时标注）。 */
+      approval?: "applied" | "rejected" | "auto";
       ts: number;
     }
   | { kind: "divider"; id: string; variant: "compaction" | "aborted" | "branch"; detail?: string }
@@ -218,6 +220,8 @@ export interface ChatState {
   counts: { messages: number; pending: number };
   /** 撤销能力：是否 git 仓库 + 待撤销文件数。 */
   git: { isRepo: boolean | null; revertableFiles: number };
+  /** 工作区是否已信任（未信任时展示黄条）。 */
+  trusted: boolean;
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
@@ -264,7 +268,14 @@ export type WebviewToHost =
   | { kind: "dialog/open-diff"; id: string }
   | {
       kind: "action";
-      action: "detect" | "new-session" | "restart" | "open-output" | "open-settings" | "revert";
+      action:
+        | "detect"
+        | "new-session"
+        | "restart"
+        | "open-output"
+        | "open-settings"
+        | "revert"
+        | "trust";
     };
 
 /** 初始 VM。宿主与 webview 共用，保证首帧不出现 `undefined`。 */
@@ -276,6 +287,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     identity: { sessionId: null, sessionFile: null, name: null },
     counts: { messages: 0, pending: 0 },
     git: { isRepo: null, revertableFiles: 0 },
+    trusted: true,
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",

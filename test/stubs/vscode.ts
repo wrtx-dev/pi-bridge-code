@@ -110,6 +110,8 @@ export const workspace = {
     };
   },
   onDidChangeConfiguration: () => disposable(),
+  onDidGrantWorkspaceTrust: () => disposable(),
+  isTrusted: true,
   onDidChangeWorkspaceFolders: () => disposable(),
   onDidCreateFiles: () => disposable(),
   onDidDeleteFiles: () => disposable(),

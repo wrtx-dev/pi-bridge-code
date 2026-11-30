@@ -59,6 +59,8 @@ export interface SessionDeps {
   loadProposal?: (toolCallId: string) => Promise<ProposalSummary | null>;
   /** 提案附着后回调（宿主按设置自动打开 diff 面板）。 */
   onProposalAttached?: (id: string) => void;
+  /** 工具结束回调：宿主用来标注审批结果与 auto 模式的撤销记录。 */
+  onToolExecutionEnd?: (toolCallId: string, toolName: string) => void;
   clock?: ClockPort;
 }
 
@@ -153,6 +155,9 @@ export class PiSession {
       if (event.type === "compaction_end") {
         // 压缩会改变 contextUsage；此时强制刷新一次，否则头部百分比要等下一轮才更新。
         void this.refreshStats(true);
+      }
+      if (event.type === "tool_execution_end") {
+        this.deps.onToolExecutionEnd?.(event.toolCallId, event.toolName);
       }
       if (event.type === "unknown") {
         this.deps.log(`[rpc] 未识别事件: ${JSON.stringify(event.raw).slice(0, 500)}`);

@@ -193,6 +193,30 @@ describe("webview App", () => {
     expect(disabled.disabled).toBe(true);
   });
 
+  it("工具卡片显示审批结果徽标", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-1",
+        toolCallId: "tc-1",
+        toolName: "edit",
+        args: { path: "src/a.ts" },
+        status: "ok",
+        output: "ok",
+        approval: "applied",
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("已应用")).toBeTruthy();
+  });
+
+  it("工作区未信任时显示黄条与信任入口", async () => {
+    await mountWith(readyState({ trusted: false }));
+    expect(screen.getByText(/工作区未信任/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "信任并继续" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "trust" });
+  });
+
   it("状态抽屉按需展开，显示 pid 与能力", async () => {
     await mountWith(
       readyState({

@@ -9,6 +9,7 @@ import { formatDuration } from "../../shared/format";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import styles from "../styles/app.module.css";
+import { cx } from "../styles/classnames";
 import { getToolRenderer, type ToolNode } from "../tool-renderers/registry";
 
 /** 兜底摘要：压缩成一行 JSON，保证任何未知工具都还有信息可用。 */
@@ -37,6 +38,17 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
         <span className={styles.toolSummary} title={summary}>
           {summary}
         </span>
+        {node.approval ? (
+          <span className={cx(styles.chip, node.approval === "rejected" ? styles.warn : "")}>
+            {t(
+              node.approval === "applied"
+                ? "tool.approval.applied"
+                : node.approval === "rejected"
+                  ? "tool.approval.rejected"
+                  : "tool.approval.auto",
+            )}
+          </span>
+        ) : null}
         <span className={`${styles.toolStatus} ${node.status === "error" ? styles.error : ""}`}>
           {statusLabel}
           {node.durationMs !== undefined ? ` · ${formatDuration(node.durationMs)}` : ""}

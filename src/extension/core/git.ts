@@ -47,6 +47,21 @@ export function safePaths(paths: readonly string[]): string[] {
   );
 }
 
+/** 判断文件是否被 git 跟踪（auto 模式下决定用 restore 还是 clean）。 */
+export async function isTracked(
+  cwd: string,
+  path: string,
+  run: GitRunner = runGit,
+): Promise<boolean> {
+  if (safePaths([path]).length === 0) return false;
+  try {
+    await run(cwd, ["ls-files", "--error-unmatch", "--", path]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 删除被 agent 新建的未跟踪文件（`git restore` 对 untracked 无效）。
  *

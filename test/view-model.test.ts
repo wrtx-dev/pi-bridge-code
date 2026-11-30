@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { SessionViewModel } from "../src/extension/core/session-view-model";
+
+describe("SessionViewModel 工具审批状态", () => {
+  it("tool_execution_end 缺 start 时补卡片（guard 拒绝路径）", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.applyEvent({
+      type: "tool_execution_end",
+      toolCallId: "tc-1",
+      toolName: "edit",
+      text: "命中受保护路径规则",
+      isError: true,
+    });
+
+    const node = vm.getMessages()[0];
+    expect(node?.kind).toBe("tool");
+    if (node?.kind !== "tool") throw new Error("expected tool");
+    expect(node.status).toBe("error");
+    expect(node.output).toContain("受保护路径");
+  });
+
+  it("markToolApproval 更新卡片并发出增量补丁", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.applyEvent({
+      type: "tool_execution_start",
+      toolCallId: "tc-2",
+      toolName: "edit",
+      args: { path: "src/a.ts" },
+    });
+    vm.applyEvent({
+      type: "tool_execution_end",
+      toolCallId: "tc-2",
+      toolName: "edit",
+      text: "ok",
+      isError: false,
+    });
+
+    const patches: string[] = [];
+    vm.onChange((change) => patches.push(change.ops.map((op) => op.kind).join(",")));
+    vm.markToolApproval("tc-2", "applied");
+
+    const node = vm.getMessages()[0];
+    expect(node?.kind === "tool" ? node.approval : null).toBe("applied");
+    expect(patches).toEqual(["upsert"]);
+  });
+
+  it("trust 状态变化会发一次 state 变更", () => {
+    const vm = new SessionViewModel("zh-CN");
+    let stateChanges = 0;
+    vm.onChange((change) => {
+      if (change.stateChanged) stateChanges += 1;
+    });
+
+    vm.setTrusted(false);
+    vm.setTrusted(false);
+    expect(vm.getState().trusted).toBe(false);
+    expect(stateChanges).toBe(1);
+  });
+});

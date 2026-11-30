@@ -22,7 +22,7 @@ import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
 import { decideShellCommand } from "../pi-guard/guard-core";
 import { readProposal, readProposalDetail } from "./core/approvals";
 import { computeDiff } from "./core/diff";
-import { cleanUntracked, isGitRepo, restoreFiles } from "./core/git";
+import { cleanUntracked, isGitRepo, isTracked, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
 import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
@@ -60,6 +60,8 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly appliedFiles = new Set<string>();
   /** 被 agent 新建的文件：撤销时用 `git clean` 删除，而不是 `git restore`。 */
   private readonly createdFiles = new Set<string>();
+  /** toolCallId → 审批结果；工具结束时标到卡片上。 */
+  private readonly approvalByToolCall = new Map<string, "applied" | "rejected">();
   private disposed = false;
 
   constructor(
@@ -93,6 +95,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.diffPanel,
       { dispose: unsubscribeVm },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
+      vscode.workspace.onDidGrantWorkspaceTrust(() => this.vm.setTrusted(true)),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
         // 开发宿主可能先于工作区分配完成激活；只在还没有可用会话时补启动，
         // 避免用户增删多根目录时把正在跑的 pi 进程重启。
@@ -211,6 +214,9 @@ export class PiBridgeHost implements vscode.Disposable {
           case "revert":
             void this.revertLastChange();
             return;
+          case "trust":
+            void vscode.commands.executeCommand("workbench.trust.manage");
+            return;
           default:
             return;
         }
@@ -319,6 +325,15 @@ export class PiBridgeHost implements vscode.Disposable {
       dialog.proposal !== undefined &&
       "value" in response &&
       (response.value === "Apply" || response.value === "Apply all");
+    if (dialog?.method === "select" && dialog.proposal && "value" in response) {
+      const toolCallId = dialog.title.startsWith(PROPOSAL_TITLE_PREFIX)
+        ? dialog.title.slice(PROPOSAL_TITLE_PREFIX.length)
+        : "";
+      if (toolCallId) {
+        const accepted = response.value === "Apply" || response.value === "Apply all";
+        this.approvalByToolCall.set(toolCallId, accepted ? "applied" : "rejected");
+      }
+    }
     if (applied && dialog) void this.rememberApplied(dialog.title);
     this.session?.respondDialog(id, response);
   }
@@ -333,6 +348,45 @@ export class PiBridgeHost implements vscode.Disposable {
       if (file.existed) this.appliedFiles.add(file.path);
       else this.createdFiles.add(file.path);
     }
+    this.vm.setGit({
+      isRepo: this.vm.getState().git.isRepo,
+      revertableFiles: this.appliedFiles.size + this.createdFiles.size,
+    });
+  }
+
+  /**
+   * 工具结束时收尾：标注审批结果；auto 模式下把文件纳入撤销集合。
+   *
+   * auto 模式没有提案，所以只能从工具卡片的 args 里取路径，并用 git 判断是否 tracked。
+   */
+  private onToolExecutionEnd(toolCallId: string, toolName: string): void {
+    const approval = this.approvalByToolCall.get(toolCallId);
+    if (approval) {
+      this.vm.markToolApproval(toolCallId, approval);
+      this.approvalByToolCall.delete(toolCallId);
+      return;
+    }
+    if (toolName !== "edit" && toolName !== "write") return;
+    if (this.readGuardConfig().editApproval !== "auto") return;
+
+    const node = this.vm
+      .getMessages()
+      .find((message) => message.kind === "tool" && message.toolCallId === toolCallId);
+    if (!node || node.kind !== "tool") return;
+    const raw = node.args.path ?? node.args.file_path ?? node.args.file;
+    if (typeof raw !== "string" || raw.trim().length === 0) return;
+
+    const path = raw.trim();
+    this.vm.markToolApproval(toolCallId, "auto");
+    void this.recordAutoApplied(path);
+  }
+
+  /** auto 模式：判断 tracked/新建，加入撤销集合。 */
+  private async recordAutoApplied(path: string): Promise<void> {
+    if (!this.workspaceCwd) return;
+    const tracked = await isTracked(this.workspaceCwd, path);
+    if (tracked) this.appliedFiles.add(path);
+    else this.createdFiles.add(path);
     this.vm.setGit({
       isRepo: this.vm.getState().git.isRepo,
       revertableFiles: this.appliedFiles.size + this.createdFiles.size,
@@ -498,6 +552,7 @@ export class PiBridgeHost implements vscode.Disposable {
     }
 
     this.workspaceCwd = cwd;
+    this.vm.setTrusted(vscode.workspace.isTrusted);
     const gitRepo = await isGitRepo(cwd);
     this.vm.setGit({ isRepo: gitRepo, revertableFiles: this.appliedFiles.size });
 
@@ -553,6 +608,7 @@ export class PiBridgeHost implements vscode.Disposable {
       openEditorDialog: (request) => this.editorPanel.open(request),
       extraEnv,
       loadProposal: (toolCallId) => readProposal(this.guardSpoolDir, toolCallId),
+      onToolExecutionEnd: (toolCallId, toolName) => this.onToolExecutionEnd(toolCallId, toolName),
       onProposalAttached: (id) => {
         if (vscode.workspace.getConfiguration("piBridge").get<boolean>("autoOpenDiffPanel", true)) {
           void this.openDiff(id);

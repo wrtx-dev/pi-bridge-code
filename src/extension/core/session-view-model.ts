@@ -152,6 +152,28 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
+  /** 给工具卡片标审批结果（applied / rejected / auto）。 */
+  markToolApproval(toolCallId: string, approval: "applied" | "rejected" | "auto"): void {
+    const id = `tool-${toolCallId}`;
+    const index = this.transcript.indexes.get(id);
+    if (index === undefined) return;
+    const node = this.transcript.messages[index];
+    if (!node || node.kind !== "tool") return;
+
+    const before = this.transcript.messages;
+    const messages = [...before];
+    messages[index] = { ...node, approval };
+    this.transcript = { ...this.transcript, messages };
+    this.emit({ ops: diffMessages(before, messages), stateChanged: false });
+  }
+
+  /** 工作区信任状态（未信任时展示黄条）。 */
+  setTrusted(trusted: boolean): void {
+    if (this.chat.trusted === trusted) return;
+    this.chat = { ...this.chat, trusted };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   /** git 撤销能力（是否仓库 + 待撤销文件数）。 */
   setGit(git: ChatState["git"]): void {
     this.chat = { ...this.chat, git };
