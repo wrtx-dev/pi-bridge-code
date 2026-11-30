@@ -325,6 +325,10 @@ export function Composer(): ReactNode {
         </div>
       ) : null}
 
+      <div className={styles.composerHint} title={disabledHint}>
+        {disabledHint}
+      </div>
+
       <div className={styles.composerBox}>
         {bashMode ? (
           <div className={styles.pills}>
@@ -506,9 +510,6 @@ export function Composer(): ReactNode {
         </div>
       </div>
 
-      <div className={styles.composerHint} title={disabledHint}>
-        {disabledHint}
-      </div>
     </div>
   );
 }

@@ -1,69 +1,101 @@
 /**
- * 极简 Markdown：只认围栏代码块，其余按纯文本渲染。
+ * Markdown 渲染（白名单）：块级结构 + 行内标记全部由 React 元素输出，
+ * 不用 `dangerouslySetInnerHTML`，也不允许内联 HTML / 远程图片。
  *
- * 不引入 markdown 库的原因：渲染必须白名单化（ui-and-state.md §5），
- * 而 M1 只需要"代码块 + 保留换行的文本"；React 的文本节点天然不会执行 HTML。
- * TODO(M2): 支持行内代码、链接与标题（仍保持白名单）。
+ * 解析器在 `markdown-parser.ts`（纯函数、可单测）；这里只负责映射成组件。
  */
 import type { ReactNode } from "react";
 import styles from "../styles/app.module.css";
 import { CodeBlock } from "./CodeBlock";
+import { parseMarkdownBlocks, tokenizeInline, type InlineToken } from "./markdown-parser";
 
-export type MarkdownSegment =
-  | { type: "text"; text: string }
-  | { type: "code"; lang: string; code: string };
-
-/** 按 ``` 围栏切分；未闭合的围栏按代码块渲染，保证流式中途也稳定。 */
-export function parseMarkdown(input: string): MarkdownSegment[] {
-  const segments: MarkdownSegment[] = [];
-  let textLines: string[] = [];
-  let codeLines: string[] | null = null;
-  let lang = "";
-
-  const flushText = (): void => {
-    if (textLines.length === 0) return;
-    const text = textLines.join("\n");
-    if (text.trim().length > 0) segments.push({ type: "text", text });
-    textLines = [];
-  };
-
-  for (const line of input.split("\n")) {
-    const match = /^\s*```(.*)$/.exec(line);
-    if (match) {
-      if (codeLines === null) {
-        flushText();
-        codeLines = [];
-        lang = (match[1] ?? "").trim();
-      } else {
-        segments.push({ type: "code", lang, code: codeLines.join("\n") });
-        codeLines = null;
-        lang = "";
-      }
-      continue;
-    }
-    if (codeLines) codeLines.push(line);
-    else textLines.push(line);
-  }
-
-  if (codeLines) segments.push({ type: "code", lang, code: codeLines.join("\n") });
-  flushText();
-  return segments;
-}
-
-/** 文本与代码块渲染；纯文本用 `white-space: pre-wrap` 保留排版。 */
-export function Markdown({ text }: { text: string }): ReactNode {
-  const segments = parseMarkdown(text);
+/** 行内 token → React 元素。 */
+function Inline({ text }: { text: string }): ReactNode {
+  const tokens: InlineToken[] = tokenizeInline(text);
   return (
     <>
-      {segments.map((segment, index) =>
-        segment.type === "code" ? (
-          <CodeBlock key={`code-${index}`} code={segment.code} lang={segment.lang} />
-        ) : (
-          <div key={`text-${index}`} className={styles.markdownText}>
-            {segment.text}
-          </div>
-        ),
-      )}
+      {tokens.map((token, index) => {
+        switch (token.kind) {
+          case "strong":
+            return <strong key={index}>{token.text}</strong>;
+          case "em":
+            return <em key={index}>{token.text}</em>;
+          case "strike":
+            return <s key={index}>{token.text}</s>;
+          case "code":
+            return (
+              <code key={index} className={styles.inlineCode}>
+                {token.text}
+              </code>
+            );
+          case "link":
+            return (
+              <a key={index} className={styles.mdLink} href={token.href} target="_blank" rel="noreferrer">
+                {token.text}
+              </a>
+            );
+          default:
+            return <span key={index}>{token.text}</span>;
+        }
+      })}
+    </>
+  );
+}
+
+/** 标题按层级选择字号类（只做 1–3 三档，4–6 复用 3）。 */
+function headingClass(level: number): string {
+  if (level === 1) return styles.mdH1 ?? "";
+  if (level === 2) return styles.mdH2 ?? "";
+  return styles.mdH3 ?? "";
+}
+
+/** 把一段助手文本渲染成块级 Markdown。 */
+export function Markdown({ text }: { text: string }): ReactNode {
+  const blocks = parseMarkdownBlocks(text);
+  return (
+    <>
+      {blocks.map((block, index) => {
+        switch (block.kind) {
+          case "heading":
+            return (
+              <div key={index} className={`${styles.mdHeading} ${headingClass(block.level)}`}>
+                <Inline text={block.text} />
+              </div>
+            );
+          case "code":
+            return <CodeBlock key={index} code={block.code} lang={block.lang} />;
+          case "list": {
+            const items = block.items.map((item, itemIndex) => (
+              <li key={itemIndex}>
+                <Inline text={item} />
+              </li>
+            ));
+            return block.ordered ? (
+              <ol key={index} className={styles.mdList}>
+                {items}
+              </ol>
+            ) : (
+              <ul key={index} className={styles.mdList}>
+                {items}
+              </ul>
+            );
+          }
+          case "quote":
+            return (
+              <blockquote key={index} className={styles.mdQuote}>
+                <Inline text={block.text} />
+              </blockquote>
+            );
+          case "hr":
+            return <hr key={index} className={styles.mdHr} />;
+          default:
+            return (
+              <div key={index} className={styles.markdownText}>
+                <Inline text={block.text} />
+              </div>
+            );
+        }
+      })}
     </>
   );
 }

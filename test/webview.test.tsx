@@ -354,6 +354,38 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "open-history" });
   });
 
+  it("助手消息渲染 Markdown（标题/粗体/列表/行内代码）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "assistant",
+        id: "a-md",
+        blocks: [
+          {
+            kind: "text",
+            text: "# 标题\n\n**粗体** 和 `code`\n\n- 一\n- 二",
+            done: true,
+          },
+        ],
+        streaming: false,
+        stopReason: "stop",
+        ts: 1,
+      },
+    ]);
+
+    expect(screen.getByText("标题")).toBeTruthy();
+    expect(document.querySelector("strong")?.textContent).toBe("粗体");
+    expect(document.querySelector("code")?.textContent).toBe("code");
+    expect(screen.getByText("一")).toBeTruthy();
+    expect(screen.getByText("二")).toBeTruthy();
+  });
+
+  it("输入提示在输入框上方", async () => {
+    await mountWith(readyState());
+    const hint = screen.getByText("Enter 发送 · Shift+Enter 换行");
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
+    expect(hint.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("用户消息显示图片数量，队列条可一键清空", async () => {
     await mountWith(
       readyState({ queue: { steering: ["换个方向"], followUp: [] } }),
