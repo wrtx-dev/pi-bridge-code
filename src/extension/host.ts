@@ -6,6 +6,7 @@
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { basename } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
@@ -22,7 +23,9 @@ import {
 import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
 import { decideShellCommand } from "../pi-guard/guard-core";
 import { readProposal, readProposalDetail } from "./core/approvals";
+import { listSessions } from "./core/session-index";
 import { computeDiff } from "./core/diff";
+import { formatTokens } from "../shared/format";
 import { cleanUntracked, isGitRepo, isTracked, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
@@ -63,6 +66,8 @@ export class PiBridgeHost implements vscode.Disposable {
   private guardSpoolDir = "";
   private guardConfigPath = "";
   private workspaceCwd: string | null = null;
+  /** 下一次启动要打开的会话文件（历史面板切换会话）。 */
+  private pendingSessionFile: string | null = null;
   /** 本轮已应用、可 git 撤销的文件（来自被 Apply 的提案）。 */
   private readonly appliedFiles = new Set<string>();
   /** 被 agent 新建的文件：撤销时用 `git clean` 删除，而不是 `git restore`。 */
@@ -445,6 +450,12 @@ export class PiBridgeHost implements vscode.Disposable {
     if (!session) return null;
     const state = this.vm.getState();
     const forks = await session.fetchForkMessages();
+    const sessions = await listSessions({
+      root: this.sessionRoot(),
+      currentFile: state.identity.sessionFile,
+      limit: 30,
+    });
+
     return {
       name: state.identity.name ?? "",
       sessionId: state.identity.sessionId ?? "",
@@ -454,7 +465,33 @@ export class PiBridgeHost implements vscode.Disposable {
         entryId: fork.entryId,
         label: fork.text.replace(/\s+/g, " ").slice(0, 160) || "(empty)",
       })),
+      sessions: sessions.map((item) => ({
+        file: item.file,
+        label: item.name || (item.cwd ? basename(item.cwd) : item.id),
+        meta: `${item.model || "—"} · ${item.tokens === null ? "—" : formatTokens(item.tokens)} · ${new Date(item.modifiedAt).toLocaleString()}`,
+        current: item.isCurrent,
+      })),
     };
+  }
+
+  /** pi 的 session 目录：配置 > 环境变量 > `~/.pi/agent/sessions`。 */
+  private sessionRoot(): string {
+    const configured = vscode.workspace.getConfiguration("piBridge").get<string>("sessionDir", "").trim();
+    if (configured) return configured;
+    const fromEnv = process.env.PI_CODING_AGENT_SESSION_DIR?.trim();
+    return fromEnv || join(homedir(), ".pi", "agent", "sessions");
+  }
+
+  /** 切换会话：换进程（D1），带 `--session` 启动并重放消息。 */
+  private async openSessionFile(file: string): Promise<void> {
+    if (!file) return;
+    this.pendingSessionFile = file;
+    this.vm.resetTranscript();
+    this.vm.setIdentity({ sessionId: null, sessionFile: null, name: null });
+    this.vm.setStats(null);
+    this.historyPanel.close();
+    await this.start();
+    this.vm.addNotice("info", t(this.vm.getState().locale, "history.switched"));
   }
 
   /** 历史面板动作：改完数据后刷新面板与侧边栏。 */
@@ -464,6 +501,9 @@ export class PiBridgeHost implements vscode.Disposable {
     const locale = this.vm.getState().locale;
 
     switch (action.action) {
+      case "open-session":
+        await this.openSessionFile(action.file);
+        return;
       case "rename":
         await session.renameSession(action.value);
         break;
@@ -765,6 +805,10 @@ export class PiBridgeHost implements vscode.Disposable {
     }
 
     const args = buildPiArgs({ ...config, guardScript: guardAvailable ? guardScript : undefined });
+    if (this.pendingSessionFile) {
+      args.push("--session", this.pendingSessionFile);
+      this.pendingSessionFile = null;
+    }
     const extraEnv = guardAvailable
       ? {
           PI_BRIDGE_GUARD_CONFIG_FILE: this.guardConfigPath,
@@ -809,6 +853,7 @@ export class PiBridgeHost implements vscode.Disposable {
 
   /** 新建会话 = 换一个 pi 进程（决策 D1），不做进程内 switch_session。 */
   private async newSession(): Promise<void> {
+    this.pendingSessionFile = null;
     this.vm.resetTranscript();
     this.vm.setIdentity({ sessionId: null, sessionFile: null, name: null });
     this.vm.setStats(null);
@@ -859,6 +904,7 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.thinkingLevel") ||
       event.affectsConfiguration("piBridge.enabledModels") ||
       event.affectsConfiguration("piBridge.agentDir") ||
+      event.affectsConfiguration("piBridge.sessionDir") ||
       event.affectsConfiguration("piBridge.sessionPersistence")
     ) {
       this.vm.addNotice("warn", t(this.vm.getState().locale, "settings.restartNotice"));
@@ -887,6 +933,7 @@ export class PiBridgeHost implements vscode.Disposable {
       thinkingLevel: (THINKING_LEVELS as readonly string[]).includes(thinking) ? (thinking as ThinkingLevel) : "",
       enabledModels: config.get<string[]>("enabledModels", []),
       agentDir: config.get<string>("agentDir", ""),
+      sessionDir: config.get<string>("sessionDir", ""),
       sessionPersistence: config.get<boolean>("sessionPersistence", true),
       extraArgs: config.get<string[]>("extraArgs", []),
     };

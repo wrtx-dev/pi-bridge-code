@@ -1,0 +1,143 @@
+/**
+ * 本地会话索引：扫描 pi 的 session 目录，给历史面板列会话。
+ *
+ * RPC 没有"列出所有会话"的命令，只能读文件（docs/sessions.md 的存储布局：
+ * `<sessionDir>/<encoded-cwd>/<timestamp>_<id>.jsonl`）。这里只读元信息，
+ * 不修改 pi 的会话文件。
+ */
+import { readdir, readFile, stat } from "node:fs/promises";
+import { basename, join } from "node:path";
+
+export interface SessionSummary {
+  file: string;
+  id: string;
+  cwd: string;
+  name: string;
+  model: string;
+  modifiedAt: number;
+  messages: number;
+  /** 扫描到的 assistant usage 汇总；文件过大时为 null。 */
+  tokens: number | null;
+  isCurrent: boolean;
+}
+
+/** 只解析元信息；单文件超过该大小只读头部，不算 token。 */
+const MAX_PARSE_BYTES = 2 * 1024 * 1024;
+
+interface ParsedSession {
+  id: string;
+  cwd: string;
+  name: string;
+  model: string;
+  messages: number;
+  tokens: number | null;
+}
+
+/**
+ * 解析一个 session JSONL 的内容（纯函数，便于单测）。
+ *
+ * @param content 文件内容；过大时由调用方传入截断后的头部
+ * @param complete 内容是否完整（false 时 tokens 为 null）
+ */
+export function parseSessionFile(content: string, complete = true): ParsedSession {
+  let id = "";
+  let cwd = "";
+  let name = "";
+  let model = "";
+  let messages = 0;
+  let tokens = 0;
+
+  for (const line of content.split("\n")) {
+    if (line.trim().length === 0) continue;
+    let record: unknown;
+    try {
+      record = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (typeof record !== "object" || record === null) continue;
+    const entry = record as Record<string, unknown>;
+
+    if (entry.type === "session") {
+      if (typeof entry.id === "string") id = entry.id;
+      if (typeof entry.cwd === "string") cwd = entry.cwd;
+      continue;
+    }
+    if (typeof entry.name === "string" && entry.name.trim().length > 0) name = entry.name;
+    if (entry.type === "model_change" && typeof entry.modelId === "string") model = entry.modelId;
+
+    const message = typeof entry.message === "object" && entry.message !== null ? (entry.message as Record<string, unknown>) : null;
+    if (!message) continue;
+    if (message.role === "user") messages += 1;
+    if (message.role === "assistant") {
+      messages += 1;
+      if (typeof message.model === "string" && message.model.length > 0) model = message.model;
+      const usage = typeof message.usage === "object" && message.usage !== null ? (message.usage as Record<string, unknown>) : null;
+      if (usage && typeof usage.totalTokens === "number") tokens += usage.totalTokens;
+    }
+  }
+
+  return { id, cwd, name, model, messages, tokens: complete ? tokens : null };
+}
+
+/** 列出最近会话；按 mtime 倒序，最多 `limit` 条。 */
+export async function listSessions(options: {
+  root: string;
+  currentFile?: string | null;
+  limit?: number;
+}): Promise<SessionSummary[]> {
+  const limit = options.limit ?? 30;
+  const files: Array<{ file: string; modifiedAt: number; size: number }> = [];
+
+  let dirs: string[];
+  try {
+    const entries = await readdir(options.root, { withFileTypes: true });
+    dirs = entries.filter((entry) => entry.isDirectory()).map((entry) => join(options.root, entry.name));
+  } catch {
+    return [];
+  }
+
+  for (const dir of dirs) {
+    let names: string[];
+    try {
+      names = await readdir(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!name.endsWith(".jsonl")) continue;
+      const file = join(dir, name);
+      try {
+        const info = await stat(file);
+        files.push({ file, modifiedAt: info.mtimeMs, size: info.size });
+      } catch {
+        // 文件可能刚好被删除，跳过。
+      }
+    }
+  }
+
+  files.sort((a, b) => b.modifiedAt - a.modifiedAt);
+  const summaries: SessionSummary[] = [];
+  for (const candidate of files.slice(0, limit)) {
+    let content = "";
+    try {
+      const raw = await readFile(candidate.file, "utf8");
+      content = candidate.size > MAX_PARSE_BYTES ? raw.slice(0, MAX_PARSE_BYTES) : raw;
+    } catch {
+      continue;
+    }
+    const parsed = parseSessionFile(content, candidate.size <= MAX_PARSE_BYTES);
+    summaries.push({
+      file: candidate.file,
+      id: parsed.id || basename(candidate.file),
+      cwd: parsed.cwd,
+      name: parsed.name,
+      model: parsed.model,
+      modifiedAt: candidate.modifiedAt,
+      messages: parsed.messages,
+      tokens: parsed.tokens,
+      isCurrent: options.currentFile === candidate.file,
+    });
+  }
+  return summaries;
+}

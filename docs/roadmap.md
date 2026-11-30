@@ -142,7 +142,9 @@
 >   fork/clone 后重新握手并重放消息
 > - 设置面板（编辑器区）：C 层即时生效（审批/交互/输入限制）、L2 启动参数可编辑并提示重启、
 >   L1 指向输入区动作行、L3 提供「打开 pi settings.json」；Schema 校验 + 只允许 C/L2 写入
-> 仍待做：跨会话列表（名称/模型/时间/token）、可视 fork 树（`get_tree`）、进程 LRU、完整 i18n。
+> - 会话列表（扫描 `~/.pi/agent/sessions`：名称/模型/时间/token/当前标记）+ 一键切换
+>   （换进程 + `--session`，符合 D1）；新增 `piBridge.sessionDir`（L2）
+> 仍待做：可视 fork 树（`get_tree`）、进程 LRU / 空闲回收、完整 i18n。
 
 - `HistoryPanel`：会话列表（名称/模型/时间/token）、fork 树（`get_tree`）、`get_fork_messages`、fork/clone/resume、`set_session_name`、`export_html`、`compact`。
 - `SettingsPanel`：三层映射（`settings-mapping.md`），含 L3 项的 `↗ settings.json` 跳转。

@@ -13,12 +13,21 @@ export interface HistoryForkItem {
   label: string;
 }
 
+export interface HistorySessionItem {
+  file: string;
+  label: string;
+  meta: string;
+  current: boolean;
+}
+
 export interface HistoryPanelData {
   name: string;
   sessionId: string;
   modelName: string;
   messageCount: number;
   forkMessages: HistoryForkItem[];
+  /** 最近会话（读取本地 session 目录得到）。 */
+  sessions: HistorySessionItem[];
 }
 
 export interface HistoryPanelHtmlOptions {
@@ -31,6 +40,22 @@ export interface HistoryPanelHtmlOptions {
 /** 渲染历史面板。 */
 export function renderHistoryPanelHtml(options: HistoryPanelHtmlOptions): string {
   const { nonce, cspSource, locale, data } = options;
+
+  const sessions =
+    data.sessions.length === 0
+      ? `<p class="muted">${escapeHtml(t(locale, "history.noSessions"))}</p>`
+      : `<ul class="forks">${data.sessions
+          .map(
+            (item) => `<li class="fork">
+              <span class="forkText" title="${escapeHtml(item.file)}">${escapeHtml(item.label)}${
+                item.current ? ` · ${escapeHtml(t(locale, "history.current"))}` : ""
+              }<span class="sessMeta">${escapeHtml(item.meta)}</span></span>
+              <button data-action="open-session" data-file="${escapeHtml(item.file)}">${escapeHtml(
+                t(locale, "history.open"),
+              )}</button>
+            </li>`,
+          )
+          .join("")}</ul>`;
 
   const forks =
     data.forkMessages.length === 0
@@ -63,6 +88,7 @@ export function renderHistoryPanelHtml(options: HistoryPanelHtmlOptions): string
   .forks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
   .fork { display: flex; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 4px; }
   .fork:hover { background: var(--vscode-list-hoverBackground); }
+  .sessMeta { margin-left: 10px; color: var(--vscode-descriptionForeground); font-size: 10.5px; }
   .forkText { flex: 1 1 auto; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .muted { color: var(--vscode-descriptionForeground); font-size: 11px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -83,6 +109,9 @@ export function renderHistoryPanelHtml(options: HistoryPanelHtmlOptions): string
   <button class="primary" data-action="rename">${escapeHtml(t(locale, "history.rename"))}</button>
 </div>
 
+<h2>${escapeHtml(t(locale, "history.sessions"))}</h2>
+${sessions}
+
 <h2>${escapeHtml(t(locale, "history.forkFrom"))}</h2>
 ${forks}
 
@@ -101,13 +130,14 @@ ${forks}
 <p class="note">${escapeHtml(t(locale, "history.note"))}</p>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
-  const post = (action, value, entryId) => vscode.postMessage({ type: "action", action, value, entryId });
+  const post = (action, value, entryId, file) => vscode.postMessage({ type: "action", action, value, entryId, file });
   document.querySelectorAll("button[data-action]").forEach((button) => {
     button.addEventListener("click", () => {
       const action = button.dataset.action;
       if (action === "rename") post("rename", document.getElementById("name").value);
       else if (action === "compact") post("compact", document.getElementById("compact").value);
       else if (action === "fork") post("fork", "", button.dataset.entry);
+      else if (action === "open-session") post("open-session", "", "", button.dataset.file);
       else post(action, "");
     });
   });

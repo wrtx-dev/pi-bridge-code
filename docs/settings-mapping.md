@@ -62,7 +62,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 
 | 键 | 类型 / 默认 | 映射 |
 | --- | --- | --- |
-| `piBridge.sessionDir` | `string` / `""` | `--session-dir`（空则用 pi 的 `sessionDir` 设置） |
+| `piBridge.sessionDir` | `string` / `""` | `--session-dir`（空则用 pi 的 `sessionDir` 设置；历史面板按同一目录扫描） |
 
 ---
 

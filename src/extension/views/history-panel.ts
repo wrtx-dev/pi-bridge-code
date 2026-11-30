@@ -12,9 +12,10 @@ import { renderHistoryPanelHtml, type HistoryPanelData } from "./history-panel-h
 export type HistoryActionName = "rename" | "fork" | "clone" | "export" | "compact";
 
 export interface HistoryPanelAction {
-  action: HistoryActionName;
+  action: HistoryActionName | "open-session";
   value: string;
   entryId: string;
+  file: string;
 }
 
 export interface HistoryPanelDeps {
@@ -54,14 +55,21 @@ export class HistoryPanel implements vscode.Disposable {
 
     panel.webview.onDidReceiveMessage(
       (message: unknown) => {
-        const payload = message as { type?: unknown; action?: unknown; value?: unknown; entryId?: unknown };
+        const payload = message as {
+          type?: unknown;
+          action?: unknown;
+          value?: unknown;
+          entryId?: unknown;
+          file?: unknown;
+        };
         if (payload.type !== "action" || typeof payload.action !== "string") return;
-        const allowed: HistoryActionName[] = ["rename", "fork", "clone", "export", "compact"];
-        if (!allowed.includes(payload.action as HistoryActionName)) return;
+        const allowed = ["rename", "fork", "clone", "export", "compact", "open-session"] as const;
+        if (!(allowed as readonly string[]).includes(payload.action)) return;
         this.deps.onAction({
-          action: payload.action as HistoryActionName,
+          action: payload.action as HistoryPanelAction["action"],
           value: typeof payload.value === "string" ? payload.value : "",
           entryId: typeof payload.entryId === "string" ? payload.entryId : "",
+          file: typeof payload.file === "string" ? payload.file : "",
         });
       },
       undefined,

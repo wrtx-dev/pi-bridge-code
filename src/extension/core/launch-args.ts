@@ -12,6 +12,7 @@ export interface LaunchConfig {
   thinkingLevel: ThinkingLevel | "";
   enabledModels: string[];
   agentDir: string;
+  sessionDir: string;
   sessionPersistence: boolean;
   extraArgs: string[];
   /** guard 扩展脚本路径；存在时以 `-e` 显式加载。 */
@@ -30,6 +31,7 @@ export function buildPiArgs(config: LaunchConfig): string[] {
   if (models.length > 0) args.push("--models", models.join(","));
 
   if (config.agentDir.trim()) args.push("--agent-dir", config.agentDir.trim());
+  if (config.sessionDir.trim()) args.push("--session-dir", config.sessionDir.trim());
   if (!config.sessionPersistence) args.push("--no-session");
 
   // guard 用显式路径加载：不受 --no-extensions 影响，也不依赖用户安装。

@@ -312,6 +312,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "首个待审批提案到达时自动在编辑器区打开 diff 面板。"
+        },
+        "piBridge.sessionDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "传给 pi 的 `--session-dir`（空则用 pi 的 `sessionDir` 设置或 `~/.pi/agent/sessions`）。"
         }
       }
     },

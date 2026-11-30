@@ -20,6 +20,9 @@ describe("renderHistoryPanelHtml", () => {
           { entryId: "entry-1", label: "第一个问题" },
           { entryId: "entry-2", label: "第二个问题" },
         ],
+        sessions: [
+          { file: "/sessions/a.jsonl", label: "pi-bridge-code", meta: "model · 3.1k · 刚刚", current: true },
+        ],
       },
     });
 
@@ -32,14 +35,19 @@ describe("renderHistoryPanelHtml", () => {
     expect(html).toContain("data-action=\"clone\"");
     expect(html).toContain("data-action=\"export\"");
     expect(html).toContain("data-action=\"compact\"");
+    expect(html).toContain("最近会话");
+    expect(html).toContain("data-action=\"open-session\"");
+    expect(html).toContain("data-file=\"/sessions/a.jsonl\"");
+    expect(html).toContain("当前");
   });
 
   it("没有可 fork 消息时显示空态", () => {
     const html = renderHistoryPanelHtml({
       ...base,
-      data: { name: "", sessionId: "", modelName: "", messageCount: 0, forkMessages: [] },
+      data: { name: "", sessionId: "", modelName: "", messageCount: 0, forkMessages: [], sessions: [] },
     });
     expect(html).toContain("还没有可 fork 的用户消息");
+    expect(html).toContain("没有找到本地会话");
   });
 
   it("转义会话名、entryId 与消息文本", () => {
@@ -51,6 +59,7 @@ describe("renderHistoryPanelHtml", () => {
         modelName: "m",
         messageCount: 1,
         forkMessages: [{ entryId: "\" onmouseover=alert(1) x=\"", label: "<img src=x onerror=alert(1)>" }],
+        sessions: [],
       },
     });
     expect(html).not.toContain("<script>alert(1)");

@@ -80,6 +80,65 @@ describe.skipIf(!LIVE)("live pi session", () => {
     150_000,
   );
 
+  it(
+    "用 --session 打开已有会话（切换会话的启动路径）",
+    async () => {
+      const probe = await resolvePiExecutable({});
+      if (!probe) return;
+
+      const dir = await mkdtemp(join(tmpdir(), "pi-bridge-sessions-live-"));
+      const firstVm = new SessionViewModel("zh-CN");
+      const first = new PiSession({
+        vm: firstVm,
+        executable: probe.path,
+        cwd: process.cwd(),
+        args: ["--mode", "rpc", "--session-dir", dir],
+        getLocale: () => "zh-CN",
+        log: () => undefined,
+        logPi: () => undefined,
+        notify: () => undefined,
+        onComposerText: () => undefined,
+        getDialogTimeoutMs: () => 0,
+        getNoticesInStream: () => true,
+        onLocalNewSession: () => undefined,
+      });
+
+      let sessionFile: string | null = null;
+      try {
+        expect(await first.start()).toBe(true);
+        sessionFile = firstVm.getState().identity.sessionFile;
+      } finally {
+        await first.dispose();
+      }
+
+      if (!sessionFile) return;
+      const secondVm = new SessionViewModel("zh-CN");
+      const second = new PiSession({
+        vm: secondVm,
+        executable: probe.path,
+        cwd: process.cwd(),
+        args: ["--mode", "rpc", "--session", sessionFile],
+        getLocale: () => "zh-CN",
+        log: () => undefined,
+        logPi: () => undefined,
+        notify: () => undefined,
+        onComposerText: () => undefined,
+        getDialogTimeoutMs: () => 0,
+        getNoticesInStream: () => true,
+        onLocalNewSession: () => undefined,
+      });
+
+      try {
+        expect(await second.start()).toBe(true);
+        expect(secondVm.getState().identity.sessionFile).toBe(sessionFile);
+      } finally {
+        await second.dispose();
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    120_000,
+  );
+
   it.skipIf(!existsSync(GUARD))(
     "guard 扩展能被真实 pi 加载（ESM + jiti），不影响握手",
     async () => {
