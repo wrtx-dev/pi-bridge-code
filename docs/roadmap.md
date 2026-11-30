@@ -174,7 +174,10 @@
 > 状态：进行中。已完成：`.vscodeignore` + `npm run package`（vsix 308KB / 17 文件）、
 > `npm run bench`（framing / 回放 / diff / 体积）、CHANGELOG 0.0.1 草稿、
 > package.json 发布元数据（repository/homepage/bugs）。
-> 待做：集成测试、`npm run bench` 进 CI、可访问性巡检、实际 Marketplace 发布（需 publisher 凭据）。
+> - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
+>   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
+> - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
+> 待做：可访问性巡检、实际 Marketplace 发布（需 publisher 凭据）。
 
 
 ### 交付物

@@ -68,6 +68,18 @@ export default tseslint.config(
     },
   },
   {
+    // 测试用假 pi：独立 Node 进程，需要 Node 全局。
+    files: ["test/fixtures/fake-pi.mjs"],
+    languageOptions: {
+      globals: {
+        process: "readonly",
+        URL: "readonly",
+        console: "readonly",
+        setTimeout: "readonly",
+      },
+    },
+  },
+  {
     // 在 VS Code 扩展宿主里运行的冒烟入口必须是 CommonJS。
     files: ["test/smoke/**/*.cjs"],
     languageOptions: {

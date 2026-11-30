@@ -175,6 +175,7 @@ npm run dev:host -- --inspect --break   # 扩展宿主停在启动处
 | `npm run build` | 生产构建（extension / webview / pi-guard） |
 | `npm run package` | 打包 `.vsix`（需要 `@vscode/vsce`） |
 | `npm run bench` | 协议/归约/diff/体积基准 |
+| `npm run smoke:vscode` | 真实 VS Code 冒烟（扩展注册/命令/activate） |
 
 资源生成（产物都是生成物，别手改）：
 
