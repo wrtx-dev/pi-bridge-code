@@ -178,6 +178,46 @@ describe("RpcClient", () => {
     await expect(promise).resolves.toMatchObject({ output: "total 0", exitCode: 0 });
   });
 
+  it("会话命令：fork / clone / 重命名 / 导出 / fork 列表", async () => {
+    const { channel, feed, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+
+    const forkPromise = client.fork("entry-1");
+    const clonePromise = client.clone();
+    const namePromise = client.setSessionName("new name");
+    const exportPromise = client.exportHtml();
+    const listPromise = client.getForkMessages();
+
+    const commands = writes.map((line) => JSON.parse(line) as { id: string; type: string });
+    expect(commands.map((command) => command.type)).toEqual([
+      "fork",
+      "clone",
+      "set_session_name",
+      "export_html",
+      "get_fork_messages",
+    ]);
+    expect(commands[0]).toMatchObject({ entryId: "entry-1" });
+    expect(commands[2]).toMatchObject({ name: "new name" });
+
+    feed({ id: commands[0]?.id, type: "response", command: "fork", success: true, data: { cancelled: false, text: "q" } });
+    feed({ id: commands[1]?.id, type: "response", command: "clone", success: true, data: { cancelled: false } });
+    feed({ id: commands[2]?.id, type: "response", command: "set_session_name", success: true });
+    feed({ id: commands[3]?.id, type: "response", command: "export_html", success: true, data: { path: "/tmp/s.html" } });
+    feed({
+      id: commands[4]?.id,
+      type: "response",
+      command: "get_fork_messages",
+      success: true,
+      data: { messages: [{ entryId: "e1", text: "hi" }, { bad: true }] },
+    });
+
+    await expect(forkPromise).resolves.toEqual({ cancelled: false, text: "q" });
+    await expect(clonePromise).resolves.toEqual({ cancelled: false });
+    await expect(namePromise).resolves.toBeUndefined();
+    await expect(exportPromise).resolves.toBe("/tmp/s.html");
+    await expect(listPromise).resolves.toEqual([{ entryId: "e1", text: "hi" }]);
+  });
+
   it("扩展 UI 请求单独回调，并可按 id 回包", async () => {
     const { channel, feed, writes } = createMemoryChannel();
     const client = new RpcClient(channel, { clock: createFakeClock().clock });

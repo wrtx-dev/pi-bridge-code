@@ -30,6 +30,8 @@ import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
 import { DiffPanel } from "./views/diff-panel";
+import { HistoryPanel, type HistoryPanelAction } from "./views/history-panel";
+import type { HistoryPanelData } from "./views/history-panel-html";
 import type { DiffFileView } from "./views/diff-panel-html";
 import { EditorDialogPanel } from "./views/editor-dialog-panel";
 import { WorkspaceFileIndex } from "./views/file-index";
@@ -50,6 +52,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly fileIndex = new WorkspaceFileIndex();
   private readonly editorPanel: EditorDialogPanel;
   private readonly diffPanel: DiffPanel;
+  private readonly historyPanel: HistoryPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private session: PiSession | null = null;
   private startInFlight: Promise<void> | null = null;
@@ -83,6 +86,11 @@ export class PiBridgeHost implements vscode.Disposable {
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
+    this.historyPanel = new HistoryPanel({
+      onAction: (action) => void this.handleHistoryAction(action),
+      getLocale: () => this.vm.getState().locale,
+      log: (line) => this.outputs.log(line),
+    });
     this.provider = new SidebarViewProvider(context.extensionUri, this.vm, {
       onMessage: (message) => this.handleWebviewMessage(message),
     }, (line) => this.outputs.log(line));
@@ -93,6 +101,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.provider,
       this.editorPanel,
       this.diffPanel,
+      this.historyPanel,
       { dispose: unsubscribeVm },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.vm.setTrusted(true)),
@@ -151,6 +160,7 @@ export class PiBridgeHost implements vscode.Disposable {
     });
     register("piBridge.referenceSelection", () => this.referenceSelection());
     register("piBridge.revertLastChange", () => this.revertLastChange());
+    register("piBridge.openHistory", () => this.openHistoryPanel());
     register("piBridge.cycleModel", () => this.session?.cycleModel());
     register("piBridge.cycleThinking", () => this.session?.cycleThinking());
   }
@@ -219,6 +229,9 @@ export class PiBridgeHost implements vscode.Disposable {
             return;
           case "trust":
             void vscode.commands.executeCommand("workbench.trust.manage");
+            return;
+          case "open-history":
+            void this.openHistoryPanel();
             return;
           default:
             return;
@@ -318,6 +331,81 @@ export class PiBridgeHost implements vscode.Disposable {
       requestId,
       items: await this.fileIndex.search(query, 20),
     });
+  }
+
+  /** 异步探测 git 仓库并更新撤销能力（不阻塞启动路径）。 */
+  private async detectGit(cwd: string): Promise<void> {
+    const repo = await isGitRepo(cwd);
+    this.vm.setGit({ isRepo: repo, revertableFiles: this.appliedFiles.size + this.createdFiles.size });
+  }
+
+  /** 打开历史面板：当前会话信息 + 可 fork 的用户消息。 */
+  private async openHistoryPanel(): Promise<void> {
+    const data = await this.historyData();
+    if (!data) {
+      this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.disabled.crashed"));
+      return;
+    }
+    this.historyPanel.show(data);
+  }
+
+  /** 组装历史面板数据；无会话时返回 null。 */
+  private async historyData(): Promise<HistoryPanelData | null> {
+    const session = this.session;
+    if (!session) return null;
+    const state = this.vm.getState();
+    const forks = await session.fetchForkMessages();
+    return {
+      name: state.identity.name ?? "",
+      sessionId: state.identity.sessionId ?? "",
+      modelName: state.model?.name ?? "",
+      messageCount: state.counts.messages,
+      forkMessages: forks.map((fork) => ({
+        entryId: fork.entryId,
+        label: fork.text.replace(/\s+/g, " ").slice(0, 160) || "(empty)",
+      })),
+    };
+  }
+
+  /** 历史面板动作：改完数据后刷新面板与侧边栏。 */
+  private async handleHistoryAction(action: HistoryPanelAction): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const locale = this.vm.getState().locale;
+
+    switch (action.action) {
+      case "rename":
+        await session.renameSession(action.value);
+        break;
+      case "fork":
+        if (action.entryId && (await session.forkFrom(action.entryId))) {
+          this.vm.addNotice("info", t(locale, "history.forked"));
+          this.diffPanel.close();
+        }
+        break;
+      case "clone":
+        if (await session.cloneSession()) {
+          this.vm.addNotice("info", t(locale, "history.forked"));
+          this.diffPanel.close();
+        }
+        break;
+      case "export": {
+        const path = await session.exportSession();
+        if (path) {
+          this.vm.addNotice("info", t(locale, "history.exported", { path }));
+          void vscode.env.openExternal(vscode.Uri.file(path));
+        } else {
+          this.vm.addNotice("info", t(locale, "history.exported", { path: "—" }));
+        }
+        break;
+      }
+      case "compact":
+        await session.compactSession(action.value);
+        break;
+    }
+
+    const data = await this.historyData();
+    if (data) this.historyPanel.refresh(data);
   }
 
   /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
@@ -556,8 +644,8 @@ export class PiBridgeHost implements vscode.Disposable {
 
     this.workspaceCwd = cwd;
     this.vm.setTrusted(vscode.workspace.isTrusted);
-    const gitRepo = await isGitRepo(cwd);
-    this.vm.setGit({ isRepo: gitRepo, revertableFiles: this.appliedFiles.size });
+    // git 探测不阻塞 pi 启动（远端盘/大仓库时 git 可能很慢）。
+    void this.detectGit(cwd);
 
     const config = this.readConfig();
     const probe = await resolvePiExecutable({ configured: config.executablePath });
@@ -724,6 +812,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private async stopSession(): Promise<void> {
     this.editorPanel.close();
     this.diffPanel.close();
+    this.historyPanel.close();
     const session = this.session;
     this.session = null;
     if (session) await session.dispose();

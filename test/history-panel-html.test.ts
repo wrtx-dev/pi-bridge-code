@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { renderHistoryPanelHtml } from "../src/extension/views/history-panel-html";
+
+const base = {
+  nonce: "n0nce",
+  cspSource: "vscode-webview://test",
+  locale: "zh-CN" as const,
+};
+
+describe("renderHistoryPanelHtml", () => {
+  it("渲染会话信息、fork 列表与动作", () => {
+    const html = renderHistoryPanelHtml({
+      ...base,
+      data: {
+        name: "登录测试修复",
+        sessionId: "session-1",
+        modelName: "Test Model",
+        messageCount: 7,
+        forkMessages: [
+          { entryId: "entry-1", label: "第一个问题" },
+          { entryId: "entry-2", label: "第二个问题" },
+        ],
+      },
+    });
+
+    expect(html).toContain("Content-Security-Policy");
+    expect(html).toContain("nonce=\"n0nce\"");
+    expect(html).toContain("登录测试修复");
+    expect(html).toContain("7 条消息");
+    expect(html).toContain("data-entry=\"entry-1\"");
+    expect(html).toContain("data-action=\"fork\"");
+    expect(html).toContain("data-action=\"clone\"");
+    expect(html).toContain("data-action=\"export\"");
+    expect(html).toContain("data-action=\"compact\"");
+  });
+
+  it("没有可 fork 消息时显示空态", () => {
+    const html = renderHistoryPanelHtml({
+      ...base,
+      data: { name: "", sessionId: "", modelName: "", messageCount: 0, forkMessages: [] },
+    });
+    expect(html).toContain("还没有可 fork 的用户消息");
+  });
+
+  it("转义会话名、entryId 与消息文本", () => {
+    const html = renderHistoryPanelHtml({
+      ...base,
+      data: {
+        name: "\"><script>alert(1)</script>",
+        sessionId: "s",
+        modelName: "m",
+        messageCount: 1,
+        forkMessages: [{ entryId: "\" onmouseover=alert(1) x=\"", label: "<img src=x onerror=alert(1)>" }],
+      },
+    });
+    expect(html).not.toContain("<script>alert(1)");
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;script&gt;");
+  });
+});

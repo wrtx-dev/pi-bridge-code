@@ -86,7 +86,7 @@
 
 ```
 <DiffPanel>      文件列表 rail + 并排/统一 diff + 行内讨论 + 审批动作
-<HistoryPanel>   会话列表 + fork 树 + 统计 + 导出
+<HistoryPanel>   会话信息 + 可 fork 消息列表 + 重命名/克隆/导出/压缩（跨会话列表与可视树待补）
 <SettingsPanel>  分组设置（三层映射，见 settings-mapping.md）
 ```
 

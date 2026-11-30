@@ -103,6 +103,12 @@ export interface BashResultData {
   fullOutputPath?: unknown;
 }
 
+/** `get_fork_messages` 的条目（pi 1.7.0）。 */
+export interface ForkMessage {
+  entryId: string;
+  text: string;
+}
+
 /** `compact` 的 data。 */
 export interface CompactData {
   tokensBefore?: unknown;
@@ -350,6 +356,46 @@ export class RpcClient {
       },
       options.id ? { id: options.id } : {},
     );
+  }
+
+  /** 可 fork 的用户消息（`get_fork_messages`）。 */
+  async getForkMessages(): Promise<ForkMessage[]> {
+    const data = await this.request<{ messages?: unknown }>("get_fork_messages");
+    if (!Array.isArray(data.messages)) return [];
+    return data.messages
+      .map((raw) => {
+        const item = asObject(raw);
+        const entryId = item ? (typeof item.entryId === "string" ? item.entryId : "") : "";
+        const text = item ? (typeof item.text === "string" ? item.text : "") : "";
+        return entryId ? { entryId, text } : null;
+      })
+      .filter((item): item is ForkMessage => item !== null);
+  }
+
+  /** 从某条用户消息分叉（进程内切换会话）。 */
+  async fork(entryId: string): Promise<{ cancelled: boolean; text: string }> {
+    const data = await this.request<{ cancelled?: unknown; text?: unknown }>("fork", { entryId });
+    return { cancelled: data?.cancelled === true, text: typeof data?.text === "string" ? data.text : "" };
+  }
+
+  /** 克隆当前分支。 */
+  async clone(): Promise<{ cancelled: boolean }> {
+    const data = await this.request<{ cancelled?: unknown }>("clone");
+    return { cancelled: data?.cancelled === true };
+  }
+
+  /** 重命名会话。 */
+  async setSessionName(name: string): Promise<void> {
+    await this.request("set_session_name", { name });
+  }
+
+  /** 导出会话 HTML；返回文件路径（pi 可能不给 path）。 */
+  async exportHtml(outputPath?: string): Promise<string | null> {
+    const data = await this.request<{ path?: unknown }>(
+      "export_html",
+      outputPath ? { outputPath } : {},
+    );
+    return typeof data?.path === "string" ? data.path : null;
   }
 
   /** 停止自动重试（`abort_retry`）。 */

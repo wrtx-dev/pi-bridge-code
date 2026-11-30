@@ -289,6 +289,12 @@ describe("webview App", () => {
     expect(screen.getAllByText(/12%/).length).toBeGreaterThan(0);
   });
 
+  it("头部历史按钮打开会话历史面板", async () => {
+    await mountWith(readyState());
+    fireEvent.click(screen.getByRole("button", { name: "会话历史" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "open-history" });
+  });
+
   it("用户消息显示图片数量，队列条可一键清空", async () => {
     await mountWith(
       readyState({ queue: { steering: ["换个方向"], followUp: [] } }),

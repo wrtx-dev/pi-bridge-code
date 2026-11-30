@@ -232,7 +232,16 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
     }
     case "action": {
       const action = obj.action;
-      const allowed = ["detect", "new-session", "restart", "open-output", "open-settings", "revert", "trust"] as const;
+      const allowed = [
+        "detect",
+        "new-session",
+        "restart",
+        "open-output",
+        "open-settings",
+        "revert",
+        "trust",
+        "open-history",
+      ] as const;
       return typeof action === "string" && (allowed as readonly string[]).includes(action)
         ? { kind: "action", action: action as (typeof allowed)[number] }
         : null;

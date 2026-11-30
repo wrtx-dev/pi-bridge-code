@@ -423,6 +423,92 @@ export class PiSession {
     }
   }
 
+  /** 可 fork 的用户消息列表（历史面板）。 */
+  async fetchForkMessages(): Promise<Array<{ entryId: string; text: string }>> {
+    const client = this.client;
+    if (!client) return [];
+    try {
+      return await client.getForkMessages();
+    } catch (error) {
+      this.deps.log(`[get_fork_messages] 失败: ${errorText(error)}`);
+      return [];
+    }
+  }
+
+  /**
+   * 从某条用户消息分叉；pi 在进程内切到新会话，随后重新握手 + 重放消息。
+   *
+   * @returns 是否完成切换
+   */
+  async forkFrom(entryId: string): Promise<boolean> {
+    const client = this.client;
+    if (!client) return false;
+    try {
+      const result = await client.fork(entryId);
+      if (result.cancelled) return false;
+      await this.refreshAfterSwitch();
+      return true;
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+      return false;
+    }
+  }
+
+  /** 克隆当前分支（等价于在当前叶 fork）。 */
+  async cloneSession(): Promise<boolean> {
+    const client = this.client;
+    if (!client) return false;
+    try {
+      const result = await client.clone();
+      if (result.cancelled) return false;
+      await this.refreshAfterSwitch();
+      return true;
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+      return false;
+    }
+  }
+
+  /** 重命名当前会话；成功后头部立即更新。 */
+  async renameSession(name: string): Promise<void> {
+    const client = this.client;
+    const trimmed = name.trim();
+    if (!client || !trimmed) return;
+    try {
+      await client.setSessionName(trimmed);
+      this.deps.vm.setIdentity({ ...this.deps.vm.getState().identity, name: trimmed });
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /** 导出当前会话为 HTML；返回文件路径。 */
+  async exportSession(): Promise<string | null> {
+    const client = this.client;
+    if (!client) return null;
+    try {
+      return await client.exportHtml();
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+      return null;
+    }
+  }
+
+  /** 手动压缩（历史面板用，与 `/compact` 同一实现）。 */
+  async compactSession(instructions: string): Promise<void> {
+    await this.runLocalCommand(`/compact${instructions.trim() ? ` ${instructions.trim()}` : ""}`);
+  }
+
+  /** fork/clone 之后重新握手并重放消息（pi 已切到新会话文件）。 */
+  private async refreshAfterSwitch(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    const state = await client.getState();
+    this.applyState(state);
+    await this.replayMessages(client);
+    await this.refreshStats(true);
+  }
+
   /** 停止自动重试（重试条上的按钮）。 */
   async abortRetry(): Promise<void> {
     const client = this.client;

@@ -35,6 +35,15 @@ export function Header(): ReactNode {
           <button
             type="button"
             className={styles.iconButton}
+            title={t("history.title")}
+            aria-label={t("history.title")}
+            onClick={() => postToHost({ kind: "action", action: "open-history" })}
+          >
+            ☰
+          </button>
+          <button
+            type="button"
+            className={styles.iconButton}
             title={t("header.action.newSession")}
             aria-label={t("header.action.newSession")}
             onClick={() => postToHost({ kind: "action", action: "new-session" })}

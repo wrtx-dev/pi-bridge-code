@@ -94,6 +94,11 @@
         "command": "piBridge.revertLastChange",
         "title": "撤销上一次应用的写入",
         "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.openHistory",
+        "title": "打开会话历史",
+        "category": "Pi Bridge"
       }
     ],
     "configuration": {
