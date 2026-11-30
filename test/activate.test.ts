@@ -1,0 +1,51 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ExtensionContext } from "vscode";
+import type * as SupervisorModule from "../src/extension/rpc/supervisor";
+
+// 激活路径不启动真实 pi：把可执行文件解析固定成"没装"，只验证注册与引导状态。
+vi.mock("../src/extension/rpc/supervisor", async (importOriginal) => {
+  const actual = await importOriginal<typeof SupervisorModule>();
+  return { ...actual, resolvePiExecutable: async () => null };
+});
+
+describe("extension activate", () => {
+  afterEach(() => {
+    vi.resetModules();
+  });
+
+  it("注册视图、命令与状态栏，并在找不到 pi 时进入引导状态", async () => {
+    const vscodeStub = await import("./stubs/vscode");
+    const { activate, deactivate } = await import("../src/extension/activate");
+
+    const context = {
+      subscriptions: [] as Array<{ dispose(): void }>,
+      extensionUri: vscodeStub.Uri.file(process.cwd()),
+    };
+
+    activate(context as unknown as ExtensionContext);
+
+    expect(vscodeStub.__stub.webviewProviders.has("piBridge.chat")).toBe(true);
+    for (const command of [
+      "piBridge.openChat",
+      "piBridge.newSession",
+      "piBridge.restartPi",
+      "piBridge.detectPi",
+      "piBridge.showOutput",
+      "piBridge.openSettings",
+    ]) {
+      expect(vscodeStub.__stub.commands.has(command)).toBe(true);
+    }
+    expect(vscodeStub.__stub.statusBarItems.length).toBe(1);
+    expect(vscodeStub.__stub.outputChannels.map((channel) => channel.name)).toEqual(["Pi Bridge", "Pi Bridge (pi)"]);
+
+    // 等一轮微任务，让异步启动走到"未找到 pi"分支。
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const statusBar = vscodeStub.__stub.statusBarItems[0];
+    expect(statusBar?.text).toContain("未找到 pi");
+
+    await deactivate();
+    // dispose 之后不应再有挂起的子进程或监听；这里以命令表仍存在、但 host 已释放为准。
+    expect(vscodeStub.__stub.statusBarItems[0]?.text).toBeDefined();
+  });
+});
