@@ -17,8 +17,9 @@ coverage/
 # 旧版 dev host 把 profile 放在仓库里（已改为 ~/.pi-bridge-dev-profile）
 .dev-profile/
 
-# 本地截图（不要入库）
+# 本地截图（不要入库；根目录只放代码，图片统一进 assets/）
 /ScreenShot*.png
+/*.png
 
 # 编辑器 / 系统
 .DS_Store

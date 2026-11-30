@@ -26,6 +26,7 @@
 }
 
 .sessionName {
+  font-size: 12.5px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -47,15 +48,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 4px;
   background: transparent;
   color: var(--vscode-icon-foreground);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1;
 }
 
@@ -203,8 +204,10 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 240px;
-  overflow-y: auto;
+}
+
+.recentCard > * {
+  flex: 0 0 auto;
 }
 
 .recentHeader {
@@ -221,11 +224,12 @@
 }
 
 .recentRow {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  row-gap: 1px;
+  width: 100%;
   padding: 5px 8px;
   border: none;
   border-radius: 5px;
@@ -233,6 +237,7 @@
   color: var(--vscode-foreground);
   text-align: left;
   cursor: pointer;
+  box-sizing: border-box;
 }
 
 .recentRow:hover {
@@ -240,25 +245,33 @@
 }
 
 .recentName {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
   font-size: 12px;
-  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .recentMeta {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
   font-size: 10px;
   color: var(--vscode-descriptionForeground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .recentOpen {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  transform: translateY(-50%);
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
   font-size: 10px;
   color: var(--vscode-textLink-foreground);
+  white-space: nowrap;
 }
 
 .emptyActions {
