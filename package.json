@@ -5,7 +5,6 @@
   "version": "0.0.1",
   "publisher": "pi-bridge",
   "license": "MIT",
-  "private": true,
   "engines": {
     "vscode": "^1.95.0"
   },
@@ -369,7 +368,9 @@
     "smoke:vscode": "node scripts/smoke-vscode.mjs",
     "dev:host": "node scripts/dev-host.mjs",
     "build:debug": "npm run typecheck && node scripts/build-extension.mjs --sourcemap && vite build --sourcemap && npm run check:size",
-    "dev:host:debug": "npm run build:debug && node scripts/dev-host.mjs --inspect --wait"
+    "dev:host:debug": "npm run build:debug && node scripts/dev-host.mjs --inspect --wait",
+    "bench": "node scripts/build-bench.mjs && node scripts/bench.mjs",
+    "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
     "@eslint/js": "^9",
@@ -380,6 +381,7 @@
     "@types/react-dom": "^18",
     "@types/vscode": "^1.95.0",
     "@vitejs/plugin-react": "^4",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.24",
     "eslint": "^9",
     "eslint-plugin-react-hooks": "^5",
@@ -391,5 +393,13 @@
     "vite": "^6",
     "vitest": "^3",
     "zustand": "^5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wrtx-dev/pi-bridge-code.git"
+  },
+  "homepage": "https://github.com/wrtx-dev/pi-bridge-code#readme",
+  "bugs": {
+    "url": "https://github.com/wrtx-dev/pi-bridge-code/issues"
   }
 }

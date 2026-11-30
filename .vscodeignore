@@ -1,0 +1,22 @@
+# 只把运行所需产物打进 vsix：源码、测试、文档与开发脚本都不需要
+src/**
+test/**
+scripts/**
+docs/**
+.vscode/**
+.dev-profile/**
+dist-bench/**
+node_modules/**
+.git/**
+.github/**
+**/*.map
+*.tsbuildinfo
+.gitignore
+.vscodeignore
+AGENTS.md
+CLAUDE.md
+tsconfig*.json
+vite.config.ts
+vitest.config.ts
+eslint.config.mjs
+package-lock.json

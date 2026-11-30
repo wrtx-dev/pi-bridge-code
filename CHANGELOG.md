@@ -1,0 +1,40 @@
+# Changelog
+
+## 0.0.1 — 未发布
+
+首个可安装版本（M1–M3 完成、M4 进行中）。
+
+### 对话
+
+- 侧边栏单一消息流：流式文本、思考折叠、代码块、工具卡片（read/bash/edit/write/search/MCP/未知兜底）
+- 发送 / 中止 / 运行中 steer / follow-up / Esc 清队列并中止
+- `!` shell 直通：流式输出进 bash 卡片，策略与 guard 共用（`rm -rf /…` 默认拦截）
+- `@` 文件补全、`/` 命令透传、选区引用、截图粘贴（单条最多 4 张 / 单张 5MB）
+- `set_editor_text` 有草稿时先确认（覆盖 / 追加 / 取消）
+
+### 审批与撤销
+
+- `pi-guard` 注入 pi 进程：路径越界 / 受保护 glob / 危险 shell 硬拦截；异常一律 fail-safe block
+- 提案落盘 + 审批卡 + 编辑器区 diff 面板（unified hunk、文件 rail、Apply/Reject/Apply all）
+- 行内驳回评论作为模型看到的拒绝原因；关闭面板不取消请求
+- `editApproval`（preview/auto/perTool）与 `bashApproval`（deny-dangerous/confirm/auto）热更新
+- `git restore` / `git clean` 撤销，非 git 仓库禁用并提示；工具卡片显示审批结果
+- 工作区未信任黄条
+
+### 会话与设置
+
+- 历史面板：近会话列表（名称/模型/token/时间）、可视 fork 树、fork/clone、重命名、导出 HTML、压缩
+- 切换会话 = 新进程 + `--session`，消息重放
+- 设置面板：C 层即时生效、L2 启动参数（提示重启）、L1 指向输入区、L3 打开 pi settings.json
+- 自动重试条（次数/倒计时/停止）
+
+### 模型与状态
+
+- 输入区动作行的模型 / thinking 下拉（L1 即时生效），`⌥⌘M` / `⌥⌘T` 循环
+- 头部上下文占用、状态行、按需状态抽屉、队列条、压缩/中止分隔条
+- 诊断日志仅调试启用（Development / `PI_BRIDGE_DIAGNOSTICS=1`；启动器 `--trace`）
+
+### 工程
+
+- `npm run typecheck / lint / test / build / bench / smoke:vscode`
+- 体积预算：extension ≤ 1.5MB、webview gzip ≤ 400KB、guard ≤ 256KB

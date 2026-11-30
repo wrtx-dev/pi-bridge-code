@@ -49,7 +49,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | R2 | **顺序固定**：`AGENTS.md` → `docs/` + 原型 → 代码 → 测试。颠倒顺序的 PR 直接打回 | §7 |
 | R3 | **UI 变更必须同步原型**；原型是**位置契约**，不是像素级复刻目标 | `docs/ui-and-state.md §8` |
 | R4 | **协议铁律 15 条**不得违反（尤其：只按 LF 拆帧、必须回包、`agent_settled` 才算空闲） | `docs/rpc-adapter.md §11` |
-| R5 | **受版本控制的文件里不得出现个人信息**：账号、邮箱、主机名、家目录绝对路径、远端仓库地址、PAT | `docs/git-workflow.md §8` |
+| R5 | **受版本控制的文件里不得出现个人信息**：账号、邮箱、主机名、家目录绝对路径、PAT；**产品公开仓库地址除外**（发布所需的 `repository` / `homepage` / `bugs`） | `docs/git-workflow.md §8` |
 | R6 | **提交信息用中文**；一个功能或一次大改完成必须 commit，但不要求每次 commit 都合并 | `docs/git-workflow.md §3–5` |
 | R7 | **注释强制执行**：每个函数有函数级注释，复杂逻辑有行内注释（写"为什么"） | `docs/engineering.md §3` |
 | R8 | **新增运行时依赖先登记**：写在 §5 的依赖白名单里再安装 | `docs/ui-and-state.md §0` |

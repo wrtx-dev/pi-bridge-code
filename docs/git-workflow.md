@@ -115,6 +115,9 @@ npx vsce publish --no-dependencies   # 读取 VSCE_PAT
 
 ## 8. 信息卫生
 
+> 例外：扩展的**公开产品仓库地址**（`package.json` 的 `repository` / `homepage` / `bugs`）是发布所需元数据，可以入库；
+> 个人账号、私人邮箱、主机名、家目录绝对路径、访问令牌仍然一律禁止。
+
 - 受版本控制的文件里**不得**出现：开发者账号、邮箱、主机名、家目录绝对路径、远端仓库地址、PAT。
 - Git 身份只存在于仓库本地 `.git/config`（`git config user.name` / `user.email`）。
 - 示例路径统一用占位：`<agent-dir>`、`<workspace>`、`/Users/x/...`、`C:\Users\x\...`。

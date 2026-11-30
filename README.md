@@ -1,6 +1,6 @@
 # Pi Bridge
 
-<img src="assets/icon.svg" width="76" height="76" alt="Pi Bridge">
+<img src="assets/icon-256.png" width="76" height="76" alt="Pi Bridge">
 
 在 VS Code 侧边栏里使用 [`pi`](https://github.com/earendil-works/pi) coding agent 的扩展。
 
@@ -173,7 +173,8 @@ npm run dev:host -- --inspect --break   # 扩展宿主停在启动处
 | `npm run test` / `test:watch` | Vitest 单测（含 webview 渲染与激活路径） |
 | `npm run smoke:vscode` | 用本机 VS Code 跑真实冒烟：视图容器、6 条命令、`activate()`（会短暂打开一个临时 profile 窗口） |
 | `npm run build` | 生产构建（extension / webview / pi-guard） |
-| `npx @vscode/vsce package` | 打包 `.vsix`（M5 起纳入脚本；现在只用于本地验证） |
+| `npm run package` | 打包 `.vsix`（需要 `@vscode/vsce`） |
+| `npm run bench` | 协议/归约/diff/体积基准 |
 
 资源生成（产物都是生成物，别手改）：
 

@@ -1,3 +1,4 @@
+import { rm } from "node:fs/promises";
 import { build, context } from "esbuild";
 
 const watch = process.argv.includes("--watch");
@@ -35,6 +36,13 @@ const guardOptions = {
   minify: !watch,
   logLevel: "info",
 };
+
+if (!watch) {
+  // 清掉上一次构建的残留（尤其是 debug 构建的 .map），避免打进 vsix。
+  await rm("dist/extension.js", { force: true });
+  await rm("dist/extension.js.map", { force: true });
+  await rm("dist/pi-guard.js.map", { force: true });
+}
 
 if (watch) {
   const ctx = await context(options);
