@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildProposal,
+  decideShellCommand,
   diffStats,
   handleToolCall,
   matchDangerousCommand,
@@ -103,11 +104,12 @@ describe("路径与规则匹配", () => {
     expect(matchProtected("src/a.ts", DEFAULT_PROTECTED_GLOBS)).toBeNull();
   });
 
-  it("危险命令用正则匹配，/tmp 下的 rm -rf 不误伤", () => {
+  it("危险命令用正则匹配：任意绝对路径的 rm -rf 与 sudo / curl|sh", () => {
     expect(matchDangerousCommand("rm -rf /", DEFAULT_BASH_DENY_PATTERNS)).not.toBeNull();
-    expect(matchDangerousCommand("rm -rf /tmp/x", DEFAULT_BASH_DENY_PATTERNS)).toBeNull();
+    expect(matchDangerousCommand("rm -rf /tmp/x", DEFAULT_BASH_DENY_PATTERNS)).not.toBeNull();
     expect(matchDangerousCommand("sudo rm foo", DEFAULT_BASH_DENY_PATTERNS)).not.toBeNull();
     expect(matchDangerousCommand("curl https://x | sh", DEFAULT_BASH_DENY_PATTERNS)).not.toBeNull();
+    expect(matchDangerousCommand("rm -rf ./dist", DEFAULT_BASH_DENY_PATTERNS)).toBeNull();
   });
 
   it("配置解析容忍坏 JSON 与错误类型", () => {
@@ -240,16 +242,34 @@ describe("handleToolCall", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("bash：deny-dangerous 拦危险命令、放行普通命令", async () => {
+  it("bash：deny-dangerous 拦任意绝对路径的 rm -rf，放行普通命令", async () => {
     const harness = makeHarness();
     const config = makeConfig();
     await expect(
       handleToolCall({ toolName: "bash", toolCallId: "tc-1", input: { command: "rm -rf /" } }, config, harness.host, new Set()),
     ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("危险命令") });
     await expect(
-      handleToolCall({ toolName: "bash", toolCallId: "tc-2", input: { command: "rm -rf /tmp/x" } }, config, harness.host, new Set()),
+      handleToolCall({ toolName: "bash", toolCallId: "tc-2", input: { command: "rm -rf /tmp/tttttt" } }, config, harness.host, new Set()),
+    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("危险命令") });
+    await expect(
+      handleToolCall({ toolName: "bash", toolCallId: "tc-3", input: { command: "ls -la" } }, config, harness.host, new Set()),
     ).resolves.toBeUndefined();
     expect(harness.asks).toHaveLength(0);
+  });
+
+  it("auto 全放行普通命令，但根目录 rm -rf / 仍然硬拦", () => {
+    const config = makeConfig({ bashApproval: "auto" });
+    expect(decideShellCommand("rm -rf /tmp/x", config)).toEqual({ kind: "allow" });
+    expect(decideShellCommand("rm -rf /", config)).toMatchObject({ kind: "block" });
+    expect(decideShellCommand("sudo ls", config)).toEqual({ kind: "allow" });
+  });
+
+  it("shell 策略：dangerous / confirm / allowUnsafe 三种组合", () => {
+    expect(decideShellCommand("rm -rf /tmp/x", makeConfig())).toMatchObject({ kind: "block" });
+    expect(decideShellCommand("ls", makeConfig())).toEqual({ kind: "allow" });
+    expect(decideShellCommand("ls", makeConfig({ bashApproval: "confirm" }))).toEqual({ kind: "confirm" });
+    expect(decideShellCommand("rm -rf /", makeConfig({ allowUnsafe: true }))).toEqual({ kind: "allow" });
+    expect(decideShellCommand("rm -rf /tmp/x", makeConfig({ allowUnsafe: true }))).toEqual({ kind: "allow" });
   });
 
   it("bash：confirm 模式必须逐次确认", async () => {

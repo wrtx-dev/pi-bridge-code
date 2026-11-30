@@ -100,6 +100,8 @@
 > - 提案落盘（`<globalStorage>/spool/<sessionId>/<toolCallId>.json`）+ 宿主侧读取与窄化；
 >   `pi-bridge:proposal:` 路由到审批卡，显示文件、`+N −M`、命令
 > - 审批策略热更新（`<globalStorage>/guard-config.json`，guard 每次 tool_call 重读）
+> - `!` 直通与模型 bash 共用同一套策略：`rm -rf /…` 在 `deny-dangerous` 下拦截（含 `/tmp`），
+>   根目录 `rm -rf /` 任何策略下都拦（`allowUnsafe` 除外），`confirm` 走宿主 modal
 >
 > 待做：编辑器区 diff 面板、行内评论、`git restore` 撤销、`editApproval` 与工具卡片的状态联动。
 

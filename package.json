@@ -279,11 +279,11 @@
             "type": "string"
           },
           "default": [
-            "rm\\\\s+-rf\\\\s+/(?:\\\\s|$)",
-            "sudo\\\\s",
+            "rm\\s+-rf\\s+/",
+            "sudo\\s",
             "git reset --hard",
             "git clean -fdx",
-            "curl[^|]*\\\\|\\\\s*sh",
+            "curl[^|]*\\|\\s*sh",
             "chmod -R 777"
           ],
           "markdownDescription": "危险 shell 模式（正则片段，按顺序匹配命令文本）。"

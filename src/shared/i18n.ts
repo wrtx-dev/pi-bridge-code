@@ -119,6 +119,10 @@ export const MESSAGES = {
   "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
 
+  "notice.shellBlocked": { en: "Shell command blocked: {reason}", "zh-CN": "shell 命令被拦截：{reason}" },
+  "shell.confirmTitle": { en: "Run this shell command?", "zh-CN": "运行这条 shell 命令？" },
+  "shell.run": { en: "Run", "zh-CN": "运行" },
+  "shell.cancelled": { en: "Shell command cancelled", "zh-CN": "已取消 shell 命令" },
   "notice.guardMissing": {
     en: "guard is not built — writes are NOT intercepted (run npm run build)",
     "zh-CN": "guard 未构建，写入不受拦截（运行 npm run build）",

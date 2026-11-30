@@ -203,6 +203,8 @@ guard 在询问前先做静态检查，命中即 `block` 并把原因作为 tool
 - 写入 `cwd` 之外的路径（`..` 逃逸、绝对路径越界）
 - `.git/`、`node_modules/`、`.env*`、`**/*.pem`、`**/*.key`、`**/.ssh/**`
 - `bash` 中的破坏性模式（`rm -rf /`、`sudo`、`git reset --hard`、`git clean -fdx`、`curl|sh`、`chmod -R 777`、写 `~/.ssh`、`>` 重定向到保护路径）
+- 注意：RPC 的 `bash` 命令**不触发** `tool_call`，所以输入框 `!` 直通由宿主在发送前调用同一套 `decideShellCommand` 策略；
+  `bashApproval=confirm` 时用宿主侧的 modal 确认，而不是 guard 的审批卡
 - 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**（关闭需显式设置 `piBridge.allowUnsafe = true`，UI 红色告警）
 
 ## 5. 扩展 UI 协议（全量）

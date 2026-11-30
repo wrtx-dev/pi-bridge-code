@@ -95,9 +95,12 @@ export const DEFAULT_PROTECTED_GLOBS = [
   "**/.ssh/**",
 ];
 
-/** 正则片段；`rm\s+-rf\s+/(?:\s|$)` 只拦根目录，`/tmp/x` 由策略决定。 */
+/** 无论 `bashApproval` 是哪一档都拦的命令（`allowUnsafe` 例外）。 */
+export const ALWAYS_DENY_PATTERNS = ["rm\\s+-rf\\s+/(?:\\s|$|\\*)"];
+
+/** `deny-dangerous` / `confirm` 下额外拦的命令；覆盖任意绝对路径（含 /tmp）。 */
 export const DEFAULT_BASH_DENY_PATTERNS = [
-  "rm\\s+-rf\\s+/(?:\\s|$)",
+  "rm\\s+-rf\\s+/",
   "sudo\\s",
   "git reset --hard",
   "git clean -fdx",
@@ -357,6 +360,36 @@ export async function buildProposal(
   return { ...base, files: [file] };
 }
 
+/** shell 命令的策略结论：放行 / 硬拦 / 需要用户确认。 */
+export type ShellDecision =
+  | { kind: "allow" }
+  | { kind: "block"; reason: string }
+  | { kind: "confirm" };
+
+/**
+ * 统一的 shell 策略：guard（模型工具）与宿主（`!` 直通）共用同一套规则。
+ *
+ * 顺序：allowUnsafe → 无论策略都拦的根目录 rm → auto 全放行 →
+ * 配置里的危险模式 → `deny-dangerous` 放行其余 → `confirm` 询问用户。
+ */
+export function decideShellCommand(
+  command: string,
+  config: Pick<GuardConfig, "bashApproval" | "bashDenyPatterns" | "allowUnsafe">,
+): ShellDecision {
+  if (config.allowUnsafe) return { kind: "allow" };
+
+  const always = matchDangerousCommand(command, ALWAYS_DENY_PATTERNS);
+  if (always) return { kind: "block", reason: `命中危险命令规则「${always}」` };
+
+  if (config.bashApproval === "auto") return { kind: "allow" };
+
+  const hit = matchDangerousCommand(command, config.bashDenyPatterns);
+  if (hit) return { kind: "block", reason: `命中危险命令规则「${hit}」` };
+
+  if (config.bashApproval === "confirm") return { kind: "confirm" };
+  return { kind: "allow" };
+}
+
 /** 把用户回答映射成决策；非 Apply 一律阻断并带上理由。 */
 function decisionFromAnswer(answer: string | undefined, target: string): GuardDecision {
   if (answer === "Apply" || answer === "Apply all") return undefined;
@@ -412,25 +445,22 @@ async function decide(
 
   if (event.toolName === "bash") {
     const command = typeof event.input.command === "string" ? event.input.command : "";
-    const hit = matchDangerousCommand(command, config.bashDenyPatterns);
-    if (hit) return { block: true, reason: `命中危险命令规则「${hit}」` };
-    if (config.bashApproval === "deny-dangerous") return undefined;
+    const shell = decideShellCommand(command, config);
+    if (shell.kind === "block") return { block: true, reason: shell.reason };
+    if (shell.kind === "allow") return undefined;
     if (allowlist.has("bash")) return undefined;
 
     const proposal = await buildProposal(event, config, host);
     if (!proposal) return { block: true, reason: "无法生成 shell 提案" };
     await writeProposal(proposal, host);
 
-    if (config.bashApproval === "confirm") {
-      const answer = await askWithTimeout(
-        host.askSelect(`${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`, ["Apply", "Reject"]),
-        config.timeoutMs,
-      );
-      if (answer === TIMEOUT) return { block: true, reason: "用户未响应" };
-      if (answer === "Apply") return undefined;
-      return { block: true, reason: "用户拒绝了 shell 命令" };
-    }
-    return undefined;
+    const answer = await askWithTimeout(
+      host.askSelect(`${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`, ["Apply", "Reject"]),
+      config.timeoutMs,
+    );
+    if (answer === TIMEOUT) return { block: true, reason: "用户未响应" };
+    if (answer === "Apply") return undefined;
+    return { block: true, reason: "用户拒绝了 shell 命令" };
   }
 
   if (event.toolName !== "edit" && event.toolName !== "write") return undefined;

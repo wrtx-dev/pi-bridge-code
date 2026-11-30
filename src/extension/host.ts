@@ -17,6 +17,7 @@ import type {
   WebviewToHost,
 } from "../shared/protocol";
 import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
+import { decideShellCommand } from "../pi-guard/guard-core";
 import { readProposal } from "./core/approvals";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
@@ -204,15 +205,35 @@ export class PiBridgeHost implements vscode.Disposable {
 
     const trimmed = text.trim();
 
-    // `!` 前缀 → 直接跑 shell，输出进入 pi 的上下文（M2）。
+    // `!` 前缀 → 直接跑 shell，输出进入 pi 的上下文。
+    // RPC 的 bash 不经过 guard 的 tool_call，所以这里用同一套策略先过一遍。
     if (mode === "send" && trimmed.startsWith("!")) {
       const command = trimmed.slice(1).trim();
+      const locale = this.vm.getState().locale;
       if (!command) {
-        this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.bashEmpty"));
+        this.vm.addNotice("warn", t(locale, "composer.bashEmpty"));
         return;
       }
       if (pills.length > 0) {
-        this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.bashPillsIgnored"));
+        this.vm.addNotice("warn", t(locale, "composer.bashPillsIgnored"));
+      }
+
+      const decision = decideShellCommand(command, this.readGuardConfig());
+      if (decision.kind === "block") {
+        this.vm.addNotice("error", t(locale, "notice.shellBlocked", { reason: decision.reason }));
+        return;
+      }
+      if (decision.kind === "confirm") {
+        const run = t(locale, "shell.run");
+        const choice = await vscode.window.showWarningMessage(
+          t(locale, "shell.confirmTitle"),
+          { modal: true, detail: command },
+          run,
+        );
+        if (choice !== run) {
+          this.vm.addNotice("info", t(locale, "shell.cancelled"));
+          return;
+        }
       }
       await session.runBash(command);
       return;
