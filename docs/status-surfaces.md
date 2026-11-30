@@ -22,7 +22,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 2 | 会话 id / 文件 | `get_state.sessionId` / `sessionFile` | 握手、切换、fork | 状态抽屉 | 不显示 |
 | 3 | 模型（`id` `name` `provider` `contextWindow` `maxTokens` `cost` `reasoning` `input`） | `get_state.model`、`get_available_models` | 握手、`set_model`、`cycle_model` | 输入区动作行的模型下拉（D20）；完整信息进 tooltip 与状态抽屉 | 无模型时下拉显示「未选择模型」；无可用模型时禁用 |
 | 4 | thinking 等级 | `get_state.thinkingLevel`、`thinking_level_changed`、`get_available_thinking_levels` | 事件驱动 | 输入区动作行的 thinking 下拉（D20） | 只支持 `off` 时下拉禁用并提示「该模型不支持推理等级」 |
-| 5 | 运行中 / 压缩中 | `get_state.isStreaming` / `isCompacting`、`agent_start`、`agent_settled`、`compaction_start/end` | 事件驱动 | 头部状态点 + 状态行前缀；发送按钮变「停止」 | 状态未知时按空闲处理 |
+| 5 | 运行中 / 压缩中 | `get_state.isStreaming` / `isCompacting`、`agent_start`、`agent_settled`、`compaction_start/end` | 事件驱动 | 输入框下方状态行的状态点 + 发送按钮变「停止」 | 状态未知时按空闲处理 |
 | 6 | 队列（steering / followUp） | `queue_update`、`get_state.pendingMessageCount` | 事件驱动 | 队列条（首条摘要 + 计数），运行结束后消失 | 为空时不渲染队列条 |
 | 7 | 消息数 / 待处理数 | `get_state.messageCount` / `pendingMessageCount` | 握手、`agent_settled` | 状态抽屉；历史列表行 | 显示 `—` |
 | 8 | token 汇总（`input` `output` `cacheRead` `cacheWrite` `total`） | `get_session_stats.tokens` | `agent_settled` + 2s 节流 | 状态行 tooltip、状态抽屉明细 | 未产生用量时不显示 |
@@ -37,8 +37,8 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 17 | 扩展错误 | `extension_error` | 事件驱动 | 黄色横幅（可关闭）+ OutputChannel 链接 | 连续 3 次同类错误合并为一条 |
 | 18 | 可用命令 | `get_commands` | 握手、`/reload` 后 | `/` 补全弹层；抽屉「已加载资源」 | 空数组 → `/` 弹层显示「无可用命令」 |
 | 19 | 能力探测（模型/thinking/命令/guard） | 握手时并发拉取 | 握手、进程重启 | 设置面板对应控件的可用性；状态抽屉「能力」 | 缺失即禁用控件，不弹错误 |
-| 20 | 待审批提案数 | 审批服务 | 事件驱动 | 头部徽标（`2 待批准`）+ 状态栏 | 0 时不显示徽标 |
-| 21 | 扩展对话框队列长度 | 扩展 UI 队列 | 事件驱动 | 抽屉/内联卡片的「还有 N 个待处理」 | 1 个时不显示 |
+| 20 | 待审批提案数 | 审批服务 | 事件驱动 | VS Code 视图标题栏 badge（`view.badge`）+ 状态栏 | 0 时不显示徽标 |
+| 21 | 扩展对话框队列长度 | 扩展 UI 队列 | 事件驱动 | 内联卡片「还有 N 个待处理」+ 视图标题栏 badge | 1 个时不显示 |
 | 22 | 进程状态（pid、重启次数、空闲回收倒计时） | supervisor | 状态变化 | 状态栏 tooltip + 状态抽屉「进程」 | 未启动时显示「未启动」 |
 | 23 | pi 版本 / 模式 | 握手时 `--version` 探测、stderr 首行 | 握手 | 状态抽屉「关于」 | 探测失败显示「未知」 |
 | 24 | 工作区信任 | `workspace.isTrusted` | 变化时 | 顶部黄条 + 只读模式提示 | — |
@@ -83,7 +83,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 
 | 呈现位置 | 原型 |
 | --- | --- |
-| 输入区动作行（模型/thinking）、输入框下方状态行（上下文图标 + used/window）、头部状态点 | `chat-main.*.svg` ①⑥⑧ |
+| 视图标题栏（会话名/菜单）、输入区动作行（模型/thinking）、输入框下方状态行（上下文图标 + used/window） | `chat-main.*.svg` ①⑥⑧ |
 | 队列条、压缩条、重试条 | `chat-main.*.svg` ⑤（队列）、折叠分隔条 |
 | 状态抽屉、扩展对话框队列、widget 行、通知 | `extension-ui.*.svg` |
 | 待审批徽标、审批状态 | `chat-main.*.svg` ③、`diff-review.*.svg` ② |

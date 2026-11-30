@@ -135,8 +135,8 @@
 <text x="484.0" y="160.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10" fill="#8a8a8a" font-weight="700" letter-spacing="1.5">标注</text>
 <circle cx="492.0" cy="170.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="492.0" y="173.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
-<text x="508.0" y="174.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">头部：会话名、运行态与动作入口（上下文用量移到输入</text>
-<text x="508.0" y="189.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">框下方）</text>
+<text x="508.0" y="174.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">VS Code 视图标题栏（chrome）：动态会话名 +</text>
+<text x="508.0" y="189.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">历史/新建/重启/设置菜单；webview 不再绘制头部</text>
 <circle cx="492.0" cy="210.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="492.0" y="213.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
 <text x="508.0" y="214.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">工具卡片：read 显示折叠摘要，bash</text>

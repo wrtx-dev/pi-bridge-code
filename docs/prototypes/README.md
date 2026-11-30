@@ -30,7 +30,7 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 
 | # | 标注 |
 | --- | --- |
-| ① | 头部：会话名与动作入口（上下文用量移到输入框下方 ⑥，模型/thinking 在 ⑧） |
+| ① | VS Code 视图标题栏（chrome）：动态会话名 + 历史/新建/重启/设置菜单（不是 webview 内容） |
 | ② | 工具卡片：`read` 显示折叠摘要，`bash` 带输出与耗时，全部来自 `tool_execution_*` 事件 |
 | ③ | 写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 `tool_call` 驱动 |
 | ④ | `@` / `/` 补全弹层：只插入路径，文件内容交给 pi 展开 |

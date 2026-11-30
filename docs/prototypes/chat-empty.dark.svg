@@ -78,8 +78,8 @@
 <text x="484.0" y="160.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10" fill="#6f6f6f" font-weight="700" letter-spacing="1.5">标注</text>
 <circle cx="492.0" cy="170.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
 <text x="492.0" y="173.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
-<text x="508.0" y="174.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">头部：未命名会话、上下文不可用、新会话/重启/设置入</text>
-<text x="508.0" y="189.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">口</text>
+<text x="508.0" y="174.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">VS Code 视图标题栏：动态会话名（未命名会话）+</text>
+<text x="508.0" y="189.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">动作菜单</text>
 <circle cx="492.0" cy="210.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
 <text x="492.0" y="213.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
 <text x="508.0" y="214.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">最近会话：按当前工作目录过滤（名称/模型/相对时间）</text>

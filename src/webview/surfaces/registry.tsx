@@ -8,7 +8,6 @@ import type { ComponentType } from "react";
 import { Banner } from "./Banner";
 import { Composer } from "./Composer";
 import { DialogLayer } from "./DialogLayer";
-import { Header } from "./Header";
 import { QueueBar } from "./QueueBar";
 import { RetryBar } from "./RetryBar";
 import { StatusDrawer } from "./StatusDrawer";
@@ -38,7 +37,6 @@ export interface SurfaceDefinition {
 
 /** 渲染顺序即数组顺序；`drawer` 目前承载按需展开的状态抽屉。 */
 export const SIDEBAR_SURFACES: readonly SurfaceDefinition[] = [
-  { slot: "header", component: Header },
   { slot: "banner", component: Banner },
   { slot: "transcript", component: Transcript },
   { slot: "inline", component: DialogLayer },

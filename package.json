@@ -37,7 +37,7 @@
         {
           "type": "webview",
           "id": "piBridge.chat",
-          "name": "",
+          "name": "Chat",
           "icon": "assets/icon-activity.svg"
         }
       ]
@@ -51,12 +51,14 @@
       {
         "command": "piBridge.newSession",
         "title": "新建会话",
-        "category": "Pi Bridge"
+        "category": "Pi Bridge",
+        "icon": "$(add)"
       },
       {
         "command": "piBridge.restartPi",
         "title": "重启 pi",
-        "category": "Pi Bridge"
+        "category": "Pi Bridge",
+        "icon": "$(refresh)"
       },
       {
         "command": "piBridge.detectPi",
@@ -96,12 +98,14 @@
       {
         "command": "piBridge.openHistory",
         "title": "打开会话历史",
-        "category": "Pi Bridge"
+        "category": "Pi Bridge",
+        "icon": "$(history)"
       },
       {
         "command": "piBridge.openSettingsPanel",
         "title": "打开 Pi Bridge 设置",
-        "category": "Pi Bridge"
+        "category": "Pi Bridge",
+        "icon": "$(gear)"
       }
     ],
     "configuration": {
@@ -397,6 +401,28 @@
         {
           "command": "piBridge.cycleThinking",
           "when": "focusedView == piBridge.chat"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "piBridge.openHistory",
+          "group": "navigation@1",
+          "when": "view == piBridge.chat"
+        },
+        {
+          "command": "piBridge.newSession",
+          "group": "navigation@2",
+          "when": "view == piBridge.chat"
+        },
+        {
+          "command": "piBridge.restartPi",
+          "group": "navigation@3",
+          "when": "view == piBridge.chat"
+        },
+        {
+          "command": "piBridge.openSettingsPanel",
+          "group": "navigation@4",
+          "when": "view == piBridge.chat"
         }
       ]
     },

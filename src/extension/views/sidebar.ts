@@ -17,6 +17,7 @@ import type {
   TranscriptOp,
   WebviewToHost,
 } from "../../shared/protocol";
+import { t } from "../../shared/i18n";
 import type { SessionViewModel } from "../core/session-view-model";
 
 /** 合并窗口：一帧的时间，够把一轮 delta 聚成一次 postMessage。 */
@@ -62,6 +63,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
   /** 订阅当前 VM 的增量补丁，并按帧合并。 */
   private subscribeVm(): () => void {
     return this.vm.onChange((change) => {
+      this.updateViewMeta();
       for (const op of change.ops) {
         // reset 会作废之前的增量，直接丢掉前面的补丁。
         if (op.kind === "reset") this.pendingOps = [];
@@ -105,6 +107,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     // "created a webview without a content security policy"（真实内容随后替换）。
     webviewView.webview.html = loadingHtml(webviewView.webview);
 
+    this.updateViewMeta();
+
     try {
       webviewView.webview.html = await this.renderHtml(webviewView.webview);
     } catch (error) {
@@ -114,6 +118,18 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
       webviewView.webview.html = `<!doctype html><html><body style="font-family:var(--vscode-font-family);padding:16px">
         <h3>Pi Bridge 的 webview 产物缺失</h3><p>先运行 <code>npm run build</code> 再重载窗口。</p><pre>${escapeHtml(text)}</pre></body></html>`;
     }
+  }
+
+  /** 把会话名/模型/待处理数映射到 VS Code 视图标题栏（webview 内不再画头部）。 */
+  private updateViewMeta(): void {
+    if (!this.view) return;
+    const state = this.vm.getState();
+    // 容器名是零宽（用户要求不显示产品名），动态 title 承载会话名。
+    // VS Code 会在容器名与视图名之间插入 ": "，所以标题栏会以 ": 会话名" 呈现。
+    this.view.title = state.identity.name ?? t(state.locale, "header.session.untitled");
+    this.view.description = state.model?.name ?? "";
+    const pending = state.dialogs.length;
+    this.view.badge = pending > 0 ? { value: pending, tooltip: t(state.locale, "dialog.pending", { count: pending }) } : undefined;
   }
 
   /** 向 webview 发消息；视图不可见时静默丢弃（状态仍在宿主，下次快照重放）。 */

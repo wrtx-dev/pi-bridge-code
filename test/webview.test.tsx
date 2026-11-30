@@ -290,7 +290,6 @@ describe("webview App", () => {
       },
     ]);
 
-    expect(screen.getByText("fixture")).toBeTruthy();
     expect(screen.getByText("列出当前目录的文件")).toBeTruthy();
     expect(screen.getByText("bash")).toBeTruthy();
     expect(screen.getAllByText(/AGENTS\.md/).length).toBeGreaterThan(0);
@@ -342,17 +341,7 @@ describe("webview App", () => {
     await waitFor(() => expect(textarea.value).toBe("@src/a.ts "));
   });
 
-  it("头部设置按钮打开扩展设置面板（而不是 VS Code 设置）", async () => {
-    await mountWith(readyState());
-    fireEvent.click(screen.getByRole("button", { name: "设置" }));
-    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "open-settings-panel" });
-  });
 
-  it("头部历史按钮打开会话历史面板", async () => {
-    await mountWith(readyState());
-    fireEvent.click(screen.getByRole("button", { name: "会话历史" }));
-    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "open-history" });
-  });
 
   it("助手消息渲染 Markdown（标题/粗体/列表/行内代码）", async () => {
     await mountWith(readyState(), [

@@ -14,6 +14,8 @@ export function StatusLine(): ReactNode {
   const stats = useAppStore((store) => store.state.stats);
   const statusOpen = useAppStore((store) => store.statusOpen);
   const git = useAppStore((store) => store.state.git);
+  const run = useAppStore((store) => store.state.run);
+  const chips = useAppStore((store) => store.state.chips);
   const toggleStatus = useAppStore((store) => store.toggleStatus);
   const t = useT();
   if (!stats && !statusOpen && git.revertableFiles === 0) return null;
@@ -29,6 +31,24 @@ export function StatusLine(): ReactNode {
 
   return (
     <div className={styles.statusLine}>
+      {run !== "idle" ? (
+        <span className={styles.contextUsage}>
+          <span
+            className={cx(
+              styles.dot,
+              run === "waiting-user" ? styles.waiting : run === "running" ? styles.running : "",
+            )}
+          />
+          {t(
+            run === "running" ? "state.running" : run === "waiting-user" ? "state.waiting" : "state.aborted",
+          )}
+        </span>
+      ) : null}
+      {chips.map((chip) => (
+        <span key={chip.key} className={styles.chip} title={chip.key}>
+          {chip.text}
+        </span>
+      ))}
       <span
         className={cx(styles.contextUsage, percentClass)}
         title={t("status.context", { value: formatPercent(percent) })}
