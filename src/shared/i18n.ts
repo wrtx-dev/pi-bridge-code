@@ -39,6 +39,15 @@ export const MESSAGES = {
     "zh-CN": "运行中：Enter 插入引导 · ⌥/Alt+Enter 排队后续 · Esc 停止",
   },
   "composer.removePill": { en: "Remove context", "zh-CN": "移除上下文" },
+  "composer.hostText.title": {
+    en: "An extension wants to write into the composer",
+    "zh-CN": "扩展要写入输入框",
+  },
+  "composer.hostText.overwrite": { en: "Overwrite", "zh-CN": "覆盖" },
+  "composer.hostText.append": { en: "Append", "zh-CN": "追加" },
+  "composer.fromExtension": { en: "from extension", "zh-CN": "来自扩展" },
+  "message.images": { en: "🖼 {count} image(s)", "zh-CN": "🖼 {count} 张图片" },
+  "queue.clear": { en: "Clear", "zh-CN": "清空" },
   "composer.imageLimit": { en: "At most {count} images per message", "zh-CN": "一条消息最多 {count} 张图片" },
   "composer.imageTooLarge": { en: "Image over 5MB: {name}", "zh-CN": "图片超过 5MB：{name}" },
   "composer.selectionOnly": {

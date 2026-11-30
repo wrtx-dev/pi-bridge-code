@@ -144,6 +144,9 @@ export class PiBridgeHost implements vscode.Disposable {
       case "set-thinking":
         void this.session?.setThinking(message.level);
         return;
+      case "queue/clear":
+        void this.session?.clearQueueToComposer();
+        return;
       case "dialog/respond":
         this.session?.respondDialog(message.id, message.response);
         this.editorPanel.close();

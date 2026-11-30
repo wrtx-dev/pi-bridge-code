@@ -115,6 +115,26 @@ describe("transcript reducer（边界）", () => {
     expect(node.blocks[0]).toEqual({ kind: "text", text: "hello", done: true });
   });
 
+  it("用户消息只统计图片张数，不把 base64 放进 VM", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: {
+        role: "user",
+        content: [
+          { type: "text", text: "看图" },
+          { type: "image" },
+          { type: "image" },
+        ],
+        timestamp: 4,
+      },
+    });
+
+    const node = state.messages[0];
+    expect(node?.kind === "user" ? node.imageCount : 0).toBe(2);
+    expect(JSON.stringify(node)).not.toContain("base64");
+  });
+
   it("U+2028 在消息文本里原样保留", () => {
     let state = createTranscriptState();
     state = reduceTranscript(state, {

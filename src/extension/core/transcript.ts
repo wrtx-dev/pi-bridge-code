@@ -129,7 +129,13 @@ function usageOf(message: PiMessage): UsageSummary | undefined {
   };
 }
 
-/** 用户消息的纯文本（图片在 M1 不进 VM）。 */
+/** 用户消息里的图片张数（只计数，不把 base64 塞进 VM）。 */
+function imageCountOf(message: PiMessage): number {
+  if (typeof message.content === "string") return 0;
+  return message.content.filter((block) => block.type === "image").length;
+}
+
+/** 用户消息的纯文本（图片只记数量）。 */
 function messageText(message: PiMessage): string {
   if (typeof message.content === "string") return message.content;
   return message.content
@@ -186,11 +192,13 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
     const id = messageId(message);
     if (state.indexes.has(id)) return state;
     const draft = draftOf(state);
+    const images = imageCountOf(message);
     setNode(draft, id, {
       kind: "user",
       id,
       text: messageText(message),
       ts: message.timestamp ?? 0,
+      ...(images > 0 ? { imageCount: images } : {}),
     });
     return commit(draft);
   }

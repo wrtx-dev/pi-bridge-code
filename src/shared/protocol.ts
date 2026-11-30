@@ -44,7 +44,7 @@ export type Block =
 
 /** 消息树节点（docs/ui-and-state.md §3.1）。 */
 export type MessageNode =
-  | { kind: "user"; id: string; text: string; ts: number }
+  | { kind: "user"; id: string; text: string; ts: number; imageCount?: number }
   | {
       kind: "assistant";
       id: string;
@@ -225,6 +225,8 @@ export type WebviewToHost =
   /** 调整模型 / 推理等级（L1，立即生效）。 */
   | { kind: "set-model"; provider: string; modelId: string }
   | { kind: "set-thinking"; level: ThinkingLevel }
+  /** 清空排队消息，把文本还回输入框（保留运行状态）。 */
+  | { kind: "queue/clear" }
   | { kind: "dialog/respond"; id: string; response: DialogResponse }
   | { kind: "dialog/dismiss"; id: string }
   /** `editor` 请求：在编辑器区打开多行编辑面板。 */

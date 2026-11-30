@@ -200,6 +200,8 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
       if (typeof obj.provider !== "string" || typeof obj.modelId !== "string") return null;
       return { kind: "set-model", provider: obj.provider, modelId: obj.modelId };
     }
+    case "queue/clear":
+      return { kind: "queue/clear" };
     case "set-thinking": {
       const level = obj.level;
       const allowed = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;

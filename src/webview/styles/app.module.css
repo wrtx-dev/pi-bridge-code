@@ -197,6 +197,12 @@
   z-index: 2;
 }
 
+.userMeta {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
 .user {
   align-self: flex-end;
   max-width: 92%;
@@ -804,6 +810,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.composerSource {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
 }
 
 .imageError {

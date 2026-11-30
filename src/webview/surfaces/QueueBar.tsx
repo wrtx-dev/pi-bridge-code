@@ -3,11 +3,14 @@
  * 数据来自 `queue_update`（宿主覆盖式写入），这里不做乐观更新。
  */
 import type { ReactNode } from "react";
+import { postToHost } from "../bridge";
+import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import styles from "../styles/app.module.css";
 
 export function QueueBar(): ReactNode {
   const queue = useAppStore((store) => store.state.queue);
+  const t = useT();
   const rows = [
     { label: "steer", items: queue.steering },
     { label: "follow-up", items: queue.followUp },
@@ -24,6 +27,9 @@ export function QueueBar(): ReactNode {
           <span className={styles.queueText}>{row.items[0] ?? ""}</span>
         </div>
       ))}
+      <button type="button" className={styles.bannerLink} onClick={() => postToHost({ kind: "queue/clear" })}>
+        {t("queue.clear")}
+      </button>
     </div>
   );
 }

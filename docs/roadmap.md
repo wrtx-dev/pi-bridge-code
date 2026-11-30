@@ -56,7 +56,10 @@
   `core/prompt-builder.ts`（选区代码块 + 图片上限）与 webview `Composer`（粘贴/拖拽图片）。
 - ✅ `Composer`：上下文 pill、自动增高、`/` 与 `@` 补全弹层（同一弹层按触发切换，键盘 ↑↓ / Tab / Esc）。
 - ✅ `core/slash.ts`：`get_commands` 透传；本地命令 `/new` `/stop` `/compact`（导出留到 M4）。
-- ✅ 队列：`queue_update` 渲染、运行中 Enter = steer / Alt+Enter = follow-up、Esc = `clear_queue` + `abort` 并回填文本。
+- ✅ 队列：`queue_update` 渲染、运行中 Enter = steer / Alt+Enter = follow-up、Esc = `clear_queue` + `abort` 并回填文本；
+  队列条支持一键清空并回填（不清除运行状态）。
+- ✅ `set_editor_text`：空输入框直接写入；有草稿时弹「覆盖 / 追加 / 取消」确认，写入后标记「来自扩展」。
+- ✅ 消息面：用户消息显示图片张数（base64 不进 VM）；压缩结束后强制刷新一次统计，头部上下文百分比即时更新。
 - ✅ 模型与 thinking 下拉（L1 即时生效），`⌥⌘M` / `⌥⌘T` 循环快捷键（`focusedView == piBridge.chat`）。
 - ✅ `get_commands` / `get_available_models` / `get_available_thinking_levels` 的能力探测与禁用逻辑。
 - ✅ 交互层三形态落地：短 `select` / `confirm` / `input` 用内联卡；长 `select` 按 §5.2 自动升格为

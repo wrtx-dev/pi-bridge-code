@@ -195,6 +195,18 @@ describe("webview App", () => {
     expect(screen.getAllByText(/12%/).length).toBeGreaterThan(0);
   });
 
+  it("用户消息显示图片数量，队列条可一键清空", async () => {
+    await mountWith(
+      readyState({ queue: { steering: ["换个方向"], followUp: [] } }),
+      [{ kind: "user", id: "u-img", text: "看看这两张", ts: 1, imageCount: 2 }],
+    );
+
+    expect(screen.getByText("🖼 2 张图片")).toBeTruthy();
+    expect(screen.getByText(/steer/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "清空" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "queue/clear" });
+  });
+
   it("模型与 thinking 下拉在输入区，切换时回传意图（D20）", async () => {
     await mountWith(readyState());
 
@@ -334,7 +346,7 @@ describe("webview App", () => {
     expect(screen.getByText("Working on it")).toBeTruthy();
   });
 
-  it("set_editor_text 不覆盖用户已有草稿", async () => {
+  it("set_editor_text 在有草稿时先确认：覆盖 / 追加 / 取消", async () => {
     await mountWith(readyState());
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: "我的草稿" } });
@@ -343,8 +355,34 @@ describe("webview App", () => {
       window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/text", text: "来自扩展" } }));
     });
 
-    await waitFor(() => expect(textarea.value).toContain("来自扩展"));
-    expect(textarea.value).toContain("我的草稿");
+    // 未确认前不改动原文
+    expect(textarea.value).toBe("我的草稿");
+    expect(screen.getByText("扩展要写入输入框")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "覆盖" }));
+    await waitFor(() => expect(textarea.value).toBe("来自扩展"));
+    expect(screen.getByText("来自扩展", { selector: "div" })).toBeTruthy();
+
+    // 再来一次，选择追加
+    fireEvent.change(textarea, { target: { value: "我的草稿" } });
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/text", text: "第二段" } }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
+    await waitFor(() => expect(textarea.value).toBe("我的草稿\n\n第二段"));
+  });
+
+  it("空输入框时扩展写入直接生效并打标", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/text", text: "扩展预填" } }));
+    });
+
+    await waitFor(() => expect(textarea.value).toBe("扩展预填"));
+    expect(screen.queryByText("扩展要写入输入框")).toBeNull();
+    expect(screen.getByText("来自扩展", { selector: "div" })).toBeTruthy();
   });
 
   it("引导页展示安装命令与重新检测", async () => {

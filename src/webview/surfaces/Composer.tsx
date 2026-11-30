@@ -66,6 +66,9 @@ export function Composer(): ReactNode {
   const removePill = useAppStore((store) => store.removePill);
   const clearPills = useAppStore((store) => store.clearPills);
   const completion = useAppStore((store) => store.completion);
+  const pendingHostText = useAppStore((store) => store.pendingHostText);
+  const composerSource = useAppStore((store) => store.composerSource);
+  const resolveHostText = useAppStore((store) => store.resolveHostText);
   const t = useT();
   const model = state.model;
 
@@ -279,6 +282,31 @@ export function Composer(): ReactNode {
 
   return (
     <div className={styles.composer}>
+      {pendingHostText !== null ? (
+        <div className={styles.dialogCard} role="group" aria-label={t("composer.hostText.title")}>
+          <div className={styles.dialogMessage}>{t("composer.hostText.title")}</div>
+          <div className={styles.dialogRow}>
+            <button type="button" className={styles.button} onClick={() => resolveHostText("cancel")}>
+              {t("dialog.select.cancel")}
+            </button>
+            <button type="button" className={styles.button} onClick={() => resolveHostText("append")}>
+              {t("composer.hostText.append")}
+            </button>
+            <button
+              type="button"
+              className={`${styles.button} ${styles.primary}`}
+              onClick={() => resolveHostText("overwrite")}
+            >
+              {t("composer.hostText.overwrite")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {composerSource === "extension" ? (
+        <div className={styles.composerSource}>{t("composer.fromExtension")}</div>
+      ) : null}
+
       {pills.length > 0 ? (
         <div className={styles.pills}>
           {pills.map((pill) => (

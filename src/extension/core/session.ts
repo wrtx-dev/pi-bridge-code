@@ -134,6 +134,10 @@ export class PiSession {
         void this.refreshStats();
         void this.refreshState();
       }
+      if (event.type === "compaction_end") {
+        // 压缩会改变 contextUsage；此时强制刷新一次，否则头部百分比要等下一轮才更新。
+        void this.refreshStats(true);
+      }
       if (event.type === "unknown") {
         this.deps.log(`[rpc] 未识别事件: ${JSON.stringify(event.raw).slice(0, 500)}`);
       }
@@ -313,6 +317,25 @@ export class PiSession {
   /** 取消扩展交互（面板关闭 / Esc）。 */
   cancelDialog(id: string): void {
     this.dialogs?.cancel(id);
+  }
+
+  /**
+   * 清空排队消息并把文本还给输入框（不改运行状态）。
+   *
+   * @returns 被清空的文本条数，供调用方提示
+   */
+  async clearQueueToComposer(): Promise<number> {
+    const client = this.client;
+    if (!client) return 0;
+    try {
+      const cleared = await client.clearQueue();
+      const items = [...cleared.steering, ...cleared.followUp];
+      if (items.length > 0) this.deps.onComposerText(items.join("\n\n"));
+      return items.length;
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+      return 0;
+    }
   }
 
   /** 手动重启：清空重启计数，重新握手。 */

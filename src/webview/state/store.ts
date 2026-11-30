@@ -16,6 +16,10 @@ interface AppStore {
   completion: { requestId: string; items: CompletionItem[] } | null;
   /** 状态抽屉是否展开。 */
   statusOpen: boolean;
+  /** 扩展要写入输入框、但用户已有草稿，等待确认。 */
+  pendingHostText: string | null;
+  /** 当前输入框内容的来源（扩展写入时打标）。 */
+  composerSource: "extension" | null;
   /** 最近一次 patch 序号，用于丢弃乱序消息（防御性，宿主是单线程顺序发送）。 */
   revision: number;
   setState: (state: ChatState) => void;
@@ -26,6 +30,10 @@ interface AppStore {
   clearPills: () => void;
   setCompletion: (requestId: string, items: CompletionItem[]) => void;
   toggleStatus: () => void;
+  /** 收到 `set_editor_text`：空输入框直接写入，有草稿时进入待确认。 */
+  receiveHostText: (text: string) => void;
+  /** 处理待确认的扩展写入：覆盖 / 追加 / 取消。 */
+  resolveHostText: (choice: "overwrite" | "append" | "cancel") => void;
 }
 
 /** 空态用 en 占位，宿主第一帧就会覆盖成真实语言。 */
@@ -38,6 +46,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   pills: [],
   completion: null,
   statusOpen: false,
+  pendingHostText: null,
+  composerSource: null,
   revision: 0,
 
   setState: (state) => set({ state }),
@@ -68,7 +78,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     if (changed) set({ messages, revision: get().revision + 1 });
   },
 
-  setComposerText: (text) => set({ composerText: text }),
+  // 用户手动输入会清掉"来自扩展"标记，但不打断待确认的写入。
+  setComposerText: (text) => set({ composerText: text, composerSource: null }),
 
   addPill: (pill) => set({ pills: [...get().pills, pill] }),
 
@@ -79,4 +90,30 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setCompletion: (requestId, items) => set({ completion: { requestId, items } }),
 
   toggleStatus: () => set({ statusOpen: !get().statusOpen }),
+
+  receiveHostText: (text) => {
+    if (get().composerText.trim().length === 0) {
+      set({ composerText: text, composerSource: "extension", pendingHostText: null });
+      return;
+    }
+    set({ pendingHostText: text });
+  },
+
+  resolveHostText: (choice) => {
+    const pending = get().pendingHostText;
+    if (!pending) return;
+    if (choice === "cancel") {
+      set({ pendingHostText: null });
+      return;
+    }
+    if (choice === "overwrite") {
+      set({ composerText: pending, pendingHostText: null, composerSource: "extension" });
+      return;
+    }
+    set({
+      composerText: `${get().composerText.trimEnd()}\n\n${pending}`,
+      pendingHostText: null,
+      composerSource: "extension",
+    });
+  },
 }));
