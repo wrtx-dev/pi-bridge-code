@@ -48,10 +48,8 @@ pi --mode rpc --no-session
 ## 重新生成资源
 
 ```bash
-python3 docs/prototypes/generate.py   # SVG 原型
+python3 docs/prototypes/generate.py   # SVG 原型（4 界面 × 明暗两套）
 sh scripts/render-icons.sh            # 图标位图（从 assets/icon.svg 派生）
 ```
 
-## 重新生成原型
-
-SVG 原型与 PNG 图标都是生成物，不要手改；改生成脚本后重新运行即可。
+两组产物都是生成物，**不要手改**：改 `docs/prototypes/generate.py` 或 `assets/icon.svg` 后重新运行即可。
