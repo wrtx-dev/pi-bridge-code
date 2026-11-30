@@ -13,13 +13,11 @@ import {
   asObject,
   isExtensionUiRequest,
   isResponseRecord,
-  responseData,
   toPiEvent,
   toThinkingLevel,
   type ExtensionUiRequestRecord,
   type PiEvent,
   type PiMessage,
-  type PiUsage,
   type RpcResponseRecord,
 } from "./records";
 
@@ -125,9 +123,6 @@ export interface RpcClientOptions {
   /** 内部错误（孤儿响应、parse 失败）的回调；不影响命令 Promise。 */
   onInternalError?: (error: Error) => void;
 }
-
-/** 已解析的记录类型，供上层与测试引用。 */
-export type { PiEvent, PiMessage, PiUsage, ExtensionUiRequestRecord };
 
 export class RpcClient {
   private readonly channel: RpcChannel;
@@ -346,6 +341,3 @@ export class RpcClient {
     }
   }
 }
-
-// 保留给测试的窄化工具，避免测试重复实现协议检查。
-export { isResponseRecord, responseData };

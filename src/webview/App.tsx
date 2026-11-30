@@ -21,12 +21,13 @@ function applyHostMessage(message: HostToWebview): void {
     case "transcript":
       store.applyOps(message.ops);
       return;
-    case "composer/text":
-      store.setComposerText(message.text);
+    case "composer/text": {
+      // `set_editor_text` 不应吞掉用户已经写的内容。
+      // TODO(M2): 改成"先确认再覆盖"（docs/rpc-adapter.md §5.3），M1 先保证不丢草稿。
+      const current = store.composerText;
+      store.setComposerText(current.trim().length === 0 ? message.text : `${current.trimEnd()}\n\n${message.text}`);
       return;
-    case "composer/focus":
-      document.querySelector<HTMLTextAreaElement>("textarea")?.focus();
-      return;
+    }
     default:
       return;
   }

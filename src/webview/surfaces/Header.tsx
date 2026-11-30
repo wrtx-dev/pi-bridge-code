@@ -90,6 +90,12 @@ export function Header(): ReactNode {
           </span>
         ) : null}
 
+        {state.chips.map((chip) => (
+          <span key={chip.key} className={styles.chip} title={chip.key}>
+            {chip.text}
+          </span>
+        ))}
+
         {state.dialogs.length > 1 ? (
           <span className={styles.chip}>{t("dialog.pending", { count: state.dialogs.length - 1 })}</span>
         ) : null}

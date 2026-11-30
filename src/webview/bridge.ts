@@ -27,5 +27,5 @@ export function onHostMessage(handler: (message: HostToWebview) => void): () => 
 function isHostMessage(value: unknown): value is HostToWebview {
   if (typeof value !== "object" || value === null) return false;
   const kind = (value as { kind?: unknown }).kind;
-  return kind === "state" || kind === "transcript" || kind === "composer/text" || kind === "composer/focus";
+  return kind === "state" || kind === "transcript" || kind === "composer/text";
 }

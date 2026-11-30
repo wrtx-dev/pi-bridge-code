@@ -161,8 +161,7 @@ export interface ChatState {
 export type HostToWebview =
   | { kind: "state"; state: ChatState }
   | { kind: "transcript"; ops: TranscriptOp[] }
-  | { kind: "composer/text"; text: string }
-  | { kind: "composer/focus" };
+  | { kind: "composer/text"; text: string };
 
 /** webview → 宿主。webview 只发意图，不自己改业务状态。 */
 export type WebviewToHost =

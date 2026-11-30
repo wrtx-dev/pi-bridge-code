@@ -15,7 +15,6 @@ interface AppStore {
   setState: (state: ChatState) => void;
   applyOps: (ops: TranscriptOp[]) => void;
   setComposerText: (text: string) => void;
-  appendComposerText: (text: string) => void;
 }
 
 /** 空态用 en 占位，宿主第一帧就会覆盖成真实语言。 */
@@ -56,10 +55,4 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   },
 
   setComposerText: (text) => set({ composerText: text }),
-
-  appendComposerText: (text) => {
-    const current = get().composerText;
-    const merged = current.trim().length === 0 ? text : `${current.trimEnd()}\n\n${text}`;
-    set({ composerText: merged });
-  },
 }));

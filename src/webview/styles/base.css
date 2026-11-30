@@ -22,8 +22,3 @@ body {
 button {
   font-family: inherit;
 }
-
-/* 数字统一等宽，避免流式刷新时宽度跳动（status-surfaces.md §4）。 */
-.tabular {
-  font-variant-numeric: tabular-nums;
-}

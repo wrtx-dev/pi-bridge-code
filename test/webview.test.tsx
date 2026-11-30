@@ -5,8 +5,9 @@
  * 重点不是像素，而是：消息补丁能渲染、交互按钮能回意图、引导页可操作。
  */
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
+import { useAppStore } from "../src/webview/state/store";
 
 const postMessage = vi.fn();
 
@@ -51,6 +52,8 @@ beforeAll(() => {
 afterEach(() => {
   cleanup();
   postMessage.mockClear();
+  // zustand store 是模块级的，测试之间要清掉输入框残留。
+  useAppStore.setState({ composerText: "" });
 });
 
 describe("webview App", () => {
@@ -122,6 +125,24 @@ describe("webview App", () => {
       id: "ui-1",
       response: { confirmed: true },
     });
+  });
+
+  it("渲染扩展 setStatus 的 chips", async () => {
+    await mountWith(readyState({ chips: [{ key: "ext", text: "Working on it" }] }));
+    expect(screen.getByText("Working on it")).toBeTruthy();
+  });
+
+  it("set_editor_text 不覆盖用户已有草稿", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "我的草稿" } });
+
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/text", text: "来自扩展" } }));
+    });
+
+    await waitFor(() => expect(textarea.value).toContain("来自扩展"));
+    expect(textarea.value).toContain("我的草稿");
   });
 
   it("引导页展示安装命令与重新检测", async () => {
