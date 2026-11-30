@@ -167,6 +167,12 @@ export class SessionViewModel {
     this.emit({ ops: diffMessages(before, messages), stateChanged: false });
   }
 
+  /** L1 自动压缩 / 自动重试状态。 */
+  setAutomation(automation: ChatState["automation"]): void {
+    this.chat = { ...this.chat, automation };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   /** 队列模式（L1）。 */
   setModes(modes: ChatState["modes"]): void {
     this.chat = { ...this.chat, modes };

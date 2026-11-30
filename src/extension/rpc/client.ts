@@ -407,6 +407,16 @@ export class RpcClient {
     return typeof data?.path === "string" ? data.path : null;
   }
 
+  /** 自动压缩开关（L1）。 */
+  setAutoCompaction(enabled: boolean): Promise<void> {
+    return this.request("set_auto_compaction", { enabled }).then(() => undefined);
+  }
+
+  /** 自动重试开关（L1）。 */
+  setAutoRetry(enabled: boolean): Promise<void> {
+    return this.request("set_auto_retry", { enabled }).then(() => undefined);
+  }
+
   /** 设置 steering 队列模式（L1）。 */
   setSteeringMode(mode: "all" | "one-at-a-time"): Promise<void> {
     return this.request("set_steering_mode", { mode }).then(() => undefined);

@@ -64,6 +64,8 @@ export interface SessionDeps {
   onProposalAttached?: (id: string) => void;
   /** 工具结束回调：宿主用来标注审批结果与 auto 模式的撤销记录。 */
   onToolExecutionEnd?: (toolCallId: string, toolName: string) => void;
+  /** agent_settled 回调（宿主按设置决定是否发完成通知）。 */
+  onAgentSettled?: () => void;
   clock?: ClockPort;
 }
 
@@ -161,6 +163,9 @@ export class PiSession {
       }
       if (event.type === "tool_execution_end") {
         this.deps.onToolExecutionEnd?.(event.toolCallId, event.toolName);
+      }
+      if (event.type === "agent_settled") {
+        this.deps.onAgentSettled?.();
       }
       if (event.type === "auto_retry_start") {
         this.deps.vm.setRetry({
@@ -525,6 +530,30 @@ export class PiSession {
     await this.refreshStats(true);
   }
 
+  /** 自动压缩开关（L1）。 */
+  async setAutoCompaction(enabled: boolean): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      await client.setAutoCompaction(enabled);
+      this.deps.vm.setAutomation({ ...this.deps.vm.getState().automation, autoCompaction: enabled });
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /** 自动重试开关（L1）。 */
+  async setAutoRetry(enabled: boolean): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      await client.setAutoRetry(enabled);
+      this.deps.vm.setAutomation({ ...this.deps.vm.getState().automation, autoRetry: enabled });
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
   /** 设置 steering 队列模式（L1，立即生效）。 */
   async setSteeringMode(mode: "all" | "one-at-a-time"): Promise<void> {
     const client = this.client;
@@ -664,6 +693,9 @@ export class PiSession {
       steering: state.steeringMode === "all" ? "all" : "one-at-a-time",
       followUp: state.followUpMode === "all" ? "all" : "one-at-a-time",
     });
+    if (typeof state.autoCompactionEnabled === "boolean") {
+      vm.setAutomation({ ...vm.getState().automation, autoCompaction: state.autoCompactionEnabled });
+    }
     vm.setModel(toModelInfo(state.model));
     vm.setThinking(
       toStateThinkingLevel(state.thinkingLevel),

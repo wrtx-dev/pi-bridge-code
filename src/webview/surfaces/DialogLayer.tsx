@@ -26,20 +26,26 @@ function optionLabel(option: string, t: TFn): string {
   return option;
 }
 
-/** 按 §5.2 的规则选择呈现形态；导出便于单测。 */
-export function choosePresentation(request: DialogRequest): "inline" | "drawer" {
+/** 按 §5.2 的规则选择呈现形态；`layout` 允许用户强制 inline/drawer。 */
+export function choosePresentation(
+  request: DialogRequest,
+  layout: "auto" | "inline" | "drawer" = "auto",
+): "inline" | "drawer" {
   if (request.method !== "select") return "inline";
+  if (layout === "inline") return "inline";
+  if (layout === "drawer") return "drawer";
   if (request.options.length > 5) return "drawer";
   return request.options.some((option) => option.length >= 24) ? "drawer" : "inline";
 }
 
 export function DialogLayer(): ReactNode {
   const dialogs = useAppStore((store) => store.state.dialogs);
+  const layout = useAppStore((store) => store.state.settings.extensionUiLayout);
   const head = dialogs[0];
   if (!head) return null;
   const pending = dialogs.length - 1;
   // key 用请求 id：切到下一个请求时本地输入状态必须清空，避免串台。
-  return choosePresentation(head) === "drawer" && head.method === "select" ? (
+  return choosePresentation(head, layout) === "drawer" && head.method === "select" ? (
     <SelectDrawer key={head.id} request={head} pending={pending} />
   ) : (
     <DialogCard key={head.id} request={head} pending={pending} />
@@ -252,7 +258,8 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
 function SelectDrawer({ request, pending }: { request: SelectDialog; pending: number }): ReactNode {
   const t = useT();
   const [selected, setSelected] = useState(0);
-  const [height, setHeight] = useState(45);
+  const configuredHeight = useAppStore((store) => store.state.settings.drawerHeight);
+  const [height, setHeight] = useState(configuredHeight);
   const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
 
   const respond = (response: DialogResponse): void => {

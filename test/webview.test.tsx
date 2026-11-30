@@ -84,6 +84,14 @@ describe("detectTrigger", () => {
 });
 
 describe("choosePresentation（rpc-adapter §5.2）", () => {
+  it("设置可强制 inline / drawer", () => {
+    const long = { id: "1", method: "select" as const, title: "t", options: ["a", "b", "c", "d", "e", "f"] };
+    expect(choosePresentation(long, "inline")).toBe("inline");
+    const short = { id: "1", method: "select" as const, title: "t", options: ["a"] };
+    expect(choosePresentation(short, "drawer")).toBe("drawer");
+    expect(choosePresentation(short, "auto")).toBe("inline");
+  });
+
   it("短选项内联，长选项或多选项升格抽屉", () => {
     expect(choosePresentation({ id: "1", method: "confirm", title: "t" })).toBe("inline");
     expect(choosePresentation({ id: "1", method: "input", title: "t" })).toBe("inline");
@@ -336,6 +344,32 @@ describe("webview App", () => {
 
     expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "你好", pills: [], mode: "send" });
     expect(textarea.value).toBe("");
+  });
+
+  it("sendKey=mod+enter 时 Enter 不发送，⌘/Ctrl+Enter 发送", async () => {
+    await mountWith(
+      readyState({
+        settings: {
+          ...createInitialChatState("zh-CN").settings,
+          sendKey: "mod+enter",
+        },
+      }),
+    );
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "你好" } });
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "prompt" }),
+    );
+
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "prompt",
+      text: "你好",
+      pills: [],
+      mode: "send",
+    });
   });
 
   it("运行中 Enter 走 steer，Alt+Enter 走 followUp", async () => {

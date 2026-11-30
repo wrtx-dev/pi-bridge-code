@@ -217,6 +217,14 @@ export interface ClientSettings {
   streamingDefault: "steer" | "followUp";
   /** 单条消息的图片上限。 */
   maxPromptImages: number;
+  /** 发送快捷键：enter 或 mod+enter。 */
+  sendKey: "enter" | "mod+enter";
+  /** 完成通知策略。 */
+  notifyOnComplete: "never" | "unfocused" | "always";
+  /** 扩展交互形态：auto 按规则，inline/drawer 强制。 */
+  extensionUiLayout: "auto" | "inline" | "drawer";
+  /** 抽屉默认高度（百分比）。 */
+  drawerHeight: number;
 }
 
 /** 宿主侧持有的完整界面状态（不含 transcript，transcript 单独走增量补丁）。 */
@@ -235,6 +243,8 @@ export interface ChatState {
   retry: RetryState | null;
   /** L1 队列模式（get_state / set_*_mode）。 */
   modes: { steering: "all" | "one-at-a-time"; followUp: "all" | "one-at-a-time" };
+  /** L1 自动压缩 / 自动重试开关。 */
+  automation: { autoCompaction: boolean | null; autoRetry: boolean };
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
@@ -307,6 +317,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     trusted: true,
     retry: null,
     modes: { steering: "one-at-a-time", followUp: "one-at-a-time" },
+    automation: { autoCompaction: null, autoRetry: true },
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",
@@ -318,7 +329,16 @@ export function createInitialChatState(locale: Locale): ChatState {
     notices: [],
     capabilities: { models: false, thinking: false, commands: 0 },
     process: { pid: null, restarts: 0, executable: null },
-    settings: { showThinking: true, maxToolOutputLines: 8, streamingDefault: "steer", maxPromptImages: 4 },
+    settings: {
+      showThinking: true,
+      maxToolOutputLines: 8,
+      streamingDefault: "steer",
+      maxPromptImages: 4,
+      sendKey: "enter",
+      notifyOnComplete: "unfocused",
+      extensionUiLayout: "auto",
+      drawerHeight: 45,
+    },
     models: [],
     commands: [],
   };

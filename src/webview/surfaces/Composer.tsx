@@ -206,6 +206,11 @@ export function Composer(): ReactNode {
     }
 
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    const modSend = state.settings.sendKey === "mod+enter";
+    const withMod = event.metaKey || event.ctrlKey;
+
+    // mod+enter 模式下 Enter 换行，⌘/Ctrl+Enter 才发送；默认模式相反。
+    if (modSend !== withMod) return;
     event.preventDefault();
 
     if (!running) {
@@ -279,7 +284,9 @@ export function Composer(): ReactNode {
           ? t("composer.disabled.connecting")
           : running
             ? t("composer.runningHint")
-            : t("composer.enabledHint");
+            : state.settings.sendKey === "mod+enter"
+              ? t("composer.enabledHintMod")
+              : t("composer.enabledHint");
 
   return (
     <div className={styles.composer}>

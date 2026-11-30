@@ -34,6 +34,11 @@ export const MESSAGES = {
   "composer.send": { en: "Send", "zh-CN": "发送" },
   "composer.stop": { en: "Stop", "zh-CN": "停止" },
   "composer.enabledHint": { en: "Enter to send · Shift+Enter for a new line", "zh-CN": "Enter 发送 · Shift+Enter 换行" },
+  "composer.enabledHintMod": {
+    en: "⌘/Ctrl+Enter to send · Enter for a new line",
+    "zh-CN": "⌘/Ctrl+Enter 发送 · Enter 换行",
+  },
+  "notify.complete": { en: "pi finished — {name}", "zh-CN": "pi 已完成 · {name}" },
   "composer.runningHint": {
     en: "Running — Enter steers · ⌥/Alt+Enter queues a follow-up · Esc stops",
     "zh-CN": "运行中：Enter 插入引导 · ⌥/Alt+Enter 排队后续 · Esc 停止",
@@ -214,7 +219,10 @@ export const MESSAGES = {
   "settings.group.approval": { en: "Approval & safety (C)", "zh-CN": "审批与安全 (C)" },
   "settings.group.interaction": { en: "Interaction & context (C)", "zh-CN": "交互与上下文 (C)" },
   "settings.group.launch": { en: "Launch options (L2 · restart pi)", "zh-CN": "启动参数 (L2 · 需重启 pi)" },
-  "settings.group.modes": { en: "Queue modes (L1 · live)", "zh-CN": "队列模式 (L1 · 即时生效)" },
+  "settings.group.modes": {
+    en: "Queue & automation (L1 · live)",
+    "zh-CN": "队列与自动化 (L1 · 即时生效)",
+  },
   "settings.mode.one": { en: "one-at-a-time", "zh-CN": "one-at-a-time（逐个交付）" },
   "settings.mode.all": { en: "all", "zh-CN": "all（一次全部）" },
   "settings.group.runtime": { en: "Runtime (L1 · composer action row)", "zh-CN": "运行时 (L1 · 在输入区切换)" },

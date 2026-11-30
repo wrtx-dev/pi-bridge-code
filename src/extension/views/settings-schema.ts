@@ -128,6 +128,7 @@ export function buildSettingsGroups(
   read: ConfigReader,
   locale: Locale,
   modes: ChatState["modes"] = { steering: "one-at-a-time", followUp: "one-at-a-time" },
+  automation: ChatState["automation"] = { autoCompaction: null, autoRetry: true },
 ): SettingsGroup[] {
   const modeOptions = [
     { value: "one-at-a-time", label: t(locale, "settings.mode.one") },
@@ -146,6 +147,13 @@ export function buildSettingsGroups(
       fields: [
         { key: "steeringMode", layer: "L1", kind: "enum", options: modeOptions, value: modes.steering },
         { key: "followUpMode", layer: "L1", kind: "enum", options: modeOptions, value: modes.followUp },
+        {
+          key: "autoCompaction",
+          layer: "L1",
+          kind: "boolean",
+          value: automation.autoCompaction === true,
+        },
+        { key: "autoRetry", layer: "L1", kind: "boolean", value: automation.autoRetry },
       ],
     },
     {

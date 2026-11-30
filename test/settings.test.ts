@@ -24,12 +24,17 @@ describe("settings schema", () => {
       "审批与安全 (C)",
       "交互与上下文 (C)",
       "启动参数 (L2 · 需重启 pi)",
-      "队列模式 (L1 · 即时生效)",
+      "队列与自动化 (L1 · 即时生效)",
       "运行时 (L1 · 在输入区切换)",
       "pi settings.json (L3 · 只读)",
     ]);
-    const modes = groups.find((group) => group.title.startsWith("队列模式"))?.fields ?? [];
-    expect(modes.map((field) => field.key)).toEqual(["steeringMode", "followUpMode"]);
+    const modes = groups.find((group) => group.title.startsWith("队列与自动化"))?.fields ?? [];
+    expect(modes.map((field) => field.key)).toEqual([
+      "steeringMode",
+      "followUpMode",
+      "autoCompaction",
+      "autoRetry",
+    ]);
     expect(modes[0]?.value).toBe("all");
     expect(all.find((field) => field.key === "editApproval")?.value).toBe("auto");
     expect(all.find((field) => field.key === "showThinking")?.value).toBe(false);

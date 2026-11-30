@@ -178,6 +178,16 @@ describe("RpcClient", () => {
     await expect(promise).resolves.toMatchObject({ output: "total 0", exitCode: 0 });
   });
 
+  it("自动压缩 / 自动重试命令", async () => {
+    const { channel, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+    void client.setAutoCompaction(false);
+    void client.setAutoRetry(true);
+    const commands = writes.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(commands[0]).toMatchObject({ type: "set_auto_compaction", enabled: false });
+    expect(commands[1]).toMatchObject({ type: "set_auto_retry", enabled: true });
+  });
+
   it("队列模式命令 set_steering_mode / set_follow_up_mode", async () => {
     const { channel, writes } = createMemoryChannel();
     const client = new RpcClient(channel, { clock: createFakeClock().clock });

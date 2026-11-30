@@ -15,6 +15,7 @@ import {
   PROPOSAL_TITLE_PREFIX,
   type ComposerPill,
   type Locale,
+  type ChatState,
   type DialogResponse,
   type PromptMode,
   type ThinkingLevel,
@@ -385,9 +386,24 @@ export class PiBridgeHost implements vscode.Disposable {
     this.settingsPanel.show(this.settingsGroups());
   }
 
+  /** 按设置发送完成通知（never / 失焦时 / 总是）。 */
+  private notifyComplete(vm: SessionViewModel): void {
+    const policy = vm.getState().settings.notifyOnComplete;
+    if (policy === "never") return;
+    if (policy === "unfocused" && vscode.window.state.focused) return;
+    const state = vm.getState();
+    const name = state.identity.name ?? t(state.locale, "header.session.untitled");
+    void vscode.window.showInformationMessage(t(state.locale, "notify.complete", { name }));
+  }
+
   /** 面板数据：配置 + 当前队列模式（L1 值来自 VM）。 */
   private settingsGroups(): ReturnType<typeof buildSettingsGroups> {
-    return buildSettingsGroups(this.configReader(), this.vm.getState().locale, this.vm.getState().modes);
+    return buildSettingsGroups(
+      this.configReader(),
+      this.vm.getState().locale,
+      this.vm.getState().modes,
+      this.vm.getState().automation,
+    );
   }
 
   /** 配置读取端口（面板与 schema 共用）。 */
@@ -408,6 +424,13 @@ export class PiBridgeHost implements vscode.Disposable {
       if (typeof raw !== "string" || (raw !== "all" && raw !== "one-at-a-time")) return;
       if (key === "steeringMode") await this.session?.setSteeringMode(raw);
       else await this.session?.setFollowUpMode(raw);
+      this.settingsPanel.show(this.settingsGroups());
+      return;
+    }
+    if (key === "autoCompaction" || key === "autoRetry") {
+      const enabled = raw === true;
+      if (key === "autoCompaction") await this.session?.setAutoCompaction(enabled);
+      else await this.session?.setAutoRetry(enabled);
       this.settingsPanel.show(this.settingsGroups());
       return;
     }
@@ -895,6 +918,7 @@ export class PiBridgeHost implements vscode.Disposable {
         }
       },
       onToolExecutionEnd: (toolCallId, toolName) => this.onToolExecutionEnd(vm, toolCallId, toolName),
+      onAgentSettled: () => this.notifyComplete(vm),
       isActive: (): boolean => this.active?.session === session,
     });
 
@@ -1048,7 +1072,11 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.showThinking") ||
       event.affectsConfiguration("piBridge.maxToolOutputLines") ||
       event.affectsConfiguration("piBridge.streamingDefault") ||
-      event.affectsConfiguration("piBridge.maxPromptImages")
+      event.affectsConfiguration("piBridge.maxPromptImages") ||
+      event.affectsConfiguration("piBridge.sendKey") ||
+      event.affectsConfiguration("piBridge.notifyOnComplete") ||
+      event.affectsConfiguration("piBridge.extensionUiLayout") ||
+      event.affectsConfiguration("piBridge.drawerHeight")
     ) {
       this.vm.setSettings(this.readClientSettings());
     }
@@ -1068,13 +1096,27 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 读取 C 层客户端设置（立即生效，不重启 pi）。 */
-  private readClientSettings(): { showThinking: boolean; maxToolOutputLines: number; streamingDefault: "steer" | "followUp"; maxPromptImages: number } {
+  private readClientSettings(): ChatState["settings"] {
     const config = vscode.workspace.getConfiguration("piBridge");
     return {
       showThinking: config.get<boolean>("showThinking", true),
       maxToolOutputLines: config.get<number>("maxToolOutputLines", 8),
       streamingDefault: config.get<string>("streamingDefault", "steer") === "followUp" ? "followUp" : "steer",
       maxPromptImages: config.get<number>("maxPromptImages", 4),
+      sendKey: config.get<string>("sendKey", "enter") === "mod+enter" ? "mod+enter" : "enter",
+      notifyOnComplete:
+        config.get<string>("notifyOnComplete", "unfocused") === "always"
+          ? "always"
+          : config.get<string>("notifyOnComplete", "unfocused") === "never"
+            ? "never"
+            : "unfocused",
+      extensionUiLayout:
+        config.get<string>("extensionUiLayout", "auto") === "inline"
+          ? "inline"
+          : config.get<string>("extensionUiLayout", "auto") === "drawer"
+            ? "drawer"
+            : "auto",
+      drawerHeight: Math.min(80, Math.max(30, config.get<number>("drawerHeight", 45))),
     };
   }
 
