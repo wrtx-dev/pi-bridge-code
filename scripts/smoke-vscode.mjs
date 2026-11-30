@@ -35,6 +35,8 @@ const child = spawn(
     `--user-data-dir=${join(temp, "user")}`,
     `--extensions-dir=${join(temp, "ext")}`,
     "--disable-gpu",
+    // 与 F5 的隔离配置一致：只加载开发扩展与内置扩展。
+    "--disable-extensions",
     "--skip-welcome",
     "--skip-release-notes",
     "--no-sandbox",

@@ -102,6 +102,17 @@ React 组件同样适用：组件顶部写清「渲染什么 + 数据来源 + �
 2. 渲染**按帧合并**，状态**按需刷新**（`agent_settled` + 2s 节流）。
 3. 新功能上线前跑一次 `npm run bench`，数字写进 PR。
 
+## 7.1 调试启动
+
+`.vscode/launch.json` 有两套配置：
+
+| 配置 | 参数 | 用途 |
+| --- | --- | --- |
+| 隔离（默认，F5 第一个） | `--disable-extensions` | 只加载本扩展与内置扩展；排查"扩展宿主被杀/闪退"时先切到这里 |
+| 全量 | 无额外参数 | 需要验证与其它扩展共存时使用 |
+
+开发宿主里的扩展宿主若在启动 ~1s 内以 exit code 6 退出，通常不是本扩展的问题（先用隔离配置对照）；重点看 `~/Library/Application Support/Code/logs/<会话>/main.log` 里的 `Extension host ... exited with code`。
+
 ## 8. 常见坑（踩过就别再踩）
 
 1. 用 `readline` 解析 stdout → 遇到 `U+2028` 拆帧崩溃。
