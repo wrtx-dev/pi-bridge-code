@@ -10,6 +10,7 @@ import { Composer } from "./Composer";
 import { DialogLayer } from "./DialogLayer";
 import { Header } from "./Header";
 import { QueueBar } from "./QueueBar";
+import { StatusDrawer } from "./StatusDrawer";
 import { StatusLine } from "./StatusLine";
 import { Toasts } from "./Toasts";
 import { Transcript } from "./Transcript";
@@ -33,7 +34,7 @@ export interface SurfaceDefinition {
   component: ComponentType;
 }
 
-/** 渲染顺序即数组顺序；`drawer` 留给 M2，槽位先占住避免以后改布局。 */
+/** 渲染顺序即数组顺序；`drawer` 目前承载按需展开的状态抽屉。 */
 export const SIDEBAR_SURFACES: readonly SurfaceDefinition[] = [
   { slot: "header", component: Header },
   { slot: "banner", component: Banner },
@@ -41,6 +42,7 @@ export const SIDEBAR_SURFACES: readonly SurfaceDefinition[] = [
   { slot: "inline", component: DialogLayer },
   { slot: "widgetAbove", component: () => <WidgetLayer placement="aboveEditor" /> },
   { slot: "queue", component: QueueBar },
+  { slot: "drawer", component: StatusDrawer },
   { slot: "composer", component: Composer },
   { slot: "widgetBelow", component: () => <WidgetLayer placement="belowEditor" /> },
   { slot: "statusline", component: StatusLine },

@@ -14,6 +14,8 @@ interface AppStore {
   pills: ComposerPill[];
   /** 最近一次补全结果；Composer 按 requestId 判断是否是自己发的那次。 */
   completion: { requestId: string; items: CompletionItem[] } | null;
+  /** 状态抽屉是否展开。 */
+  statusOpen: boolean;
   /** 最近一次 patch 序号，用于丢弃乱序消息（防御性，宿主是单线程顺序发送）。 */
   revision: number;
   setState: (state: ChatState) => void;
@@ -23,6 +25,7 @@ interface AppStore {
   removePill: (id: string) => void;
   clearPills: () => void;
   setCompletion: (requestId: string, items: CompletionItem[]) => void;
+  toggleStatus: () => void;
 }
 
 /** 空态用 en 占位，宿主第一帧就会覆盖成真实语言。 */
@@ -34,6 +37,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   composerText: "",
   pills: [],
   completion: null,
+  statusOpen: false,
   revision: 0,
 
   setState: (state) => set({ state }),
@@ -73,4 +77,6 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   clearPills: () => set({ pills: [] }),
 
   setCompletion: (requestId, items) => set({ completion: { requestId, items } }),
+
+  toggleStatus: () => set({ statusOpen: !get().statusOpen }),
 }));

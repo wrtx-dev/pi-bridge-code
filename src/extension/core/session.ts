@@ -399,6 +399,10 @@ export class PiSession {
       sessionFile: typeof state.sessionFile === "string" ? state.sessionFile : null,
       name: typeof state.sessionName === "string" ? state.sessionName : null,
     });
+    vm.setCounts({
+      messages: typeof state.messageCount === "number" ? state.messageCount : 0,
+      pending: typeof state.pendingMessageCount === "number" ? state.pendingMessageCount : 0,
+    });
     vm.setModel(toModelInfo(state.model));
     vm.setThinking(
       toStateThinkingLevel(state.thinkingLevel),

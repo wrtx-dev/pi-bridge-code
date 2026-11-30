@@ -59,9 +59,10 @@
 - ✅ 队列：`queue_update` 渲染、运行中 Enter = steer / Alt+Enter = follow-up、Esc = `clear_queue` + `abort` 并回填文本。
 - ✅ 模型与 thinking 下拉（L1 即时生效），`⌥⌘M` / `⌥⌘T` 循环快捷键（`focusedView == piBridge.chat`）。
 - ✅ `get_commands` / `get_available_models` / `get_available_thinking_levels` 的能力探测与禁用逻辑。
-- ⏳ **扩展交互层三形态**（`rpc-adapter.md §5`、决策 D13）：内联卡 / 抽屉 / 编辑器面板；9 种方法已全通（M1 的基础形态），
-  抽屉与编辑器面板的呈现升级待做。
-- ⏳ **状态面落地**（`status-surfaces.md`）：头部 chips 与状态行已就绪，状态抽屉、队列/压缩/重试条、待处理计数待补。
+- ✅ 交互层两形态已落地：`select` 按 §5.2 规则自动升格为可拖拽抽屉（30–80% 高度、底部固定动作、键盘）；
+  其余方法保持内联卡。⏳ `editor` 的编辑器面板形态待做。
+- ✅ 状态面：头部 chips、状态行、按需展开的状态抽屉（会话/模型/tokens/进程/能力/已加载命令）、队列条、压缩分隔条。
+  ⏳ 重试条（依赖 `auto_retry_*`，M4 交付）与待审批计数（M3）。
 
 ### 验收标准
 

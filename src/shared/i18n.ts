@@ -124,6 +124,8 @@ export const MESSAGES = {
     "zh-CN": "设置已更新，重启 pi 后生效",
   },
 
+  "status.showDetails": { en: "details", "zh-CN": "详情" },
+  "status.hideDetails": { en: "hide", "zh-CN": "收起" },
   "status.context": { en: "context {value}", "zh-CN": "上下文 {value}" },
   "status.cost": { en: "{value}", "zh-CN": "{value}" },
   "status.tokens": { en: "{value} tok", "zh-CN": "{value} tok" },

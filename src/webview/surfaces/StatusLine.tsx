@@ -11,18 +11,34 @@ import styles from "../styles/app.module.css";
 
 export function StatusLine(): ReactNode {
   const stats = useAppStore((store) => store.state.stats);
+  const statusOpen = useAppStore((store) => store.statusOpen);
+  const toggleStatus = useAppStore((store) => store.toggleStatus);
   const t = useT();
-  if (!stats) return null;
+  if (!stats && !statusOpen) return null;
 
-  const percent = stats.context?.percent ?? null;
+  const percent = stats?.context?.percent ?? null;
   const percentClass =
     percent !== null && percent >= 90 ? styles.statusDanger : percent !== null && percent >= 70 ? styles.statusWarn : "";
 
   return (
     <div className={styles.statusLine}>
-      <span className={cx(percentClass)}>{t("status.context", { value: formatPercent(percent) })}</span>
-      <span>{formatCost(stats.cost)}</span>
-      <span>{t("status.tokens", { value: formatTokens(stats.tokens.total) })}</span>
+      {stats ? (
+        <>
+          <span className={cx(percentClass)}>{t("status.context", { value: formatPercent(percent) })}</span>
+          <span>{formatCost(stats.cost)}</span>
+          <span>{t("status.tokens", { value: formatTokens(stats.tokens.total) })}</span>
+        </>
+      ) : (
+        <span>—</span>
+      )}
+      <button
+        type="button"
+        className={cx(styles.bannerLink, styles.statusToggle)}
+        onClick={toggleStatus}
+        aria-expanded={statusOpen}
+      >
+        {t(statusOpen ? "status.hideDetails" : "status.showDetails")}
+      </button>
     </div>
   );
 }

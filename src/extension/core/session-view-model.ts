@@ -146,6 +146,12 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
+  /** 消息 / 待处理计数（来自 get_state）。 */
+  setCounts(counts: ChatState["counts"]): void {
+    this.chat = { ...this.chat, counts };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   /** 模型信息。 */
   setModel(model: ModelInfo | null): void {
     this.chat = { ...this.chat, model };

@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
 import { detectTrigger } from "../src/webview/surfaces/Composer";
+import { choosePresentation } from "../src/webview/surfaces/DialogLayer";
 import { postMessage } from "./setup-webview";
 
 /** 渲染 App 并注入状态/消息；返回宿主消息分发函数。 */
@@ -49,7 +50,7 @@ afterEach(() => {
   cleanup();
   postMessage.mockClear();
   // zustand store 是模块级的，测试之间要清掉输入框残留。
-  useAppStore.setState({ composerText: "", pills: [], completion: null });
+  useAppStore.setState({ composerText: "", pills: [], completion: null, statusOpen: false });
 });
 
 describe("detectTrigger", () => {
@@ -62,7 +63,72 @@ describe("detectTrigger", () => {
   });
 });
 
+describe("choosePresentation（rpc-adapter §5.2）", () => {
+  it("短选项内联，长选项或多选项升格抽屉", () => {
+    expect(choosePresentation({ id: "1", method: "confirm", title: "t" })).toBe("inline");
+    expect(choosePresentation({ id: "1", method: "input", title: "t" })).toBe("inline");
+    expect(choosePresentation({ id: "1", method: "select", title: "t", options: ["a", "b"] })).toBe("inline");
+    expect(
+      choosePresentation({
+        id: "1",
+        method: "select",
+        title: "t",
+        options: ["这是一个超过二十四个字符的长选项文本，用来触发抽屉", "b"],
+      }),
+    ).toBe("drawer");
+    expect(choosePresentation({ id: "1", method: "select", title: "t", options: ["1", "2", "3", "4", "5", "6"] })).toBe(
+      "drawer",
+    );
+  });
+});
+
 describe("webview App", () => {
+  const longOptions = Array.from(
+    { length: 8 },
+    (_, index) => `选项${index + 1}：这是一个很长的选项文本，用来触发抽屉形态并验证滚动`,
+  );
+
+  it("长列表 select 走抽屉，点击选项回原文", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-drawer", method: "select", title: "选一个环境", options: longOptions }] }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("选一个环境")).toBeTruthy();
+    expect(within(dialog).getByText("1 / 8")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByText(longOptions[1] as string));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "ui-drawer",
+      response: { value: longOptions[1] },
+    });
+  });
+
+  it("抽屉 Esc 取消（回 cancelled，而不是空串）", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-drawer", method: "select", title: "选一个", options: longOptions }] }),
+    );
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/dismiss", id: "ui-drawer" });
+  });
+
+  it("状态抽屉按需展开，显示 pid 与能力", async () => {
+    await mountWith(
+      readyState({
+        process: { pid: 4321, restarts: 2, executable: "/bin/pi" },
+        capabilities: { models: true, thinking: false, commands: 3 },
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    expect(await screen.findByText("4321")).toBeTruthy();
+    expect(screen.getByText("2")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(screen.queryByText("4321")).toBeNull();
+  });
+
   it("挂载后向宿主报到一次", async () => {
     await mountWith(readyState());
     expect(postMessage).toHaveBeenCalledWith({ kind: "webview/ready" });

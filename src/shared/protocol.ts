@@ -187,6 +187,8 @@ export interface ChatState {
   connection: ConnectionState;
   guide: GuideInfo | null;
   identity: { sessionId: string | null; sessionFile: string | null; name: string | null };
+  /** 消息 / 待处理计数（status-surfaces.md #7）。 */
+  counts: { messages: number; pending: number };
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
@@ -234,6 +236,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     connection: "starting",
     guide: null,
     identity: { sessionId: null, sessionFile: null, name: null },
+    counts: { messages: 0, pending: 0 },
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",
