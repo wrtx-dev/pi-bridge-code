@@ -36,6 +36,8 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | R6 | **提交信息用中文**；一个功能或一次大改完成必须 commit，但不要求每次 commit 都合并 | `docs/git-workflow.md §3–5` |
 | R7 | **注释强制执行**：每个函数有函数级注释，复杂逻辑有行内注释（写"为什么"） | `docs/engineering.md §3` |
 | R8 | **新增运行时依赖先登记**：写在 §5 的依赖白名单里再安装 | `docs/ui-and-state.md §0` |
+| R9 | **性能与资源不得超预算**：启动、CPU、内存、RPC 频率、体积、磁盘都有硬指标，超标按 bug 处理 | `docs/performance.md` |
+| R10 | **图标合规**：图标必须满足 VS Code 平台规范（活动栏 icon 为 24×24 纯单色 mask、市场 icon 为 ≥128 PNG 且有安全区），不得依赖颜色语义 | `assets/README.md §3` |
 
 ---
 
@@ -70,12 +72,13 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D9 | 仅支持本地单根工作区 | 远程与多根会放大进程管理复杂度 | `docs/architecture.md §3` |
 | D10 | TS + React + Vite + esbuild + Zustand + Vitest | 流式列表与 diff 需要组件化 | `docs/engineering.md §5` |
 | D11 | 扩展 UI 协议全量实现，9 种方法一个不少 | 它是 pi 扩展在 RPC 下唯一的交互通道 | `docs/rpc-adapter.md §5` |
-| D12 | `assets/icon.svg` 是图标唯一真源，其余格式派生 | 多份图标必然漂移 | `assets/README.md` |
+| D12 | `assets/icon.svg` 是图标唯一真源，其余格式派生；产物必须满足 VS Code 平台规范（活动栏 mask、市场 PNG） | 多份图标必然漂移；不合规的图标在活动栏会变成一块黑或不可见 | `assets/README.md §3` |
 | D13 | **交互按信息量分三形态：内联卡 / 抽屉 / 编辑器面板**，不做统一模态弹窗 | 一切都模态会挡住消息流、打断阅读 | `docs/rpc-adapter.md §5.2` |
 | D14 | **UI 库只借基础控件层**（`@vscode-elements/elements` 的 6 类输入控件），复杂组件自研；带体积预算与退出条款 | 难点在消息流与 diff，不在按钮；完整设计系统性价比低 | `docs/ui-and-state.md §0` |
 | D15 | **原型 = 位置与约束契约**，不要求像素级复刻；结构变更必须先改原型 | 复刻像素会让实现被无意义的视觉细节绑架 | `docs/ui-and-state.md §8` |
 | D16 | **状态信息清单化**：同一数据只有一个权威呈现位置 | 两处各算一遍必然不同步 | `docs/status-surfaces.md` |
 | D17 | 许可证 **MIT**（与 pi 一致） | 与上游生态一致，降低采用门槛 | `LICENSE` |
+| D18 | **架构按注册表 + 端口分层组件化**：工具渲染器/命令/上下文/界面面/状态/设置全部经注册表接入，核心服务只依赖端口接口 | 新增能力不改核心；pi 升级只动 Normalizer；单测可替换实现 | `docs/architecture.md §11` |
 
 ---
 
@@ -88,6 +91,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | UI | React 18 + Zustand（无 SSR、无路由、单一根组件） |
 | 样式 | CSS Modules + `--vscode-*` 变量（除 diff 语义色外禁止硬编码颜色） |
 | 测试 | Vitest + `@vscode/test-electron`（M3 起） |
+| 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（M3 起） |
 | i18n | `vscode.l10n` + `package.nls.*.json` + webview 侧资源文件 |
 
 **依赖白名单**（新增运行时依赖必须先在此登记，写明用途与体积）：
@@ -113,8 +117,13 @@ pi-bridge-code/
 ├─ assets/                    # 图标真源 + 派生资源
 ├─ scripts/                   # 图标渲染、打包辅助
 ├─ src/
-│  ├─ extension/              # Node 端：rpc / session / approvals / context / commands / views / config
-│  ├─ webview/                # React：components / state / i18n / bridge
+│  ├─ extension/              # Node 端
+│  │  ├─ core/                # 核心服务：SessionManager / TranscriptStore / ApprovalService …
+│  │  ├─ ports/              # 接口：RpcTransport / FsPort / GitPort / ClockPort / VscodePort
+│  │  ├─ registries/         # 六个注册表（工具渲染器 / 命令 / 上下文 / 界面面 / 状态 / 设置）
+│  │  ├─ rpc/                # framing / records / client / supervisor
+│  │  └─ views/              # 宿主侧 Views、Panels、StatusBar
+│  ├─ webview/                # React：surfaces / components / state / i18n / bridge
 │  ├─ shared/                 # 双向协议与视图模型（唯一真源）
 │  └─ pi-guard/               # 注入 pi 的审批扩展
 ├─ test/                      # Vitest + fixtures/rpc/*.jsonl
@@ -123,6 +132,7 @@ pi-bridge-code/
    ├─ rpc-adapter.md          # 命令/事件覆盖、审批协议、交互层、协议铁律
    ├─ ui-and-state.md         # UI 库选型、组件树、状态模型、交互细则
    ├─ status-surfaces.md      # 状态信息 → 呈现位置（唯一清单）
+   ├─ performance.md          # 性能与资源预算、测量、降级阶梯
    ├─ settings-mapping.md     # L1/C/L2/L3 设置映射
    ├─ engineering.md          # 编码、注释、测试、构建、安全、性能、常见坑
    ├─ git-workflow.md         # 分支、提交、合并、发布、市场、信息卫生
@@ -142,6 +152,7 @@ npm run watch
 npm run typecheck
 npm run lint
 npm run test
+npm run bench          # 性能基准（M3 起）：流式 / 滚动 / 启动
 npm run package        # vsce package
 
 python3 docs/prototypes/generate.py    # 重新生成 5 个界面 × 明暗两套 SVG
@@ -159,6 +170,8 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 | 第一次接触项目 | 本文件 §1–§4 |
 | 动协议层 / RPC 客户端 / 事件归约 | `docs/rpc-adapter.md`（**§11 铁律必读**） |
 | 动 UI、组件、交互、状态展示 | `docs/ui-and-state.md` + `docs/status-surfaces.md` + 对应原型 |
+| 加工具卡片 / 命令 / 上下文来源 / 界面面 | `docs/architecture.md §11`（注册表与端口） |
+| 关心启动、CPU、内存、体积、RPC 频率 | `docs/performance.md` |
 | 加/改设置项 | `docs/settings-mapping.md` |
 | 写代码（注释、测试、构建、安全） | `docs/engineering.md` |
 | 提交、分支、发版、上架市场 | `docs/git-workflow.md` |
@@ -173,11 +186,11 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 
 | 里程碑 | 主题 | 完成判据（摘要） |
 | --- | --- | --- |
-| M1 | 最小对话闭环 | 启动 pi、prompt 流式、工具卡片、中止；交互层骨架（内联 confirm + toast） |
+| M1 | 最小对话闭环 | 启动 pi、prompt 流式、工具卡片、中止；交互层骨架；启动 ≤ 1.2s、bundle 达标 |
 | M2 | 上下文与命令 | `@` `/` 选区 截图全通；**交互层三形态 + 9 种方法全通**；状态面齐备 |
 | M3 | 写入审批与撤销 | guard 生效、diff 可 Apply/Reject、git 撤销可用 |
 | M4 | 会话与设置 | 历史/fork 树、设置面板、压缩/重试/导出 |
-| M5 | 打磨与发布 | i18n、集成测试、`v0.0.1` tag + `release/v0.0.1`、Marketplace 上架 |
+| M5 | 打磨与发布 | i18n、集成测试、`npm run bench` 进 CI、`v0.0.1` tag + `release/v0.0.1`、Marketplace 上架 |
 
 逐条验收标准见 `docs/roadmap.md`。
 

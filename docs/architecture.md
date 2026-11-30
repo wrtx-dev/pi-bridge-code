@@ -223,13 +223,9 @@ export function decodeToken(t: string) { ... }
 
 ## 9. 非功能要求
 
-| 项 | 目标 |
-| --- | --- |
-| 冷启动到可输入 | ≤ 1.5s（pi 握手 ≤ 800ms） |
-| 流式渲染 | 60fps，单条消息 > 5000 字符时仍不卡 |
-| 内存 | 单会话消息上限 2000 条，超出滚动窗口 + 提示，不做无限增长 |
-| 大输出 | 单条工具输出 > 200KB 时截断显示，全文写临时文件并提供打开 |
-| 恢复 | webview 被 dispose 后重建，消息流从 extension host 的 VM 重放（不重跑模型） |
+性能、内存、RPC 频率、体积、磁盘占用的**全部数字与测量方法**见 `docs/performance.md`。本节不再重复数字，只保留一条原则：
+
+> 预算是约束而非目标。任何一项超预算都按 bug 处理；降级只能按 `performance.md §3` 的阶梯走，不允许靠"跳过审批/丢事件"换性能。
 
 ## 10. 已识别的风险
 
@@ -240,3 +236,89 @@ export function decodeToken(t: string) { ... }
 | 每会话一进程 | 内存随会话增长 | LRU 回收 + `maxIdleProcesses` |
 | 会话文件被外部修改 | 状态漂移 | 恢复/切换时总是重新 `get_state` + `get_messages`，不信任缓存 |
 | pi 版本差异 | 命令缺失 | 启动时读 `get_commands` 与 `get_available_models` 做能力探测；缺口在 UI 上禁用而非报错 |
+
+## 11. 组件化与扩展点（D18）
+
+目标：把**会变的部分**关到注册表后面，让"新增一个工具卡片 / 一个命令 / 一种上下文来源"不需要改核心；同时坚持单仓、单进程、单 webview 的简单模型，不引入动态加载与微前端。
+
+### 11.1 分层：依赖只能向下
+
+```
+视图层        Webview（React 组件） / 宿主侧 Views、Panels、StatusBar
+   ↓
+呈现层        Surfaces：header · transcript · composer · queue · drawer · widget · toast
+   ↓
+注册表层      ToolRendererRegistry · SlashCommandRegistry · ContextProviderRegistry
+              SurfaceRegistry · StatusContributor · SettingsSchema
+   ↓
+核心服务      SessionManager · TranscriptStore · ApprovalService · ContextBuilder · CommandRouter
+   ↓
+端口（接口）  RpcTransport · FsPort · GitPort · ClockPort · VscodePort
+```
+
+- 上层只依赖下层的**接口**，实现由 `createContainer()` 在 activate 时注入。
+- **核心服务不得 import 视图层**，视图层不得 import RPC 记录类型（只消费 VM）。用 ESLint `no-restricted-imports` 强制。
+- 端口的价值：单测里可以注入内存实现的 `RpcTransport`（回放 fixture）与假 `ClockPort`（跳过超时等待）。
+
+### 11.2 六个注册表
+
+| 注册表 | 注册什么 | 内置实现 | 未知项行为 |
+| --- | --- | --- | --- |
+| `ToolRendererRegistry` | `toolName → 卡片组件` | `read` `edit` `write` `bash` `grep` `find` `ls` `mcp__*` | `UnknownToolCard`（原始 JSON 折叠，永不抛错） |
+| `SlashCommandRegistry` | `命令名 → handler` | `get_commands` 透传 + 本地命令（`/new` `/compact` `/export`…） | 列出但禁用，提示"该命令由 pi 侧处理" |
+| `ContextProviderRegistry` | `trigger(@ / # / pill) → provider` | 文件、选区、图片、诊断 | 静默忽略 |
+| `SurfaceRegistry` | `surfaceId → 渲染器` | header / transcript / composer / queue / drawer / widget / toast | 不渲染并记日志（不阻塞其余界面） |
+| `StatusContributor` | `状态数据 → chips` | 见 `docs/status-surfaces.md` | 值为空时显示 `—` |
+| `SettingsSchema` | `设置键 → 元数据（层/类型/默认值/描述）` | 见 `docs/settings-mapping.md` | 不在面板暴露，只允许 `settings.json` 直改 |
+
+注册表统一形态：
+
+```ts
+interface Registry<T> {
+  /** 注册一项；id 冲突时后者覆盖并告警，不抛错（一个坏项不该毁掉整屏） */
+  register(id: string, impl: T): vscode.Disposable;
+  get(id: string): T | undefined;
+  list(): ReadonlyArray<{ id: string; impl: T }>;
+}
+```
+
+`register()` 必须返回 `Disposable`，并被容器的 dispose 链接管。
+
+### 11.3 数据管道按段可替换
+
+```
+stdout 字节流 → Framing → Normalizer → Reducer → Projector → patch → webview
+```
+
+| 段 | 职责 | 可替换的理由 |
+| --- | --- | --- |
+| `Framing` | LF 切分、UTF-8 解码 | 协议不变，但需要独立单测 |
+| `Normalizer` | 版本差异适配（字段改名、字段缺失） | **pi 升级只改这里**，其余不动 |
+| `Reducer` | 事件 → `SessionViewModel`（纯函数） | 可回放 fixture 断言快照 |
+| `Projector` | VM → 增量 patch（纯函数） | 可换渲染策略而不动归约 |
+
+每段都是纯函数或接口，可单独 mock、单独回归。
+
+### 11.4 界面面的组合方式
+
+- 侧边栏是一个 `SurfaceHost`，按 `SurfaceRegistry` 的顺序槽位渲染：`header → banner → transcript → inline → widget(above) → queue → drawer → composer → widget(below) → statusline`。
+- 新增一块界面 = 注册一个新 surface + 在 `docs/prototypes/` 加原型，不改 `App.tsx` 的渲染逻辑。
+- 工具卡片、slash 命令、上下文来源同理：只注册，不改容器。
+
+### 11.5 明确不做
+
+| 不做 | 原因 |
+| --- | --- |
+| 运行时动态加载第三方 JS / 第三方扩展 | 安全边界（extension host 有全部权限）与兼容成本都不划算 |
+| 引入 DI 框架（Inversify / tsyringe） | 手写 60 行容器足够，还少一个依赖与一份装饰器配置 |
+| 微前端 / 多 webview 编排 | 单 webview + surface 槽位已覆盖需求，多实例只增加状态同步成本 |
+| 拆分多包 monorepo | 单人可维护的规模，拆包只增加构建复杂度；等真的需要再拆 |
+
+### 11.6 约束（写代码时自查）
+
+1. 新增工具渲染器：只往 `ToolRendererRegistry` 注册，**不准**改 `transcript.tsx`。
+2. 新增 slash 命令：只往 `SlashCommandRegistry` 注册，**不准**改 composer 的按键处理。
+3. 新增状态展示：先在 `docs/status-surfaces.md` 登记来源与位置，再写 `StatusContributor`。
+4. 新增设置项：先在 `docs/settings-mapping.md` 登记层（L1/C/L2/L3），再写 `SettingsSchema`。
+5. 核心服务出现 `import ... from "../webview/..."` → 视为架构违规，CI 拦截。
+6. 任何一个 Registry 的实现里出现 `if (toolName === "...")` 长分支 → 说明该拆成注册项。
