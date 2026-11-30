@@ -11,12 +11,20 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { DialogRequest, DialogResponse } from "../../shared/protocol";
 import { postToHost } from "../bridge";
-import { useT } from "../i18n";
+import { useT, type TFn } from "../i18n";
 import { useAppStore } from "../state/store";
 import { cx } from "../styles/classnames";
 import styles from "../styles/app.module.css";
 
 type SelectDialog = Extract<DialogRequest, { method: "select" }>;
+
+/** 审批选项的展示文案；发送时永远使用 guard 给的原始字符串。 */
+function optionLabel(option: string, t: TFn): string {
+  if (option === "Apply") return t("approval.apply");
+  if (option === "Reject") return t("approval.reject");
+  if (option === "Apply all") return t("approval.applyAll");
+  return option;
+}
 
 /** 按 §5.2 的规则选择呈现形态；导出便于单测。 */
 export function choosePresentation(request: DialogRequest): "inline" | "drawer" {
@@ -87,8 +95,37 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
       </div>
 
       <div className={styles.dialogTitle} id={`dialog-title-${request.id}`}>
-        {request.title}
+        {request.method === "select" && request.proposal
+          ? `${t("approval.title")} · ${request.proposal.toolName}`
+          : request.title}
       </div>
+
+      {request.method === "select" && request.proposal ? (
+        <div className={styles.dialogMessage}>
+          <div>{t("approval.files", { count: request.proposal.files.length })}</div>
+          <ul className={styles.proposalFiles}>
+            {request.proposal.files.map((file) => (
+              <li key={file.path} className={styles.proposalFile}>
+                <code>{file.path}</code>
+                {file.truncated ? (
+                  <span className={styles.dialogHeader}>{t("approval.truncated")}</span>
+                ) : (
+                  <span>
+                    <span className={styles.add}>+{file.additions}</span>{" "}
+                    <span className={styles.del}>−{file.deletions}</span>
+                    {file.approximate ? " ≈" : ""}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {request.proposal.command !== null ? (
+            <pre className={styles.toolRaw}>
+              {t("approval.command")}: {request.proposal.command}
+            </pre>
+          ) : null}
+        </div>
+      ) : null}
 
       {request.method === "confirm" && request.message ? (
         <div className={styles.dialogMessage}>{request.message}</div>
@@ -104,7 +141,7 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
               onClick={() => respond({ value: option })}
               onMouseEnter={() => setSelected(index)}
             >
-              {option}
+              {request.proposal ? optionLabel(option, t) : option}
             </button>
           ))}
         </div>
@@ -160,7 +197,7 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
           </>
         ) : null}
 
-        {request.method === "select" ? (
+        {request.method === "select" && !request.proposal ? (
           <button
             type="button"
             className={`${styles.button} ${styles.primary}`}

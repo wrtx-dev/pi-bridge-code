@@ -142,6 +142,42 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/open-editor", id: "ui-editor" });
   });
 
+  it("写盘审批卡展示文件与增删行数，按钮显示中文但回传原始选项", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "ui-proposal",
+            method: "select",
+            title: "pi-bridge:proposal:tc-1",
+            options: ["Apply", "Reject", "Apply all"],
+            proposal: {
+              toolName: "edit",
+              command: null,
+              files: [
+                { path: "src/a.ts", existed: true, additions: 2, deletions: 1 },
+                { path: "src/b.ts", existed: false, additions: 5, deletions: 0, truncated: true },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText("写入审批 · edit")).toBeTruthy();
+    expect(screen.getByText("2 个文件")).toBeTruthy();
+    expect(screen.getByText("src/a.ts")).toBeTruthy();
+    expect(screen.getByText("+2")).toBeTruthy();
+    expect(screen.getByText("文件过大，未计算 diff")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "应用" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "ui-proposal",
+      response: { value: "Apply" },
+    });
+  });
+
   it("状态抽屉按需展开，显示 pid 与能力", async () => {
     await mountWith(
       readyState({

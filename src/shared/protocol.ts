@@ -76,10 +76,37 @@ export type TranscriptOp =
   | { kind: "upsert"; index: number; node: MessageNode }
   | { kind: "reset"; nodes: MessageNode[] };
 
+/** 写盘审批的 select 标题前缀；guard 与客户端靠它路由（rpc-adapter §4.1）。 */
+export const PROPOSAL_TITLE_PREFIX = "pi-bridge:proposal:";
+
+/** 写盘提案摘要（宿主从 spool 读取后附在 select 上，rpc-adapter §4.2）。 */
+export interface ProposalFileSummary {
+  path: string;
+  existed: boolean;
+  additions: number;
+  deletions: number;
+  approximate?: boolean;
+  truncated?: boolean;
+}
+
+export interface ProposalSummary {
+  toolName: string;
+  command: string | null;
+  files: ProposalFileSummary[];
+}
+
 /** 扩展交互（docs/rpc-adapter.md §5.3）：M1 全部方法都有归属形态。 */
 export type DialogRequest =
   | { id: string; method: "confirm"; title: string; message?: string; timeout?: number }
-  | { id: string; method: "select"; title: string; options: string[]; timeout?: number }
+  | {
+      id: string;
+      method: "select";
+      title: string;
+      options: string[];
+      timeout?: number;
+      /** `pi-bridge:proposal:` 路由来的写盘提案。 */
+      proposal?: ProposalSummary;
+    }
   | { id: string; method: "input"; title: string; placeholder?: string; timeout?: number }
   | { id: string; method: "editor"; title: string; prefill?: string; timeout?: number };
 

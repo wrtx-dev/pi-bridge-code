@@ -451,6 +451,29 @@
   overflow: auto;
 }
 
+.proposalFiles {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.proposalFile {
+  font-size: 11px;
+  font-family: var(--vscode-editor-font-family);
+}
+
+.add {
+  color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-charts-green));
+}
+
+.del {
+  color: var(--vscode-gitDecoration-deletedResourceForeground, var(--vscode-charts-red));
+}
+
 .dialogOptions {
   display: flex;
   flex-direction: column;

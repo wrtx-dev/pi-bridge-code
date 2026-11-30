@@ -6,7 +6,15 @@
  */
 import { t } from "../../shared/i18n";
 import { formatTokens } from "../../shared/format";
-import type { DialogRequest, DialogResponse, Locale, Notice, PromptMode, ThinkingLevel } from "../../shared/protocol";
+import type {
+  DialogRequest,
+  DialogResponse,
+  Locale,
+  Notice,
+  PromptMode,
+  ProposalSummary,
+  ThinkingLevel,
+} from "../../shared/protocol";
 import { systemClock, type ClockPort } from "../ports/clock";
 import { RpcClient } from "../rpc/client";
 import { CommandRejected, ProtocolError, TimeoutError } from "../rpc/errors";
@@ -45,6 +53,10 @@ export interface SessionDeps {
   onLocalNewSession: () => void;
   /** `editor` 请求交给宿主打开编辑器面板。 */
   openEditorDialog?: (request: Extract<DialogRequest, { method: "editor" }>) => void;
+  /** 注入给 pi 进程的环境变量（guard 配置等）。 */
+  extraEnv?: Record<string, string>;
+  /** 读取 guard 提案摘要（写盘审批卡片用）。 */
+  loadProposal?: (toolCallId: string) => Promise<ProposalSummary | null>;
   clock?: ClockPort;
 }
 
@@ -100,6 +112,7 @@ export class PiSession {
       executable: this.deps.executable,
       args: this.deps.args,
       cwd: this.deps.cwd,
+      env: { ...process.env, ...this.deps.extraEnv },
       onStderr: this.deps.logPi,
     });
 
@@ -455,6 +468,7 @@ export class PiSession {
       appendNotice: (level, text) => this.deps.vm.addNotice(level, text),
       setComposerText: (text) => this.deps.onComposerText(text),
       openEditor: (request) => this.deps.openEditorDialog?.(request),
+      loadProposal: (toolCallId) => this.deps.loadProposal?.(toolCallId) ?? Promise.resolve(null),
       log: (line) => this.deps.log(line),
       dialogTimeoutMs: this.deps.getDialogTimeoutMs(),
       noticesInStream: this.deps.getNoticesInStream(),

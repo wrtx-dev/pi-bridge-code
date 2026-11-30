@@ -124,7 +124,7 @@ TypeScript · React · Vite（webview）· esbuild（extension host）· Zustand
 git clone <仓库地址> pi-bridge-code
 cd pi-bridge-code
 npm install
-npm run build          # extension + webview 两份产物（guard 在 M3 加入）
+npm run build          # extension + webview + pi-guard 三份产物
 ```
 
 然后用 VS Code 打开这个目录，任选一种方式启动"扩展开发宿主"：
@@ -172,7 +172,7 @@ npm run dev:host -- --inspect --break   # 扩展宿主停在启动处
 | `npm run lint` | ESLint（含分层依赖规则） |
 | `npm run test` / `test:watch` | Vitest 单测（含 webview 渲染与激活路径） |
 | `npm run smoke:vscode` | 用本机 VS Code 跑真实冒烟：视图容器、6 条命令、`activate()`（会短暂打开一个临时 profile 窗口） |
-| `npm run build` | 生产构建 |
+| `npm run build` | 生产构建（extension / webview / pi-guard） |
 | `npx @vscode/vsce package` | 打包 `.vsix`（M5 起纳入脚本；现在只用于本地验证） |
 
 资源生成（产物都是生成物，别手改）：

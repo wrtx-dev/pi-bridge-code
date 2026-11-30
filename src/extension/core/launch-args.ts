@@ -14,6 +14,8 @@ export interface LaunchConfig {
   agentDir: string;
   sessionPersistence: boolean;
   extraArgs: string[];
+  /** guard 扩展脚本路径；存在时以 `-e` 显式加载。 */
+  guardScript?: string;
 }
 
 /** 生成 `pi` 的完整参数（不含可执行文件本身）。 */
@@ -29,6 +31,9 @@ export function buildPiArgs(config: LaunchConfig): string[] {
 
   if (config.agentDir.trim()) args.push("--agent-dir", config.agentDir.trim());
   if (!config.sessionPersistence) args.push("--no-session");
+
+  // guard 用显式路径加载：不受 --no-extensions 影响，也不依赖用户安装。
+  if (config.guardScript) args.push("-e", config.guardScript);
 
   args.push(...config.extraArgs.map((arg) => arg.trim()).filter(Boolean));
   return args;

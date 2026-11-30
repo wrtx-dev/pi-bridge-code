@@ -154,6 +154,14 @@ pi                        guard                       extension host            
 
 路径：`<globalStorage>/spool/<sessionId>/<toolCallId>.json`
 
+guard 的配置通过环境变量传入（pi 进程继承 env）：`PI_BRIDGE_GUARD_CONFIG_FILE` 指向
+`<globalStorage>/guard-config.json`（优先，guard 每次调用重新读取，改策略不需要重启 pi），
+`PI_BRIDGE_GUARD_CONFIG` 提供启动时的 JSON 快照作为回退。字段为 `editApproval` / `bashApproval` /
+`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `spoolDir` / `timeoutMs` / `maxBeforeBytes`。
+guard 由宿主以 `-e <extensionPath>/dist/pi-guard.js` 显式加载，
+不受 `--no-extensions` 影响。guard 在 `timeoutMs`（默认 120s）内没收到回包就 `block`，
+reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
+
 ```jsonc
 {
   "version": 1,

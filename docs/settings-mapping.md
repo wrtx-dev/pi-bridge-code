@@ -69,13 +69,15 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 ## 3. C 客户端设置（与 pi 无关，立即生效）
 
 这些项不进 RPC、不进启动参数，改完立刻作用于扩展自己的行为。面板里标记为 **C**。
+审批相关的三项（`editApproval` / `bashApproval` / `protectedGlobs` / `bashDenyPatterns` / `allowUnsafe`）由宿主写入
+`<globalStorage>/guard-config.json`，guard 在每次 `tool_call` 重新读取，因此改完**不需要重启 pi**。
 
 | 键 | 类型 / 默认 | 说明 |
 | --- | --- | --- |
 | `piBridge.editApproval` | `"preview" \| "auto" \| "perTool"` / `"preview"` | 写入审批策略；`preview` = guard 阻塞 + diff 审批；`auto` = 直接写 + 只读 diff + git 撤销；`perTool` = 逐次 confirm 不看 diff |
 | `piBridge.bashApproval` | `"deny-dangerous" \| "confirm" \| "auto"` / `"deny-dangerous"` | 危险命令硬拦截 / 全部确认 / 全放行 |
-| `piBridge.protectedGlobs` | `string[]` / 见下 | 默认 `[".git/**","node_modules/**",".env*","**/*.pem","**/*.key","**/.ssh/**"]` |
-| `piBridge.bashDenyPatterns` | `string[]` / 见下 | 默认 `["rm -rf /","sudo ","git reset --hard","git clean -fdx","curl .*\\| *sh","chmod -R 777"]` |
+| `piBridge.protectedGlobs` | `string[]` / 见下 | 默认 `[".git/**","**/.git/**","node_modules/**","**/node_modules/**",".env*","**/.env*","**/*.pem","**/*.key","**/.ssh/**"]` |
+| `piBridge.bashDenyPatterns` | `string[]` / 见下 | 正则片段，默认 `["rm\\s+-rf\\s+/(?:\\s|$)","sudo\\s","git reset --hard","git clean -fdx","curl[^|]*\\|\\s*sh","chmod -R 777"]`（`/tmp/x` 不会被误伤，`rm -rf /` 一定命中） |
 | `piBridge.allowUnsafe` | `boolean` / `false` | 关闭全部硬拦截；开启时 UI 常驻红色告警 |
 | `piBridge.showThinking` | `boolean` / `true` | 是否展示思考块（对应 pi 的 `hideThinkingBlock` 的**客户端**等价物，不写 pi 配置） |
 | `piBridge.maxToolOutputLines` | `number` / `8` | 工具卡片默认折叠行数 |

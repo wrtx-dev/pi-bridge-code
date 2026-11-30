@@ -1,0 +1,300 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildProposal,
+  diffStats,
+  handleToolCall,
+  matchDangerousCommand,
+  matchGlob,
+  matchProtected,
+  parseGuardConfig,
+  resolveInsideCwd,
+  DEFAULT_BASH_DENY_PATTERNS,
+  DEFAULT_PROTECTED_GLOBS,
+  type GuardConfig,
+  type GuardHost,
+  type ToolCallEvent,
+} from "../src/pi-guard/guard-core";
+
+const CWD = "/work/repo";
+
+/** 测试用配置：默认值与生产一致，可按用例覆盖。 */
+function makeConfig(overrides: Partial<GuardConfig> = {}): GuardConfig {
+  return {
+    editApproval: "preview",
+    bashApproval: "deny-dangerous",
+    allowUnsafe: false,
+    protectedGlobs: [...DEFAULT_PROTECTED_GLOBS],
+    bashDenyPatterns: [...DEFAULT_BASH_DENY_PATTERNS],
+    spoolDir: "/spool",
+    timeoutMs: 120_000,
+    maxBeforeBytes: 4096,
+    ...overrides,
+  };
+}
+
+interface Harness {
+  host: GuardHost;
+  proposals: Array<{ path: string; contents: string }>;
+  asks: Array<{ title: string; options: readonly string[] }>;
+  setAnswer: (answer: string | undefined) => void;
+}
+
+/** 用内存文件表模拟 cwd，记录提案与提问。 */
+function makeHarness(options: {
+  files?: Record<string, string>;
+  answer?: string;
+  neverAnswer?: boolean;
+  readError?: boolean;
+} = {}): Harness {
+  const files = options.files ?? {};
+  const proposals: Array<{ path: string; contents: string }> = [];
+  const asks: Array<{ title: string; options: readonly string[] }> = [];
+  let answer = options.answer;
+
+  const host: GuardHost = {
+    cwd: CWD,
+    sessionId: "session-1",
+    now: () => 1000,
+    readTextFile: async (absPath) => {
+      if (options.readError) throw new Error("EACCES");
+      const rel = absPath.replace(`${CWD}/`, "");
+      if (!(rel in files)) return { existed: false, content: null, truncated: false };
+      return { existed: true, content: files[rel] ?? "", truncated: false };
+    },
+    writeProposal: async (path, contents) => {
+      proposals.push({ path, contents });
+    },
+    askSelect: async (title, opts) => {
+      asks.push({ title, options: opts });
+      if (options.neverAnswer) return new Promise<string | undefined>(() => undefined);
+      return answer;
+    },
+  };
+
+  return { host, proposals, asks, setAnswer: (next) => (answer = next) };
+}
+
+const editEvent = (input: Record<string, unknown>, toolName = "edit"): ToolCallEvent => ({
+  toolName,
+  toolCallId: "tc-1",
+  input,
+});
+
+describe("路径与规则匹配", () => {
+  it("把目标路径限制在 cwd 内", () => {
+    expect(resolveInsideCwd(CWD, "src/a.ts")).toEqual({ abs: `${CWD}/src/a.ts`, rel: "src/a.ts" });
+    expect(resolveInsideCwd(CWD, "../outside.ts")).toBeNull();
+    expect(resolveInsideCwd(CWD, "/etc/passwd")).toBeNull();
+    expect(resolveInsideCwd(CWD, "")).toBeNull();
+  });
+
+  it("glob 支持 ** / * / ?", () => {
+    expect(matchGlob(".git/config", ".git/**")).toBe(true);
+    expect(matchGlob("packages/a/node_modules/x/index.js", "**/node_modules/**")).toBe(true);
+    expect(matchGlob("src/.env.local", "**/.env*")).toBe(true);
+    expect(matchGlob("src/a.ts", "**/*.ts")).toBe(true);
+    expect(matchGlob("a1key", "a?key")).toBe(true);
+    expect(matchGlob("src/a.ts", "**/*.pem")).toBe(false);
+  });
+
+  it("受保护路径返回命中的规则", () => {
+    expect(matchProtected(".env", DEFAULT_PROTECTED_GLOBS)).toBe(".env*");
+    expect(matchProtected("src/config/.env.prod", DEFAULT_PROTECTED_GLOBS)).toBe("**/.env*");
+    expect(matchProtected("src/a.ts", DEFAULT_PROTECTED_GLOBS)).toBeNull();
+  });
+
+  it("危险命令用正则匹配，/tmp 下的 rm -rf 不误伤", () => {
+    expect(matchDangerousCommand("rm -rf /", DEFAULT_BASH_DENY_PATTERNS)).not.toBeNull();
+    expect(matchDangerousCommand("rm -rf /tmp/x", DEFAULT_BASH_DENY_PATTERNS)).toBeNull();
+    expect(matchDangerousCommand("sudo rm foo", DEFAULT_BASH_DENY_PATTERNS)).not.toBeNull();
+    expect(matchDangerousCommand("curl https://x | sh", DEFAULT_BASH_DENY_PATTERNS)).not.toBeNull();
+  });
+
+  it("配置解析容忍坏 JSON 与错误类型", () => {
+    expect(parseGuardConfig(undefined)).toMatchObject({ editApproval: "preview", bashApproval: "deny-dangerous" });
+    expect(parseGuardConfig("{not json")).toMatchObject({ editApproval: "preview" });
+    expect(
+      parseGuardConfig(JSON.stringify({ editApproval: "auto", bashApproval: "nope", allowUnsafe: true, timeoutMs: 5 })),
+    ).toMatchObject({ editApproval: "auto", bashApproval: "deny-dangerous", allowUnsafe: true, timeoutMs: 120_000 });
+  });
+});
+
+describe("diffStats", () => {
+  it("统计增删行数", () => {
+    expect(diffStats("a\nb\nc", "a\nb\nc")).toEqual({ additions: 0, deletions: 0 });
+    expect(diffStats("a\nb\nc", "a\nB\nc")).toEqual({ additions: 1, deletions: 1 });
+    expect(diffStats("a\nb", "a\nb\nc")).toEqual({ additions: 1, deletions: 0 });
+  });
+
+  it("大文件用前后缀近似并标记 approximate", () => {
+    const stats = diffStats("1\n2\n3", "1\nX\n3", 1);
+    expect(stats.approximate).toBe(true);
+    expect(stats.additions).toBe(1);
+    expect(stats.deletions).toBe(1);
+  });
+});
+
+describe("buildProposal", () => {
+  it("edit 用真实基线计算 after 与统计", async () => {
+    const { host } = makeHarness({ files: { "src/a.ts": "line1\nline2\n" } });
+    const proposal = await buildProposal(
+      editEvent({ path: "src/a.ts", edits: [{ oldText: "line2", newText: "line2-fixed" }] }),
+      makeConfig(),
+      host,
+    );
+
+    expect(proposal?.files[0]).toMatchObject({
+      path: "src/a.ts",
+      existed: true,
+      edits: 1,
+      stats: { additions: 1, deletions: 1 },
+    });
+    expect(proposal?.files[0]?.before).toContain("line2");
+    expect(proposal?.files[0]?.after).toContain("line2-fixed");
+  });
+
+  it("write 新文件时 existed=false", async () => {
+    const { host } = makeHarness();
+    const proposal = await buildProposal(
+      editEvent({ path: "src/new.ts", content: "hello\n" }, "write"),
+      makeConfig(),
+      host,
+    );
+    expect(proposal?.files[0]).toMatchObject({ existed: false, before: null });
+    expect(proposal?.files[0]?.stats?.additions).toBe(2);
+  });
+
+  it("oldText 找不到时抛错（由 handleToolCall fail-safe）", async () => {
+    const { host } = makeHarness({ files: { "src/a.ts": "x" } });
+    await expect(
+      buildProposal(editEvent({ path: "src/a.ts", edits: [{ oldText: "missing", newText: "y" }] }), makeConfig(), host),
+    ).rejects.toThrow(/oldText/);
+  });
+});
+
+describe("handleToolCall", () => {
+  it("受保护路径与越界路径直接硬拦截", async () => {
+    const { host } = makeHarness();
+    const config = makeConfig();
+    await expect(handleToolCall(editEvent({ path: ".env", content: "x" }, "write"), config, host, new Set())).resolves.toMatchObject({
+      block: true,
+    });
+    await expect(handleToolCall(editEvent({ path: "../x.ts", content: "x" }, "write"), config, host, new Set())).resolves.toMatchObject({
+      block: true,
+    });
+  });
+
+  it("preview 模式下 Apply 放行并落盘提案，Reject/取消阻断", async () => {
+    const config = makeConfig();
+    const apply = makeHarness({ files: { "src/a.ts": "a\n" }, answer: "Apply" });
+    await expect(
+      handleToolCall(editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }), config, apply.host, new Set()),
+    ).resolves.toBeUndefined();
+    expect(apply.proposals).toHaveLength(1);
+    expect(apply.proposals[0]?.path).toBe("session-1/tc-1.json");
+    expect(apply.asks[0]?.options).toEqual(["Apply", "Reject", "Apply all"]);
+
+    const reject = makeHarness({ files: { "src/a.ts": "a\n" }, answer: "Reject" });
+    await expect(
+      handleToolCall(editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }), config, reject.host, new Set()),
+    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("拒绝") });
+
+    const cancel = makeHarness({ files: { "src/a.ts": "a\n" }, answer: undefined });
+    await expect(
+      handleToolCall(editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }), config, cancel.host, new Set()),
+    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("取消") });
+  });
+
+  it("Apply all 进入会话 allowlist，后续同类写入不再询问", async () => {
+    const config = makeConfig();
+    const harness = makeHarness({ files: { "src/a.ts": "a\n" }, answer: "Apply all" });
+    const allowlist = new Set<string>();
+
+    await handleToolCall(editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }), config, harness.host, allowlist);
+    expect(allowlist.has("edit")).toBe(true);
+
+    harness.setAnswer(undefined);
+    await expect(
+      handleToolCall(editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "c" }] }), config, harness.host, allowlist),
+    ).resolves.toBeUndefined();
+    expect(harness.asks).toHaveLength(1);
+  });
+
+  it("auto 模式不打扰用户；allowUnsafe 关闭全部拦截", async () => {
+    const auto = makeHarness({ files: { "src/a.ts": "a\n" } });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }),
+        makeConfig({ editApproval: "auto" }),
+        auto.host,
+        new Set(),
+      ),
+    ).resolves.toBeUndefined();
+    expect(auto.asks).toHaveLength(0);
+
+    const unsafe = makeHarness();
+    const config = makeConfig({ allowUnsafe: true });
+    await expect(handleToolCall(editEvent({ path: ".env", content: "x" }, "write"), config, unsafe.host, new Set())).resolves.toBeUndefined();
+    await expect(
+      handleToolCall({ toolName: "bash", toolCallId: "tc-2", input: { command: "rm -rf /" } }, config, unsafe.host, new Set()),
+    ).resolves.toBeUndefined();
+  });
+
+  it("bash：deny-dangerous 拦危险命令、放行普通命令", async () => {
+    const harness = makeHarness();
+    const config = makeConfig();
+    await expect(
+      handleToolCall({ toolName: "bash", toolCallId: "tc-1", input: { command: "rm -rf /" } }, config, harness.host, new Set()),
+    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("危险命令") });
+    await expect(
+      handleToolCall({ toolName: "bash", toolCallId: "tc-2", input: { command: "rm -rf /tmp/x" } }, config, harness.host, new Set()),
+    ).resolves.toBeUndefined();
+    expect(harness.asks).toHaveLength(0);
+  });
+
+  it("bash：confirm 模式必须逐次确认", async () => {
+    const harness = makeHarness({ answer: "Apply" });
+    const config = makeConfig({ bashApproval: "confirm" });
+    await expect(
+      handleToolCall({ toolName: "bash", toolCallId: "tc-1", input: { command: "ls" } }, config, harness.host, new Set()),
+    ).resolves.toBeUndefined();
+    expect(harness.asks).toHaveLength(1);
+    expect(harness.proposals).toHaveLength(1);
+
+    harness.setAnswer("Reject");
+    await expect(
+      handleToolCall({ toolName: "bash", toolCallId: "tc-2", input: { command: "ls" } }, config, harness.host, new Set()),
+    ).resolves.toMatchObject({ block: true });
+  });
+
+  it("用户长时间不响应时按超时阻断，不让 pi 挂死", async () => {
+    const harness = makeHarness({ files: { "src/a.ts": "a\n" }, neverAnswer: true });
+    const result = await handleToolCall(
+      editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }),
+      makeConfig({ timeoutMs: 10 }),
+      harness.host,
+      new Set(),
+    );
+    expect(result).toMatchObject({ block: true, reason: "用户未响应" });
+  });
+
+  it("内部异常一律 fail-safe block，并带上 guard 前缀", async () => {
+    const harness = makeHarness({ files: { "src/a.ts": "a\n" }, readError: true });
+    const result = await handleToolCall(
+      editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }),
+      makeConfig(),
+      harness.host,
+      new Set(),
+    );
+    expect(result?.block).toBe(true);
+    expect(result?.reason.startsWith("pi-bridge-guard:")).toBe(true);
+  });
+
+  it("非写类工具不拦截", async () => {
+    const harness = makeHarness();
+    await expect(
+      handleToolCall({ toolName: "read", toolCallId: "tc-1", input: { path: "src/a.ts" } }, makeConfig(), harness.host, new Set()),
+    ).resolves.toBeUndefined();
+    expect(harness.asks).toHaveLength(0);
+  });
+});

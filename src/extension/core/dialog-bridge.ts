@@ -7,7 +7,14 @@
  * - 队列存在 extension host，webview 隐藏不丢包；
  * - 进程退出 / 运行中止时对全部 pending 回 `{cancelled:true}`。
  */
-import type { DialogRequest, DialogResponse, Locale, Notice } from "../../shared/protocol";
+import {
+  PROPOSAL_TITLE_PREFIX,
+  type DialogRequest,
+  type DialogResponse,
+  type Locale,
+  type Notice,
+  type ProposalSummary,
+} from "../../shared/protocol";
 import { t } from "../../shared/i18n";
 import type { ClockPort } from "../ports/clock";
 import { asObject, type ExtensionUiRequestRecord } from "../rpc/records";
@@ -28,6 +35,8 @@ export interface DialogBridgePorts {
   setComposerText(text: string): void;
   /** `editor` 请求：在编辑器区打开面板（关闭面板不取消请求）。 */
   openEditor?(request: Extract<DialogRequest, { method: "editor" }>): void;
+  /** 读 guard 落盘的写盘提案；失败返回 null（退化成普通 select）。 */
+  loadProposal?(toolCallId: string): Promise<ProposalSummary | null>;
   /** 诊断日志（`setTitle` 等单向方法的落点）。 */
   log(line: string): void;
   /** 无 timeout 的请求在此毫秒后主动取消；0 表示一直等。 */
@@ -167,9 +176,26 @@ export class DialogBridge {
     this.queue.push(item);
     // `editor` 走编辑器面板；面板关闭不取消请求，队列里仍然保留。
     if (request.method === "editor") this.ports.openEditor?.(request);
+    // 写盘审批：异步读提案，读到后原地升级队列项（用户看到文件与 +/− 行数）。
+    if (request.method === "select" && request.title.startsWith(PROPOSAL_TITLE_PREFIX)) {
+      void this.attachProposal(item);
+    }
     this.syncQueue();
     // 静默到达：用一条流内记录提示，避免用户以为卡住（不抢焦点）。
     this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.queueNotice"));
+  }
+
+  /** 读提案并附加到对应队列项；请求可能已被回答，需重新定位。 */
+  private async attachProposal(item: QueuedDialog): Promise<void> {
+    const toolCallId = item.request.title.slice(PROPOSAL_TITLE_PREFIX.length);
+    const proposal = await this.ports.loadProposal?.(toolCallId);
+    if (!proposal) return;
+    const index = this.queue.findIndex((queued) => queued.wire.id === item.wire.id);
+    if (index === -1) return;
+    const current = this.queue[index];
+    if (!current || current.request.method !== "select") return;
+    current.request = { ...current.request, proposal };
+    this.syncQueue();
   }
 
   /** 把队列投影成 VM 的可渲染形态（队首 + 计数）。 */

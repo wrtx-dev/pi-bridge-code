@@ -19,5 +19,5 @@
     "resolveJsonModule": true,
     "types": ["node", "vscode"]
   },
-  "include": ["src/extension/**/*.ts", "src/shared/**/*.ts", "scripts/**/*.mjs"]
+  "include": ["src/extension/**/*.ts", "src/pi-guard/**/*.ts", "src/shared/**/*.ts", "scripts/**/*.mjs"]
 }

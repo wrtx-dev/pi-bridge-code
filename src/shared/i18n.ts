@@ -119,6 +119,21 @@ export const MESSAGES = {
   "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
 
+  "notice.guardMissing": {
+    en: "guard is not built — writes are NOT intercepted (run npm run build)",
+    "zh-CN": "guard 未构建，写入不受拦截（运行 npm run build）",
+  },
+  "notice.allowUnsafe": {
+    en: "allowUnsafe is on: all write and shell guards are disabled",
+    "zh-CN": "allowUnsafe 已开启：写入与 shell 的全部硬拦截已关闭",
+  },
+  "approval.title": { en: "Write approval", "zh-CN": "写入审批" },
+  "approval.files": { en: "{count} file(s)", "zh-CN": "{count} 个文件" },
+  "approval.command": { en: "Command", "zh-CN": "命令" },
+  "approval.apply": { en: "Apply", "zh-CN": "应用" },
+  "approval.reject": { en: "Reject", "zh-CN": "驳回" },
+  "approval.applyAll": { en: "Apply all", "zh-CN": "全部应用" },
+  "approval.truncated": { en: "Too large to diff", "zh-CN": "文件过大，未计算 diff" },
   "notice.singleModel": { en: "Only one model available", "zh-CN": "只有一个可用模型" },
   "notice.noThinking": { en: "This model does not support reasoning levels", "zh-CN": "当前模型不支持推理等级" },
   "notice.compacted": { en: "Context compacted", "zh-CN": "上下文已压缩" },

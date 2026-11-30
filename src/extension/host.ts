@@ -4,6 +4,9 @@
  * `activate()` 只做注册（≤ 80ms，docs/performance.md §2）；探测可执行文件、
  * 启动 pi、握手全部异步进行，首帧先渲染骨架。
  */
+import { existsSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
 import type {
@@ -14,6 +17,7 @@ import type {
   WebviewToHost,
 } from "../shared/protocol";
 import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
+import { readProposal } from "./core/approvals";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
 import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
@@ -41,6 +45,8 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private session: PiSession | null = null;
   private startInFlight: Promise<void> | null = null;
+  private guardSpoolDir = "";
+  private guardConfigPath = "";
   private disposed = false;
 
   constructor(
@@ -290,6 +296,43 @@ export class PiBridgeHost implements vscode.Disposable {
     await vscode.commands.executeCommand("piBridge.chat.focus");
   }
 
+  /** 读 guard 配置（C 层）：审批策略、保护路径、危险命令、spool/超时。 */
+  private readGuardConfig(): {
+    editApproval: "preview" | "auto" | "perTool";
+    bashApproval: "deny-dangerous" | "confirm" | "auto";
+    allowUnsafe: boolean;
+    protectedGlobs: string[];
+    bashDenyPatterns: string[];
+    spoolDir: string;
+    timeoutMs: number;
+    maxBeforeBytes: number;
+  } {
+    const config = vscode.workspace.getConfiguration("piBridge");
+    const edit = config.get<string>("editApproval", "preview");
+    const bash = config.get<string>("bashApproval", "deny-dangerous");
+    return {
+      editApproval: edit === "auto" || edit === "perTool" ? edit : "preview",
+      bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
+      allowUnsafe: config.get<boolean>("allowUnsafe", false),
+      protectedGlobs: config.get<string[]>("protectedGlobs", []),
+      bashDenyPatterns: config.get<string[]>("bashDenyPatterns", []),
+      spoolDir: this.guardSpoolDir,
+      timeoutMs: 120_000,
+      maxBeforeBytes: 512 * 1024,
+    };
+  }
+
+  /** 原子写 guard 配置；写失败只记日志（guard 会退回环境变量里的快照）。 */
+  private async writeGuardConfig(config = this.readGuardConfig()): Promise<void> {
+    try {
+      await mkdir(dirname(this.guardConfigPath), { recursive: true });
+      await writeFile(this.guardConfigPath, `${JSON.stringify(config)}
+`, { encoding: "utf8", mode: 0o600 });
+    } catch (error) {
+      this.outputs.log(`[guard] 配置写入失败: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   /** C 层设置里的输入限制（每次读取，改配置立即生效）。 */
   private promptLimits(): PromptLimits {
     const config = vscode.workspace.getConfiguration("piBridge");
@@ -335,7 +378,27 @@ export class PiBridgeHost implements vscode.Disposable {
 
     this.diagnostics("session:pi-found", { source: probe.source });
     this.outputs.log(`[pi] executable=${probe.path} (${probe.source})`);
-    const args = buildPiArgs(config);
+
+    // guard：显式 -e 注入；配置写独立文件，改审批策略时无需重启 pi。
+    const guardScript = join(this.context.extensionUri.fsPath, "dist", "pi-guard.js");
+    const guardAvailable = existsSync(guardScript);
+    this.guardSpoolDir = join(this.context.globalStorageUri.fsPath, "spool");
+    this.guardConfigPath = join(this.context.globalStorageUri.fsPath, "guard-config.json");
+    const guardConfig = this.readGuardConfig();
+    if (guardAvailable) {
+      await this.writeGuardConfig(guardConfig);
+    } else {
+      this.outputs.log("[guard] dist/pi-guard.js 不存在，写入不受拦截");
+      this.vm.addNotice("warn", t(this.vm.getState().locale, "notice.guardMissing"));
+    }
+
+    const args = buildPiArgs({ ...config, guardScript: guardAvailable ? guardScript : undefined });
+    const extraEnv = guardAvailable
+      ? {
+          PI_BRIDGE_GUARD_CONFIG_FILE: this.guardConfigPath,
+          PI_BRIDGE_GUARD_CONFIG: JSON.stringify(guardConfig),
+        }
+      : undefined;
     this.outputs.log(`[pi] argv=${JSON.stringify([probe.path, ...args])}`);
 
     const session = new PiSession({
@@ -352,6 +415,8 @@ export class PiBridgeHost implements vscode.Disposable {
       getNoticesInStream: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("extensionUiNotices", true),
       onLocalNewSession: () => void this.newSession(),
       openEditorDialog: (request) => this.editorPanel.open(request),
+      extraEnv,
+      loadProposal: (toolCallId) => readProposal(this.guardSpoolDir, toolCallId),
     });
     this.session = session;
 
@@ -386,6 +451,19 @@ export class PiBridgeHost implements vscode.Disposable {
     if (!event.affectsConfiguration("piBridge")) return;
     if (event.affectsConfiguration("piBridge.language")) {
       this.vm.setLocale(this.currentLocale());
+    }
+    if (
+      event.affectsConfiguration("piBridge.editApproval") ||
+      event.affectsConfiguration("piBridge.bashApproval") ||
+      event.affectsConfiguration("piBridge.protectedGlobs") ||
+      event.affectsConfiguration("piBridge.bashDenyPatterns") ||
+      event.affectsConfiguration("piBridge.allowUnsafe")
+    ) {
+      // guard 每次 tool_call 重新读这个文件，所以 C 层策略改完立即生效。
+      void this.writeGuardConfig();
+      if (this.readGuardConfig().allowUnsafe) {
+        this.vm.addNotice("warn", t(this.vm.getState().locale, "notice.allowUnsafe"));
+      }
     }
     if (
       event.affectsConfiguration("piBridge.showThinking") ||

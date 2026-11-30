@@ -6,6 +6,10 @@
  * 覆盖 spawn → 握手 → prompt → 流式 → 工具卡片 → agent_settled → 优雅关停。
  * 不放进默认 CI：需要已安装并登录的 pi，且会消耗真实 token。
  */
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PiSession } from "../src/extension/core/session";
@@ -16,6 +20,8 @@ import { resolvePiExecutable } from "../src/extension/rpc/supervisor";
 const LIVE = process.env.PI_BRIDGE_LIVE === "1";
 /** 交互自检扩展：用 `-e` 显式加载，模拟用户配置 piBridge.extraArgs 的效果。 */
 const UI_PROBE = fileURLToPath(new URL("./fixtures/pi-extensions/ui-probe.ts", import.meta.url));
+/** 构建产物中的 guard；未构建时跳过相关用例。 */
+const GUARD = join(process.cwd(), "dist", "pi-guard.js");
 
 /** 轮询等待条件成立；用于观察事件驱动的状态变化。 */
 async function waitFor(predicate: () => boolean, timeoutMs = 90_000, intervalMs = 100): Promise<void> {
@@ -72,6 +78,58 @@ describe.skipIf(!LIVE)("live pi session", () => {
       }
     },
     150_000,
+  );
+
+  it.skipIf(!existsSync(GUARD))(
+    "guard 扩展能被真实 pi 加载（ESM + jiti），不影响握手",
+    async () => {
+      const probe = await resolvePiExecutable({});
+      if (!probe) return;
+
+      const dir = await mkdtemp(join(tmpdir(), "pi-bridge-guard-live-"));
+      const configPath = join(dir, "guard-config.json");
+      await writeFile(
+        configPath,
+        JSON.stringify({
+          editApproval: "auto",
+          bashApproval: "deny-dangerous",
+          allowUnsafe: false,
+          protectedGlobs: [".env*"],
+          bashDenyPatterns: ["rm\\s+-rf\\s+/(?:\\s|$)"],
+          spoolDir: join(dir, "spool"),
+          timeoutMs: 120_000,
+          maxBeforeBytes: 524288,
+        }),
+      );
+
+      const vm = new SessionViewModel("zh-CN");
+      const stderr: string[] = [];
+      const session = new PiSession({
+        vm,
+        executable: probe.path,
+        cwd: process.cwd(),
+        args: ["--mode", "rpc", "--no-session", "-e", GUARD],
+        getLocale: () => "zh-CN",
+        log: () => undefined,
+        logPi: (chunk) => stderr.push(chunk),
+        notify: () => undefined,
+        onComposerText: () => undefined,
+        getDialogTimeoutMs: () => 0,
+        getNoticesInStream: () => true,
+        onLocalNewSession: () => undefined,
+        extraEnv: { PI_BRIDGE_GUARD_CONFIG_FILE: configPath },
+      });
+
+      try {
+        expect(await session.start()).toBe(true);
+        expect(vm.getState().connection).toBe("ready");
+        expect(stderr.join("").toLowerCase()).not.toContain("failed to load extension");
+      } finally {
+        await session.dispose();
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+    120_000,
   );
 
   it(

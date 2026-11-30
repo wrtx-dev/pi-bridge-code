@@ -165,6 +165,47 @@ describe("DialogBridge", () => {
     expect(setupResult.logs.some((line) => line.includes("setTitle"))).toBe(true);
   });
 
+  it("写盘审批：加载提案摘要并附着到 select，回包仍是 guard 的原始选项", async () => {
+    const { vm, bridge, sent } = setup();
+    const proposal = {
+      toolName: "edit",
+      command: null,
+      files: [{ path: "src/a.ts", existed: true, additions: 2, deletions: 1 }],
+    };
+    const bridgeWithProposal = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      noticesInStream: true,
+      loadProposal: async (toolCallId) => (toolCallId === "tc-1" ? proposal : null),
+    });
+
+    bridgeWithProposal.handleRequest(
+      request({
+        id: "ui-proposal",
+        method: "select",
+        title: "pi-bridge:proposal:tc-1",
+        options: ["Apply", "Reject", "Apply all"],
+      }),
+    );
+
+    // 提案是异步读的，等一轮微任务
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const dialog = vm.getState().dialogs[0];
+    expect(dialog?.method).toBe("select");
+    expect(dialog?.method === "select" ? dialog.proposal : null).toEqual(proposal);
+
+    bridgeWithProposal.respond("ui-proposal", { value: "Apply" });
+    expect(sent).toEqual([{ id: "ui-proposal", response: { value: "Apply" } }]);
+    bridgeWithProposal.dispose();
+    void bridge;
+  });
+
   it("字段不完整的阻塞请求立即回 cancelled，避免 pi 挂死", () => {
     const { bridge, sent, vm } = setup();
     bridge.handleRequest(request({ id: "ui-1", method: "select" }));

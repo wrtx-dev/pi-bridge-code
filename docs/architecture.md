@@ -93,7 +93,7 @@ WorkspaceFolder (单根)
 
 `cwd` 固定为工作区根目录。`env` 继承当前环境，不额外注入。
 
-**guard 扩展注入**：始终使用 `-e <extensionPath>/pi-guard.js`（显式路径，不受 `--no-extensions` 影响），并且**不**加 `-ne`，以保证用户自己的扩展/skills/prompts 仍被发现——那些正是 `get_commands` 要列出来的东西。
+**guard 扩展注入**：始终使用 `-e <extensionPath>/dist/pi-guard.js`（显式路径，不受 `--no-extensions` 影响），并且**不**加 `-ne`，以保证用户自己的扩展/skills/prompts 仍被发现——那些正是 `get_commands` 要列出来的东西。guard 的行为配置走环境变量 `PI_BRIDGE_GUARD_CONFIG`（见 `rpc-adapter.md §4.2`），不改 argv。
 
 ### 3.3 生命周期与崩溃恢复
 

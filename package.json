@@ -224,6 +224,74 @@
           ],
           "default": "steer",
           "markdownDescription": "运行中按 Enter 的默认行为；Alt+Enter 使用另一种。"
+        },
+        "piBridge.editApproval": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "auto",
+            "perTool"
+          ],
+          "default": "preview",
+          "enumDescriptions": [
+            "先审后写：阻塞并在卡片/面板里确认（推荐）",
+            "直接写入：卡片显示只读 diff，可 git 撤销",
+            "每次 confirm，不看 diff"
+          ],
+          "markdownDescription": "写入审批策略（C 层，立即生效）。"
+        },
+        "piBridge.bashApproval": {
+          "type": "string",
+          "enum": [
+            "deny-dangerous",
+            "confirm",
+            "auto"
+          ],
+          "default": "deny-dangerous",
+          "enumDescriptions": [
+            "危险命令硬拦截，其余放行",
+            "所有 shell 命令都要确认",
+            "全部放行"
+          ],
+          "markdownDescription": "shell 审批策略（C 层）。"
+        },
+        "piBridge.protectedGlobs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".git/**",
+            "**/.git/**",
+            "node_modules/**",
+            "**/node_modules/**",
+            ".env*",
+            "**/.env*",
+            "**/*.pem",
+            "**/*.key",
+            "**/.ssh/**"
+          ],
+          "markdownDescription": "受保护路径，写入一律硬拦截（`allowUnsafe` 可关闭）。"
+        },
+        "piBridge.bashDenyPatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "rm\\\\s+-rf\\\\s+/(?:\\\\s|$)",
+            "sudo\\\\s",
+            "git reset --hard",
+            "git clean -fdx",
+            "curl[^|]*\\\\|\\\\s*sh",
+            "chmod -R 777"
+          ],
+          "markdownDescription": "危险 shell 模式（正则片段，按顺序匹配命令文本）。"
+        },
+        "piBridge.allowUnsafe": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "关闭全部硬拦截（危险）。开启后 UI 会常驻红色告警。"
         }
       }
     },

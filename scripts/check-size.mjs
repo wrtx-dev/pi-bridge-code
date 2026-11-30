@@ -24,6 +24,10 @@ async function main() {
   console.log(`dist/extension.js  ${(extensionSize / 1024).toFixed(1)} KB / 1536 KB`);
   if (extensionSize > EXTENSION_BUDGET) failures.push("extension.js 超过 1.5MB");
 
+  const guardSize = (await stat("dist/pi-guard.js")).size;
+  console.log(`dist/pi-guard.js   ${(guardSize / 1024).toFixed(1)} KB`);
+  if (guardSize > 256 * 1024) failures.push("pi-guard.js 超过 256KB");
+
   const files = await listFiles("dist/webview");
   let gzipTotal = 0;
   for (const file of files) {

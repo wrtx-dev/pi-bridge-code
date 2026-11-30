@@ -17,5 +17,18 @@ const extensionCtx = await esbuildContext({
 await extensionCtx.watch();
 console.log("[watch] extension host -> dist/extension.js");
 
+const guardCtx = await esbuildContext({
+  entryPoints: ["src/pi-guard/extension.ts"],
+  outfile: "dist/pi-guard.js",
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node20",
+  sourcemap: true,
+  logLevel: "info",
+});
+await guardCtx.watch();
+console.log("[watch] guard -> dist/pi-guard.js");
+
 await viteBuild({ configFile: "vite.config.ts", build: { watch: {} } });
 console.log("[watch] webview -> dist/webview");

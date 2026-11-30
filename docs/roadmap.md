@@ -94,6 +94,17 @@
 
 **目标**：安全地让 agent 改代码。
 
+> 状态：进行中。已落地：
+> - `pi-guard` 扩展（`dist/pi-guard.js`）：路径越界 / 受保护 glob / 危险 shell 硬拦截；
+>   `preview` / `perTool` / `auto` 与 `bash` 三档；Apply all 会话 allowlist；120s 未响应 block；异常一律 fail-safe block
+> - 提案落盘（`<globalStorage>/spool/<sessionId>/<toolCallId>.json`）+ 宿主侧读取与窄化；
+>   `pi-bridge:proposal:` 路由到审批卡，显示文件、`+N −M`、命令
+> - 审批策略热更新（`<globalStorage>/guard-config.json`，guard 每次 tool_call 重读）
+>
+> 待做：编辑器区 diff 面板、行内评论、`git restore` 撤销、`editApproval` 与工具卡片的状态联动。
+
+
+
 ### 交付物
 
 - `pi-guard/extension.ts`：`tool_call` 阻塞、提案落盘、`ctx.ui.select` 请求决策、硬拦截规则、fail-safe。

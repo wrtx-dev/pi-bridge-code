@@ -20,10 +20,29 @@ const options = {
   logLevel: "info",
 };
 
+/**
+ * pi 进程内运行的 guard 扩展：ESM（`export default`），由 pi 用 jiti 加载。
+ * 不依赖 vscode，纯 Node builtins。
+ */
+const guardOptions = {
+  entryPoints: ["src/pi-guard/extension.ts"],
+  outfile: "dist/pi-guard.js",
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node20",
+  sourcemap,
+  minify: !watch,
+  logLevel: "info",
+};
+
 if (watch) {
   const ctx = await context(options);
   await ctx.watch();
-  console.log("[build:extension] watching src/extension");
+  const guardCtx = await context(guardOptions);
+  await guardCtx.watch();
+  console.log("[build:extension] watching src/extension + src/pi-guard");
 } else {
   await build(options);
+  await build(guardOptions);
 }
