@@ -1,9 +1,8 @@
 /**
  * 启动一个独立的"扩展开发宿主"窗口（不经过 VS Code 的调试器）。
  *
- * 为什么不用 F5：本机这份 VS Code 的 extensionHost 调试启动会在约 1.3s 时
- * 以 exit code 6 退出（`main.log` 可见），干净 profile 不复现，加上
- * `--disable-extensions` 也仍然如此，暂时无解。用普通启动即可稳定开发。
+ * 调试时先以普通模式启动独立宿主，再开启 inspector 供 F5 attach。
+ * 避免 extensionHost launch 和 inspector break 在 macOS AppKit 初始化阶段暂停。
  *
  * 特点：
  * - 独立的 user-data-dir（默认 `~/.pi-bridge-dev-profile`），不与日常窗口抢单例锁；
@@ -15,13 +14,13 @@
  *
  * 用法：
  *   npm run dev:host                     # 普通开发宿主
- *   npm run dev:host -- --inspect        # 扩展宿主停在 9229，等调试器 attach
- *   npm run dev:host -- --inspect --wait # 同上，并在 9229 可连接后退出（供 preLaunchTask 用）
+ *   npm run dev:host -- --inspect        # 开启 9229 inspector，供调试器 attach
+ *   npm run dev:host -- --inspect --wait # 等 9229 可连接后退出（供 preLaunchTask 用）
  *   npm run dev:host -- --inspect --port 9339
  */
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { closeSync, existsSync, openSync } from "node:fs";
+import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -73,7 +72,20 @@ function findRunningHost(profile) {
   }
 }
 
+const diagnosticsDir = join(resolvedProfile, "diagnostics");
+const diagnosticsPath = join(diagnosticsDir, "launcher.log");
+await mkdir(diagnosticsDir, { recursive: true });
 await mkdir(join(resolvedProfile, "User"), { recursive: true });
+
+/** 追加一条本地启动记录；诊断写入不应让开发宿主启动本身失败。 */
+async function logDiagnostic(event, details = {}) {
+  const record = { timestamp: new Date().toISOString(), event, ...details };
+  try {
+    await appendFile(diagnosticsPath, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
+  } catch {
+    console.error(`无法写入开发诊断日志: ${diagnosticsPath}`);
+  }
+}
 
 const running = findRunningHost(resolvedProfile);
 if (running.length > 0) {
@@ -83,20 +95,46 @@ if (running.length > 0) {
       const response = await fetch(`http://127.0.0.1:${inspectPort}/json/list`);
       if (response.ok) {
         console.log(`复用已运行的开发宿主 inspector: 127.0.0.1:${inspectPort}`);
+        await logDiagnostic("host:reuse-inspector", { port: inspectPort, processes: running.length });
         process.exit(0);
       }
     } catch {
       // inspector 不在，走下面的报错分支。
     }
   }
-  if (inspectFlag > -1) {
+  if (inspectFlag > -1 && waitFlag > -1) {
+    // 窗口意外关闭时，macOS 可能留下仍占用 user-data-dir 的 Code 主进程；
+    // 只回收命令行明确绑定到本开发 profile 的主进程，避免 F5 被孤儿进程卡住。
+    for (const line of running) {
+      const pid = Number(line.trim().split(/\s+/, 1)[0]);
+      if (Number.isInteger(pid) && pid > 1 && pid !== process.pid) {
+        try {
+          process.kill(pid, "SIGTERM");
+        } catch {
+          // 进程可能在检查后自行退出。
+        }
+      }
+    }
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline && findRunningHost(resolvedProfile).length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (findRunningHost(resolvedProfile).length > 0) {
+      console.error("无法回收已退出窗口留下的开发宿主进程，请在活动监视器结束该 profile 对应的 Code 进程后重试。");
+      process.exit(1);
+    }
+    console.log("已回收上次残留的开发宿主进程，继续启动调试宿主。");
+    await logDiagnostic("host:reclaimed-stale-processes", { count: running.length });
+  } else if (inspectFlag > -1) {
     console.error("开发宿主已在运行，无法再开启 --inspect。先关闭那个窗口再重试：");
     for (const line of running.slice(0, 3)) console.error(`  ${line.trim().slice(0, 160)}`);
     process.exit(1);
   }
-  console.log("开发宿主已在运行，直接切换到那个窗口即可（没有新开窗口）。");
-  console.log(`  profile: ${resolvedProfile}`);
-  process.exit(0);
+  if (findRunningHost(resolvedProfile).length > 0) {
+    console.log("开发宿主已在运行，直接切换到那个窗口即可（没有新开窗口）。");
+    console.log(`  profile: ${resolvedProfile}`);
+    process.exit(0);
+  }
 }
 
 // 独立 profile 没有用户的语言包与设置；把扩展自身语言固定成中文，
@@ -107,7 +145,6 @@ if (!existsSync(settingsPath)) {
 }
 
 const args = [
-  root,
   `--extensionDevelopmentPath=${root}`,
   "--disable-extensions",
   "--new-window",
@@ -115,29 +152,56 @@ const args = [
   "--skip-release-notes",
   `--user-data-dir=${resolvedProfile}`,
   `--extensions-dir=${join(resolvedProfile, "extensions")}`,
+  "--log",
+  "trace",
+  root,
 ];
 
-// 不在 --disable-extensions 之外再开 `--inspect-extensions`：这里显式用 brk 版本，
-// 让扩展宿主在加载扩展之前停住，便于在源码里下断点（attach 后自动继续）。
-if (inspectFlag > -1) args.push(`--inspect-brk-extensions=${inspectPort}`);
+// 使用非暂停式 inspector，避免在 Electron 初始化阶段暂停扩展宿主。
+if (inspectFlag > -1) args.push(`--inspect-extensions=${inspectPort}`);
 
-const child = spawn(executable, args, { detached: true, stdio: "ignore" });
+const logFd = openSync(diagnosticsPath, "a", 0o600);
+await logDiagnostic("host:launch-requested", {
+  executable,
+  profile: resolvedProfile,
+  extensionDevelopment: root,
+  inspectPort: inspectFlag > -1 ? inspectPort : null,
+  args,
+});
+const child = spawn(executable, args, { detached: true, stdio: ["ignore", logFd, logFd] });
+closeSync(logFd);
+let childExit = null;
+child.on("error", (error) => {
+  void logDiagnostic("host:spawn-error", { error: error.message });
+  childExit = { error: error.message };
+});
+child.on("exit", (code, signal) => {
+  childExit = { code, signal };
+  void logDiagnostic("host:child-exit", childExit);
+});
 child.unref();
 
+await logDiagnostic("host:spawned", { pid: child.pid ?? null });
 console.log("已启动开发宿主窗口（独立 profile，不加载其它扩展）：");
 console.log(`  profile: ${resolvedProfile}`);
 console.log(`  扩展目录: ${root}`);
 if (inspectFlag > -1) {
-  console.log(`扩展宿主已暂停，等待调试器 attach 到 127.0.0.1:${inspectPort}`);
+  console.log(`扩展宿主 inspector 已启动，等待调试器 attach 到 127.0.0.1:${inspectPort}`);
   console.log('在本仓库窗口的“运行和调试”里选择 “Attach to Dev Host”，再按 F5。');
 }
 console.log("改完代码后：npm run build → 在开发宿主窗口执行 “Developer: Reload Window”。");
 
 // 供 attach 配置的 preLaunchTask 使用：等 inspector 真正可连接后再退出，
-// 这样 F5 的顺序是"构建 → 起暂停的宿主 → attach → 自动继续"。
+// 这样 F5 的顺序是"构建 → 启动宿主 → attach"。
 if (inspectFlag > -1 && waitFlag > -1) {
-  const deadline = Date.now() + 60_000;
+  await logDiagnostic("inspector:wait-start", { port: inspectPort });
+  const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
+    if (childExit) {
+      await logDiagnostic("inspector:host-exited-before-ready", childExit);
+      console.error(`开发宿主在 inspector 就绪前已退出；详见 ${diagnosticsPath}`);
+      process.exit(1);
+    }
     try {
       const response = await fetch(`http://127.0.0.1:${inspectPort}/json/list`);
       if (response.ok) {
@@ -149,6 +213,7 @@ if (inspectFlag > -1 && waitFlag > -1) {
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
-  console.error(`等待 ${inspectPort} 超时；请关闭已存在的开发宿主后重试。`);
+  await logDiagnostic("inspector:timeout", { port: inspectPort, childExit });
+  console.error(`等待 ${inspectPort} 超时；开发宿主启动日志：${diagnosticsPath}`);
   process.exit(1);
 }

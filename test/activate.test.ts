@@ -20,6 +20,7 @@ describe("extension activate", () => {
     const context = {
       subscriptions: [] as Array<{ dispose(): void }>,
       extensionUri: vscodeStub.Uri.file(process.cwd()),
+      globalStorageUri: vscodeStub.Uri.file("/tmp/pi-bridge-activate-test-storage"),
     };
 
     activate(context as unknown as ExtensionContext);
@@ -45,6 +46,8 @@ describe("extension activate", () => {
     expect(statusBar?.text).toContain("未找到 pi");
 
     await deactivate();
+    expect(vscodeStub.__stub.outputChannels[0]?.lines.some((line) => line.includes("[host] disposed"))).toBe(false);
+    expect(vscodeStub.__stub.outputChannels.every((channel) => channel.disposed)).toBe(true);
     // dispose 之后不应再有挂起的子进程或监听；这里以命令表仍存在、但 host 已释放为准。
     expect(vscodeStub.__stub.statusBarItems[0]?.text).toBeDefined();
   });

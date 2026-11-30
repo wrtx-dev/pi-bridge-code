@@ -9,7 +9,7 @@
       "type": "extensionHost",
       "request": "launch",
       "noDebug": true,
-      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--disable-extensions"],
+      "args": ["--profile-temp", "--extensionDevelopmentPath=${workspaceFolder}", "--disable-extensions", "--new-window", "--log", "trace", "${workspaceFolder}"],
       "outFiles": ["${workspaceFolder}/dist/**/*.js"],
       "preLaunchTask": "npm: build"
     },
@@ -17,7 +17,7 @@
       "name": "Run Pi Bridge（隔离 + 调试器）",
       "type": "extensionHost",
       "request": "launch",
-      "args": ["--extensionDevelopmentPath=${workspaceFolder}", "--disable-extensions"],
+      "args": ["--profile-temp", "--extensionDevelopmentPath=${workspaceFolder}", "--disable-extensions", "--new-window", "--log", "trace", "${workspaceFolder}"],
       "outFiles": ["${workspaceFolder}/dist/**/*.js"],
       "preLaunchTask": "npm: build"
     },

@@ -66,11 +66,15 @@ export function createRecordDecoder(
           continue;
         }
 
+        let record: unknown;
         try {
-          onRecord(JSON.parse(line) as unknown);
+          record = JSON.parse(line) as unknown;
         } catch (error) {
           report(new ProtocolError(`JSON 解析失败: ${(error as Error).message}`), line);
+          continue;
         }
+        // 消费者的业务异常必须向上冒泡，不能伪装成输入 JSON 损坏。
+        onRecord(record);
       }
 
       // 一直没有换行时缓冲会无限增长：同样按失步处理，避免 OOM。

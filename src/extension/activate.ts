@@ -5,9 +5,11 @@
  * （探测 pi、启动子进程、读 webview 产物）都必须发生在首次交互之后。
  */
 import type * as vscode from "vscode";
+import { createDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
 import { PiBridgeHost } from "./host";
 
 let host: PiBridgeHost | null = null;
+let diagnosticLog: DiagnosticLogger | null = null;
 
 /**
  * 激活扩展。
@@ -16,14 +18,26 @@ let host: PiBridgeHost | null = null;
  */
 export function activate(context: vscode.ExtensionContext): void {
   const startedAt = performance.now();
-  host = new PiBridgeHost(context);
-  context.subscriptions.push(host);
-  host.initialize();
-  host.reportActivation(performance.now() - startedAt);
+  diagnosticLog = createDiagnosticLogger(context.globalStorageUri.fsPath);
+  diagnosticLog("activate:start");
+  try {
+    host = new PiBridgeHost(context);
+    context.subscriptions.push(host);
+    host.initialize();
+    const elapsedMs = performance.now() - startedAt;
+    host.reportActivation(elapsedMs);
+    diagnosticLog("activate:ready", { elapsedMs });
+  } catch (error) {
+    diagnosticLog("activate:error", { error: error instanceof Error ? error.stack ?? error.message : String(error) });
+    throw error;
+  }
 }
 
 /** 释放子进程与监听器；VS Code 关闭窗口时等待它完成。 */
 export async function deactivate(): Promise<void> {
+  diagnosticLog?.("deactivate:start");
   await host?.dispose();
   host = null;
+  diagnosticLog?.("deactivate:complete");
+  diagnosticLog = null;
 }

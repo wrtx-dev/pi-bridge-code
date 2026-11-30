@@ -35,7 +35,7 @@ export const __stub = {
   commands: new Map<string, (...args: unknown[]) => unknown>(),
   webviewProviders: new Map<string, unknown>(),
   statusBarItems: [] as Array<{ text: string; tooltip?: string; command?: string; show(): void; dispose(): void }>,
-  outputChannels: [] as Array<{ name: string; lines: string[] }>,
+  outputChannels: [] as Array<{ name: string; lines: string[]; disposed: boolean }>,
   config: new Map<string, unknown>(),
 };
 
@@ -55,17 +55,21 @@ export const commands = {
 };
 
 function createOutputChannel(name: string) {
-  const channel = { name, lines: [] as string[] };
+  const channel = { name, lines: [] as string[], disposed: false };
   __stub.outputChannels.push(channel);
   return {
     appendLine(line: string) {
+      if (channel.disposed) throw new Error("Channel has been closed");
       channel.lines.push(line);
     },
     append(line: string) {
+      if (channel.disposed) throw new Error("Channel has been closed");
       channel.lines.push(line);
     },
     show: () => undefined,
-    dispose: () => undefined,
+    dispose: () => {
+      channel.disposed = true;
+    },
   };
 }
 
@@ -104,6 +108,7 @@ export const workspace = {
     };
   },
   onDidChangeConfiguration: () => disposable(),
+  onDidChangeWorkspaceFolders: () => disposable(),
   onDidCreateFiles: () => disposable(),
   onDidDeleteFiles: () => disposable(),
   onDidRenameFiles: () => disposable(),

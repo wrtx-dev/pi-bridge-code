@@ -110,6 +110,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | 样式 | CSS Modules + `--vscode-*` 变量（除 diff 语义色外禁止硬编码颜色） |
 | 测试 | Vitest + `@vscode/test-electron`（M3 起） |
 | 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（M3 起） |
+| 启动诊断 | 开发宿主与扩展激活日志见 `docs/engineering.md §7.2`；日志写入独立 profile |
 | i18n | `vscode.l10n` + `package.nls.*.json` + webview 侧资源文件 |
 
 **依赖白名单**（新增运行时依赖必须先在此登记，写明用途与体积）：
@@ -192,6 +193,7 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 | 关心启动、CPU、内存、体积、RPC 频率 | `docs/performance.md` |
 | 加/改设置项 | `docs/settings-mapping.md` |
 | 写代码（注释、测试、构建、安全） | `docs/engineering.md` |
+| 排查开发宿主启动/扩展激活失败 | `docs/engineering.md §7.2` |
 | 提交、分支、发版、上架市场 | `docs/git-workflow.md` |
 | 规划/验收/查进度 | `docs/roadmap.md` |
 | 改图标 | `assets/README.md` |

@@ -116,6 +116,12 @@ React 组件同样适用：组件顶部写清「渲染什么 + 数据来源 + �
 
 `npm run dev:host` 的 profile **必须放在工作区之外**（默认 `~/.pi-bridge-dev-profile`）。把 VS Code 的 user-data-dir 放进被打开的工作区，会让它监听自己的日志/SQLite/缓存，表现为超长任务、卡死或窗口直接消失；脚本对这种情况会拒绝启动。
 
+## 7.2 启动诊断日志
+
+调试启动配置通过 `--log trace` 提高 VS Code 的启动日志等级。独立开发宿主的 stdout/stderr 与启动事件保存在 `<profile>/diagnostics/launcher.log`；默认 profile 下路径为 `~/.pi-bridge-dev-profile/diagnostics/launcher.log`。扩展加载后，激活阶段事件保存在扩展 `globalStorageUri/diagnostics.log`。记录包含子进程 PID/退出信息、inspector 等待结果和启动/激活阶段，不记录 prompt、会话内容或环境变量。
+
+若扩展的 `diagnostics.log` 不存在，说明宿主可能在扩展激活入口前已退出。此时查看对应 VS Code user-data-dir 的 `logs/<session>/main.log`、`exthost.log`，以及操作系统崩溃报告；把这些文件与 `launcher.log` 一起用于定位。
+
 ## 8. 常见坑（踩过就别再踩）
 
 1. 用 `readline` 解析 stdout → 遇到 `U+2028` 拆帧崩溃。

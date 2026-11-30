@@ -59,6 +59,17 @@ describe("createRecordDecoder", () => {
     expect(() => decoder.push("not json\n")).toThrow(ProtocolError);
   });
 
+  it("不把消费者回调异常误报成 JSON 解析错误", () => {
+    const failure = new Error("consumer failed");
+    const onError = vi.fn();
+    const decoder = createRecordDecoder(() => {
+      throw failure;
+    }, { onError });
+
+    expect(() => decoder.push('{"ok":true}\n')).toThrow(failure);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it("单条记录超限时判定协议失步", () => {
     const onRecord = vi.fn();
     const errors: string[] = [];

@@ -13,6 +13,7 @@ import type {
   ThinkingLevel,
   WebviewToHost,
 } from "../shared/protocol";
+import { createDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
 import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
@@ -30,6 +31,7 @@ const INSTALL_COMMAND = "npm i -g @earendil-works/pi-coding-agent";
 const THINKING_LEVELS: readonly ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 export class PiBridgeHost implements vscode.Disposable {
+  private readonly diagnostics: DiagnosticLogger;
   private readonly vm: SessionViewModel;
   private readonly outputs: Outputs;
   private readonly statusBar: StatusBar;
@@ -42,6 +44,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private disposed = false;
 
   constructor(private readonly context: vscode.ExtensionContext) {
+    this.diagnostics = createDiagnosticLogger(context.globalStorageUri.fsPath);
     this.vm = new SessionViewModel(this.currentLocale());
     this.outputs = createOutputs();
     this.statusBar = new StatusBar();
@@ -62,6 +65,10 @@ export class PiBridgeHost implements vscode.Disposable {
       this.editorPanel,
       { dispose: unsubscribeVm },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => {
+        // 开发宿主可能先于工作区分配完成激活；工作区变更后重试启动。
+        void this.start();
+      }),
       vscode.workspace.onDidCreateFiles(() => this.fileIndex.invalidate()),
       vscode.workspace.onDidDeleteFiles(() => this.fileIndex.invalidate()),
       vscode.workspace.onDidRenameFiles(() => this.fileIndex.invalidate()),
@@ -280,11 +287,13 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   private async startInternal(): Promise<void> {
+    this.diagnostics("session:start");
     await this.stopSession();
     if (this.disposed) return;
 
     const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!cwd) {
+      this.diagnostics("session:no-workspace");
       this.vm.setConnection("missing");
       this.vm.setGuide({ reason: "no-workspace", installCommand: INSTALL_COMMAND });
       return;
@@ -293,6 +302,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const config = this.readConfig();
     const probe = await resolvePiExecutable({ configured: config.executablePath });
     if (!probe) {
+      this.diagnostics("session:pi-not-found");
       this.outputs.log("[pi] 未找到可执行文件（config → PI_BIN → PATH → ~/.pi/agent/bin/pi）");
       this.vm.setConnection("missing");
       this.vm.setGuide({ reason: "pi-missing", installCommand: INSTALL_COMMAND });
@@ -300,6 +310,7 @@ export class PiBridgeHost implements vscode.Disposable {
     }
     if (this.disposed) return;
 
+    this.diagnostics("session:pi-found", { source: probe.source });
     this.outputs.log(`[pi] executable=${probe.path} (${probe.source})`);
     const args = buildPiArgs(config);
     this.outputs.log(`[pi] argv=${JSON.stringify([probe.path, ...args])}`);
@@ -322,6 +333,7 @@ export class PiBridgeHost implements vscode.Disposable {
     this.session = session;
 
     const ok = await session.start();
+    this.diagnostics("session:start-result", { ok });
     if (!ok) {
       // start() 内部已经把 VM 切到 crashed/missing；这里只回收句柄，保留引导页。
       await session.dispose();
@@ -423,6 +435,5 @@ export class PiBridgeHost implements vscode.Disposable {
     for (const disposable of this.disposables) disposable.dispose();
     this.disposables.length = 0;
     this.outputs.dispose();
-    this.outputs.log("[host] disposed");
   }
 }
