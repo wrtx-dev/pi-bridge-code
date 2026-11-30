@@ -140,6 +140,31 @@ export const MESSAGES = {
     en: "allowUnsafe is on: all write and shell guards are disabled",
     "zh-CN": "allowUnsafe 已开启：写入与 shell 的全部硬拦截已关闭",
   },
+  "guard.block.outside": { en: "Target path is outside the workspace", "zh-CN": "目标路径不在工作区内" },
+  "guard.block.protected": {
+    en: "Blocked by protected path rule \"{rule}\"",
+    "zh-CN": "命中受保护路径规则「{rule}」",
+  },
+  "guard.block.dangerous": {
+    en: "Blocked by dangerous command rule \"{rule}\"",
+    "zh-CN": "命中危险命令规则「{rule}」",
+  },
+  "guard.block.noProposal": { en: "Could not build an approval proposal", "zh-CN": "无法生成审批提案" },
+  "guard.block.noShellProposal": { en: "Could not build a shell proposal", "zh-CN": "无法生成 shell 提案" },
+  "guard.reject.write": { en: "User rejected the write to {target}", "zh-CN": "用户拒绝了写入 {target}" },
+  "guard.reject.writeComment": {
+    en: "User rejected the write to {target}: {comment}",
+    "zh-CN": "用户拒绝了写入 {target}：{comment}",
+  },
+  "guard.reject.shell": { en: "User rejected the shell command", "zh-CN": "用户拒绝了 shell 命令" },
+  "guard.reject.shellComment": {
+    en: "User rejected the shell command: {comment}",
+    "zh-CN": "用户拒绝了 shell 命令：{comment}",
+  },
+  "guard.cancel.write": { en: "User cancelled the write", "zh-CN": "用户取消了写入" },
+  "guard.cancel.shell": { en: "User cancelled the shell command", "zh-CN": "用户取消了 shell 命令" },
+  "guard.timeout": { en: "User did not respond", "zh-CN": "用户未响应" },
+  "guard.error": { en: "pi-bridge-guard: {error}", "zh-CN": "pi-bridge-guard: {error}" },
   "revert.button": { en: "Revert {count}", "zh-CN": "撤销 {count}" },
   "revert.notGit": {
     en: "This workspace is not a git repository, so changes cannot be reverted",

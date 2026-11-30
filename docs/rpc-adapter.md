@@ -157,7 +157,8 @@ pi                        guard                       extension host            
 guard 的配置通过环境变量传入（pi 进程继承 env）：`PI_BRIDGE_GUARD_CONFIG_FILE` 指向
 `<globalStorage>/guard-config.json`（优先，guard 每次调用重新读取，改策略不需要重启 pi），
 `PI_BRIDGE_GUARD_CONFIG` 提供启动时的 JSON 快照作为回退。字段为 `editApproval` / `bashApproval` /
-`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `spoolDir` / `timeoutMs` / `maxBeforeBytes`。
+`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `spoolDir` / `timeoutMs` / `maxBeforeBytes` /
+`locale`（拒因文案语言，zh-CN/en）。语言设置变化时宿主重写配置，guard 在下一次 `tool_call` 生效。
 guard 由宿主以 `-e <extensionPath>/dist/pi-guard.js` 显式加载，
 不受 `--no-extensions` 影响。guard 在 `timeoutMs`（默认 120s）内没收到回包就 `block`，
 reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。

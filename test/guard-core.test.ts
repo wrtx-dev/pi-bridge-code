@@ -29,6 +29,7 @@ function makeConfig(overrides: Partial<GuardConfig> = {}): GuardConfig {
     spoolDir: "/spool",
     timeoutMs: 120_000,
     maxBeforeBytes: 4096,
+    locale: "zh-CN",
     ...overrides,
   };
 }
@@ -175,6 +176,26 @@ describe("buildProposal", () => {
 });
 
 describe("handleToolCall", () => {
+  it("拒因跟随配置的 locale（en）", async () => {
+    const harness = makeHarness();
+    const english = makeConfig({ locale: "en" });
+    const protectedResult = await handleToolCall(
+      editEvent({ path: ".env", content: "x" }, "write"),
+      english,
+      harness.host,
+      new Set(),
+    );
+    expect(protectedResult).toMatchObject({ block: true, reason: expect.stringContaining("protected path") });
+
+    const commandResult = await handleToolCall(
+      { toolName: "bash", toolCallId: "tc-9", input: { command: "rm -rf /" } },
+      english,
+      harness.host,
+      new Set(),
+    );
+    expect(commandResult).toMatchObject({ block: true, reason: expect.stringContaining("dangerous command") });
+  });
+
   it("受保护路径与越界路径直接硬拦截", async () => {
     const { host } = makeHarness();
     const config = makeConfig();

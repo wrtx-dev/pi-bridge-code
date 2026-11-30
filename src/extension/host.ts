@@ -758,6 +758,7 @@ export class PiBridgeHost implements vscode.Disposable {
     spoolDir: string;
     timeoutMs: number;
     maxBeforeBytes: number;
+    locale: Locale;
   } {
     const config = vscode.workspace.getConfiguration("piBridge");
     const edit = config.get<string>("editApproval", "preview");
@@ -771,6 +772,7 @@ export class PiBridgeHost implements vscode.Disposable {
       spoolDir: this.guardSpoolDir,
       timeoutMs: 120_000,
       maxBeforeBytes: 512 * 1024,
+      locale: this.currentLocale(),
     };
   }
 

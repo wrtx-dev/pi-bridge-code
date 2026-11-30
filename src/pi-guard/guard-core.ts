@@ -7,7 +7,8 @@
  * - 任何内部异常都返回 block（fail-safe），绝不静默放行
  */
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { PROPOSAL_TITLE_PREFIX } from "../shared/protocol";
+import { t } from "../shared/i18n";
+import { PROPOSAL_TITLE_PREFIX, type Locale } from "../shared/protocol";
 
 export type EditApproval = "preview" | "auto" | "perTool";
 export type BashApproval = "deny-dangerous" | "confirm" | "auto";
@@ -24,6 +25,8 @@ export interface GuardConfig {
   timeoutMs: number;
   /** 读取 before 内容的上限，超出则标记 truncated。 */
   maxBeforeBytes: number;
+  /** 界面语言（拒因/拦截原因按它翻译）。 */
+  locale: Locale;
 }
 
 /** pi 传给 tool_call 的最小结构；字段原样保留 pi 的命名。 */
@@ -122,6 +125,7 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
     spoolDir: "",
     timeoutMs: DEFAULT_TIMEOUT_MS,
     maxBeforeBytes: DEFAULT_MAX_BEFORE_BYTES,
+    locale: "zh-CN",
   };
   if (!raw) return defaults;
 
@@ -158,6 +162,7 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
       typeof obj.maxBeforeBytes === "number" && obj.maxBeforeBytes > 0
         ? obj.maxBeforeBytes
         : defaults.maxBeforeBytes,
+    locale: obj.locale === "en" ? "en" : "zh-CN",
   };
 }
 
@@ -374,31 +379,38 @@ export type ShellDecision =
  */
 export function decideShellCommand(
   command: string,
-  config: Pick<GuardConfig, "bashApproval" | "bashDenyPatterns" | "allowUnsafe">,
+  config: Pick<GuardConfig, "bashApproval" | "bashDenyPatterns" | "allowUnsafe" | "locale">,
 ): ShellDecision {
   if (config.allowUnsafe) return { kind: "allow" };
 
   const always = matchDangerousCommand(command, ALWAYS_DENY_PATTERNS);
-  if (always) return { kind: "block", reason: `命中危险命令规则「${always}」` };
+  if (always) {
+    return { kind: "block", reason: t(config.locale, "guard.block.dangerous", { rule: always }) };
+  }
 
   if (config.bashApproval === "auto") return { kind: "allow" };
 
   const hit = matchDangerousCommand(command, config.bashDenyPatterns);
-  if (hit) return { kind: "block", reason: `命中危险命令规则「${hit}」` };
+  if (hit) return { kind: "block", reason: t(config.locale, "guard.block.dangerous", { rule: hit }) };
 
   if (config.bashApproval === "confirm") return { kind: "confirm" };
   return { kind: "allow" };
 }
 
 /** 把用户回答映射成决策；非 Apply 一律阻断并带上理由。 */
-function decisionFromAnswer(answer: string | undefined, target: string): GuardDecision {
+function decisionFromAnswer(answer: string | undefined, target: string, locale: Locale): GuardDecision {
   if (answer === "Apply" || answer === "Apply all") return undefined;
   if (typeof answer === "string" && answer.startsWith("Reject")) {
     // 审批面板可以把行内评论放进回包："Reject: <comment>"。
     const comment = answer.slice("Reject".length).replace(/^:\s*/, "").trim();
-    return { block: true, reason: `用户拒绝了写入 ${target}${comment ? `：${comment}` : ""}` };
+    return {
+      block: true,
+      reason: comment
+        ? t(locale, "guard.reject.writeComment", { target, comment })
+        : t(locale, "guard.reject.write", { target }),
+    };
   }
-  return { block: true, reason: "用户取消了写入" };
+  return { block: true, reason: t(locale, "guard.cancel.write") };
 }
 
 const TIMEOUT = Symbol("timeout");
@@ -433,7 +445,7 @@ export async function handleToolCall(
     return await decide(event, config, host, allowlist);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { block: true, reason: `pi-bridge-guard: ${message}` };
+    return { block: true, reason: t(config.locale, "guard.error", { error: message }) };
   }
 }
 
@@ -455,7 +467,7 @@ async function decide(
     if (allowlist.has("bash")) return undefined;
 
     const proposal = await buildProposal(event, config, host);
-    if (!proposal) return { block: true, reason: "无法生成 shell 提案" };
+    if (!proposal) return { block: true, reason: t(config.locale, "guard.block.noShellProposal") };
     await writeProposal(proposal, host);
 
     const answer = await askWithTimeout(
@@ -475,15 +487,17 @@ async function decide(
 
   // 硬拦截：路径越界与受保护 glob
   const inside = resolveInsideCwd(host.cwd, pathOf(event.input));
-  if (!inside) return { block: true, reason: "目标路径不在工作区内" };
+  if (!inside) return { block: true, reason: t(config.locale, "guard.block.outside") };
   const protectedGlob = matchProtected(inside.rel, config.protectedGlobs);
-  if (protectedGlob) return { block: true, reason: `命中受保护路径规则「${protectedGlob}」` };
+  if (protectedGlob) {
+    return { block: true, reason: t(config.locale, "guard.block.protected", { rule: protectedGlob }) };
+  }
 
   if (config.editApproval === "auto") return undefined;
   if (allowlist.has(event.toolName)) return undefined;
 
   const proposal = await buildProposal(event, config, host);
-  if (!proposal) return { block: true, reason: "无法生成写入提案" };
+  if (!proposal) return { block: true, reason: t(config.locale, "guard.block.noProposal") };
   await writeProposal(proposal, host);
 
   if (config.editApproval === "perTool") {
@@ -491,17 +505,17 @@ async function decide(
       host.askSelect(`${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`, ["Apply", "Reject"]),
       config.timeoutMs,
     );
-    if (answer === TIMEOUT) return { block: true, reason: "用户未响应" };
-    return decisionFromAnswer(answer, inside.rel);
+    if (answer === TIMEOUT) return { block: true, reason: t(config.locale, "guard.timeout") };
+    return decisionFromAnswer(answer, inside.rel, config.locale);
   }
 
   const answer = await askWithTimeout(
     host.askSelect(`${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`, [...PROPOSAL_OPTIONS]),
     config.timeoutMs,
   );
-  if (answer === TIMEOUT) return { block: true, reason: "用户未响应" };
+  if (answer === TIMEOUT) return { block: true, reason: t(config.locale, "guard.timeout") };
   if (answer === "Apply all") allowlist.add(event.toolName);
-  return decisionFromAnswer(answer, inside.rel);
+  return decisionFromAnswer(answer, inside.rel, config.locale);
 }
 
 /** 提案落盘路径：`<sessionId>/<toolCallId>.json`。 */
