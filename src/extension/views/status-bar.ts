@@ -23,7 +23,11 @@ export class StatusBar implements vscode.Disposable {
 
     switch (state.connection) {
       case "missing":
-        this.item.text = `$(warning) Pi Bridge: ${t(locale, "state.missing")}`;
+        // 没打开文件夹和没装 pi 是两件事，状态栏不能都说成"未找到 pi"。
+        this.item.text =
+          state.guide?.reason === "no-workspace"
+            ? `$(folder) Pi Bridge: ${t(locale, "state.noWorkspace")}`
+            : `$(warning) Pi Bridge: ${t(locale, "state.missing")}`;
         break;
       case "crashed":
         this.item.text = `$(error) Pi Bridge: ${t(locale, "state.crashed")}`;
@@ -40,10 +44,8 @@ export class StatusBar implements vscode.Disposable {
         this.item.text = "$(hubot) Pi Bridge";
     }
 
-    this.item.backgroundColor =
-      state.connection === "crashed" || state.connection === "missing"
-        ? new vscode.ThemeColor("statusBarItem.warningBackground")
-        : undefined;
+    const warnOnly = state.connection === "crashed" || (state.connection === "missing" && state.guide?.reason !== "no-workspace");
+    this.item.backgroundColor = warnOnly ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
 
     const lines = [label];
     if (state.model) lines.push(`${state.model.provider}/${state.model.id}`);

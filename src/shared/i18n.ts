@@ -12,6 +12,7 @@ export const MESSAGES = {
   "state.aborted": { en: "Aborted", "zh-CN": "已中止" },
   "state.crashed": { en: "pi exited", "zh-CN": "pi 已退出" },
   "state.missing": { en: "pi not found", "zh-CN": "未找到 pi" },
+  "state.noWorkspace": { en: "open a folder", "zh-CN": "请先打开文件夹" },
 
   "header.session.untitled": { en: "Untitled session", "zh-CN": "未命名会话" },
   "header.model.none": { en: "No model", "zh-CN": "未选择模型" },

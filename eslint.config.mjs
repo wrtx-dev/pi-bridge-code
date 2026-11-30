@@ -67,6 +67,22 @@ export default tseslint.config(
     },
   },
   {
+    // 在 VS Code 扩展宿主里运行的冒烟入口必须是 CommonJS。
+    files: ["test/smoke/**/*.cjs"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: {
+        require: "readonly",
+        exports: "writable",
+        process: "readonly",
+        module: "writable",
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+    },
+  },
+  {
     files: ["scripts/**/*.mjs", "*.config.ts", "test/**/*.ts"],
     rules: {
       "no-console": "off",

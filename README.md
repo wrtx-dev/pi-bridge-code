@@ -140,7 +140,8 @@ npm run build          # extension + webview 两份产物（guard 在 M3 加入�
 | `npm run watch` | 开发模式（esbuild watch + Vite build watch，不走 dev server，避免 CSP 冲突） |
 | `npm run typecheck` | 四份 tsconfig 全量类型检查（含测试） |
 | `npm run lint` | ESLint（含分层依赖规则） |
-| `npm run test` / `test:watch` | Vitest 单测 |
+| `npm run test` / `test:watch` | Vitest 单测（含 webview 渲染与激活路径） |
+| `npm run smoke:vscode` | 用本机 VS Code 跑真实冒烟：视图容器、6 条命令、`activate()`（会短暂打开一个临时 profile 窗口） |
 | `npm run build` | 生产构建 |
 | `npx @vscode/vsce package` | 打包 `.vsix`（M5 起纳入脚本；现在只用于本地验证） |
 

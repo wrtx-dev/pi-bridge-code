@@ -197,7 +197,8 @@
     "check:size": "node scripts/check-size.mjs",
     "watch": "node scripts/watch.mjs",
     "vscode:prepublish": "npm run build",
-    "record:fixture": "node scripts/record-fixture.mjs"
+    "record:fixture": "node scripts/record-fixture.mjs",
+    "smoke:vscode": "node scripts/smoke-vscode.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9",

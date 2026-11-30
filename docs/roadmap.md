@@ -11,8 +11,9 @@
 
 ### 交付物
 
-> 状态：代码已落地。标 ✅ 的项由 `npm run typecheck && npm run lint && npm run test && npm run build`
-> 与真实 pi 的会话冒烟（`test/live-session.test.ts`）覆盖；验收清单里的 VS Code 人工步骤仍待逐条勾选。
+> 状态：代码已落地。标 ✅ 的项由 `npm run typecheck && npm run lint && npm run test && npm run build`、
+> 真实 pi 的会话冒烟（`test/live-session.test.ts`）与真实 VS Code 冒烟（`npm run smoke:vscode`，验证视图容器/命令/激活）覆盖；
+> 验收清单里的界面人工步骤仍待逐条勾选。
 
 - ✅ 扩展骨架：`package.json`（`name: pi-bridge`、`displayName: Pi Bridge`、view container + webview view + 命令）、esbuild + Vite 构建、tsconfig 三份。
 - ✅ `rpc/framing.ts`、`rpc/records.ts`、`rpc/client.ts`、`rpc/supervisor.ts`。
