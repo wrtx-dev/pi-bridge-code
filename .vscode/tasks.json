@@ -7,6 +7,12 @@
       "group": "build",
       "problemMatcher": [],
       "label": "npm: build"
+    },
+    {
+      "type": "shell",
+      "label": "Dev Host: 启动开发宿主（独立 profile）",
+      "command": "npm run dev:host",
+      "problemMatcher": []
     }
   ]
 }

@@ -198,7 +198,8 @@
     "watch": "node scripts/watch.mjs",
     "vscode:prepublish": "npm run build",
     "record:fixture": "node scripts/record-fixture.mjs",
-    "smoke:vscode": "node scripts/smoke-vscode.mjs"
+    "smoke:vscode": "node scripts/smoke-vscode.mjs",
+    "dev:host": "node scripts/dev-host.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9",
