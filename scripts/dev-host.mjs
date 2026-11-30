@@ -17,7 +17,7 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -49,7 +49,14 @@ if (resolvedProfile === root || resolvedProfile.startsWith(`${root}/`)) {
   console.error(`  workspace: ${root}`);
   process.exit(1);
 }
-await mkdir(resolvedProfile, { recursive: true });
+await mkdir(join(resolvedProfile, "User"), { recursive: true });
+
+// 独立 profile 没有用户的语言包与设置；把扩展自身语言固定成中文，
+// 免得开发时看到的 UI 和你日常窗口不一致（VS Code 外壳仍是英文）。
+const settingsPath = join(resolvedProfile, "User", "settings.json");
+if (!existsSync(settingsPath)) {
+  await writeFile(settingsPath, `${JSON.stringify({ "piBridge.language": "zh-CN" }, null, 2)}\n`, "utf8");
+}
 
 const args = [
   root,
