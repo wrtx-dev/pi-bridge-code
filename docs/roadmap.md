@@ -140,7 +140,9 @@
 > - 自动重试条（`auto_retry_*` → 次数/倒计时/原因/停止重试）
 > - 历史面板（编辑器区）：当前会话信息、重命名、从任意用户消息 fork、clone、导出 HTML、压缩上下文；
 >   fork/clone 后重新握手并重放消息
-> 仍待做：跨会话列表（名称/模型/时间/token）、可视 fork 树（`get_tree`）、设置面板、进程 LRU、完整 i18n。
+> - 设置面板（编辑器区）：C 层即时生效（审批/交互/输入限制）、L2 启动参数可编辑并提示重启、
+>   L1 指向输入区动作行、L3 提供「打开 pi settings.json」；Schema 校验 + 只允许 C/L2 写入
+> 仍待做：跨会话列表（名称/模型/时间/token）、可视 fork 树（`get_tree`）、进程 LRU、完整 i18n。
 
 - `HistoryPanel`：会话列表（名称/模型/时间/token）、fork 树（`get_tree`）、`get_fork_messages`、fork/clone/resume、`set_session_name`、`export_html`、`compact`。
 - `SettingsPanel`：三层映射（`settings-mapping.md`），含 L3 项的 `↗ settings.json` 跳转。

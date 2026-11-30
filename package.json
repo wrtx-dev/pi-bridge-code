@@ -99,6 +99,11 @@
         "command": "piBridge.openHistory",
         "title": "打开会话历史",
         "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.openSettingsPanel",
+        "title": "打开 Pi Bridge 设置",
+        "category": "Pi Bridge"
       }
     ],
     "configuration": {

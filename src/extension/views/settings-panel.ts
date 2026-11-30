@@ -1,0 +1,104 @@
+/**
+ * 设置面板（编辑器区 WebviewPanel）。
+ *
+ * 面板只展示与转发；写入由宿主校验后调用 `workspace.getConfiguration().update`。
+ */
+import { randomBytes } from "node:crypto";
+import * as vscode from "vscode";
+import type { Locale } from "../../shared/protocol";
+import { renderSettingsPanelHtml } from "./settings-panel-html";
+import type { SettingsGroup, SettingField } from "./settings-schema";
+
+export type SettingsSetKind = SettingField["kind"];
+
+export interface SettingsPanelDeps {
+  onSet: (key: string, kind: SettingsSetKind, value: string | number | boolean | string[]) => void;
+  onOpen: (target: "pi-settings" | "vscode-settings") => void;
+  getLocale: () => Locale;
+  log: (line: string) => void;
+}
+
+export class SettingsPanel implements vscode.Disposable {
+  private panel: vscode.WebviewPanel | null = null;
+
+  constructor(private readonly deps: SettingsPanelDeps) {}
+
+  get visible(): boolean {
+    return this.panel !== null;
+  }
+
+  /** 打开或复用面板并渲染当前配置。 */
+  show(groups: readonly SettingsGroup[]): void {
+    if (this.panel) {
+      this.panel.webview.html = this.render(groups, this.panel.webview.cspSource);
+      this.panel.reveal();
+      return;
+    }
+
+    const panel = vscode.window.createWebviewPanel(
+      "piBridge.settings",
+      `Pi Bridge · ${this.deps.getLocale() === "zh-CN" ? "设置" : "Settings"}`,
+      vscode.ViewColumn.Active,
+      { enableScripts: true, retainContextWhenHidden: true },
+    );
+    this.panel = panel;
+    panel.webview.html = this.render(groups, panel.webview.cspSource);
+
+    panel.webview.onDidReceiveMessage(
+      (message: unknown) => {
+        const payload = message as {
+          type?: unknown;
+          key?: unknown;
+          kind?: unknown;
+          value?: unknown;
+        };
+        if (payload.type === "set" && typeof payload.key === "string") {
+          const kind = payload.kind;
+          if (kind !== "boolean" && kind !== "number" && kind !== "string" && kind !== "enum" && kind !== "stringArray") {
+            return;
+          }
+          const value = payload.value;
+          if (
+            typeof value === "string" ||
+            typeof value === "number" ||
+            typeof value === "boolean" ||
+            (Array.isArray(value) && value.every((item) => typeof item === "string"))
+          ) {
+            this.deps.onSet(payload.key, kind, value);
+          }
+          return;
+        }
+        if (payload.type === "open-pi-settings") this.deps.onOpen("pi-settings");
+        if (payload.type === "open-vscode-settings") this.deps.onOpen("vscode-settings");
+      },
+      undefined,
+    );
+
+    panel.onDidDispose(
+      () => {
+        this.panel = null;
+        this.deps.log("[settings-panel] closed");
+      },
+      undefined,
+    );
+  }
+
+  close(): void {
+    const panel = this.panel;
+    this.panel = null;
+    panel?.dispose();
+  }
+
+  dispose(): void {
+    this.close();
+  }
+
+  private render(groups: readonly SettingsGroup[], cspSource: string): string {
+    return renderSettingsPanelHtml({
+      nonce: randomBytes(16).toString("base64"),
+      cspSource,
+      locale: this.deps.getLocale(),
+      groups,
+    });
+  }
+}

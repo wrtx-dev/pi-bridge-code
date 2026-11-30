@@ -64,7 +64,7 @@ export function Header(): ReactNode {
             className={styles.iconButton}
             title={t("header.action.settings")}
             aria-label={t("header.action.settings")}
-            onClick={() => postToHost({ kind: "action", action: "open-settings" })}
+            onClick={() => postToHost({ kind: "action", action: "open-settings-panel" })}
           >
             ⚙
           </button>

@@ -186,6 +186,16 @@ export const MESSAGES = {
     "zh-CN": "设置已更新，重启 pi 后生效",
   },
 
+  "settings.title": { en: "Pi Bridge settings", "zh-CN": "Pi Bridge 设置" },
+  "settings.save": { en: "Save", "zh-CN": "保存" },
+  "settings.openPi": { en: "Open pi settings.json", "zh-CN": "打开 pi settings.json" },
+  "settings.openVscode": { en: "Open VS Code settings", "zh-CN": "打开 VS Code 设置" },
+  "settings.saved": { en: "Saved {key}", "zh-CN": "已保存 {key}" },
+  "settings.restart": { en: "{key} saved — restart pi to apply", "zh-CN": "{key} 已保存，重启 pi 后生效" },
+  "settings.note": {
+    en: "C settings apply immediately. L2 settings take effect after restarting pi. L1 (model/thinking) is controlled from the composer action row.",
+    "zh-CN": "C 层立即生效；L2 需重启 pi；L1（模型/thinking）在输入区动作行控制。",
+  },
   "history.title": { en: "Session history", "zh-CN": "会话历史" },
   "history.messages": { en: "{count} message(s)", "zh-CN": "{count} 条消息" },
   "history.rename": { en: "Session name", "zh-CN": "会话名" },

@@ -289,7 +289,8 @@ export type WebviewToHost =
         | "open-settings"
         | "revert"
         | "trust"
-        | "open-history";
+        | "open-history"
+        | "open-settings-panel";
     };
 
 /** 初始 VM。宿主与 webview 共用，保证首帧不出现 `undefined`。 */

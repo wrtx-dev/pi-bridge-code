@@ -241,6 +241,7 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
         "revert",
         "trust",
         "open-history",
+        "open-settings-panel",
       ] as const;
       return typeof action === "string" && (allowed as readonly string[]).includes(action)
         ? { kind: "action", action: action as (typeof allowed)[number] }

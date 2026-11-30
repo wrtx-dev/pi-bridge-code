@@ -87,7 +87,7 @@
 ```
 <DiffPanel>      文件列表 rail + 并排/统一 diff + 行内讨论 + 审批动作
 <HistoryPanel>   会话信息 + 可 fork 消息列表 + 重命名/克隆/导出/压缩（跨会话列表与可视树待补）
-<SettingsPanel>  分组设置（三层映射，见 settings-mapping.md）
+<SettingsPanel>  分组设置（C/L2 可编辑，L1 指向输入区，L3 打开 settings.json）
 ```
 
 ## 3. 状态模型

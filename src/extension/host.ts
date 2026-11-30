@@ -5,6 +5,7 @@
  * 启动 pi、握手全部异步进行，首帧先渲染骨架。
  */
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
@@ -32,6 +33,8 @@ import { resolvePiExecutable } from "./rpc/supervisor";
 import { DiffPanel } from "./views/diff-panel";
 import { HistoryPanel, type HistoryPanelAction } from "./views/history-panel";
 import type { HistoryPanelData } from "./views/history-panel-html";
+import { SettingsPanel } from "./views/settings-panel";
+import { buildSettingsGroups, writableKeys, type SettingField } from "./views/settings-schema";
 import type { DiffFileView } from "./views/diff-panel-html";
 import { EditorDialogPanel } from "./views/editor-dialog-panel";
 import { WorkspaceFileIndex } from "./views/file-index";
@@ -53,6 +56,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly editorPanel: EditorDialogPanel;
   private readonly diffPanel: DiffPanel;
   private readonly historyPanel: HistoryPanel;
+  private readonly settingsPanel: SettingsPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private session: PiSession | null = null;
   private startInFlight: Promise<void> | null = null;
@@ -91,6 +95,12 @@ export class PiBridgeHost implements vscode.Disposable {
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
+    this.settingsPanel = new SettingsPanel({
+      onSet: (key, kind, value) => void this.applySetting(key, kind, value),
+      onOpen: (target) => void this.openSettingsTarget(target),
+      getLocale: () => this.vm.getState().locale,
+      log: (line) => this.outputs.log(line),
+    });
     this.provider = new SidebarViewProvider(context.extensionUri, this.vm, {
       onMessage: (message) => this.handleWebviewMessage(message),
     }, (line) => this.outputs.log(line));
@@ -102,6 +112,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.editorPanel,
       this.diffPanel,
       this.historyPanel,
+      this.settingsPanel,
       { dispose: unsubscribeVm },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
       vscode.workspace.onDidGrantWorkspaceTrust(() => this.vm.setTrusted(true)),
@@ -161,6 +172,7 @@ export class PiBridgeHost implements vscode.Disposable {
     register("piBridge.referenceSelection", () => this.referenceSelection());
     register("piBridge.revertLastChange", () => this.revertLastChange());
     register("piBridge.openHistory", () => this.openHistoryPanel());
+    register("piBridge.openSettingsPanel", () => this.openSettingsPanel());
     register("piBridge.cycleModel", () => this.session?.cycleModel());
     register("piBridge.cycleThinking", () => this.session?.cycleThinking());
   }
@@ -232,6 +244,9 @@ export class PiBridgeHost implements vscode.Disposable {
             return;
           case "open-history":
             void this.openHistoryPanel();
+            return;
+          case "open-settings-panel":
+            this.openSettingsPanel();
             return;
           default:
             return;
@@ -337,6 +352,81 @@ export class PiBridgeHost implements vscode.Disposable {
   private async detectGit(cwd: string): Promise<void> {
     const repo = await isGitRepo(cwd);
     this.vm.setGit({ isRepo: repo, revertableFiles: this.appliedFiles.size + this.createdFiles.size });
+  }
+
+  /** 打开设置面板；数据每次从配置重新读取。 */
+  private openSettingsPanel(): void {
+    this.settingsPanel.show(buildSettingsGroups(this.configReader()));
+  }
+
+  /** 配置读取端口（面板与 schema 共用）。 */
+  private configReader(): { get<T>(key: string, fallback: T): T } {
+    const config = vscode.workspace.getConfiguration("piBridge");
+    return {
+      get: <T>(key: string, fallback: T): T => config.get<T>(key, fallback),
+    };
+  }
+
+  /** 面板写配置：只允许 C/L2，按 schema 做类型与枚举校验。 */
+  private async applySetting(
+    key: string,
+    kind: SettingField["kind"],
+    raw: string | number | boolean | string[],
+  ): Promise<void> {
+    const groups = buildSettingsGroups(this.configReader());
+    const field = writableKeys(groups).get(key);
+    if (!field) return;
+
+    let value: string | number | boolean | string[];
+    if (kind === "boolean") value = raw === true;
+    else if (kind === "number") {
+      if (typeof raw !== "number" || !Number.isFinite(raw)) return;
+      value = raw;
+    } else if (kind === "stringArray") {
+      if (!Array.isArray(raw)) return;
+      value = raw.map((item) => item.trim()).filter(Boolean);
+    } else {
+      if (typeof raw !== "string") return;
+      if (kind === "enum" && !(field.options ?? []).some((option) => option.value === raw)) return;
+      value = raw;
+    }
+
+    try {
+      await vscode.workspace.getConfiguration("piBridge").update(key, value, vscode.ConfigurationTarget.Global);
+      const locale = this.vm.getState().locale;
+      this.vm.addNotice(
+        "info",
+        field.layer === "L2"
+          ? t(locale, "settings.restart", { key })
+          : t(locale, "settings.saved", { key }),
+      );
+      if (field.layer === "L2") {
+        this.vm.addNotice("warn", t(locale, "settings.restartNotice"));
+      }
+      this.settingsPanel.show(buildSettingsGroups(this.configReader()));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.vm.addNotice("error", message);
+    }
+  }
+
+  /** 打开 pi 的 settings.json 或 VS Code 设置页。 */
+  private async openSettingsTarget(target: "pi-settings" | "vscode-settings"): Promise<void> {
+    if (target === "vscode-settings") {
+      await vscode.commands.executeCommand("workbench.action.openSettings", "piBridge");
+      return;
+    }
+
+    const agentDir = vscode.workspace.getConfiguration("piBridge").get<string>("agentDir", "");
+    const base = agentDir.trim() || join(homedir(), ".pi", "agent");
+    const file = join(base, "settings.json");
+    try {
+      const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+      await vscode.window.showTextDocument(document, { preview: true });
+    } catch {
+      this.vm.addNotice("warn", t(this.vm.getState().locale, "settings.openPi"));
+      await vscode.commands.executeCommand("workbench.action.openSettings", "piBridge");
+    }
   }
 
   /** 打开历史面板：当前会话信息 + 可 fork 的用户消息。 */

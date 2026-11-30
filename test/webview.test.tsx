@@ -289,6 +289,12 @@ describe("webview App", () => {
     expect(screen.getAllByText(/12%/).length).toBeGreaterThan(0);
   });
 
+  it("头部设置按钮打开扩展设置面板（而不是 VS Code 设置）", async () => {
+    await mountWith(readyState());
+    fireEvent.click(screen.getByRole("button", { name: "设置" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "open-settings-panel" });
+  });
+
   it("头部历史按钮打开会话历史面板", async () => {
     await mountWith(readyState());
     fireEvent.click(screen.getByRole("button", { name: "会话历史" }));
