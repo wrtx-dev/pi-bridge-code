@@ -1,0 +1,240 @@
+/**
+ * 会话视图模型：extension host 里的唯一状态源。
+ *
+ * - webview 只是渲染副本，隐藏/重建都不丢状态（铁律 14）
+ * - 组件不得自己发 RPC；所有数据经这里进入 `ChatState`（status-surfaces.md §3）
+ * - 每次变更给出消息补丁，由视图层按帧合并后 postMessage
+ */
+import type {
+  ChatState,
+  DialogRequest,
+  Locale,
+  MessageNode,
+  ModelInfo,
+  Notice,
+  ProcessInfo,
+  RunState,
+  SessionStats,
+  ThinkingLevel,
+  TranscriptOp,
+  WidgetState,
+} from "../../shared/protocol";
+import { createInitialChatState } from "../../shared/protocol";
+import type { PiEvent } from "../rpc/records";
+import { diffMessages } from "./projector";
+import {
+  createTranscriptState,
+  reduceTranscript,
+  resetAbortMarker,
+  seedTranscript,
+  type TranscriptState,
+} from "./transcript";
+import type { PiMessage } from "../rpc/records";
+
+export interface VmChange {
+  ops: TranscriptOp[];
+  stateChanged: boolean;
+}
+
+type Listener = (change: VmChange) => void;
+
+/** 内部运行态：`waiting-user` 由对话框队列派生，不单独存。 */
+type AgentState = "idle" | "running" | "aborted";
+
+const MAX_NOTICES = 20;
+
+export class SessionViewModel {
+  private chat: ChatState;
+  private transcript: TranscriptState = createTranscriptState();
+  private agentState: AgentState = "idle";
+  private readonly listeners = new Set<Listener>();
+
+  constructor(locale: Locale) {
+    this.chat = createInitialChatState(locale);
+  }
+
+  /** 当前界面状态（运行态已按对话框队列派生）。 */
+  getState(): ChatState {
+    const run: RunState = this.chat.dialogs.length > 0 ? "waiting-user" : this.agentState;
+    return { ...this.chat, run };
+  }
+
+  /** 当前消息树快照，用于重建 webview。 */
+  getMessages(): readonly MessageNode[] {
+    return this.transcript.messages;
+  }
+
+  /** 一次拿全量快照（首帧 / 重建）。 */
+  snapshot(): { state: ChatState; messages: readonly MessageNode[] } {
+    return { state: this.getState(), messages: this.transcript.messages };
+  }
+
+  /** 订阅变更；返回注销函数。 */
+  onChange(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  /** 应用一条归一化事件。 */
+  applyEvent(event: PiEvent): void {
+    const before = this.transcript.messages;
+    if (event.type === "agent_start") {
+      this.transcript = resetAbortMarker(this.transcript);
+      this.agentState = "running";
+    }
+
+    this.transcript = reduceTranscript(this.transcript, event);
+
+    switch (event.type) {
+      case "agent_settled":
+        this.agentState = event.aborted ? "aborted" : "idle";
+        break;
+      case "queue_update":
+        this.chat = { ...this.chat, queue: { steering: event.steering, followUp: event.followUp } };
+        break;
+      case "session_info_changed":
+        this.chat = { ...this.chat, identity: { ...this.chat.identity, name: event.name } };
+        break;
+      case "thinking_level_changed":
+        this.chat = { ...this.chat, thinking: { ...this.chat.thinking, current: event.level } };
+        break;
+      default:
+        break;
+    }
+
+    const ops = diffMessages(before, this.transcript.messages);
+    if (ops.length > 0 || this.changedByEvent(event)) {
+      this.emit({ ops, stateChanged: this.changedByEvent(event) });
+    }
+  }
+
+  /** 事件是否改动了消息树外的状态。 */
+  private changedByEvent(event: PiEvent): boolean {
+    return (
+      event.type === "agent_start" ||
+      event.type === "agent_settled" ||
+      event.type === "queue_update" ||
+      event.type === "session_info_changed" ||
+      event.type === "thinking_level_changed"
+    );
+  }
+
+  /** 切换界面语言（`piBridge.language` 变更时立即生效）。 */
+  setLocale(locale: Locale): void {
+    if (this.chat.locale === locale) return;
+    this.chat = { ...this.chat, locale };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 连接状态（starting/ready/crashed/missing）。 */
+  setConnection(connection: ChatState["connection"]): void {
+    if (this.chat.connection === connection) return;
+    this.chat = { ...this.chat, connection };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 引导页数据；null 表示不需要引导。 */
+  setGuide(guide: ChatState["guide"]): void {
+    this.chat = { ...this.chat, guide };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 会话身份（会话切换 / fork 后重新握手时整份替换）。 */
+  setIdentity(identity: ChatState["identity"]): void {
+    this.chat = { ...this.chat, identity };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 模型信息。 */
+  setModel(model: ModelInfo | null): void {
+    this.chat = { ...this.chat, model };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** thinking 等级与可用集合。 */
+  setThinking(current: ThinkingLevel | null, available: ThinkingLevel[]): void {
+    this.chat = { ...this.chat, thinking: { current, available } };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** token / 费用 / 上下文占用。 */
+  setStats(stats: SessionStats | null): void {
+    this.chat = { ...this.chat, stats };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 能力探测结果（缺失即禁用控件，不弹错误）。 */
+  setCapabilities(capabilities: ChatState["capabilities"]): void {
+    this.chat = { ...this.chat, capabilities };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 客户端设置（C 层，立即生效）。 */
+  setSettings(settings: ChatState["settings"]): void {
+    this.chat = { ...this.chat, settings };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 进程信息（pid / 重启次数 / 可执行文件）。 */
+  setProcess(process: ProcessInfo): void {
+    this.chat = { ...this.chat, process };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 扩展对话框队列（队首渲染，其余计数）。 */
+  setDialogs(dialogs: DialogRequest[]): void {
+    this.chat = { ...this.chat, dialogs };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** `setStatus`：按 key 覆盖，`text` 为空即清除该 key。 */
+  setChip(key: string, text: string | null): void {
+    const others = this.chat.chips.filter((chip) => chip.key !== key);
+    const chips = text === null ? others : [...others, { key, text }];
+    this.chat = { ...this.chat, chips };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** `setWidget`：按 key 覆盖；`lines` 为空即清除。 */
+  setWidget(key: string, lines: string[] | null, placement: WidgetState["placement"] = "aboveEditor"): void {
+    const others = this.chat.widgets.filter((widget) => widget.key !== key);
+    const widgets = lines === null || lines.length === 0 ? others : [...others, { key, placement, lines }];
+    this.chat = { ...this.chat, widgets };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 追加一条系统通知（流内消息 + toast 共用）。 */
+  addNotice(level: Notice["level"], text: string): void {
+    const notice: Notice = { id: `notice-${Date.now()}-${this.chat.notices.length}`, level, text, ts: Date.now() };
+    const notices = [...this.chat.notices, notice].slice(-MAX_NOTICES);
+    this.chat = { ...this.chat, notices };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 用历史消息整份替换消息树（恢复会话 / webview 重建 / 进程重启后重放）。 */
+  seedMessages(messages: readonly PiMessage[]): void {
+    this.transcript = seedTranscript(messages);
+    this.agentState = "idle";
+    this.emit({ ops: [{ kind: "reset", nodes: [...this.transcript.messages] }], stateChanged: true });
+  }
+
+  /** 根据 `get_state.isStreaming` 修正运行态（握手后可能接管一个正在跑的会话）。 */
+  setStreaming(streaming: boolean): void {
+    const next = streaming ? "running" : "idle";
+    if (this.agentState === next) return;
+    this.agentState = next;
+    this.emit({ ops: [], stateChanged: true });
+  }
+
+  /** 清空消息树与运行态（新建会话 / 进程重启前）。 */
+  resetTranscript(): void {
+    const before = this.transcript.messages;
+    this.transcript = createTranscriptState();
+    this.agentState = "idle";
+    this.emit({ ops: diffMessages(before, []), stateChanged: true });
+  }
+
+  private emit(change: VmChange): void {
+    for (const listener of this.listeners) listener(change);
+  }
+}

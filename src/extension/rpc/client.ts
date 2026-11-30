@@ -1,0 +1,351 @@
+/**
+ * RPC 客户端：命令/响应关联、超时、事件分发、扩展 UI 编解码。
+ *
+ * 上层只看到两样东西：有类型的方法 + 事件回调（docs/rpc-adapter.md §1）。
+ * 这里不解析 stderr，也不碰子进程——传输由 `RpcChannel` 提供，
+ * 单测用内存 channel 替换（docs/rpc-adapter.md §10）。
+ */
+import type { DialogResponse, ThinkingLevel } from "../../shared/protocol";
+import { systemClock, type ClockPort } from "../ports/clock";
+import { CommandRejected, TimeoutError, TransportError } from "./errors";
+import { createRecordDecoder, encodeRecord, ProtocolError, type RecordDecoder } from "./framing";
+import {
+  asObject,
+  isExtensionUiRequest,
+  isResponseRecord,
+  responseData,
+  toPiEvent,
+  toThinkingLevel,
+  type ExtensionUiRequestRecord,
+  type PiEvent,
+  type PiMessage,
+  type PiUsage,
+  type RpcResponseRecord,
+} from "./records";
+
+/** 传输层端口：一行一条记录，写失败/管道关闭都要能观测到。 */
+export interface RpcChannel {
+  /** 写一整条记录（含换行）；实现负责背压与换行。 */
+  write(line: string): Promise<void>;
+  /** 注册数据监听，返回注销函数。 */
+  onData(listener: (chunk: Uint8Array | string) => void): () => void;
+  /** 注册通道关闭监听，返回注销函数。 */
+  onClose(listener: (reason: string) => void): () => void;
+}
+
+/** `get_state` 的 data（pi 1.7.0，字段可能缺失）。 */
+export interface GetStateData {
+  model?: unknown;
+  thinkingLevel?: unknown;
+  isStreaming?: unknown;
+  isCompacting?: unknown;
+  steeringMode?: unknown;
+  followUpMode?: unknown;
+  sessionFile?: unknown;
+  sessionId?: unknown;
+  sessionName?: unknown;
+  autoCompactionEnabled?: unknown;
+  messageCount?: unknown;
+  pendingMessageCount?: unknown;
+}
+
+/** `get_session_stats` 的 data。 */
+export interface SessionStatsData {
+  tokens?: unknown;
+  cost?: unknown;
+  contextUsage?: unknown;
+  toolCalls?: unknown;
+  toolResults?: unknown;
+}
+
+/** 模型对象（只声明我们映射的字段）。 */
+export interface PiModelRecord {
+  id?: unknown;
+  name?: unknown;
+  provider?: unknown;
+  contextWindow?: unknown;
+  maxTokens?: unknown;
+  reasoning?: unknown;
+  input?: unknown;
+  cost?: unknown;
+}
+
+/** `get_commands` 的命令条目。 */
+export interface PiCommandRecord {
+  name?: unknown;
+  description?: unknown;
+  source?: unknown;
+}
+
+/** `prompt` / `steer` / `follow_up` 的 data。 */
+export interface PromptData {
+  disposition?: unknown;
+}
+
+/** 命令超时表（docs/rpc-adapter.md §8）：读 10s，写 30s，abort 60s，prompt 不设超时。 */
+const READ_COMMANDS = new Set([
+  "get_state",
+  "get_messages",
+  "get_session_stats",
+  "get_last_assistant_text",
+  "get_commands",
+  "get_available_models",
+  "get_available_thinking_levels",
+  "get_fork_messages",
+  "get_entries",
+  "get_tree",
+]);
+
+const COMMAND_TIMEOUTS: Record<string, number | null> = {
+  prompt: null,
+  steer: null,
+  follow_up: null,
+  abort: 60_000,
+};
+
+const DEFAULT_READ_TIMEOUT = 10_000;
+const DEFAULT_WRITE_TIMEOUT = 30_000;
+
+/** 单个命令的超时毫秒数；null 表示不设超时（由事件流判断结束）。 */
+function timeoutFor(command: string): number | null {
+  const explicit = COMMAND_TIMEOUTS[command];
+  if (explicit !== undefined) return explicit;
+  return READ_COMMANDS.has(command) ? DEFAULT_READ_TIMEOUT : DEFAULT_WRITE_TIMEOUT;
+}
+
+interface PendingRequest {
+  command: string;
+  resolve: (data: unknown) => void;
+  reject: (error: Error) => void;
+  timer: unknown | null;
+}
+
+export interface RpcClientOptions {
+  clock?: ClockPort;
+  /** 内部错误（孤儿响应、parse 失败）的回调；不影响命令 Promise。 */
+  onInternalError?: (error: Error) => void;
+}
+
+/** 已解析的记录类型，供上层与测试引用。 */
+export type { PiEvent, PiMessage, PiUsage, ExtensionUiRequestRecord };
+
+export class RpcClient {
+  private readonly channel: RpcChannel;
+  private readonly clock: ClockPort;
+  private readonly pending = new Map<string, PendingRequest>();
+  private readonly internalError: (error: Error) => void;
+  private readonly eventListeners = new Set<(event: PiEvent) => void>();
+  private readonly uiListeners = new Set<(request: ExtensionUiRequestRecord) => void>();
+  private readonly closeListeners = new Set<(reason: string) => void>();
+  private readonly disposers: Array<() => void> = [];
+  private readonly decoder: RecordDecoder;
+  private nextRequestId = 1;
+  private closed = false;
+
+  constructor(channel: RpcChannel, options: RpcClientOptions = {}) {
+    this.channel = channel;
+    this.clock = options.clock ?? systemClock;
+    this.internalError = options.onInternalError ?? (() => undefined);
+
+    // 先建解码器再订阅数据：构造完成前到达的字节不会丢（铁律 2：持续读取）。
+    this.decoder = createRecordDecoder(
+      (record) => this.handleRecord(record),
+      {
+        onError: (error, line) => {
+          this.internalError(error);
+          if (line) this.internalError(new ProtocolError(`原始记录: ${line.slice(0, 2000)}`));
+        },
+      },
+    );
+
+    this.disposers.push(this.channel.onData((chunk) => this.decoder.push(chunk)));
+    this.disposers.push(
+      this.channel.onClose((reason) => {
+        this.failAll(new TransportError(reason));
+        this.closed = true;
+        for (const listener of this.closeListeners) listener(reason);
+      }),
+    );
+  }
+
+  /** 订阅会话事件；返回注销函数。 */
+  onEvent(listener: (event: PiEvent) => void): () => void {
+    this.eventListeners.add(listener);
+    return () => this.eventListeners.delete(listener);
+  }
+
+  /** 订阅扩展 UI 请求（阻塞与非阻塞都由上层决定怎么处理）。 */
+  onUiRequest(listener: (request: ExtensionUiRequestRecord) => void): () => void {
+    this.uiListeners.add(listener);
+    return () => this.uiListeners.delete(listener);
+  }
+
+  /** 订阅传输关闭（进程退出 / 管道断开）。 */
+  onClose(listener: (reason: string) => void): () => void {
+    this.closeListeners.add(listener);
+    return () => this.closeListeners.delete(listener);
+  }
+
+  /** 发一条命令并等响应数据；`null` 表示 pi 没给 data。 */
+  async request<T>(command: string, params: Record<string, unknown> = {}): Promise<T> {
+    if (this.closed) throw new TransportError("RPC 通道已关闭");
+
+    const id = `req-${this.nextRequestId++}`;
+    const timeoutMs = timeoutFor(command);
+
+    const promise = new Promise<unknown>((resolve, reject) => {
+      const pending: PendingRequest = { command, resolve, reject, timer: null };
+      if (timeoutMs !== null) {
+        pending.timer = this.clock.setTimeout(() => {
+          this.pending.delete(id);
+          reject(new TimeoutError(command, timeoutMs));
+        }, timeoutMs);
+      }
+      this.pending.set(id, pending);
+    });
+
+    try {
+      await this.channel.write(encodeRecord({ id, type: command, ...params }));
+    } catch (error) {
+      const pending = this.pending.get(id);
+      if (pending?.timer !== null && pending?.timer !== undefined) this.clock.clearTimeout(pending.timer);
+      this.pending.delete(id);
+      throw new TransportError(`写入失败: ${(error as Error).message}`);
+    }
+
+    return (await promise) as T;
+  }
+
+  /** 回应阻塞式扩展交互；`id` 原样回传（铁律 9）。 */
+  respondUi(id: string, response: DialogResponse): void {
+    if (this.closed) return;
+    void this.channel
+      .write(encodeRecord({ type: "extension_ui_response", id, ...response }))
+      .catch((error: unknown) => this.internalError(new TransportError(`回包失败: ${String(error)}`)));
+  }
+
+  /** 尚未收到响应的命令数（测试与诊断用）。 */
+  get pendingCount(): number {
+    return this.pending.size;
+  }
+
+  /** 关闭客户端：拒绝所有挂起命令并停止分发。可重入。 */
+  dispose(reason = "client disposed"): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.failAll(new TransportError(reason));
+    for (const dispose of this.disposers) dispose();
+    this.disposers.length = 0;
+    this.decoder.reset();
+  }
+
+  // ---- 有类型的方法：业务层不接触裸 send()（docs/engineering.md §2）----
+
+  getState(): Promise<GetStateData> {
+    return this.request<GetStateData>("get_state");
+  }
+
+  getMessages(): Promise<PiMessage[]> {
+    return this.request<{ messages?: unknown }>("get_messages").then((data) =>
+      Array.isArray(data.messages) ? (data.messages as PiMessage[]) : [],
+    );
+  }
+
+  getSessionStats(): Promise<SessionStatsData> {
+    return this.request<SessionStatsData>("get_session_stats");
+  }
+
+  getAvailableModels(): Promise<PiModelRecord[]> {
+    return this.request<{ models?: unknown }>("get_available_models").then((data) =>
+      Array.isArray(data.models) ? (data.models as PiModelRecord[]) : [],
+    );
+  }
+
+  getAvailableThinkingLevels(): Promise<ThinkingLevel[]> {
+    return this.request<{ levels?: unknown }>("get_available_thinking_levels").then((data) => {
+      const levels = Array.isArray(data.levels) ? data.levels : [];
+      return levels.map((level) => toThinkingLevel(level)).filter((level): level is ThinkingLevel => level !== null);
+    });
+  }
+
+  getCommands(): Promise<PiCommandRecord[]> {
+    return this.request<{ commands?: unknown }>("get_commands").then((data) =>
+      Array.isArray(data.commands) ? (data.commands as PiCommandRecord[]) : [],
+    );
+  }
+
+  prompt(message: string): Promise<PromptData> {
+    return this.request<PromptData>("prompt", { message });
+  }
+
+  abort(): Promise<void> {
+    return this.request("abort").then(() => undefined);
+  }
+
+  clearQueue(): Promise<{ steering: string[]; followUp: string[] }> {
+    return this.request<{ steering?: unknown; followUp?: unknown }>("clear_queue").then((data) => ({
+      steering: Array.isArray(data.steering) ? (data.steering as string[]) : [],
+      followUp: Array.isArray(data.followUp) ? (data.followUp as string[]) : [],
+    }));
+  }
+
+  // ---- 记录分发 ----
+
+  /** 按 `type` 分流：响应按 id 关联，扩展 UI 单独回调，其余作为会话事件。 */
+  private handleRecord(record: unknown): void {
+    if (isResponseRecord(record)) {
+      this.handleResponse(record);
+      return;
+    }
+    if (isExtensionUiRequest(record)) {
+      for (const listener of this.uiListeners) listener(record);
+      return;
+    }
+    const obj = asObject(record);
+    if (!obj) {
+      this.internalError(new ProtocolError("收到非对象的协议记录"));
+      return;
+    }
+    const event = toPiEvent(obj);
+    for (const listener of this.eventListeners) listener(event);
+  }
+
+  /** 响应关联：不带 id 的响应只可能是 parse 失败，作为内部错误上报。 */
+  private handleResponse(record: RpcResponseRecord): void {
+    const id = record.id;
+    if (!id) {
+      this.internalError(
+        record.success
+          ? new ProtocolError(`收到无 id 的成功响应: ${record.command}`)
+          : new ProtocolError(`协议解析失败: ${record.error ?? record.command}`),
+      );
+      return;
+    }
+
+    const pending = this.pending.get(id);
+    if (!pending) {
+      this.internalError(new ProtocolError(`收到未知 id 的响应: ${id} (${record.command})`));
+      return;
+    }
+    this.pending.delete(id);
+    if (pending.timer !== null) this.clock.clearTimeout(pending.timer);
+
+    if (!record.success) {
+      pending.reject(new CommandRejected(record.command, record.error ?? `${record.command} 被拒绝`));
+      return;
+    }
+    pending.resolve(record.data ?? null);
+  }
+
+  /** 拒绝所有挂起命令（进程退出 / dispose）。 */
+  private failAll(error: Error): void {
+    for (const [id, pending] of this.pending) {
+      if (pending.timer !== null) this.clock.clearTimeout(pending.timer);
+      pending.reject(error);
+      this.pending.delete(id);
+    }
+  }
+}
+
+// 保留给测试的窄化工具，避免测试重复实现协议检查。
+export { isResponseRecord, responseData };

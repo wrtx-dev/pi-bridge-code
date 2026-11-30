@@ -1,0 +1,124 @@
+import type { Locale } from "./protocol";
+
+/**
+ * 单份文案表，宿主与 webview 共用（避免两套 key 漂移）。
+ * 新增语言 = 给每条文案加一列 + 在 `piBridge.language` 枚举里加一项（docs/ui-and-state.md §6）。
+ */
+export const MESSAGES = {
+  "app.connecting": { en: "Connecting to pi…", "zh-CN": "正在连接 pi…" },
+  "state.ready": { en: "Ready", "zh-CN": "就绪" },
+  "state.running": { en: "Running…", "zh-CN": "运行中…" },
+  "state.waiting": { en: "Waiting for you", "zh-CN": "等待你操作" },
+  "state.aborted": { en: "Aborted", "zh-CN": "已中止" },
+  "state.crashed": { en: "pi exited", "zh-CN": "pi 已退出" },
+  "state.missing": { en: "pi not found", "zh-CN": "未找到 pi" },
+
+  "header.session.untitled": { en: "Untitled session", "zh-CN": "未命名会话" },
+  "header.model.none": { en: "No model", "zh-CN": "未选择模型" },
+  "header.thinking": { en: "think · {level}", "zh-CN": "推理 · {level}" },
+  "header.context": { en: "context {value}", "zh-CN": "上下文 {value}" },
+  "header.action.newSession": { en: "New session", "zh-CN": "新建会话" },
+  "header.action.restart": { en: "Restart pi", "zh-CN": "重启 pi" },
+  "header.action.settings": { en: "Settings", "zh-CN": "设置" },
+  "header.action.output": { en: "Show log", "zh-CN": "显示日志" },
+
+  "transcript.empty.title": { en: "No messages yet", "zh-CN": "还没有消息" },
+  "transcript.empty.body": {
+    en: "Type below and press Enter. The transcript is the only scrolling surface.",
+    "zh-CN": "在下面输入并回车。消息流是这里唯一的滚动区域。",
+  },
+  "transcript.jumpToBottom": { en: "New messages ↓", "zh-CN": "有新消息 ↓" },
+
+  "composer.placeholder": { en: "Message pi…", "zh-CN": "给 pi 发消息…" },
+  "composer.send": { en: "Send", "zh-CN": "发送" },
+  "composer.stop": { en: "Stop", "zh-CN": "停止" },
+  "composer.enabledHint": { en: "Enter to send · Shift+Enter for a new line", "zh-CN": "Enter 发送 · Shift+Enter 换行" },
+  "composer.disabled.missing": { en: "Install pi to start", "zh-CN": "安装 pi 后即可开始" },
+  "composer.disabled.connecting": { en: "Connecting to pi…", "zh-CN": "正在连接 pi…" },
+  "composer.disabled.crashed": { en: "pi is not running", "zh-CN": "pi 未运行" },
+
+  "guide.missing.title": { en: "pi is not installed", "zh-CN": "未找到 pi" },
+  "guide.missing.body": {
+    en: "Pi Bridge drives the pi CLI over RPC. Install it, then detect again. Nothing is uploaded from this panel.",
+    "zh-CN": "Pi Bridge 通过 RPC 驱动 pi 命令行。安装后点「重新检测」即可。这个面板不会上传任何内容。",
+  },
+  "guide.handshake.title": { en: "pi did not answer", "zh-CN": "pi 没有响应" },
+  "guide.handshake.body": {
+    en: "The process started but the RPC handshake failed. Check the log for the exact error, then retry.",
+    "zh-CN": "进程启动了，但 RPC 握手失败。看日志里的具体错误，然后重试。",
+  },
+  "guide.noWorkspace.title": { en: "Open a folder first", "zh-CN": "请先打开一个文件夹" },
+  "guide.noWorkspace.body": {
+    en: "Pi Bridge runs pi with the workspace root as its working directory, so it needs a single local folder.",
+    "zh-CN": "Pi Bridge 以工作区根目录作为 pi 的工作目录，因此需要先打开一个本地文件夹。",
+  },
+  "guide.install": { en: "Install command", "zh-CN": "安装命令" },
+  "guide.detect": { en: "Detect again", "zh-CN": "重新检测" },
+  "guide.settings": { en: "Open settings", "zh-CN": "打开设置" },
+  "guide.output": { en: "Show log", "zh-CN": "显示日志" },
+  "guide.copy": { en: "Copy", "zh-CN": "复制" },
+  "guide.copied": { en: "Copied", "zh-CN": "已复制" },
+
+  "dialog.heading": { en: "Extension request", "zh-CN": "扩展请求" },
+  "dialog.pending": { en: "{count} more pending", "zh-CN": "还有 {count} 个待处理" },
+  "dialog.confirm.yes": { en: "Yes", "zh-CN": "是" },
+  "dialog.confirm.no": { en: "No", "zh-CN": "否" },
+  "dialog.select.cancel": { en: "Cancel", "zh-CN": "取消" },
+  "dialog.input.submit": { en: "Submit", "zh-CN": "提交" },
+  "dialog.input.emptyConfirm": { en: "Send empty text?", "zh-CN": "确认提交空文本？" },
+  "dialog.editor.submit": { en: "Submit", "zh-CN": "提交" },
+  "dialog.cancelled": { en: "Request cancelled", "zh-CN": "请求已取消" },
+  "dialog.timedOut": { en: "Request timed out and was cancelled", "zh-CN": "请求已超时并自动取消" },
+  "dialog.queueNotice": { en: "Extension request arrived", "zh-CN": "收到扩展请求" },
+
+  "message.thinking": { en: "Thinking", "zh-CN": "思考" },
+  "message.aborted": { en: "aborted", "zh-CN": "已中止" },
+  "message.usage": { en: "{total} tok · {cost}", "zh-CN": "{total} tok · {cost}" },
+  "message.copy": { en: "Copy", "zh-CN": "复制" },
+  "message.copied": { en: "Copied", "zh-CN": "已复制" },
+
+  "tool.pending": { en: "pending", "zh-CN": "等待" },
+  "tool.running": { en: "running", "zh-CN": "运行中" },
+  "tool.ok": { en: "done", "zh-CN": "完成" },
+  "tool.error": { en: "failed", "zh-CN": "失败" },
+  "tool.raw": { en: "Raw arguments", "zh-CN": "原始参数" },
+  "tool.output": { en: "Output", "zh-CN": "输出" },
+  "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
+  "tool.empty": { en: "No output", "zh-CN": "无输出" },
+
+  "settings.restartNotice": {
+    en: "Settings updated — restart pi to apply",
+    "zh-CN": "设置已更新，重启 pi 后生效",
+  },
+
+  "status.context": { en: "context {value}", "zh-CN": "上下文 {value}" },
+  "status.cost": { en: "{value}", "zh-CN": "{value}" },
+  "status.tokens": { en: "{value} tok", "zh-CN": "{value} tok" },
+
+  "error.banner": { en: "Pi Bridge error", "zh-CN": "Pi Bridge 错误" },
+  "error.restart": { en: "Restart pi", "zh-CN": "重启 pi" },
+  "error.output": { en: "Show log", "zh-CN": "显示日志" },
+} as const;
+
+export type MessageKey = keyof typeof MESSAGES;
+
+/** 按 locale 取文案并替换 `{name}` 占位符；缺 key 时返回 key 本身，便于发现漏登记。 */
+export function t(locale: Locale, key: MessageKey, vars?: Record<string, string | number>): string {
+  const entry: Record<Locale, string> | undefined = MESSAGES[key];
+  if (!entry) return key;
+  const template = entry[locale];
+  if (!vars) return template;
+  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
+    const value = vars[name];
+    return value === undefined ? match : String(value);
+  });
+}
+
+/**
+ * 解析界面语言：`auto` 跟随 VS Code 的显示语言，否则用显式设置。
+ * 只识别中文语言标签（`zh-cn` / `zh-hans`…），其他一律回退英文。
+ */
+export function resolveLocale(vscodeLanguage: string, setting: "auto" | Locale): Locale {
+  if (setting !== "auto") return setting;
+  return vscodeLanguage.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+}

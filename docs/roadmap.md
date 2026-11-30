@@ -11,13 +11,16 @@
 
 ### 交付物
 
-- 扩展骨架：`package.json`（`name: pi-bridge`、`displayName: Pi Bridge`、view container + webview view + 命令）、esbuild + Vite 构建、tsconfig 三份。
-- `rpc/framing.ts`、`rpc/records.ts`、`rpc/client.ts`、`rpc/supervisor.ts`。
-- 侧边栏 webview：头部（会话名/模型）、消息流（用户/助手/思考折叠/代码块）、工具卡片（只读）、输入框、停止按钮。
-- `transcript.ts` 归约器 + 流式渲染节流。
-- `extension_ui` 骨架：请求解析 + FIFO 队列 + `confirm` / `notify` / `setStatus` 三种方法可用（其余五种在 M2 补齐）。
-- 状态栏指示器 + OutputChannel。
-- pi 未安装引导页。
+> 状态：代码已落地。标 ✅ 的项由 `npm run typecheck && npm run lint && npm run test && npm run build`
+> 与真实 pi 的会话冒烟（`test/live-session.test.ts`）覆盖；验收清单里的 VS Code 人工步骤仍待逐条勾选。
+
+- ✅ 扩展骨架：`package.json`（`name: pi-bridge`、`displayName: Pi Bridge`、view container + webview view + 命令）、esbuild + Vite 构建、tsconfig 三份。
+- ✅ `rpc/framing.ts`、`rpc/records.ts`、`rpc/client.ts`、`rpc/supervisor.ts`。
+- ✅ 侧边栏 webview：头部（会话名/模型/thinking/上下文）、消息流（用户/助手/思考折叠/代码块）、工具卡片（只读）、输入框、停止按钮、状态行。
+- ✅ `transcript.ts` 归约器 + 宿主侧 16ms 合并补丁（webview 逐帧渲染）。
+- ✅ `extension_ui`：9 种方法全部可用。M1 统一用内联卡形态（`select` 列表、`editor` 文本域），抽屉与编辑器面板形态在 M2 升级。
+- ✅ 状态栏指示器 + 两个 OutputChannel + 引导页（pi 未安装 / 握手失败 / 无工作区）。
+- ✅ 真实 pi 输出 fixture：`test/fixtures/rpc/pi-1.7.0-bash-ls.jsonl`（已净化家目录与用户名，可重复录制）。
 
 ### 验收标准
 
@@ -30,12 +33,12 @@
 - [ ] 关闭并重开侧边栏 → 历史消息仍在（从 extension host 的 VM 重放，不重跑模型）。
 - [ ] 启动预算达标：`activate` ≤ 80ms，打开侧边栏到可输入 ≤ 1.2s（三次冷启动中位数）。
 - [ ] 体积预算达标：`dist/extension.js` ≤ 1.5MB，webview gzip ≤ 400KB。
-- [ ] `framing` 单测包含 `U+2028` 用例并通过。
-- [ ] 录制真实 pi 输出的 fixture 回放后，VM 快照与实时运行一致。
+- [x] `framing` 单测包含 `U+2028` 用例并通过。
+- [x] 录制真实 pi 输出的 fixture 回放后，VM 快照与实时运行一致（`test/transcript.test.ts`；实时链路另由 `PI_BRIDGE_LIVE=1` 冒烟验证）。
 - [ ] 用一个最小测试扩展触发 `confirm` → 侧边栏弹出确认条，选「是」后扩展日志收到 `true`，选「否」收到 `false`。
 - [ ] 该扩展触发 `notify` → 出现 VS Code 通知与流内系统消息，且同一文案 10s 内不重复弹。
 
-**不含**：`@` / `/` / 审批 / diff / 历史 / 设置面板 / `select`·`input`·`editor`·`setWidget`·`set_editor_text`。
+**不含**：`@` / `/` / 审批 / diff / 历史 / 设置面板；交互层的抽屉、编辑器面板与 `set_editor_text` 的"先确认再覆盖"细化在 M2。
 
 ---
 

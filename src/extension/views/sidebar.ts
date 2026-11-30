@@ -1,0 +1,196 @@
+/**
+ * 侧边栏 WebviewView：加载 webview 产物、做消息桥接、按帧合并补丁。
+ *
+ * webview 可以被随时销毁重建（侧边栏隐藏、拖到别处），所以：
+ * - 业务状态不放在 webview（铁律 14）
+ * - 每次 `webview/ready` 或重新可见都重放快照
+ * - 补丁在宿主侧按 16ms 合并，postMessage 不超过每帧一次（performance.md §1.6）
+ */
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import * as vscode from "vscode";
+import type { HostToWebview, TranscriptOp, WebviewToHost } from "../../shared/protocol";
+import type { SessionViewModel } from "../core/session-view-model";
+
+/** 合并窗口：一帧的时间，够把一轮 delta 聚成一次 postMessage。 */
+const FLUSH_INTERVAL_MS = 16;
+
+export interface SidebarHandlers {
+  onMessage(message: WebviewToHost): void;
+}
+
+export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
+  static readonly viewType = "piBridge.chat";
+
+  private view: vscode.WebviewView | null = null;
+  private rawHtml: string | null = null;
+  private pendingOps: TranscriptOp[] = [];
+  private stateDirty = true;
+  private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly unsubscribe: () => void;
+  private readonly disposables: vscode.Disposable[] = [];
+
+  constructor(
+    private readonly extensionUri: vscode.Uri,
+    private readonly vm: SessionViewModel,
+    private readonly handlers: SidebarHandlers,
+    private readonly log: (line: string) => void,
+  ) {
+    this.unsubscribe = this.vm.onChange((change) => {
+      for (const op of change.ops) {
+        // reset 会作废之前的增量，直接丢掉前面的补丁。
+        if (op.kind === "reset") this.pendingOps = [];
+        this.pendingOps.push(op);
+      }
+      this.stateDirty = this.stateDirty || change.stateChanged;
+      this.scheduleFlush();
+    });
+  }
+
+  /** 视图第一次可见时由 VS Code 调用。 */
+  async resolveWebviewView(webviewView: vscode.WebviewView): Promise<void> {
+    this.view = webviewView;
+    webviewView.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, "dist", "webview")],
+    };
+
+    this.disposables.push(
+      webviewView.webview.onDidReceiveMessage((message: unknown) => {
+        const parsed = parseWebviewMessage(message);
+        if (!parsed) {
+          this.log(`[webview] 忽略无法识别的消息: ${JSON.stringify(message).slice(0, 200)}`);
+          return;
+        }
+        if (parsed.kind === "webview/ready") {
+          this.postSnapshot();
+          return;
+        }
+        this.handlers.onMessage(parsed);
+      }),
+      webviewView.onDidChangeVisibility(() => {
+        if (webviewView.visible) this.postSnapshot();
+      }),
+      webviewView.onDidDispose(() => {
+        this.view = null;
+      }),
+    );
+
+    try {
+      webviewView.webview.html = await this.renderHtml(webviewView.webview);
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      this.log(`[webview] 加载产物失败: ${text}`);
+      // 构建产物缺失是可诊断的明确错误，不用空白页糊过去。
+      webviewView.webview.html = `<!doctype html><html><body style="font-family:var(--vscode-font-family);padding:16px">
+        <h3>Pi Bridge 的 webview 产物缺失</h3><p>先运行 <code>npm run build</code> 再重载窗口。</p><pre>${escapeHtml(text)}</pre></body></html>`;
+    }
+  }
+
+  /** 向 webview 发消息；视图不可见时静默丢弃（状态仍在宿主，下次快照重放）。 */
+  post(message: HostToWebview): void {
+    void this.view?.webview.postMessage(message);
+  }
+
+  /** 整份重放：状态 + 消息树。用于首帧、重新可见、webview 重建。 */
+  postSnapshot(): void {
+    if (!this.view) return;
+    const snapshot = this.vm.snapshot();
+    this.pendingOps = [];
+    this.stateDirty = false;
+    this.post({ kind: "state", state: snapshot.state });
+    this.post({ kind: "transcript", ops: [{ kind: "reset", nodes: [...snapshot.messages] }] });
+  }
+
+  /** 把状态变更和消息补丁在 16ms 窗口内合并成一次发送。 */
+  private scheduleFlush(): void {
+    if (this.flushTimer !== null || !this.view) return;
+    this.flushTimer = setTimeout(() => {
+      this.flushTimer = null;
+      if (!this.view) return;
+      if (this.stateDirty) {
+        this.post({ kind: "state", state: this.vm.getState() });
+        this.stateDirty = false;
+      }
+      if (this.pendingOps.length > 0) {
+        this.post({ kind: "transcript", ops: this.pendingOps });
+        this.pendingOps = [];
+      }
+    }, FLUSH_INTERVAL_MS);
+  }
+
+  /**
+   * 读取 Vite 产物并注入 nonce 与 webview URI。
+   *
+   * 缓存的是原始 HTML 而不是成品：每次创建 webview 都应该拿到新的 nonce。
+   */
+  private async renderHtml(webview: vscode.Webview): Promise<string> {
+    if (this.rawHtml === null) {
+      const htmlPath = vscode.Uri.joinPath(this.extensionUri, "dist", "webview", "index.html");
+      this.rawHtml = await readFile(htmlPath.fsPath, "utf8");
+    }
+    const nonce = randomBytes(16).toString("base64");
+    const assetsRoot = vscode.Uri.joinPath(this.extensionUri, "dist", "webview");
+
+    return this.rawHtml
+      .replaceAll("{{NONCE}}", nonce)
+      .replaceAll("{{CSP_SOURCE}}", webview.cspSource)
+      // 相对路径在 vscode-webview:// 下必须换成 asWebviewUri 生成的绝对 URI。
+      .replace(/(src|href)="\.\/([^"]+)"/g, (_match, attr: string, path: string) => {
+        const uri = webview.asWebviewUri(vscode.Uri.joinPath(assetsRoot, ...path.split("/")));
+        return `${attr}="${uri.toString()}"`;
+      });
+  }
+
+  dispose(): void {
+    if (this.flushTimer !== null) clearTimeout(this.flushTimer);
+    this.flushTimer = null;
+    this.unsubscribe();
+    for (const disposable of this.disposables) disposable.dispose();
+    this.disposables.length = 0;
+    this.view = null;
+  }
+}
+
+/** 校验来自 webview 的消息；只接受协议里的 kind，其余丢弃并记日志。 */
+function parseWebviewMessage(message: unknown): WebviewToHost | null {
+  if (typeof message !== "object" || message === null) return null;
+  const obj = message as Record<string, unknown>;
+  switch (obj.kind) {
+    case "webview/ready":
+      return { kind: "webview/ready" };
+    case "prompt":
+      return typeof obj.text === "string" ? { kind: "prompt", text: obj.text } : null;
+    case "abort":
+      return { kind: "abort" };
+    case "dialog/dismiss":
+      return typeof obj.id === "string" ? { kind: "dialog/dismiss", id: obj.id } : null;
+    case "dialog/respond": {
+      const response = obj.response;
+      if (typeof obj.id !== "string" || typeof response !== "object" || response === null) return null;
+      const value = response as Record<string, unknown>;
+      if (value.cancelled === true) return { kind: "dialog/respond", id: obj.id, response: { cancelled: true } };
+      if (typeof value.confirmed === "boolean") {
+        return { kind: "dialog/respond", id: obj.id, response: { confirmed: value.confirmed } };
+      }
+      if (typeof value.value === "string") {
+        return { kind: "dialog/respond", id: obj.id, response: { value: value.value } };
+      }
+      return null;
+    }
+    case "action": {
+      const action = obj.action;
+      const allowed = ["detect", "new-session", "restart", "open-output", "open-settings"] as const;
+      return typeof action === "string" && (allowed as readonly string[]).includes(action)
+        ? { kind: "action", action: action as (typeof allowed)[number] }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** 把构建错误里的尖括号转义掉，避免破坏 HTML。 */
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[char] ?? char);
+}

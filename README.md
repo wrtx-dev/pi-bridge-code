@@ -123,7 +123,7 @@ TypeScript · React · Vite（webview）· esbuild（extension host）· Zustand
 git clone <仓库地址> pi-bridge-code
 cd pi-bridge-code
 npm install
-npm run build          # extension + webview + guard 三份产物
+npm run build          # extension + webview 两份产物（guard 在 M3 加入）
 ```
 
 然后用 VS Code 打开这个目录，按 **F5** 启动"扩展开发宿主"窗口：
@@ -137,12 +137,12 @@ npm run build          # extension + webview + guard 三份产物
 
 | 命令 | 作用 |
 | --- | --- |
-| `npm run watch` | 开发模式（esbuild watch + Vite dev server） |
-| `npm run typecheck` | 三份 tsconfig 全量类型检查 |
+| `npm run watch` | 开发模式（esbuild watch + Vite build watch，不走 dev server，避免 CSP 冲突） |
+| `npm run typecheck` | 四份 tsconfig 全量类型检查（含测试） |
 | `npm run lint` | ESLint（含分层依赖规则） |
 | `npm run test` / `test:watch` | Vitest 单测 |
 | `npm run build` | 生产构建 |
-| `npm run package` | 打包 `.vsix`（不上架，只本地安装验证） |
+| `npx @vscode/vsce package` | 打包 `.vsix`（M5 起纳入脚本；现在只用于本地验证） |
 
 资源生成（产物都是生成物，别手改）：
 
@@ -153,10 +153,10 @@ sh scripts/render-icons.sh            # 从 assets/icon.svg 派生 PNG 图标
 
 ### 调试小技巧
 
-- **看协议流量**：OutputChannel `Pi Bridge (pi)` 里是 pi 的 stderr；要完整 JSONL，打开 `piBridge.debugLogRecords`。
-- **不启动真 pi 也能测**：`test/fixtures/rpc/*.jsonl` 是录制好的事件流，用假 pi 回放可以复现任意时序问题。
+- **看协议流量**：OutputChannel `Pi Bridge (pi)` 里是 pi 的 stderr，`Pi Bridge` 里是扩展的诊断日志（含 spawn 参数与未识别事件）。
+- **不启动真 pi 也能测**：`test/fixtures/rpc/*.jsonl` 是录制好的事件流（`npm run record:fixture -- "<prompt>"` 重新录制），回放后断言 VM；需要真实链路时跑 `PI_BRIDGE_LIVE=1 npx vitest run test/live-session.test.ts`。
 - **审批链路**：`piBridge.editApproval` 切到 `auto` 可以跳过审批，专注调试其他部分。
-- **性能**：`npm run bench` 跑流式与滚动基准，数字对照 [`docs/performance.md`](./docs/performance.md) 的预算表。
+- **性能**：`npm run bench` 从 M3 起提供流式与滚动基准；现在只用 `npm run check:size` 卡体积预算，数字对照 [`docs/performance.md`](./docs/performance.md)。
 
 ### 贡献流程
 

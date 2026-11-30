@@ -1,0 +1,211 @@
+import { describe, expect, it } from "vitest";
+import type { DialogResponse, Notice } from "../src/shared/protocol";
+import { DialogBridge, normalizeDialogResponse, toDialogRequest } from "../src/extension/core/dialog-bridge";
+import { SessionViewModel } from "../src/extension/core/session-view-model";
+import type { ExtensionUiRequestRecord } from "../src/extension/rpc/records";
+import { createFakeClock } from "./helpers";
+
+/** 组装 bridge + 真实 VM，记录回包与通知。 */
+function setup(options: { dialogTimeoutMs?: number; noticesInStream?: boolean } = {}) {
+  const vm = new SessionViewModel("zh-CN");
+  const fake = createFakeClock();
+  const sent: Array<{ id: string; response: DialogResponse }> = [];
+  const notified: Array<{ level: Notice["level"]; text: string }> = [];
+  const logs: string[] = [];
+  let composerText = "";
+
+  const bridge = new DialogBridge(vm, {
+    clock: fake.clock,
+    getLocale: () => "zh-CN",
+    sendResponse: (id, response) => sent.push({ id, response }),
+    notify: (level, text) => notified.push({ level, text }),
+    appendNotice: (level, text) => vm.addNotice(level, text),
+    setComposerText: (text) => {
+      composerText = text;
+    },
+    log: (line) => logs.push(line),
+    dialogTimeoutMs: options.dialogTimeoutMs ?? 0,
+    noticesInStream: options.noticesInStream ?? true,
+  });
+
+  return { vm, bridge, fake, sent, notified, logs, getComposerText: () => composerText };
+}
+
+/** 构造一条线上请求。 */
+function request(overrides: Partial<ExtensionUiRequestRecord> & { id: string; method: string }): ExtensionUiRequestRecord {
+  return { type: "extension_ui_request", title: "Request", ...overrides };
+}
+
+describe("DialogBridge", () => {
+  it("confirm 入队 → 等待用户 → 回包后出队", () => {
+    const { vm, bridge, sent } = setup();
+
+    bridge.handleRequest(request({ id: "ui-1", method: "confirm", title: "Clear?", message: "All messages" }));
+
+    expect(vm.getState().dialogs).toHaveLength(1);
+    // waiting-user 必须与 running 区分（rpc-adapter.md §6）。
+    expect(vm.getState().run).toBe("waiting-user");
+
+    bridge.respond("ui-1", { confirmed: true });
+
+    expect(sent).toEqual([{ id: "ui-1", response: { confirmed: true } }]);
+    expect(vm.getState().dialogs).toHaveLength(0);
+    expect(vm.getState().run).toBe("idle");
+  });
+
+  it("FIFO：两个请求按到达顺序排队，一次只有一个队首", () => {
+    const { vm, bridge, sent } = setup();
+    bridge.handleRequest(request({ id: "ui-1", method: "select", options: ["a", "b"] }));
+    bridge.handleRequest(request({ id: "ui-2", method: "select", options: ["c"] }));
+
+    expect(bridge.pendingCount).toBe(2);
+    expect(vm.getState().dialogs.map((dialog) => dialog.id)).toEqual(["ui-1", "ui-2"]);
+
+    bridge.respond("ui-1", { value: "b" });
+    expect(vm.getState().dialogs.map((dialog) => dialog.id)).toEqual(["ui-2"]);
+    expect(sent).toEqual([{ id: "ui-1", response: { value: "b" } }]);
+  });
+
+  it("请求自带 timeout：在 timeout-500ms 主动取消并提示", () => {
+    const { vm, bridge, sent, fake } = setup();
+    bridge.handleRequest(request({ id: "ui-1", method: "confirm", timeout: 10_000 }));
+
+    fake.advance(9_499);
+    expect(sent).toHaveLength(0);
+
+    fake.advance(1);
+    expect(sent).toEqual([{ id: "ui-1", response: { cancelled: true } }]);
+    expect(vm.getState().dialogs).toHaveLength(0);
+    expect(vm.getState().notices.some((notice) => notice.text.includes("超时"))).toBe(true);
+  });
+
+  it("没有 timeout 时用 dialogTimeoutMs 兜底；0 表示一直等", () => {
+    const configured = setup({ dialogTimeoutMs: 3000 });
+    configured.bridge.handleRequest(request({ id: "ui-1", method: "input" }));
+    configured.fake.advance(2500);
+    expect(configured.sent[0]?.response).toEqual({ cancelled: true });
+
+    const waiting = setup({ dialogTimeoutMs: 0 });
+    waiting.bridge.handleRequest(request({ id: "ui-2", method: "input" }));
+    waiting.fake.advance(3_600_000);
+    expect(waiting.sent).toHaveLength(0);
+    expect(waiting.bridge.pendingCount).toBe(1);
+  });
+
+  it("过期回包被忽略，不会二次发送", () => {
+    const { bridge, sent, logs } = setup();
+    bridge.handleRequest(request({ id: "ui-1", method: "confirm" }));
+    bridge.respond("ui-1", { confirmed: false });
+    bridge.respond("ui-1", { confirmed: true });
+
+    expect(sent).toHaveLength(1);
+    expect(logs.some((line) => line.includes("已失效"))).toBe(true);
+  });
+
+  it("cancelAll 对全部 pending 回 cancelled（进程退出 / abort）", () => {
+    const { bridge, vm, sent } = setup();
+    bridge.handleRequest(request({ id: "ui-1", method: "confirm" }));
+    bridge.handleRequest(request({ id: "ui-2", method: "input" }));
+
+    bridge.cancelAll(true);
+
+    expect(sent.map((item) => item.response)).toEqual([{ cancelled: true }, { cancelled: true }]);
+    expect(vm.getState().dialogs).toHaveLength(0);
+    expect(vm.getState().notices.some((notice) => notice.text.includes("取消"))).toBe(true);
+  });
+
+  it("notify 同文 10s 去重，warning 映射为 warn", () => {
+    const { bridge, notified, vm } = setup();
+
+    bridge.handleRequest(request({ id: "ui-1", method: "notify", message: "same", notifyType: "warning" }));
+    bridge.handleRequest(request({ id: "ui-2", method: "notify", message: "same", notifyType: "warning" }));
+    expect(notified).toHaveLength(1);
+    expect(notified[0]?.level).toBe("warn");
+    expect(vm.getState().notices.some((notice) => notice.text === "same")).toBe(true);
+  });
+
+  it("extensionUiNotices=false 时只弹通知，不写流", () => {
+    const { bridge, notified, vm } = setup({ noticesInStream: false });
+    bridge.handleRequest(request({ id: "ui-1", method: "notify", message: "only toast" }));
+
+    expect(notified).toHaveLength(1);
+    expect(vm.getState().notices.some((notice) => notice.text === "only toast")).toBe(false);
+  });
+
+  it("setStatus 按 key 覆盖，清除单个不影响其他", () => {
+    const { bridge, vm } = setup();
+    bridge.handleRequest(request({ id: "ui-1", method: "setStatus", statusKey: "a", statusText: "A" }));
+    bridge.handleRequest(request({ id: "ui-2", method: "setStatus", statusKey: "b", statusText: "B" }));
+    expect(vm.getState().chips.map((chip) => chip.key)).toEqual(["a", "b"]);
+
+    bridge.handleRequest(request({ id: "ui-3", method: "setStatus", statusKey: "a" }));
+    expect(vm.getState().chips).toEqual([{ key: "b", text: "B" }]);
+  });
+
+  it("setWidget 支持上下两个位置并可按 key 清除", () => {
+    const { bridge, vm } = setup();
+    bridge.handleRequest(
+      request({ id: "ui-1", method: "setWidget", widgetKey: "w1", widgetLines: ["a"], widgetPlacement: "aboveEditor" }),
+    );
+    bridge.handleRequest(
+      request({ id: "ui-2", method: "setWidget", widgetKey: "w2", widgetLines: ["b"], widgetPlacement: "belowEditor" }),
+    );
+    expect(vm.getState().widgets.map((widget) => widget.placement)).toEqual(["aboveEditor", "belowEditor"]);
+
+    bridge.handleRequest(request({ id: "ui-3", method: "setWidget", widgetKey: "w1" }));
+    expect(vm.getState().widgets.map((widget) => widget.key)).toEqual(["w2"]);
+  });
+
+  it("set_editor_text 写入输入框，setTitle 只记日志", () => {
+    const setupResult = setup();
+    setupResult.bridge.handleRequest(request({ id: "ui-1", method: "set_editor_text", text: "prefilled" }));
+    expect(setupResult.getComposerText()).toBe("prefilled");
+
+    setupResult.bridge.handleRequest(request({ id: "ui-2", method: "setTitle", title: "title" }));
+    expect(setupResult.logs.some((line) => line.includes("setTitle"))).toBe(true);
+  });
+
+  it("字段不完整的阻塞请求立即回 cancelled，避免 pi 挂死", () => {
+    const { bridge, sent, vm } = setup();
+    bridge.handleRequest(request({ id: "ui-1", method: "select" }));
+
+    expect(sent).toEqual([{ id: "ui-1", response: { cancelled: true } }]);
+    expect(bridge.pendingCount).toBe(0);
+    expect(vm.getState().notices.some((notice) => notice.level === "warn")).toBe(true);
+  });
+
+  it("dispose 清空队列且不再回包", () => {
+    const { bridge, sent, vm } = setup();
+    bridge.handleRequest(request({ id: "ui-1", method: "confirm" }));
+    bridge.dispose();
+
+    expect(vm.getState().dialogs).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe("dialog 请求/响应形状", () => {
+  it("线上请求窄化成四种对话框", () => {
+    expect(toDialogRequest(request({ id: "1", method: "confirm", message: "m" }))).toMatchObject({ method: "confirm" });
+    expect(toDialogRequest(request({ id: "2", method: "select", options: ["a"] }))).toMatchObject({
+      method: "select",
+      options: ["a"],
+    });
+    expect(toDialogRequest(request({ id: "3", method: "input", placeholder: "p" }))).toMatchObject({
+      method: "input",
+      placeholder: "p",
+    });
+    expect(toDialogRequest(request({ id: "4", method: "editor", prefill: "x" }))).toMatchObject({
+      method: "editor",
+      prefill: "x",
+    });
+    expect(toDialogRequest(request({ id: "5", method: "notify" }))).toBeNull();
+  });
+
+  it("回包形状必须与 method 匹配，混用一律按取消处理", () => {
+    expect(normalizeDialogResponse("confirm", { confirmed: true })).toEqual({ confirmed: true });
+    expect(normalizeDialogResponse("select", { value: "a" })).toEqual({ value: "a" });
+    expect(normalizeDialogResponse("confirm", { value: "a" })).toEqual({ cancelled: true });
+    expect(normalizeDialogResponse("select", { confirmed: true })).toEqual({ cancelled: true });
+  });
+});

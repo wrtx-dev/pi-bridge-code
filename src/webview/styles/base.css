@@ -1,0 +1,29 @@
+/* 只放最小全局重置；所有具体样式用 CSS Modules + --vscode-* 变量。 */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--vscode-sideBar-background);
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size, 13px);
+  overflow: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button {
+  font-family: inherit;
+}
+
+/* 数字统一等宽，避免流式刷新时宽度跳动（status-surfaces.md §4）。 */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}

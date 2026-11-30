@@ -1,0 +1,410 @@
+/**
+ * 会话生命周期：spawn → 握手 → 能力探测 → 事件流转 → 崩溃重启。
+ *
+ * 每个会话一个进程（决策 D1）；切换会话由宿主重建本类实例，绝不复用进程承载不同会话。
+ * 这里只依赖 VM 与端口回调，不 import vscode，便于用内存通道做集成测试。
+ */
+import { t } from "../../shared/i18n";
+import type { DialogResponse, Locale, Notice } from "../../shared/protocol";
+import { systemClock, type ClockPort } from "../ports/clock";
+import { RpcClient } from "../rpc/client";
+import { CommandRejected, ProtocolError, TimeoutError } from "../rpc/errors";
+import type { PiMessage } from "../rpc/records";
+import { PiSupervisor } from "../rpc/supervisor";
+import { DialogBridge, type DialogBridgePorts } from "./dialog-bridge";
+import { toModelInfo, toSessionStats, toStateThinkingLevel } from "./model";
+import type { SessionViewModel } from "./session-view-model";
+
+/** 重启退避阶梯（architecture.md §3.3）：3 次后停止自动重启，交给用户。 */
+const RESTART_DELAYS_MS = [500, 2000, 5000];
+
+/** `get_session_stats` 的最短间隔（status-surfaces.md §3）。 */
+const STATS_MIN_INTERVAL_MS = 2000;
+
+export interface SessionDeps {
+  vm: SessionViewModel;
+  executable: string;
+  cwd: string;
+  args: string[];
+  /** 当前界面语言（getter：设置变更后无需重建会话）。 */
+  getLocale: () => Locale;
+  /** 扩展自己的诊断日志。 */
+  log: (line: string) => void;
+  /** pi 的 stderr（独立通道）。 */
+  logPi: (chunk: string) => void;
+  notify: (level: Notice["level"], text: string) => void;
+  onComposerText: (text: string) => void;
+  /** 取客户端对话框超时（getter：C 层设置改完立即生效）。 */
+  getDialogTimeoutMs: () => number;
+  /** 是否把 `notify` 写入会话流（getter）。 */
+  getNoticesInStream: () => boolean;
+  clock?: ClockPort;
+}
+
+/** 把任意异常转成可展示的一行文本（不吞掉类型信息）。 */
+function errorText(error: unknown): string {
+  if (error instanceof CommandRejected) return `${error.command}: ${error.message}`;
+  if (error instanceof TimeoutError) return error.message;
+  if (error instanceof ProtocolError) return `协议错误: ${error.message}`;
+  return error instanceof Error ? error.message : String(error);
+}
+
+export class PiSession {
+  private supervisor: PiSupervisor | null = null;
+  private client: RpcClient | null = null;
+  private dialogs: DialogBridge | null = null;
+  private readonly clock: ClockPort;
+  private disposed = false;
+  /** 主动关停期间忽略通道的 close 事件，避免"重启"触发第二次重启。 */
+  private tearingDown = false;
+  private restartAttempts = 0;
+  private restartTimer: unknown | null = null;
+  private statsTimer: unknown | null = null;
+  private lastStatsAt = 0;
+  private lastCloseReason = "";
+
+  constructor(private readonly deps: SessionDeps) {
+    this.clock = deps.clock ?? systemClock;
+  }
+
+  /** 当前 pid（状态栏 / 诊断用）。 */
+  get pid(): number | null {
+    return this.supervisor?.pid ?? null;
+  }
+
+  get isRunning(): boolean {
+    return this.client !== null;
+  }
+
+  /**
+   * 启动（或重启）会话进程。
+   *
+   * @returns 握手是否成功；失败时 VM 已经是 `crashed` 或 `missing`，由 UI 呈现
+   */
+  async start(): Promise<boolean> {
+    if (this.disposed) return false;
+    this.tearingDown = false;
+    this.clearRestartTimer();
+    this.deps.vm.setConnection("starting");
+    this.deps.vm.setGuide(null);
+
+    this.supervisor = new PiSupervisor({
+      executable: this.deps.executable,
+      args: this.deps.args,
+      cwd: this.deps.cwd,
+      onStderr: this.deps.logPi,
+    });
+
+    let channel;
+    try {
+      channel = this.supervisor.start();
+    } catch (error) {
+      this.deps.log(`[spawn] 失败: ${errorText(error)}`);
+      this.failStart("handshake-failed", errorText(error));
+      return false;
+    }
+
+    this.deps.vm.setProcess({
+      pid: this.supervisor.pid,
+      restarts: this.restartAttempts,
+      executable: this.deps.executable,
+    });
+
+    const client = new RpcClient(channel, {
+      clock: this.clock,
+      onInternalError: (error) => {
+        this.deps.log(`[rpc] ${errorText(error)}`);
+        // 解析失步是唯一会写进流里的协议级错误，其余只进日志。
+        if (error instanceof ProtocolError) this.deps.vm.addNotice("warn", errorText(error));
+      },
+    });
+    this.client = client;
+
+    client.onEvent((event) => {
+      this.deps.vm.applyEvent(event);
+      if (event.type === "agent_settled") {
+        // 不强制：运行中最多 2s 一次，强制会突破 0.5 次/秒的预算（performance.md §1.6）。
+        void this.refreshStats();
+        void this.refreshState();
+      }
+      if (event.type === "unknown") {
+        this.deps.log(`[rpc] 未识别事件: ${JSON.stringify(event.raw).slice(0, 500)}`);
+      }
+    });
+    client.onUiRequest((request) => this.dialogs?.handleRequest(request));
+    client.onClose((reason) => this.handleClose(reason));
+
+    this.dialogs = new DialogBridge(this.deps.vm, this.dialogPorts());
+
+    try {
+      await this.handshake(client);
+    } catch (error) {
+      const message = errorText(error);
+      this.deps.log(`[handshake] 失败: ${message}`);
+      const missing = /ENOENT|not found/i.test(message) || /ENOENT/i.test(this.lastCloseReason);
+      this.failStart(missing ? "pi-missing" : "handshake-failed", message);
+      return false;
+    }
+
+    if (this.disposed) return false;
+    // 握手成功说明进程是健康的，重置退避计数（否则偶发崩溃会累积到上限）。
+    this.restartAttempts = 0;
+    this.deps.vm.setConnection("ready");
+    await this.probeCapabilities(client);
+    await this.replayMessages(client);
+    await this.refreshStats(true);
+    this.deps.log(`[session] ready pid=${String(this.supervisor.pid)}`);
+    return true;
+  }
+
+  /** 发送 prompt；运行中的排队行为由 pi 侧决定（M1 只发普通 prompt）。 */
+  async prompt(text: string): Promise<void> {
+    const message = text.trim();
+    if (!message) return;
+    const client = this.client;
+    if (!client) {
+      this.deps.vm.addNotice("error", t(this.deps.getLocale(), "composer.disabled.crashed"));
+      return;
+    }
+    try {
+      await client.prompt(message);
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /**
+   * 中止：先 `clear_queue` 把队列文本还给输入框，再 `abort`（铁律 5 的 UI 侧配套）。
+   * 挂起的扩展交互一律取消，避免 pi 在等待用户时被 abort 后仍留半截 UI。
+   */
+  async abort(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    this.dialogs?.cancelAll(true);
+    try {
+      const cleared = await client.clearQueue();
+      const text = [...cleared.steering, ...cleared.followUp].join("\n\n");
+      if (text) this.deps.onComposerText(text);
+    } catch (error) {
+      this.deps.log(`[abort] clear_queue 失败: ${errorText(error)}`);
+    }
+    try {
+      await client.abort();
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+    }
+  }
+
+  /** 回应扩展交互；非阻塞/过期请求由桥内部忽略。 */
+  respondDialog(id: string, response: DialogResponse): void {
+    this.dialogs?.respond(id, response);
+  }
+
+  /** 取消扩展交互（面板关闭 / Esc）。 */
+  cancelDialog(id: string): void {
+    this.dialogs?.cancel(id);
+  }
+
+  /** 手动重启：清空重启计数，重新握手。 */
+  async restart(): Promise<void> {
+    this.restartAttempts = 0;
+    await this.teardownProcess();
+    await this.start();
+  }
+
+  /** 读取状态（握手、agent_settled、切换后）。 */
+  async refreshState(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      const state = await client.getState();
+      this.applyState(state);
+    } catch (error) {
+      this.deps.log(`[get_state] 失败: ${errorText(error)}`);
+    }
+  }
+
+  /**
+   * 刷新统计：`agent_settled` 后立即，运行中最多 2s 一次。
+   * 由 session 统一节流，组件不得自己调用（status-surfaces.md §3）。
+   */
+  async refreshStats(force = false): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+
+    const now = this.clock.now();
+    const elapsed = now - this.lastStatsAt;
+    if (!force && elapsed < STATS_MIN_INTERVAL_MS) {
+      this.scheduleStats(STATS_MIN_INTERVAL_MS - elapsed);
+      return;
+    }
+    this.lastStatsAt = now;
+    try {
+      const stats = await client.getSessionStats();
+      this.deps.vm.setStats(toSessionStats(stats));
+    } catch (error) {
+      this.deps.log(`[get_session_stats] 失败: ${errorText(error)}`);
+    }
+  }
+
+  /** 释放：清定时器 → 拒绝挂起命令 → 优雅关停子进程。可重入。 */
+  async dispose(): Promise<void> {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.clearRestartTimer();
+    if (this.statsTimer !== null) {
+      this.clock.clearTimeout(this.statsTimer);
+      this.statsTimer = null;
+    }
+    this.dialogs?.dispose();
+    this.dialogs = null;
+    await this.teardownProcess();
+  }
+
+  // ---- 内部 ----
+
+  private dialogPorts(): DialogBridgePorts {
+    return {
+      clock: this.clock,
+      getLocale: this.deps.getLocale,
+      sendResponse: (id, response) => this.client?.respondUi(id, response),
+      notify: (level, text) => this.deps.notify(level, text),
+      appendNotice: (level, text) => this.deps.vm.addNotice(level, text),
+      setComposerText: (text) => this.deps.onComposerText(text),
+      log: (line) => this.deps.log(line),
+      dialogTimeoutMs: this.deps.getDialogTimeoutMs(),
+      noticesInStream: this.deps.getNoticesInStream(),
+    };
+  }
+
+  /** 握手：`get_state` 探活并写入会话身份、模型、thinking（architecture.md §3.3）。 */
+  private async handshake(client: RpcClient): Promise<void> {
+    const state = await client.getState();
+    this.applyState(state);
+  }
+
+  /** 应用 `get_state`：身份 / 模型 / thinking / 运行态。 */
+  private applyState(state: Awaited<ReturnType<RpcClient["getState"]>>): void {
+    const vm = this.deps.vm;
+    vm.setIdentity({
+      sessionId: typeof state.sessionId === "string" ? state.sessionId : null,
+      sessionFile: typeof state.sessionFile === "string" ? state.sessionFile : null,
+      name: typeof state.sessionName === "string" ? state.sessionName : null,
+    });
+    vm.setModel(toModelInfo(state.model));
+    vm.setThinking(
+      toStateThinkingLevel(state.thinkingLevel),
+      vm.getState().thinking.available,
+    );
+    vm.setStreaming(state.isStreaming === true);
+  }
+
+  /** 能力探测：四个命令并发，任一失败只禁用对应控件（rpc-adapter.md §9）。 */
+  private async probeCapabilities(client: RpcClient): Promise<void> {
+    const [models, levels, commands] = await Promise.allSettled([
+      client.getAvailableModels(),
+      client.getAvailableThinkingLevels(),
+      client.getCommands(),
+    ]);
+
+    const modelList = models.status === "fulfilled" ? models.value : [];
+    const levelList = levels.status === "fulfilled" ? levels.value : [];
+    const commandList = commands.status === "fulfilled" ? commands.value : [];
+
+    for (const result of [models, levels, commands]) {
+      if (result.status === "rejected") this.deps.log(`[capabilities] ${errorText(result.reason)}`);
+    }
+
+    this.deps.vm.setCapabilities({
+      models: modelList.length > 0,
+      thinking: levelList.length > 1,
+      commands: commandList.length,
+    });
+    this.deps.vm.setThinking(this.deps.vm.getState().thinking.current, levelList);
+  }
+
+  /** 历史回放：用 `get_messages` 重建消息树（不重跑模型）。 */
+  private async replayMessages(client: RpcClient): Promise<void> {
+    try {
+      const messages: PiMessage[] = await client.getMessages();
+      if (messages.length > 0) this.deps.vm.seedMessages(messages);
+    } catch (error) {
+      this.deps.log(`[get_messages] 失败: ${errorText(error)}`);
+    }
+  }
+
+  /** 进程意外退出：取消交互、标记崩溃、按阶梯自动重启。 */
+  private handleClose(reason: string): void {
+    this.lastCloseReason = reason;
+    if (this.disposed || this.tearingDown) return;
+    this.deps.log(`[session] ${reason}`);
+    this.dialogs?.cancelAll(true);
+    this.dialogs = null;
+    this.client?.dispose(reason);
+    this.client = null;
+    this.deps.vm.setConnection("crashed");
+    this.deps.vm.setProcess({ pid: null, restarts: this.restartAttempts, executable: null });
+    this.scheduleRestart(reason);
+  }
+
+  /** 按 500/2000/5000ms 退避重启；超过 3 次停止并提示手动重启。 */
+  private scheduleRestart(reason: string): void {
+    if (this.restartAttempts >= RESTART_DELAYS_MS.length) {
+      this.deps.vm.addNotice("error", `${reason} — 已停止自动重启，请手动重启 pi`);
+      return;
+    }
+    const delay = RESTART_DELAYS_MS[this.restartAttempts] ?? 5000;
+    this.restartAttempts += 1;
+    this.deps.vm.addNotice("warn", `上次运行被中断（${reason}），正在重启…`);
+    this.restartTimer = this.clock.setTimeout(() => {
+      this.restartTimer = null;
+      void this.teardownProcess().then(() => this.start());
+    }, delay);
+  }
+
+  /** 关停当前进程并清空句柄；不改变 disposed 标记（供重启复用）。 */
+  private async teardownProcess(): Promise<void> {
+    this.tearingDown = true;
+    this.clearRestartTimer();
+    this.dialogs?.dispose();
+    this.dialogs = null;
+    this.client?.dispose("session restart");
+    this.client = null;
+    await this.supervisor?.stop();
+    this.supervisor = null;
+  }
+
+  /** 启动阶段的失败：区分"没装 pi"与"握手失败"，并清掉半启动的进程。 */
+  private failStart(reason: "pi-missing" | "handshake-failed", detail: string): void {
+    this.tearingDown = true;
+    this.client?.dispose("start failed");
+    this.client = null;
+    this.dialogs?.dispose();
+    this.dialogs = null;
+    void this.supervisor?.stop();
+    this.supervisor = null;
+
+    this.deps.vm.setConnection(reason === "pi-missing" ? "missing" : "crashed");
+    this.deps.vm.setGuide({
+      reason,
+      detail,
+      installCommand: "npm i -g @earendil-works/pi-coding-agent",
+    });
+  }
+
+  /** 尾随节流：运行中每 2s 最多刷新一次统计。 */
+  private scheduleStats(delayMs: number): void {
+    if (this.statsTimer !== null) return;
+    this.statsTimer = this.clock.setTimeout(() => {
+      this.statsTimer = null;
+      void this.refreshStats(true);
+    }, delayMs);
+  }
+
+  private clearRestartTimer(): void {
+    if (this.restartTimer !== null) {
+      this.clock.clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+  }
+}

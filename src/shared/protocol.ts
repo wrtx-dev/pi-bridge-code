@@ -1,0 +1,196 @@
+/**
+ * 扩展与 webview 之间的唯一通信契约。
+ *
+ * 两侧都只依赖这里的 discriminated union：extension host 不碰 DOM，
+ * webview 不接触 pi 的协议记录（docs/architecture.md §1、§4）。
+ * 修改任何字段都要同步 `docs/ui-and-state.md §3`。
+ */
+
+/** 界面语言。`auto` 只在宿主侧解析，进入 VM 时一定是具体值。 */
+export type Locale = "en" | "zh-CN";
+
+/** pi 的 thinking 等级（docs/rpc-commands.md「Thinking」）。 */
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+
+/** 运行态：`waiting-user` 由对话框队列派生，不能显示成"运行中"（rpc-adapter.md §6）。 */
+export type RunState = "idle" | "running" | "waiting-user" | "aborted";
+
+/** 与 pi 进程的连接状态；`missing` 走引导页。 */
+export type ConnectionState = "starting" | "ready" | "crashed" | "missing";
+
+/** 模型信息，只保留 UI 需要的字段（完整对象留在宿主侧）。 */
+export interface ModelInfo {
+  id: string;
+  name: string;
+  provider: string;
+  contextWindow: number;
+  maxTokens: number;
+  reasoning: boolean;
+  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+}
+
+export interface UsageSummary {
+  input: number;
+  output: number;
+  total: number;
+  cost: number;
+}
+
+/** 助手消息的流式内容块；`done` 为 false 表示仍在增长。 */
+export type Block =
+  | { kind: "text"; text: string; done: boolean }
+  | { kind: "thinking"; text: string; done: boolean; redacted?: boolean }
+  | { kind: "toolcall"; toolCallId: string; name: string; argsJson: string; done: boolean };
+
+/** 消息树节点（docs/ui-and-state.md §3.1）。 */
+export type MessageNode =
+  | { kind: "user"; id: string; text: string; ts: number }
+  | {
+      kind: "assistant";
+      id: string;
+      blocks: Block[];
+      streaming: boolean;
+      stopReason?: string;
+      errorMessage?: string;
+      usage?: UsageSummary;
+      ts: number;
+    }
+  | {
+      kind: "tool";
+      id: string;
+      toolCallId: string;
+      toolName: string;
+      args: Record<string, unknown>;
+      status: "pending" | "running" | "ok" | "error";
+      output?: string;
+      outputTruncated?: boolean;
+      isError?: boolean;
+      durationMs?: number;
+      ts: number;
+    }
+  | { kind: "divider"; id: string; variant: "compaction" | "aborted" | "branch"; detail?: string }
+  | { kind: "error"; id: string; text: string };
+
+/** 消息流的增量补丁：只发变化的后缀，绝不重发整份 transcript（performance.md §1.6）。 */
+export type TranscriptOp =
+  | { kind: "upsert"; index: number; node: MessageNode }
+  | { kind: "reset"; nodes: MessageNode[] };
+
+/** 扩展交互（docs/rpc-adapter.md §5.3）：M1 全部方法都有归属形态。 */
+export type DialogRequest =
+  | { id: string; method: "confirm"; title: string; message?: string; timeout?: number }
+  | { id: string; method: "select"; title: string; options: string[]; timeout?: number }
+  | { id: string; method: "input"; title: string; placeholder?: string; timeout?: number }
+  | { id: string; method: "editor"; title: string; prefill?: string; timeout?: number };
+
+/** 对阻塞式交互的回应；`cancelled` 不能与 `confirmed:false` 混用（§5.6）。 */
+export type DialogResponse = { value: string } | { confirmed: boolean } | { cancelled: true };
+
+export interface StatusChip {
+  key: string;
+  text: string;
+}
+
+export interface WidgetState {
+  key: string;
+  placement: "aboveEditor" | "belowEditor";
+  lines: string[];
+}
+
+export interface Notice {
+  id: string;
+  level: "info" | "warn" | "error";
+  text: string;
+  ts: number;
+}
+
+export interface SessionStats {
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
+  cost: number;
+  /** 压缩后 `tokens` / `percent` 可能为 null，UI 必须显示 `—` 而不是 0%（status-surfaces.md §2 #10）。 */
+  context: { tokens: number | null; contextWindow: number; percent: number | null } | null;
+  toolCalls?: number;
+}
+
+export interface Capabilities {
+  models: boolean;
+  thinking: boolean;
+  commands: number;
+}
+
+export interface ProcessInfo {
+  pid: number | null;
+  restarts: number;
+  executable: string | null;
+}
+
+/** pi 未安装 / 握手失败时的引导页数据。 */
+export interface GuideInfo {
+  reason: "pi-missing" | "handshake-failed" | "no-workspace";
+  detail?: string;
+  installCommand: string;
+}
+
+/** 客户端设置（C 层，立即生效；不发给 pi）。 */
+export interface ClientSettings {
+  showThinking: boolean;
+  maxToolOutputLines: number;
+}
+
+/** 宿主侧持有的完整界面状态（不含 transcript，transcript 单独走增量补丁）。 */
+export interface ChatState {
+  locale: Locale;
+  connection: ConnectionState;
+  guide: GuideInfo | null;
+  identity: { sessionId: string | null; sessionFile: string | null; name: string | null };
+  model: ModelInfo | null;
+  thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
+  run: RunState;
+  queue: { steering: string[]; followUp: string[] };
+  stats: SessionStats | null;
+  dialogs: DialogRequest[];
+  chips: StatusChip[];
+  widgets: WidgetState[];
+  notices: Notice[];
+  capabilities: Capabilities;
+  process: ProcessInfo;
+  settings: ClientSettings;
+}
+
+/** 宿主 → webview。`state` 很小（不含 transcript），可以整份同步。 */
+export type HostToWebview =
+  | { kind: "state"; state: ChatState }
+  | { kind: "transcript"; ops: TranscriptOp[] }
+  | { kind: "composer/text"; text: string }
+  | { kind: "composer/focus" };
+
+/** webview → 宿主。webview 只发意图，不自己改业务状态。 */
+export type WebviewToHost =
+  | { kind: "webview/ready" }
+  | { kind: "prompt"; text: string }
+  | { kind: "abort" }
+  | { kind: "dialog/respond"; id: string; response: DialogResponse }
+  | { kind: "dialog/dismiss"; id: string }
+  | { kind: "action"; action: "detect" | "new-session" | "restart" | "open-output" | "open-settings" };
+
+/** 初始 VM。宿主与 webview 共用，保证首帧不出现 `undefined`。 */
+export function createInitialChatState(locale: Locale): ChatState {
+  return {
+    locale,
+    connection: "starting",
+    guide: null,
+    identity: { sessionId: null, sessionFile: null, name: null },
+    model: null,
+    thinking: { current: null, available: [] },
+    run: "idle",
+    queue: { steering: [], followUp: [] },
+    stats: null,
+    dialogs: [],
+    chips: [],
+    widgets: [],
+    notices: [],
+    capabilities: { models: false, thinking: false, commands: 0 },
+    process: { pid: null, restarts: 0, executable: null },
+    settings: { showThinking: true, maxToolOutputLines: 8 },
+  };
+}

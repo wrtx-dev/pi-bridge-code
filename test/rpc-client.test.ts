@@ -1,0 +1,221 @@
+import { describe, expect, it, vi } from "vitest";
+import { CommandRejected, TimeoutError, TransportError } from "../src/extension/rpc/errors";
+import { RpcClient, type RpcChannel } from "../src/extension/rpc/client";
+import type { ClockPort } from "../src/extension/ports/clock";
+
+/** 内存通道：把写出的行记下来，把测试喂入的记录按 LF 分发给客户端。 */
+function createMemoryChannel(): {
+  channel: RpcChannel;
+  writes: string[];
+  feed: (record: unknown) => void;
+  close: (reason: string) => void;
+} {
+  const dataListeners = new Set<(chunk: Uint8Array | string) => void>();
+  const closeListeners = new Set<(reason: string) => void>();
+  const writes: string[] = [];
+
+  return {
+    channel: {
+      async write(line) {
+        writes.push(line);
+      },
+      onData(listener) {
+        dataListeners.add(listener);
+        return () => dataListeners.delete(listener);
+      },
+      onClose(listener) {
+        closeListeners.add(listener);
+        return () => closeListeners.delete(listener);
+      },
+    },
+    writes,
+    feed(record) {
+      for (const listener of dataListeners) listener(`${JSON.stringify(record)}\n`);
+    },
+    close(reason) {
+      for (const listener of closeListeners) listener(reason);
+    },
+  };
+}
+
+/** 假时钟：让 10s 超时在单测里立即发生。 */
+function createFakeClock(): { clock: ClockPort; advance: (ms: number) => void } {
+  let now = 0;
+  let nextId = 1;
+  const timers = new Map<number, { at: number; callback: () => void }>();
+
+  return {
+    clock: {
+      now: () => now,
+      setTimeout(callback, ms) {
+        const id = nextId++;
+        timers.set(id, { at: now + ms, callback });
+        return id;
+      },
+      clearTimeout(handle) {
+        timers.delete(handle as number);
+      },
+    },
+    advance(ms) {
+      now += ms;
+      for (const [id, timer] of [...timers]) {
+        if (timer.at <= now) {
+          timers.delete(id);
+          timer.callback();
+        }
+      }
+    },
+  };
+}
+
+describe("RpcClient", () => {
+  it("按 id 关联响应，不依赖顺序", async () => {
+    const { channel, feed, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+
+    const statePromise = client.getState();
+    const modelsPromise = client.getAvailableModels();
+
+    // 两条命令各自带唯一 id（铁律 4）。
+    const commands = writes.map((line) => JSON.parse(line) as { id: string; type: string });
+    expect(commands).toHaveLength(2);
+    expect(new Set(commands.map((command) => command.id)).size).toBe(2);
+
+    const modelsId = commands.find((command) => command.type === "get_available_models")?.id;
+    const stateId = commands.find((command) => command.type === "get_state")?.id;
+
+    // 故意反序回包。
+    feed({ id: modelsId, type: "response", command: "get_available_models", success: true, data: { models: [] } });
+    feed({
+      id: stateId,
+      type: "response",
+      command: "get_state",
+      success: true,
+      data: { sessionId: "s1", isStreaming: false, thinkingLevel: "high" },
+    });
+
+    await expect(statePromise).resolves.toMatchObject({ sessionId: "s1" });
+    await expect(modelsPromise).resolves.toEqual([]);
+    expect(client.pendingCount).toBe(0);
+  });
+
+  it("success:false 映射成 CommandRejected 并带命令名", async () => {
+    const { channel, feed, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+
+    const promise = client.request("set_model", { provider: "x", modelId: "y" });
+    const id = (JSON.parse(writes[0] ?? "{}") as { id?: string }).id;
+    feed({ id, type: "response", command: "set_model", success: false, error: "Model not found" });
+
+    await expect(promise).rejects.toBeInstanceOf(CommandRejected);
+    await expect(promise).rejects.toThrow("Model not found");
+  });
+
+  it("读命令 10s 超时，超时后不再挂起", async () => {
+    const fake = createFakeClock();
+    const { channel } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: fake.clock });
+
+    const promise = client.getState();
+    fake.advance(9_999);
+    expect(client.pendingCount).toBe(1);
+    fake.advance(1);
+
+    await expect(promise).rejects.toBeInstanceOf(TimeoutError);
+    expect(client.pendingCount).toBe(0);
+  });
+
+  it("prompt 不设超时（由事件流判断结束）", async () => {
+    const fake = createFakeClock();
+    const { channel, feed, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: fake.clock });
+
+    const promise = client.prompt("hello");
+    fake.advance(600_000);
+    expect(client.pendingCount).toBe(1);
+
+    const id = (JSON.parse(writes[0] ?? "{}") as { id?: string }).id;
+    feed({ id, type: "response", command: "prompt", success: true, data: { disposition: "started" } });
+
+    await expect(promise).resolves.toEqual({ disposition: "started" });
+  });
+
+  it("扩展 UI 请求单独回调，并可按 id 回包", async () => {
+    const { channel, feed, writes } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+    const received: string[] = [];
+    client.onUiRequest((request) => received.push(request.id));
+
+    feed({ type: "extension_ui_request", id: "ui-1", method: "confirm", title: "Continue?", message: "sure" });
+    expect(received).toEqual(["ui-1"]);
+
+    client.respondUi("ui-1", { confirmed: true });
+    expect(JSON.parse(writes[0] ?? "{}")).toEqual({
+      type: "extension_ui_response",
+      id: "ui-1",
+      confirmed: true,
+    });
+  });
+
+  it("会话事件归一化后分发，未知类型不抛错", async () => {
+    const { channel, feed } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+    const types: string[] = [];
+    client.onEvent((event) => types.push(event.type));
+
+    feed({ type: "agent_start" });
+    feed({ type: "totally_unknown_event", payload: 1 });
+    feed({ type: "agent_settled", aborted: true });
+
+    expect(types).toEqual(["agent_start", "unknown", "agent_settled"]);
+  });
+
+  it("孤儿响应与 parse 失败走 onInternalError，不影响其他命令", async () => {
+    const { channel, feed, writes } = createMemoryChannel();
+    const errors: string[] = [];
+    const client = new RpcClient(channel, {
+      clock: createFakeClock().clock,
+      onInternalError: (error) => errors.push(error.message),
+    });
+
+    feed({ type: "response", command: "parse", success: false, error: "Failed to parse command" });
+    feed({ id: "req-999", type: "response", command: "get_state", success: true, data: {} });
+
+    const promise = client.getState();
+    const id = (JSON.parse(writes[0] ?? "{}") as { id?: string }).id;
+    feed({ id, type: "response", command: "get_state", success: true, data: { sessionId: "ok" } });
+
+    await expect(promise).resolves.toMatchObject({ sessionId: "ok" });
+    expect(errors.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("通道关闭时拒绝所有挂起命令", async () => {
+    const { channel, close } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+
+    const promise = client.getState();
+    close("pi 进程退出");
+
+    await expect(promise).rejects.toBeInstanceOf(TransportError);
+    expect(client.pendingCount).toBe(0);
+  });
+
+  it("dispose 可重入，且之后不再发命令", async () => {
+    const { channel } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+
+    client.dispose();
+    client.dispose();
+
+    await expect(client.request("get_state")).rejects.toBeInstanceOf(TransportError);
+  });
+
+  it("写入失败映射成 TransportError", async () => {
+    const { channel } = createMemoryChannel();
+    const failing = { ...channel, write: vi.fn().mockRejectedValue(new Error("EPIPE")) };
+    const client = new RpcClient(failing, { clock: createFakeClock().clock });
+
+    await expect(client.getState()).rejects.toBeInstanceOf(TransportError);
+    expect(client.pendingCount).toBe(0);
+  });
+});

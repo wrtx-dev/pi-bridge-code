@@ -79,7 +79,7 @@ React 组件同样适用：组件顶部写清「渲染什么 + 数据来源 + �
 | `assets/icon-*.png` | `scripts/render-icons.sh` | 由 `assets/icon.svg` 派生 |
 | `docs/prototypes/*.svg` | `docs/prototypes/generate.py` | 位置契约原型 |
 
-- 三份 TS 配置：`tsconfig.extension.json`、`tsconfig.webview.json`、`tsconfig.json`（引用两者）。
+- 四份 TS 配置：`tsconfig.extension.json`、`tsconfig.webview.json`、`tsconfig.json`（引用两者）、`tsconfig.test.json`（测试专用，含 DOM 与 Node 两种 lib，不参与构建）。
 - 体积预算：`dist/extension.js` ≤ 1.5MB；webview gzip ≤ 400KB；新增运行时依赖按 `AGENTS.md §5` 的依赖白名单审批。
 - sourcemap 只在 `--watch` 与预发布包中生成。
 
