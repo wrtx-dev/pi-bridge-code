@@ -1,0 +1,158 @@
+# 设置项映射
+
+> 决策 D8：设置分三层。**RPC 协议本身不提供“推送任意配置”的命令**，所以“支持所有设置项”必须诚实地拆成三种生效方式，而不是假装都能在面板里实时生效。另有一类 `C` 不属于这三层：它根本不发给 pi。
+
+| 层 | 生效方式 | 存储 | 例子 |
+| --- | --- | --- | --- |
+| **L1 运行时** | RPC 命令，立即生效 | `workspaceState`（按会话） | `set_model`、`set_thinking_level`、`set_steering_mode` |
+| **L2 启动参数** | 重建 pi 进程时作为 CLI 参数 | `settings.json`（VS Code） | `--model`、`--tools`、`--session-dir`、`--agent-dir` |
+| **L3 配置文件** | 只有 pi 自己读，本扩展只读展示 + 跳转 | pi 的 `~/.pi/agent/settings.json` / `.pi/settings.json` | `compaction.reserveTokens`、`retry.maxRetries`、`packages` |
+| **C 客户端** | 立即生效，与 pi 无关 | `settings.json`（VS Code） | 审批策略、快捷键、保护路径、语言 |
+
+L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即重启」按钮；不允许静默重启（会打断正在跑的任务）。
+
+---
+
+## 1. L1 运行时设置（RPC 命令，面板内切换即刻生效）
+
+| 面板项 | 默认 | RPC 命令 | 说明 |
+| --- | --- | --- | --- |
+| 模型 | 跟随 pi | `set_model {provider, modelId}` | 列表来自 `get_available_models`；空列表时禁用并提示认证 |
+| 推理等级 | 跟随 pi | `set_thinking_level {level}` | 选项来自 `get_available_thinking_levels`；`["off"]` 时禁用 |
+| Steering 模式 | `one-at-a-time` | `set_steering_mode {mode}` | `all` / `one-at-a-time` |
+| Follow-up 模式 | `one-at-a-time` | `set_follow_up_mode {mode}` | 同上 |
+| 自动压缩 | `true` | `set_auto_compaction {enabled}` | 与 pi 的 `compaction.enabled` 语义一致；面板切换只影响当前会话，长期默认需写 L3 |
+| 自动重试 | `true` | `set_auto_retry {enabled}` | 与 `retry.enabled` 对应；L1 只影响当前会话 |
+
+这 6 项在会话内切换不重启进程。会话切换后从新进程的 `get_state` 重新同步（不保留旧值，避免“面板显示 A、实际 B”）。
+
+> 设置面板里这 6 项标记为 **L1**。其中“模型”与“thinking”同时在侧边栏头部出现，两处必须双向同步。
+
+---
+
+## 2. L2 启动参数设置（VS Code `settings.json`，改后需重启进程）
+
+### 2.1 运行
+
+| 键 | 类型 / 默认 | 映射 | 说明 |
+| --- | --- | --- | --- |
+| `piBridge.executablePath` | `string` / `""` | spawn 路径 | 留空 → 依次探测 `PI_BIN` 环境变量、`PATH` 中的 `pi`、`~/.pi/agent/bin/pi`；全部失败显示引导页 |
+| `piBridge.extraArgs` | `string[]` / `[]` | 追加到 argv | 逃生舱，例如 `["--no-mcp"]`；面板里标注“高级” |
+| `piBridge.agentDir` | `string` / `""` | `--agent-dir` | 隔离 profile 用 |
+| `piBridge.maxIdleProcesses` | `number` / `2` | supervisor | 后台会话进程上限（LRU） |
+| `piBridge.idleTimeoutMs` | `number` / `600000` | supervisor | 空闲进程回收阈值 |
+| `piBridge.sessionPersistence` | `boolean` / `true` | `false` → `--no-session` | 关闭后不落盘，面板顶部显示“临时会话” |
+
+### 2.2 模型启动默认值
+
+| 键 | 类型 / 默认 | 映射 |
+| --- | --- | --- |
+| `piBridge.provider` | `string` / `""` | `--provider`（与 model 同时给才有效） |
+| `piBridge.model` | `string` / `""` | `--model`（支持 `provider/id` 与 `:thinking` 后缀） |
+| `piBridge.thinkingLevel` | `enum` / `""` | `--thinking`（`off|minimal|low|medium|high|xhigh|max`） |
+| `piBridge.enabledModels` | `string[]` / `[]` | `--models`（逗号拼接；空则用 pi 默认） |
+
+### 2.3 工具
+
+| 键 | 类型 / 默认 | 映射 | 说明 |
+| --- | --- | --- | --- |
+| `piBridge.defaultTools` | `string[]` / `["read","bash","edit","write"]` | `--tools` | 支持 `+name` / `-name` 语法；面板用复选框生成朴素列表，高级语法走文本输入 |
+
+### 2.4 会话存储
+
+| 键 | 类型 / 默认 | 映射 |
+| --- | --- | --- |
+| `piBridge.sessionDir` | `string` / `""` | `--session-dir`（空则用 pi 的 `sessionDir` 设置） |
+
+---
+
+## 3. C 客户端设置（与 pi 无关，立即生效）
+
+这些项不进 RPC、不进启动参数，改完立刻作用于扩展自己的行为。面板里标记为 **C**。
+
+| 键 | 类型 / 默认 | 说明 |
+| --- | --- | --- |
+| `piBridge.editApproval` | `"preview" \| "auto" \| "perTool"` / `"preview"` | 写入审批策略；`preview` = guard 阻塞 + diff 审批；`auto` = 直接写 + 只读 diff + git 撤销；`perTool` = 逐次 confirm 不看 diff |
+| `piBridge.bashApproval` | `"deny-dangerous" \| "confirm" \| "auto"` / `"deny-dangerous"` | 危险命令硬拦截 / 全部确认 / 全放行 |
+| `piBridge.protectedGlobs` | `string[]` / 见下 | 默认 `[".git/**","node_modules/**",".env*","**/*.pem","**/*.key","**/.ssh/**"]` |
+| `piBridge.bashDenyPatterns` | `string[]` / 见下 | 默认 `["rm -rf /","sudo ","git reset --hard","git clean -fdx","curl .*\\| *sh","chmod -R 777"]` |
+| `piBridge.allowUnsafe` | `boolean` / `false` | 关闭全部硬拦截；开启时 UI 常驻红色告警 |
+| `piBridge.showThinking` | `boolean` / `true` | 是否展示思考块（对应 pi 的 `hideThinkingBlock` 的**客户端**等价物，不写 pi 配置） |
+| `piBridge.maxToolOutputLines` | `number` / `8` | 工具卡片默认折叠行数 |
+| `piBridge.maxSelectionLines` | `number` / `400` | 选区引用行数上限，超出截断并提示 |
+| `piBridge.streamingDefault` | `"steer" \| "followUp"` / `"steer"` | 运行中按 Enter 的默认行为 |
+| `piBridge.sendKey` | `"enter" \| "mod+enter"` / `"enter"` | 发送快捷键 |
+| `piBridge.language` | `"auto" \| "zh-CN" \| "en"` / `"auto"` | `auto` 跟随 VS Code 语言 |
+| `piBridge.notifyOnComplete` | `"never" \| "unfocused" \| "always"` / `"unfocused"` | 完成通知策略 |
+| `piBridge.autoOpenDiffPanel` | `boolean` / `true` | 首个待审批提案到达时自动打开 diff 面板 |
+| `piBridge.maxPromptImages` | `number` / `4` | 单条消息图片上限 |
+| `piBridge.dialogTimeoutMs` | `number` / `0` | 扩展对话框（`select`/`confirm`/`input`/`editor`）的客户端超时；`0` = 等人。请求自带 `timeout` 时以请求为准（见 `rpc-adapter.md §5.3`） |
+| `piBridge.extensionUiNotices` | `boolean` / `true` | 是否把 `notify` 同时写入会话流（关闭后只弹 VS Code 通知） |
+
+> 面板只展示其中最常用的 7 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流）只在 `settings.json` 中配置，面板不重复搬一遍。
+
+---
+
+## 4. pi `settings.json` 项的暴露策略
+
+pi 的 settings 分三类处理。**下表就是“支持所有设置项”的完整答案**：能映射的映射，不能映射的给出明确理由，避免用户以为扩展漏了。
+
+### 4.1 由本扩展映射（L1 / L2，见上）
+
+`defaultProvider` → `piBridge.provider`、`defaultModel` → `piBridge.model`、`defaultThinkingLevel` → `piBridge.thinkingLevel`、`enabledModels` → `piBridge.enabledModels`、`defaultTools` → `piBridge.defaultTools`、`sessionDir` → `piBridge.sessionDir`、`steeringMode` / `followUpMode` → L1 运行时、`compaction.enabled` → L1 自动压缩开关、`retry.enabled` → L1 自动重试开关、`hideThinkingBlock` → `piBridge.showThinking`（客户端等价）。
+
+### 4.2 只读展示 + 跳转 settings.json（L3）
+
+| pi 设置项 | 为什么不接管 |
+| --- | --- |
+| `compaction.reserveTokens` / `keepRecentTokens` / `modelOverrides` | 只影响 pi 自动压缩阈值，改动风险高，需要用户理解 token 语义 |
+| `branchSummary.*` | 同上 |
+| `retry.maxRetries` / `baseDelayMs` / `maxAgentDelayMs` / `retry.provider.*` | 参数化重试策略属于调优，不做 GUI |
+| `cacheWarming`、`notices.*` | 主要是费用提示，改由扩展自己的状态行+提示呈现 |
+| `transport`、`httpProxy`、`httpIdleTimeoutMs`、`websocketConnectTimeoutMs` | 网络层，且 `httpProxy` 只能在 agent 目录设置 |
+| `shellPath`、`shellCommandPrefix` | 影响 pi 侧 shell；覆盖会破坏用户环境预期 |
+| `packages` / `extensions` / `skills` / `prompts` / `themes` | 资源发现；面板里**列出当前已加载项**（来自 `get_commands`），并提供「打开 settings.json」 |
+| `enableSkillCommands` | 影响 `get_commands` 是否含 `skill:*`；面板只读展示 |
+| `modelThinkingLevels`、`thinkingBudgets` | 逐模型微调，属高级配置 |
+| `codemode.mode` / `codemode.inlineBudget` | 高级，且与工具声明相关 |
+| `sessionShareDestination` | `/share` 是 TUI 命令，RPC 不可用（见 4.3） |
+| `defaultProjectTrust` | 安全策略，只能在 agent 目录设置，且应由用户显式决定 |
+| `images.autoResize` / `images.blockImages` | 图片处理在 pi 侧；面板只提示“由 pi 处理” |
+
+面板里每一项都带一个 `↗ settings.json` 链接，点击打开**对应的文件与行**（`vscode.window.showTextDocument` + `Selection`）。
+
+### 4.3 明确不适用（RPC/TUI 专属，永远不暴露）
+
+| 设置项 | 原因 |
+| --- | --- |
+| `theme`、`tuiMode`、`fullscreen*`、`editorPaddingX`、`outputPad`、`autocompleteMaxVisible`、`showHardwareCursor` | 终端渲染专属，RPC 下 pi 不渲染任何东西 |
+| `terminal.*`（`showImages`、`imageWidthCells`、`clearOnShrink`、`showTerminalProgress`、`hyperlinks`、`images`、`trueColor`） | 同上 |
+| `markdown.*` | 渲染由 webview 负责，pi 的 markdown 设置无意义 |
+| `externalEditor`、`doubleEscapeAction`、`treeFilterMode` | 终端编辑器/导航行为，VS Code 有自己的机制 |
+| `quietStartup`、`collapseChangelog`、`enableAnalytics`、`warnings.*` | 启动与公告相关，无对应 UI |
+| `npmCommand`、`selfUpdateCommand` | pi 自更新相关 |
+
+面板底部固定文案：
+
+> 5 项实时生效（L1） · 7 项客户端即时（C） · 8 项需重启 pi（L2） · 3 项只读（L3）。其余 pi 设置项与终端界面相关，在 RPC 模式下不适用。全部原始配置见 `settings.json`。
+
+---
+
+## 5. 面板分组（对应 `settings.*.svg`）
+
+| 分组 | 内容 |
+| --- | --- |
+| 运行 | 可执行文件（含探测结果徽标，L2）、附加参数（L2）、agent 目录（L2）、会话持久化（L2） |
+| 模型 | 默认模型（L2）、推理等级（L1）、模型范围（L2） |
+| 交互 | 发送快捷键（C）、运行中默认行为（C）、steering / follow-up 模式（L1）、语言（C） |
+| 工具与审批 | 默认工具（L2）、写入审批（C）、shell 审批（C）、保护路径（C）、`allowUnsafe` 开关（C，红） |
+| 会话与上下文 | 会话目录（L2）、自动压缩（L1）、自动重试（L1）、保留 token（L3 只读） |
+| 资源 | 已加载命令数（L3，按 `prompt` / `skill` / `extension` 分组）、enableSkillCommands（L3 只读） |
+
+## 6. 校验与迁移
+
+- 所有 `string[]` 设置允许为空；空值时用默认值并在 hint 里注明。
+- `enum` 设置使用 VS Code 的 `enumDescriptions` 提供中文说明（`package.nls.zh-cn.json`）。
+- 破坏性设置（`allowUnsafe`）必须 `"scope": "application"` 且带 `markdownDescription` 警告。
+- 设置键一旦发布不得重命名；如需改名保留旧键做弃用映射，并在 `package.json` 的 `deprecationMessage` 中提示。
+- L2 值变化时通过 `onDidChangeConfiguration` 监听，**不自动重启**，而是显示状态栏提示「设置已更新，重启 pi 后生效 [立即重启]」。

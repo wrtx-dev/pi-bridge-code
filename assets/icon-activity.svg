@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-label="Pi Bridge">
+  <title>Pi Bridge</title>
+  <!--
+    VS Code 活动栏 / 视图容器图标：24×24 单色，由 assets/icon.svg 简化派生。
+    颜色不用写死语义——VS Code 会按主题前景色重新着色，这里统一用 #000000。
+    不得添加渐变、透明遮罩或多色元素。
+  -->
+  <g fill="none" stroke="#000000" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 11.5 Q12 4 18 11.5" stroke-width="1.7" stroke-opacity="0.6"/>
+    <path d="M6 11.5 H18" stroke-width="2"/>
+    <path d="M9.5 11.5 V19.5" stroke-width="2"/>
+    <path d="M14.5 11.5 V19.5" stroke-width="2"/>
+  </g>
+</svg>

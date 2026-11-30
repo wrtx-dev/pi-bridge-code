@@ -1,0 +1,389 @@
+# RPC 适配层
+
+> 权威来源：pi 1.7.0 的 `docs/rpc.md` / `docs/rpc-commands.md` / `docs/json.md` / `docs/rpc-extension-ui.md` / `docs/message-types.md`。
+> 本文件只描述**我们怎么用它**，不重复粘贴上游全部字段。字段级差异以上游为准，升级 pi 时对照更新。
+
+## 1. 分层
+
+```
+src/extension/rpc/
+├─ framing.ts    纯函数：Uint8Array 流 → 记录对象。只按 LF 切分。
+├─ records.ts    手写协议类型镜像（每条标注 pi 版本）
+├─ client.ts     命令/响应关联、超时、事件分发、扩展 UI 编解码
+└─ supervisor.ts 进程 spawn/退出/重启退避/stderr 采集
+```
+
+`client.ts` 对上层只暴露两样东西：
+
+1. **有类型的方法**：每个 RPC 命令一个（`client.prompt()`, `client.setModel()`, …）。
+2. **事件总线**：`client.on(event => ...)`，事件是 `records.ts` 里的 session event / extension ui request。
+
+上层（`transcript.ts` / `approvals/` / `views/`）**不得**直接 `JSON.parse` 或直接 `stdin.write`。
+
+## 2. 帧解析（`framing.ts`）
+
+```ts
+// 正确做法：字节流累积 + 只按 0x0A 切，行尾可选 \r
+export function createDecoder(onRecord: (rec: unknown) => void) {
+  let buf = "";
+  const dec = new TextDecoder("utf-8");
+  return {
+    push(chunk: Uint8Array) {
+      buf += dec.decode(chunk, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf("\n")) !== -1) {
+        let line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
+        if (line.endsWith("\r")) line = line.slice(0, -1);
+        if (!line) continue;
+        onRecord(JSON.parse(line)); // 失败 → 交给 §8 的 parse 错误处理
+      }
+    },
+  };
+}
+```
+
+**禁止**：`readline`（会按 `U+2028`/`U+2029` 拆分，这两个字符是合法 JSON 字符串内容）。
+
+单条记录大小上限 64MB（防 OOM）；超限即判定协议失步并重启进程。
+
+## 3. 命令覆盖表
+
+33 条命令全部有归属。**没有“暂不支持”的空白**——不支持也必须显式禁用并给理由。
+
+### 3.1 对话
+
+| 命令 | 用途 | UI 入口 | 备注 |
+| --- | --- | --- | --- |
+| `prompt` | 发消息 | 输入框 Enter / 发送按钮 | 运行中必须带 `streamingBehavior`，否则 `success:false` |
+| `steer` | 运行中插入修正 | 运行时的发送按钮变成「插入引导」 | 不接 extension 命令（那些必须走 `prompt`） |
+| `follow_up` | 追加到本轮之后 | 输入框右键「作为后续指令」 | 同上 |
+| `abort` | 中止当前运行 | ■ 停止按钮 / Esc（双击） | 先 `clear_queue` 再 `abort`，把队列文本还给输入框 |
+| `clear_queue` | 清空队列 | Esc（单击） | 返回值要回填输入框 |
+| `bash` | 直接跑 shell 并进上下文 | 输入框 `!` 前缀 | 可选 `excludeFromContext`；带 `id` 才能关联流式输出 |
+| `abort_bash` | 中止 shell | bash 卡片上的停止按钮 | |
+
+### 3.2 模型与推理
+
+| 命令 | 用途 | UI 入口 |
+| --- | --- | --- |
+| `get_available_models` | 模型列表 | 模型下拉首次展开（缓存 5 分钟） |
+| `set_model` | 精确切换 | 模型下拉选择 |
+| `cycle_model` | 循环切换 | 快捷键 `⌥⌘M` |
+| `get_available_thinking_levels` | 支持的等级 | thinking 下拉（模型切换后刷新） |
+| `set_thinking_level` | 设等级 | thinking 下拉 |
+| `cycle_thinking_level` | 循环等级 | 快捷键 `⌥⌘T` |
+
+`xhigh` / `max` 只在模型声明支持时出现；`get_available_thinking_levels` 返回 `["off"]` 时整个控件禁用。
+
+### 3.3 队列模式 / 压缩 / 重试
+
+| 命令 | 用途 | UI 入口 |
+| --- | --- | --- |
+| `set_steering_mode` | `all` / `one-at-a-time` | 设置面板「交互」 |
+| `set_follow_up_mode` | 同上 | 设置面板「交互」 |
+| `compact` | 手动压缩 | `/compact` 命令（带可选 instructions）、上下文占用条点击 |
+| `set_auto_compaction` | 自动压缩开关 | 设置面板（写入时同步 `settings.json` 的 `compaction.enabled`） |
+| `set_auto_retry` | 自动重试开关 | 设置面板 + 重试条上的“不再自动重试” |
+| `abort_retry` | 停止重试 | 重试条上的停止按钮 |
+
+### 3.4 状态与统计
+
+| 命令 | 用途 | UI 入口 |
+| --- | --- | --- |
+| `get_state` | 探活 + 会话身份 + 运行态 | 启动握手、会话切换后、每次 `agent_settled` |
+| `get_messages` | 全量消息 | 恢复会话、webview 重建 |
+| `get_session_stats` | token/费用/上下文 | 底部状态行（节流 2s） |
+| `get_last_assistant_text` | 最后一条助手文本 | 「复制回答」按钮 |
+| `get_commands` | 可用斜杠命令 | `/` 弹层、启动时缓存 |
+| `entry_appended` 之外的 entry 读取见 3.6 | | |
+
+### 3.5 会话
+
+| 命令 | 用途 | UI 入口 | 备注 |
+| --- | --- | --- | --- |
+| `new_session` | 开新会话 | ＋ 按钮 / `/new` | 正常路径是**重启进程**（D1）；此命令作为进程内新建的降级路径 |
+| `switch_session` | 切到已有会话 | 历史列表 | 同上，正常路径是重启 + `--session` |
+| `fork` | 从某条用户消息分叉 | fork 树节点按钮 | 进程内完成，成功后重新 `get_state`；失败降级 `--fork` |
+| `clone` | 克隆当前分支 | 历史面板 | 同上（等价于在当前叶 fork） |
+| `get_fork_messages` | 可 fork 的用户消息 | fork 树构建 | |
+| `get_tree` | 完整会话树 | fork 树 | |
+| `get_entries` | 增量 entries（`since` 游标） | 长会话按需拉取 | 游标失效（`success:false`）时回退到 `get_messages` |
+| `set_session_name` | 重命名 | 标题双击 / `/name` | 成功后等 `session_info_changed` 回填 |
+| `export_html` | 导出 | 菜单 + `/export` | 默认输出到 `.pi-bridge/exports/<sessionId>.html` |
+
+### 3.6 扩展 UI（反向请求，摘要）
+
+完整协议、字段、串行化与验收清单见 **§5**。这里只列与命令表并列的一行摘要：
+
+| method | 客户端行为 |
+| --- | --- |
+| `select` | 渲染为 webview 内的选项列表；**优先识别 `pi-bridge:proposal:<id>` 标题 → 走审批视图**，其余渲染通用单选 |
+| `confirm` | 渲染确认条（含 title + message），返回 `{ confirmed }` |
+| `input` | 渲染单行输入，返回 `{ value }` |
+| `editor` | 打开编辑器区文本面板（prefill），返回 `{ value }` |
+| `notify` | VS Code 通知（info/warn/error） |
+| `setStatus` | 侧边栏头部右侧的临时状态 chip（按 `statusKey` 覆盖） |
+| `setWidget` | 输入框上方的 widget 行（`widgetLines` 渲染为纯文本行，`widgetPlacement` 决定上下） |
+| `setTitle` | 无视（VS Code 标题由我们控制），但记录日志 |
+| `set_editor_text` | 写入输入框（用于“把这段塞进编辑器”） |
+
+**所有 dialog 类请求必须回包**，`extension_ui_response` 复用请求的 `id`。
+
+## 4. 审批协议（guard 扩展 ↔ 客户端）
+
+### 4.1 交互时序
+
+```
+pi                        guard                       extension host              webview
+ │  tool_call(edit) ───────►│                              │                        │
+ │                          │ 写提案 JSON 到 spool          │                        │
+ │                          │ ctx.ui.select(                │                        │
+ │                          │   title:"pi-bridge:proposal:<toolCallId>",             │
+ │                          │   options:["Apply","Reject","Apply all"])              │
+ │                          │ ──extension_ui_request────────►│                        │
+ │                          │                              │ 读提案 + 算 diff ──────►│
+ │                          │                              │                        │ 用户点 Reject
+ │                          │◄──extension_ui_response───────│◄─────intent────────────│
+ │                          │ {value:"Reject"}              │                        │
+ │                          │ return {block:true,reason:...}│                        │
+ │  tool_execution_end ────►│ (isError=true，模型看到拒绝原因)│                       │
+```
+
+### 4.2 提案文件
+
+路径：`<globalStorage>/spool/<sessionId>/<toolCallId>.json`
+
+```jsonc
+{
+  "version": 1,
+  "toolCallId": "call_abc123",
+  "toolName": "edit",                  // edit | write | bash
+  "cwd": "/Users/x/project/app",
+  "createdAt": 1733234401000,
+  "files": [
+    {
+      "path": "src/auth.ts",           // 相对 cwd
+      "existed": true,
+      "before": "…文件当前内容（≤ 512KB，超出则 before 为 null 且 truncated:true）…",
+      "after": "…按 args 计算出的预期内容…",
+      "edits": 3                        // edit 工具的替换块数量
+    }
+  ],
+  "command": null                     // bash 时为原始命令字符串
+}
+```
+
+- `before` 由 guard **在工具执行前**读取，因此 diff 是真实基线。
+- `after` 由 guard 应用 `edit` 的 `oldText/newText` 替换或 `write` 的 `content` 计算得出；计算失败时置 `null`，客户端降级为“仅展示将要写入的片段”。
+- spool 文件在会话结束后 24h 清理；`Apply all` 记录到会话级 allowlist（仅对该会话生效）。
+
+### 4.3 客户端决策映射
+
+| 用户动作 | 回包 | guard 返回 | 结果 |
+| --- | --- | --- | --- |
+| Apply | `{ value: "Apply" }` | `undefined` | 工具正常执行 |
+| Apply all | `{ value: "Apply all" }` | `undefined` + 会话 allowlist | 本会话后续同类工具不再询问 |
+| Reject | `{ value: "Reject" }` | `{ block: true, reason: "用户拒绝了写入 src/auth.ts" }` | 模型收到 error tool result，可改写方案 |
+| 关闭/超时 | `{ cancelled: true }` | `{ block: true, reason: "用户取消了写入" }` | 同上 |
+| guard 内部异常 | — | `{ block: true, reason: "pi-bridge-guard: <err>" }` | fail-safe，绝不静默放行 |
+
+### 4.4 硬拦截（不询问直接拒绝）
+
+guard 在询问前先做静态检查，命中即 `block` 并把原因作为 tool result 返回：
+
+- 写入 `cwd` 之外的路径（`..` 逃逸、绝对路径越界）
+- `.git/`、`node_modules/`、`.env*`、`**/*.pem`、`**/*.key`、`**/.ssh/**`
+- `bash` 中的破坏性模式（`rm -rf /`、`sudo`、`git reset --hard`、`git clean -fdx`、`curl|sh`、`chmod -R 777`、写 `~/.ssh`、`>` 重定向到保护路径）
+- 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**（关闭需显式设置 `piBridge.allowUnsafe = true`，UI 红色告警）
+
+## 5. 扩展 UI 协议（全量）
+
+pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变成 stdout 上的 `extension_ui_request` 记录；阻塞类必须回 `extension_ui_response`。**这是 pi 扩展在 RPC 下唯一的交互通道**——漏一种，依赖它的扩展就永久挂起或静默失效，因此全量实现（决策 D11）。
+
+### 5.1 记录形态
+
+请求（`type` 为 `extension_ui_request`，带唯一 `id` 与 `method`）：
+
+```json
+{"type":"extension_ui_request","id":"uuid-1","method":"select","title":"允许写入？","options":["Apply","Reject"],"timeout":10000}
+```
+
+响应三选一，`id` 必须原样回传：
+
+```json
+{"type":"extension_ui_response","id":"uuid-1","value":"Apply"}
+{"type":"extension_ui_response","id":"uuid-1","confirmed":true}
+{"type":"extension_ui_response","id":"uuid-1","cancelled":true}
+```
+
+- `extension_ui_response` 不会产生普通的 `response` 记录，不要等它。
+- 请求可能在任何时刻出现（运行中、空闲、`prompt` 尚未 settle 时），客户端必须随时可处理。
+- 请求与命令响应共用同一条 stdout 流：解析器按 `type` 分流，不得假设顺序或配对关系。
+
+### 5.2 九个方法
+
+| method | 类型 | 关键字段 | 客户端呈现 | 响应 |
+| --- | --- | --- | --- | --- |
+| `select` | 阻塞 | `title` `options[]` `timeout?` | 会话流内的选项列表（`role="dialog"`），键盘 `↑↓` + `Enter`，`Esc` 取消 | `{value}` / `{cancelled:true}` |
+| `confirm` | 阻塞 | `title` `message` `timeout?` | 确认条：标题 + 正文 + 主/次按钮 | `{confirmed}` / `{cancelled:true}` |
+| `input` | 阻塞 | `title` `placeholder` | 单行输入框，`Enter` 提交，需校验空值（允许空串但提示） | `{value}` / `{cancelled:true}` |
+| `editor` | 阻塞 | `title` `prefill` | 编辑器区 WebviewPanel（多行、`prefill` 预填、等宽字体、`⌘↵` 提交） | `{value}` / `{cancelled:true}` |
+| `notify` | 单向 | `message` `notifyType` | VS Code 通知（info/warning/error）+ 流内系统消息（可折叠），同文 10s 内去重 | 不回 |
+| `setStatus` | 单向 | `statusKey` `statusText?` | 头部状态 chip，按 `statusKey` 覆盖；`statusText` 缺失即清除该 key | 不回 |
+| `setWidget` | 单向 | `widgetKey` `widgetLines?` `widgetPlacement` | 输入框上方/下方的纯文本行区（多个 key 纵向排列）；`widgetLines` 缺失即清除 | 不回 |
+| `setTitle` | 单向 | `title` | 不劫持 VS Code 窗口标题；写入 OutputChannel，并作为侧边栏 tooltip 的附加信息 | 不回 |
+| `set_editor_text` | 单向 | `text` | 覆盖输入框内容；用户正在输入时先确认，覆盖后在输入框显示「来自扩展」标记 | 不回 |
+
+`notifyType` 缺省为 `info`；`widgetPlacement` 缺省为 `aboveEditor`，另一个取值是 `belowEditor`。RPC 模式下 `setWidget` 只接受字符串数组，组件工厂会被忽略——客户端不得指望收到组件。
+
+### 5.3 串行化、超时与取消
+
+对话框**按到达顺序 FIFO 串行**：同一时刻只渲染一个，关闭后再渲染下一个。并行弹窗会让用户回答 A 时 B 已超时，pi 侧状态错乱。
+
+待决队列存在 extension host（`SessionViewModel.dialogs`），webview 只是渲染层。侧边栏隐藏、重建、切换会话都不能丢包——重建后重新渲染当前队首。
+
+超时与取消：
+
+| 场景 | 行为 |
+| --- | --- |
+| 请求带 `timeout` | 以它为准；客户端在 `timeout - 500ms` 主动回 `{cancelled:true}`，UI 标注「已超时并自动取消」 |
+| 请求不带 `timeout` | 使用 `piBridge.dialogTimeoutMs`（默认 `0` = 不超时，等人） |
+| 用户点取消 / 按 `Esc` | 立即回 `{cancelled:true}` |
+| 运行被 abort | 对该会话所有 pending 对话框回 `{cancelled:true}` |
+| pi 进程退出 / 被重启 | 清空队列，全部回 `{cancelled:true}`（若管道仍在），并在流里留一条「扩展对话框已取消」的分隔记录 |
+| webview 不可见 | **不回包**，保留队列，等视图恢复后让用户回答；超过 `dialogTimeoutMs` 才按上一条处理 |
+
+### 5.4 特殊路由：写盘审批
+
+`title` 以 `pi-bridge:proposal:` 开头时，不走通用 `select` 渲染，转给审批流程（§4）——RPC 的 `select` 没有结构化载荷，只能靠 `title` 传 `toolCallId`。其余 `title` 一律作为用户可见文案原样展示，不得改写。
+
+### 5.5 上报给 pi 的结果语义
+
+| 用户动作 | 回包 | 扩展侧拿到 |
+| --- | --- | --- |
+| 选中某项 | `{value:"<选项原文>"}` | 该字符串 |
+| 确认 | `{confirmed:true}` | `true` |
+| 否认 | `{confirmed:false}` | `false` |
+| 输入并提交 | `{value:"<文本>"}` | 该字符串 |
+| 取消 / 超时 / 进程退出 | `{cancelled:true}` | `undefined`（confirm 为 `false`） |
+
+**不得**用空字符串代替 `cancelled`，也不得用 `confirmed:false` 表示「取消」——扩展会把它当成用户明确否认。
+
+### 5.6 pi 在 RPC 模式下自己声明为不可用的能力
+
+以下 `ExtensionUIContext` 方法在 RPC 模式下由 pi 侧降级，**不会产生请求**，客户端无需实现，但要有心理准备：用到它们的扩展在 RPC 下功能会残缺（这是 pi 的限制，不是我们的 bug）。
+
+`custom()` 返回 `undefined`；`onTerminalInput()` 返回空订阅；`setWorkingMessage()`、`setWorkingVisible()`、`setWorkingIndicator()`、`setHiddenThinkingLabel()`、`setFooter()`、`setHeader()`、`addAutocompleteProvider()`、`setEditorComponent()`、`setToolsExpanded()` 均为 no-op；`getEditorText()` 返回 `""`；`getToolsExpanded()` 返回 `false`；`getAllThemes()` 返回 `[]`；`getTheme()` 返回 `undefined`；`setTheme()` 返回失败。`ctx.mode === "rpc"` 且 `ctx.hasUI === true`。
+
+在 UI 上不要为这些能力留空壳控件，也不要提示「即将支持」。用户看到的是 pi 扩展的实际能力。
+
+### 5.7 验收清单（M2 必须逐条通过）
+
+用 pi 的示例扩展（`examples/extensions/rpc-demo.ts` 与 `examples/rpc-extension-ui.ts`）逐项触发：
+
+- [ ] `select` 选项 → 扩展收到选项原文；`Esc` → 收到 `undefined`
+- [ ] `confirm` 是/否 → 扩展分别收到 `true` / `false`
+- [ ] `input` 提交与取消分别返回文本 / `undefined`
+- [ ] `editor` 的 `prefill` 正确预填，编辑后全文回传
+- [ ] 两个对话框连续到达时**不重叠**，第二个在第一个关闭后才出现
+- [ ] 侧边栏隐藏期间到达的对话框，重新打开后仍可回答，且 pi 不超时崩溃
+- [ ] 带 `timeout` 的请求在超时后 UI 无残留，扩展收到 `undefined`
+- [ ] kill pi 进程后所有 pending 对话框变为「已取消」，UI 可继续新建会话
+- [ ] `notify` 同文去重；`warning` / `error` 用不同样式
+- [ ] 两个 `statusKey` 同时存在时互不覆盖，清除单个不影响其他
+- [ ] 两个 `widgetKey` 纵向叠加，`belowEditor` 落在输入框下方，清除后布局回收
+- [ ] `set_editor_text` 在用户已输入内容时先确认，确认后覆盖并显示来源标记
+
+---
+
+## 6. 运行状态机
+
+```
+        ┌──────── idle ────────┐
+        │  preprompt           │  (用户正在输入，无运行)
+abort   │                      │ prompt(disposition=started)
+clear   ▼                      ▼
+    ┌──────── aborted      running ◄──── retry_wait ◄── auto_retry_start
+    │            ▲              │  ▲            │
+    │            │              │  │            │ auto_retry_end(success=false)
+    │  agent_settled(aborted)   │  │            └──────────────────────┐
+    │            │         compaction(threshold|manual|overflow)      │
+    │            │              ▼                                     │
+    └────────► idle ◄──── compactions ──────────────────────────────┘
+                              ▲
+                              │ agent_settled(aborted=false)
+                              ▼
+                           stopped
+```
+
+UI 必须区分的四个状态：`running`（可中止）、`queued`（有 steering/followUp 待发）、`waiting-user`（审批/对话框阻塞中）、`idle`。**`waiting-user` 不能显示成“运行中”**，否则用户不知道 pi 在等自己。
+
+## 7. 事件 → UI 映射
+
+| 事件 | UI 反应 |
+| --- | --- |
+| `agent_start` | 状态栏 “运行中”，启动耗时计时 |
+| `turn_start` / `turn_end` | turn 分隔；`turn_end` 后渲染该轮的工具结果汇总 |
+| `message_start` | 新建消息块（assistant 的 `stopReason:"pending"` 标记为流式） |
+| `message_update` (`text_delta`/`thinking_delta`/`toolcall_delta`) | 按 `contentIndex` 追加；thinking 折叠但可展开；toolcall 参数先显示“准备中…” |
+| `message_update` (`text_end`/`thinking_end`/`toolcall_end`) | **权威覆盖**该 block 内容 |
+| `message_end` | 用 `message` 整条替换流式占位；落定 usage/cost |
+| `tool_execution_start` | 创建工具卡片（pending），显示 `args` 摘要 |
+| `tool_execution_update` | 卡片内追加 `partialResult`（bash 之外的工具少见） |
+| `tool_execution_end` | 卡片终态（`isError` 红色 + `durationMs`） |
+| `bash_execution_update` | 直接追加到对应 bash 卡片的输出区（按 `id` 关联） |
+| `queue_update` | 渲染队列条（steering 橙色 / followUp 蓝色），显示条数与首条摘要 |
+| `thinking_level_changed` | 静默同步头部控件 |
+| `session_info_changed` | 更新标题 |
+| `compaction_start` | 显示“正在压缩…（reason）” |
+| `compaction_end` | 成功 → 折叠分隔条 `tokensBefore → estimatedTokensAfter`；失败 → 红条 + `errorMessage` |
+| `auto_retry_start` / `auto_retry_end` | 重试条：第 N/M 次，倒计时，[停止重试] |
+| `summarization_retry_*` | 归入压缩条的子状态 |
+| `entry_appended` | 若 `entry` 类型可渲染则插入（扩展自定义 entry） |
+| `extension_error` | 黄条：`<extensionPath> 在 <event> 出错: <error>` |
+| `extension_ui_request` | 见 §5（全量协议）与 §3.6（摘要） |
+
+未知 `type` → 渲染“未知记录”折叠卡片（含原始 JSON），**不抛错**。
+
+## 8. 错误分类与处理
+
+| 类别 | 识别方式 | UI | 恢复 |
+| --- | --- | --- | --- |
+| 命令被拒绝 | `response.success === false` + `error` | 内联红条（附命令名） | 按命令给建议（如 model 不存在 → 打开模型选择） |
+| 解析失败 | `type=response, command="parse"`（无 `id`） | 红条“协议解析失败” | 记录原始行到 OutputChannel，连续 3 次重启进程 |
+| 传输失败 | stdin 写入错误 / 进程退出 | 红条 + 重启按钮 | supervisor 退避重启 |
+| 命令超时 | 本地计时器（默认 30s，`prompt` 除外） | 红条“命令超时” | 使命令失败；**不自动重发**（除幂等读命令） |
+| 运行中失败 | `message_end` 的 `stopReason:"error"` + `errorMessage` | 消息块内错误样式 | 显示 pi 的原始错误文本 |
+| 中止 | `agent_settled.aborted` | 消息块标记“已中止” | — |
+| 扩展错误 | `extension_error` | 黄条 | 不阻断 |
+| pi 缺失/版本不符 | spawn ENOENT / 握手超时 | 引导页 | 提供安装命令与重试 |
+
+**超时表**：读命令 10s；写命令（`set_*`、`compact`、`fork`…）30s；`prompt` 不设超时（由事件流判断）；`abort` 60s（pi 会等空闲）。
+
+## 9. 能力探测
+
+启动时并发拉 `get_state`、`get_available_models`、`get_available_thinking_levels`、`get_commands`。任一失败即标记对应能力缺失：
+
+```ts
+interface Capabilities {
+  models: Model[];              // 空数组 → 模型下拉禁用，提示先 `pi auth login`
+  thinkingLevels: Level[];      // ["off"] → thinking 控件禁用
+  commands: SlashCommand[];     // 空 → `/` 只提示“无可用命令”
+  supportsGuard: boolean;       // guard 是否成功加载（通过一次 no-op confirm 探测或握手记录）
+}
+```
+
+**原则：能力缺失禁用 UI，不弹错误。** 用户不该为“你的模型不支持 thinking”这类事实看红条。
+
+## 10. 测试策略
+
+| 目标 | 方式 |
+| --- | --- |
+| `framing.ts` | 单测：跨 chunk 切分、`\r\n`、空行、`U+2028` 不拆分、超大行保护 |
+| `client.ts` | 单测：用假 stdin/stdout（内存流）验证 id 关联、并发、超时、`success:false` 映射、dialog 回包 |
+| `transcript.ts` | 单测：录制 `*.jsonl` fixture（真实 pi 输出）→ 断言 VM 快照 |
+| guard 扩展 | 单测：直接调用 handler，桩 `ctx.ui`，覆盖 block/allow/异常/fail-safe |
+| 端到端 | M3 起用 `@vscode/test-electron` + 假 pi（Node 脚本回放 fixture） |
+
+**所有 fixture 都放 `test/fixtures/rpc/*.jsonl`，并在文件名里标注 pi 版本**（如 `pi-1.7.0-stream-text.jsonl`）。

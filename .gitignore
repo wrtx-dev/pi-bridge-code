@@ -1,0 +1,21 @@
+# 依赖与构建产物
+node_modules/
+dist/
+out/
+*.vsix
+*.tsbuildinfo
+
+# 测试与打包临时目录
+.vscode-test/
+test-results/
+coverage/
+
+# 扩展运行期产物
+.pi-bridge/
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+*.swp

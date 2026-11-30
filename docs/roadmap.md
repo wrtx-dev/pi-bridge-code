@@ -1,0 +1,171 @@
+# ROADMAP 与验收标准
+
+> 原则：**每个里程碑结束都必须是一个可安装、可演示、不会让用户丢失数据的扩展**。
+> 验收标准写成可勾选的、能被第三方复现的步骤；「看起来能用」不算通过。
+
+---
+
+## M1 · 最小对话闭环
+
+**目标**：从零到“能跟 pi 聊起来并且看得见工具在干什么”。
+
+### 交付物
+
+- 扩展骨架：`package.json`（view container + webview view + 命令）、esbuild + Vite 构建、tsconfig 三份。
+- `rpc/framing.ts`、`rpc/records.ts`、`rpc/client.ts`、`rpc/supervisor.ts`。
+- 侧边栏 webview：头部（会话名/模型）、消息流（用户/助手/思考折叠/代码块）、工具卡片（只读）、输入框、停止按钮。
+- `transcript.ts` 归约器 + 流式渲染节流。
+- `extension_ui` 骨架：请求解析 + FIFO 队列 + `confirm` / `notify` / `setStatus` 三种方法可用（其余五种在 M2 补齐）。
+- 状态栏指示器 + OutputChannel。
+- pi 未安装引导页。
+
+### 验收标准
+
+- [ ] `npm run typecheck && npm run lint && npm run test && npm run build` 全绿。
+- [ ] 在干净环境（无 pi）打开侧边栏 → 显示引导页与安装命令，不出现红色异常栈。
+- [ ] 安装 pi 后点击「重新检测」→ 进入可用状态，头部显示真实模型名。
+- [ ] 发送 “列出当前目录的文件” → 文本逐字流式出现，`bash`/`ls` 工具卡片在对应位置出现并显示输出。
+- [ ] 运行中点击 ■ → 被中止的消息标记“已中止”，输入框恢复可用，不出现卡死。
+- [ ] 关闭并重开侧边栏 → 历史消息仍在（从 extension host 的 VM 重放，不重跑模型）。
+- [ ] `framing` 单测包含 `U+2028` 用例并通过。
+- [ ] 录制真实 pi 输出的 fixture 回放后，VM 快照与实时运行一致。
+- [ ] 用一个最小测试扩展触发 `confirm` → 侧边栏弹出确认条，选「是」后扩展日志收到 `true`，选「否」收到 `false`。
+- [ ] 该扩展触发 `notify` → 出现 VS Code 通知与流内系统消息，且同一文案 10s 内不重复弹。
+
+**不含**：`@` / `/` / 审批 / diff / 历史 / 设置面板 / `select`·`input`·`editor`·`setWidget`·`set_editor_text`。
+
+---
+
+## M2 · 上下文与命令
+
+**目标**：把“怎么把上下文喂给模型”和“怎么调用命令”做完。
+
+### 交付物
+
+- 上下文：`context/mentions.ts`（`@` 补全）、`selection.ts`（选区代码块）、`images.ts`（粘贴/拖拽图片）。
+- `Composer`：上下文 pill、自动增高、`/` 与 `@` 补全弹层（tab 切换）。
+- `commands/slash.ts`：`get_commands` 透传；`builtin.ts` 里的本地命令（新会话/停止/切换模型/压缩/导出）。
+- 队列：`queue_update` 渲染、steer / follow_up、`clear_queue` + `abort` 的 Esc 语义。
+- 模型与 thinking 切换控件（含 `cycle_*` 快捷键）。
+- `get_commands` / `get_available_models` / `get_available_thinking_levels` 的能力探测与禁用逻辑。
+- **扩展 UI 全量**（`rpc-adapter.md §5`）：补齐 `select` / `input` / `editor` 三个阻塞对话框与 `setWidget` / `setTitle` / `set_editor_text` 三个单向方法；FIFO 串行、超时取消、视图隐藏不丢包。
+
+### 验收标准
+
+- [ ] 输入 `@` 弹出文件列表，`Tab` 补全为 `@src/a.ts`，发送后**文本里是 `@src/a.ts`**（未被扩展内联成全文）。
+- [ ] 在编辑器选中 10 行 → 命令「引用选区」→ 输入框出现选区 pill → 发送后模型消息里出现带 `path=` / `lines=` 的代码块。
+- [ ] 截图后 `⌘V` → 出现图片 pill → 发送后 `prompt` 记录含 `images` 数组（用假 pi 断言）。
+- [ ] 输入 `/` 列出 `get_commands` 返回的命令，按 `source` 分组标注；选中后按 `prompt{message:"/name"}` 发出。
+- [ ] 运行中 Enter → 走 `steer` 且 `queue_update` 立刻反映；`⌥Enter` → `follow_up`。
+- [ ] 运行中按 Esc → 队列文本回到输入框，运行被中止。
+- [ ] 模型下拉显示 `get_available_models` 的全部模型，切换后 `get_state.model` 与头部一致。
+- [ ] 选中不支持 thinking 的模型 → thinking 控件禁用且提示原因，不弹红条。
+- [ ] 一条消息含 5 张图片 → 第 5 张被拒绝并明确提示上限。
+- [ ] 用 pi 官方示例扩展（`examples/extensions/rpc-demo.ts`）逐项跑完 `rpc-adapter.md §5.7` 的 12 条清单，全部通过。
+- [ ] 两个对话框连续到达 → 不重叠，第二个在第一个关闭后出现，且回包的 `id` 不串台。
+- [ ] 侧边栏隐藏时到达的对话框，重开后仍可回答，pi 未因超时退出。
+- [ ] 杀掉 pi 进程 → 所有 pending 对话框变「已取消」，UI 可新建会话。
+
+---
+
+## M3 · 写入审批与撤销
+
+**目标**：安全地让 agent 改代码。
+
+### 交付物
+
+- `pi-guard/extension.ts`：`tool_call` 阻塞、提案落盘、`ctx.ui.select` 请求决策、硬拦截规则、fail-safe。
+- `approvals/proposals.ts`（读 spool）、`approvals/diff.ts`（统一/并排 diff + 上下文折叠）、`approvals/revert.ts`（git restore）。
+- `DiffPanel`（编辑器区）：文件 rail、并排 diff、行内评论、全部应用/驳回、快捷键。
+- 工具卡片与审批状态联动；`editApproval` 三种模式 + `bashApproval` 三档。
+- 工作区信任黄条 + 只读模式。
+
+### 验收标准
+
+- [ ] `editApproval=preview`：让 pi 改一个文件 → **文件未被修改**，diff 面板自动打开并显示真实基线 diff；点 Apply 后文件才变化；点 Reject 后文件不变且模型收到包含拒绝原因的 error tool result。
+- [ ] 关闭审批面板（不回复）→ pi 不会挂死：guard 在本地超时后 `block` 并给出“用户未响应”，UI 显示对应提示。
+- [ ] `editApproval=auto`：直接写入；卡片显示只读 diff；`git restore` 撤销可用。
+- [ ] `bash` 执行 `rm -rf /tmp/x` 类命令按策略被拦；`rm -rf /` 类命令**无论策略**都被硬拦截（除 `allowUnsafe`）。
+- [ ] 写入 `../outside.ts`、`.env`、`.git/config` → 硬拦截并给出命中规则名。
+- [ ] 非 git 仓库 → 撤销按钮禁用并提示“当前工作区不是 git 仓库，无法撤销”。
+- [ ] guard 内部抛异常 → 工具被 block（fail-safe），OutputChannel 记录堆栈。
+- [ ] guard handler 单测覆盖 allow / block / 异常 / 会话 allowlist 四类。
+
+---
+
+## M4 · 会话与设置
+
+**目标**：能管理多个会话并从面板完成所有常用配置。
+
+### 交付物
+
+- `HistoryPanel`：会话列表（名称/模型/时间/token）、fork 树（`get_tree`）、`get_fork_messages`、fork/clone/resume、`set_session_name`、`export_html`、`compact`。
+- `SettingsPanel`：三层映射（`settings-mapping.md`），含 L3 项的 `↗ settings.json` 跳转。
+- 会话进程 LRU 回收 + 空闲超时 + 「立即重启」提示流。
+- 上下文占用条 + `get_session_stats` 轮询；重试条与 `abort_retry`；压缩分隔条。
+- 崩溃恢复：退避重启、3 次上限、手工重启。
+- i18n 完整（zh-CN / en）。
+
+### 验收标准
+
+- [ ] 新建 3 个会话并切换 → 每个会话消息不串台；后台进程数不超过 `maxIdleProcesses`，超出按 LRU 回收（OutputChannel 有记录）。
+- [ ] fork 树正确反映分支：曾被放弃的分支以暗色节点显示，点击可 fork 出新会话，新会话 `get_state.sessionId` 变化。
+- [ ] 重命名会话 → 头部与历史列表同步（`session_info_changed`）。
+- [ ] 手动触发压缩 → 流里出现 `150k → 32k` 分隔条，`get_session_stats` 的 `contextUsage.percent` 立刻刷新（首次可能为 `null`，UI 需容忍）。
+- [ ] 断网触发重试 → 重试条显示第 N/M 次与倒计时，点「停止重试」后 `auto_retry_end` 停止。
+- [ ] 打开设置面板 → 所有项按 `settings-mapping.md` 分组齐全；切换 L1 项立即生效；改 L2 项 → 出现“需重启”提示，点立即重启后生效。
+- [ ] `piBridge.language` 切到 `en` → 全部 UI 文案切换，无残留中文（截图对比）。
+- [ ] `export_html` → 生成文件并在浏览器打开。
+
+---
+
+## M5 · 打磨与发布
+
+**目标**：可上架。
+
+### 交付物
+
+- 集成测试（`@vscode/test-electron` + 假 pi 回放 fixture）。
+- 性能优化：虚拟列表、流式节流实测、2000 条消息下的内存基线。
+- 可访问性巡检（键盘可达、aria、对比度）。
+- 文档齐备：README、CHANGELOG、`docs/*` 与原型同步。
+- 打包：`.vsix`、图标（`assets/` 派生）、`activationEvents` 最小化、发布说明。
+- 发布流程落地：`v0.0.1` tag + `release/v0.0.1` 分支 + `CHANGELOG.md`（流程见 `AGENTS.md §12.4`）。
+
+### 验收标准
+
+- [ ] 集成测试覆盖：启动 → prompt → 工具 → 审批 → 撤销 → 切换会话 的完整链路。
+- [ ] 2000 条消息、单条 5 万字符：滚动帧率 ≥ 50fps（Performance 面板实测记录进 PR）。
+- [ ] 冷启动到可输入 ≤ 1.5s（三次测量的中位数）。
+- [ ] 键盘全程可操作（不用鼠标完成一次对话）；无障碍树无缺失名。
+- [ ] 亮/暗主题下所有界面无对比度问题（原型与实机截图各一份）。
+- [ ] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）。
+- [ ] 图标四件套齐备且同源：`assets/icon.svg`（真源）、`icon-128.png`（市场）、`icon-activity.svg`（活动栏）、`icon-256.png`（README），均由 `scripts/render-icons.sh` 从真源生成，仓库内不存在第二份手画图标。
+- [ ] 首个发布按流程完成：`main` 打 `v0.0.1` tag，同时创建 `release/v0.0.1` 分支，`CHANGELOG.md` 有对应条目，`.vsix` 由该 tag 构建。
+- [ ] 演练一次 hotfix：从 `release/v0.0.1` 切 `hotfix/x`，合入 release → develop → main，`main` 打 `v0.0.2`，`release/v0.0.1` 跟进同一提交。
+
+---
+
+## 依赖关系
+
+```
+M1 ──► M2 ──► M3 ──► M4 ──► M5
+        │      │
+        │      └── 依赖 M1 的工具卡片与事件归约
+        └── 依赖 M1 的 client（能力探测）
+```
+
+M3 的 guard 依赖 M1 的 client 能正确处理 `extension_ui_request`（M1 就要实现 dialog 透传骨架，哪怕只有 `confirm`）。
+
+## 技术债与回访点
+
+| 项 | 触发条件 | 动作 |
+| --- | --- | --- |
+| 每会话一进程的冷启动成本 | M4 实测 > 800ms | 评估改回 `switch_session` 复用进程 |
+| 审批依赖 guard 的 `tool_call` 可阻塞 | pi 升级导致行为变化 | 降级为 auto + 只读 diff + git 撤销，并在 UI 明示 |
+| 撤销仅 git | 用户反馈强烈且非 git 工作区占比高 | 引入影子副本（shadow copy）快照 |
+| 单一聊天流的信息密度 | 用户抱怨长任务难追踪 | 评估「任务分组」而非多 tab |
+
+## 明确不做（v1 与 M1–M5 均不含）
+
+见 `AGENTS.md §2.2`。任何“顺手加上”的提案必须先写 ADR 并更新该节。
