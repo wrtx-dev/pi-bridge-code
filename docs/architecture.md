@@ -216,7 +216,7 @@ export function decodeToken(t: string) { ... }
 | 位置 | 内容 |
 | --- | --- |
 | 状态栏 | `$(hubot) Pi Bridge: 就绪 / 运行中… / 等待批准 / 错误`，点击唤出侧边栏 |
-| 侧边栏头部 | 会话名 · 模型 · thinking level · 上下文占用百分比 |
+| 侧边栏头部 | 会话名 · 上下文占用百分比（模型与 thinking 在输入区动作行，D20） |
 | 底部状态行 | `context 32% · $0.07 · 3.1k tok`（来自 `get_session_stats`，每 2s 或每次 `agent_settled` 刷新） |
 | 完成通知 | `piBridge.notifyOnComplete`（默认仅当 VS Code 失焦时） |
 | 错误 | 红条 + OutputChannel 链接，禁止只用 toast（会丢） |

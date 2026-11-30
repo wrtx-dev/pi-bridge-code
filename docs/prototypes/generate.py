@@ -226,10 +226,6 @@ def screen_chat(p, dark):
     e.append(R(0, 36, W, 44, p["panel"]))
     e.append(T(16, 57, "登录测试修复", 13, p["fg_strong"], weight="600"))
     e.append(T(16, 72, "session 8f2a · 12 条消息", 9.5, p["dim"]))
-    c1, w1 = chip(146, 46, "sonnet-4.5", p, h=19, size=10, mono=True)
-    e += c1
-    c2, w2 = chip(146 + w1 + 6, 46, "think · medium", p, h=19, size=10)
-    e += c2
     e.append(C(W - 58, 55, 7, "none", p["border"], 3))
     e.append(f'<path d="M{W - 58} 48 a7 7 0 0 1 0 14" fill="none" stroke="{p["accent"]}" '
              f'stroke-width="3" stroke-linecap="round"/>')
@@ -341,14 +337,14 @@ def screen_chat(p, dark):
     pins = [(1, "l", 58), (2, "l", 264), (3, "l", 352), (4, "l", 560),
             (5, "l", 677), (6, "l", 702), (7, "l", 732), (8, "l", 835)]
     legend = [
-        (1, "头部：会话名、模型、thinking 等级、上下文占用百分比，右侧为历史、新会话与设置入口"),
+        (1, "头部：会话名、上下文占用百分比，右侧为新会话、重启与设置入口"),
         (2, "工具卡片：read 显示折叠摘要，bash 带输出与耗时，全部来自 tool_execution_* 事件"),
         (3, "写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 tool_call 驱动"),
         (4, "@ / 补全弹层：只插入路径，文件内容交给 pi 展开"),
         (5, "队列条：steer / follow-up 分组显示，可单条清空"),
         (6, "状态行：上下文占用、费用与 token，来自 get_session_stats"),
         (7, "上下文 pill：文件引用、编辑器选区、剪贴板截图"),
-        (8, "动作行：模型与 thinking 切换、停止、发送"),
+        (8, "动作行：模型与 thinking 下拉（唯一出现位置）、停止、发送"),
     ]
     return W, H, e, legend, pins, ("主聊天面板", "chat-main", "侧边栏 · WebviewView", dark)
 
@@ -733,10 +729,6 @@ def screen_extension_ui(p, dark):
     # ---- header：会话 + 模型/thinking + 状态 chips
     e.append(R(0, 36, W, 66, p["panel"]))
     e.append(T(16, 55, "登录测试修复", 12.5, p["fg_strong"], weight="600"))
-    mc, mw = chip(196, 42, "sonnet-4.5", p, h=18, size=9.5, mono=True)
-    e += mc
-    tc, _ = chip(196 + mw + 5, 42, "think · medium", p, h=18, size=9.5)
-    e += tc
 
     e.append(C(20, 76, 3.5, p["success"]))
     e.append(T(29, 80, "运行中", 9.5, p["success"]))
@@ -833,7 +825,7 @@ def screen_extension_ui(p, dark):
     pins = [(1, "l", 78), (2, "l", 276), (3, "l", 500), (4, "r", 488),
             (5, "r", 346), (6, "l", 740), (7, "r", 468), (8, "l", 786)]
     legend = [
-        (1, "头部状态 chips：模型、thinking、上下文占用、费用、运行态、待批准与待处理计数（来源见 status-surfaces.md）"),
+        (1, "头部状态 chips：运行态、上下文占用、费用、待批准与待处理计数（模型/thinking 在输入区动作行，D20）"),
         (2, "内联卡：confirm / input / 短 select，插在消息流末尾，不遮挡历史、不抢焦点"),
         (3, "抽屉：长列表 select，可拖拽高度（默认 45%），底部固定取消与确认"),
         (4, "待处理计数：同一 FIFO 队列里其余的请求数，卡片与抽屉都要显示"),

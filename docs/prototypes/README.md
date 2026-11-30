@@ -29,14 +29,14 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 
 | # | 标注 |
 | --- | --- |
-| ① | 头部：会话名、模型、thinking 等级、上下文占用百分比，右侧为历史、新会话与设置入口 |
+| ① | 头部：会话名、上下文占用百分比，右侧为历史、新会话与设置入口（模型 / thinking 在 ⑧） |
 | ② | 工具卡片：`read` 显示折叠摘要，`bash` 带输出与耗时，全部来自 `tool_execution_*` 事件 |
 | ③ | 写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 `tool_call` 驱动 |
 | ④ | `@` / `/` 补全弹层：只插入路径，文件内容交给 pi 展开 |
 | ⑤ | 队列条：steer / follow-up 分组显示，可单条清空 |
 | ⑥ | 状态行：上下文占用、费用与 token，来自 `get_session_stats` |
 | ⑦ | 上下文 pill：文件引用、编辑器选区、剪贴板截图 |
-| ⑧ | 动作行：模型与 thinking 切换、停止、发送 |
+| ⑧ | 动作行：模型与 thinking 下拉、停止、发送（模型/thinking 的唯一出现位置，D20） |
 
 补充说明：
 
@@ -50,7 +50,7 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 
 | # | 标注 |
 | --- | --- |
-| ① | 头部状态 chips：模型、thinking、上下文占用、费用、运行态、待批准与待处理计数（来源见 `status-surfaces.md`） |
+| ① | 头部状态 chips：运行态、上下文占用、费用、待批准与待处理计数（模型 / thinking 在输入区动作行，D20） |
 | ② | 内联卡：`confirm` / `input` / 短 `select`，插在消息流末尾，不遮挡历史、不抢焦点 |
 | ③ | 抽屉：长列表 `select`，可拖拽高度（默认 45%），底部固定取消与确认 |
 | ④ | 待处理计数：同一 FIFO 队列里其余的请求数，卡片与抽屉都要显示 |

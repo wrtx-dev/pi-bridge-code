@@ -36,6 +36,26 @@ function readyState(overrides: Partial<ChatState> = {}): ChatState {
       cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
     },
     thinking: { current: "high", available: ["low", "high"] },
+    models: [
+      {
+        id: "claude-test",
+        name: "Test Model",
+        provider: "test",
+        contextWindow: 200000,
+        maxTokens: 8000,
+        reasoning: true,
+        cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+      },
+      {
+        id: "other",
+        name: "Other Model",
+        provider: "test",
+        contextWindow: 100000,
+        maxTokens: 4000,
+        reasoning: true,
+        cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
     identity: { sessionId: "s1", sessionFile: "/tmp/s1.jsonl", name: "fixture" },
     stats: {
       tokens: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, total: 120 },
@@ -143,7 +163,7 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "webview/ready" });
   });
 
-  it("渲染头部、用户消息与工具卡片", async () => {
+  it("渲染会话名、用户消息与工具卡片", async () => {
     await mountWith(readyState(), [
       { kind: "user", id: "u1", text: "列出当前目录的文件", ts: 1 },
       {
@@ -168,12 +188,26 @@ describe("webview App", () => {
       },
     ]);
 
-    expect(screen.getByText("Test Model")).toBeTruthy();
     expect(screen.getByText("fixture")).toBeTruthy();
     expect(screen.getByText("列出当前目录的文件")).toBeTruthy();
     expect(screen.getByText("bash")).toBeTruthy();
     expect(screen.getAllByText(/AGENTS\.md/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/12%/).length).toBeGreaterThan(0);
+  });
+
+  it("模型与 thinking 下拉在输入区，切换时回传意图（D20）", async () => {
+    await mountWith(readyState());
+
+    const modelSelect = screen.getByRole("combobox", { name: "model" }) as HTMLSelectElement;
+    expect(modelSelect.value).toBe("test/claude-test");
+    expect(within(modelSelect).getByText("Other Model")).toBeTruthy();
+    fireEvent.change(modelSelect, { target: { value: "test/other" } });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "set-model", provider: "test", modelId: "other" });
+
+    const thinkingSelect = screen.getByRole("combobox", { name: "thinking" }) as HTMLSelectElement;
+    expect(thinkingSelect.value).toBe("high");
+    fireEvent.change(thinkingSelect, { target: { value: "low" } });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "set-thinking", level: "low" });
   });
 
   it("输入并发送时只发意图，不自造消息", async () => {

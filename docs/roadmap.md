@@ -18,7 +18,7 @@
 
 - ✅ 扩展骨架：`package.json`（`name: pi-bridge`、`displayName: Pi Bridge`、view container + webview view + 命令）、esbuild + Vite 构建、tsconfig 三份。
 - ✅ `rpc/framing.ts`、`rpc/records.ts`、`rpc/client.ts`、`rpc/supervisor.ts`。
-- ✅ 侧边栏 webview：头部（会话名/模型/thinking/上下文）、消息流（用户/助手/思考折叠/代码块）、工具卡片（只读）、输入框、停止按钮、状态行。
+- ✅ 侧边栏 webview：头部（会话名/上下文）、输入区动作行（模型/thinking/停止/发送）、消息流（用户/助手/思考折叠/代码块）、工具卡片（只读）、状态行。
 - ✅ `transcript.ts` 归约器 + 宿主侧 16ms 合并补丁（webview 逐帧渲染）。
 - ✅ `extension_ui`：9 种方法全部可用。M1 统一用内联卡形态（`select` 列表、`editor` 文本域），抽屉与编辑器面板形态在 M2 升级。
 - ✅ 状态栏指示器 + 两个 OutputChannel + 引导页（pi 未安装 / 握手失败 / 无工作区）。
@@ -29,7 +29,7 @@
 - [ ] `npm run typecheck && npm run lint && npm run test && npm run build` 全绿。
 - [ ] `package.json` 命名符合 `AGENTS.md §1.1`：`name` = `pi-bridge`、`displayName` = `Pi Bridge`、命令与配置全部 `piBridge.` 前缀、视图容器 id 为 `piBridge`。
 - [ ] 在干净环境（无 pi）打开侧边栏 → 显示引导页与安装命令，不出现红色异常栈。
-- [ ] 安装 pi 后点击「重新检测」→ 进入可用状态，头部显示真实模型名。
+- [ ] 安装 pi 后点击「重新检测」→ 进入可用状态，输入区动作行显示真实模型名。
 - [ ] 发送 “列出当前目录的文件” → 文本逐字流式出现，`bash`/`ls` 工具卡片在对应位置出现并显示输出。
 - [ ] 运行中点击 ■ → 被中止的消息标记“已中止”，输入框恢复可用，不出现卡死。
 - [ ] 关闭并重开侧边栏 → 历史消息仍在（从 extension host 的 VM 重放，不重跑模型）。
@@ -61,7 +61,7 @@
 - ✅ `get_commands` / `get_available_models` / `get_available_thinking_levels` 的能力探测与禁用逻辑。
 - ✅ 交互层三形态落地：短 `select` / `confirm` / `input` 用内联卡；长 `select` 按 §5.2 自动升格为
   可拖拽抽屉（30–80%、底部固定动作、键盘）；`editor` 进编辑器区 WebviewPanel（关闭面板不取消请求，草稿保留）。
-- ✅ 状态面：头部 chips、状态行、按需展开的状态抽屉（会话/模型/tokens/进程/能力/已加载命令）、队列条、压缩分隔条。
+- ✅ 状态面：输入区动作行（模型/thinking）、头部状态点、状态行、按需展开的状态抽屉（会话/模型/tokens/进程/能力/已加载命令）、队列条、压缩分隔条。
   ⏳ 重试条（依赖 `auto_retry_*`，M4 交付）与待审批计数（M3）。
 
 ### 验收标准
@@ -72,7 +72,7 @@
 - [ ] 输入 `/` 列出 `get_commands` 返回的命令，按 `source` 分组标注；选中后按 `prompt{message:"/name"}` 发出。
 - [ ] 运行中 Enter → 走 `steer` 且 `queue_update` 立刻反映；`⌥Enter` → `follow_up`。
 - [ ] 运行中按 Esc → 队列文本回到输入框，运行被中止。
-- [ ] 模型下拉显示 `get_available_models` 的全部模型，切换后 `get_state.model` 与头部一致。
+- [ ] 模型下拉显示 `get_available_models` 的全部模型，切换后 `get_state.model` 与输入区下拉一致。
 - [ ] 选中不支持 thinking 的模型 → thinking 控件禁用且提示原因，不弹红条。
 - [ ] 一条消息含 5 张图片 → 第 5 张被拒绝并明确提示上限。
 - [ ] 用 pi 官方示例扩展（`examples/extensions/rpc-demo.ts`）逐项跑完 `rpc-adapter.md §5.8` 的 14 条清单，全部通过。

@@ -872,7 +872,21 @@
   gap: 8px;
 }
 
+.composerControls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+/* 动作行在 400px 内要放下两个下拉 + 提示 + 按钮：下拉收窄，超长名称省略。 */
+.composerControls .select {
+  max-width: 118px;
+}
+
 .hint {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 11px;
   color: var(--vscode-descriptionForeground);
   overflow: hidden;

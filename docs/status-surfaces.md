@@ -8,11 +8,11 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 
 | 层 | 位置 | 特征 | 例子 |
 | --- | --- | --- | --- |
-| **常驻** | 侧边栏头部、状态行 | 一直在，字号小，不抢注意力 | 模型、thinking、上下文占用、费用 |
+| **常驻** | 输入区动作行、状态行 | 一直在，字号小，不抢注意力 | 模型、thinking、上下文占用、费用 |
 | **触发式** | 消息流内的分隔条 / 队列条 / 横幅 | 只在对应事件存在时出现 | 压缩条、重试条、扩展错误横幅 |
 | **按需** | 状态抽屉（侧边栏底部抽屉）、编辑器区面板 | 用户主动展开才看到 | token 明细、进程状态、会话元信息 |
 
-侧边栏只有 400px 宽，**常驻层最多两行**：第一行模型与 thinking，第二行上下文与费用。再多就挪进抽屉。
+侧边栏只有 400px 宽，**常驻层最多两行**：第一行是输入区动作行的模型与 thinking，第二行是状态行的上下文与费用。再多就挪进抽屉。
 
 ## 2. 数据总表
 
@@ -20,8 +20,8 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | --- | --- | --- | --- | --- | --- |
 | 1 | 会话名 | `get_state.sessionName`、`session_info_changed` | 事件驱动 | 头部标题 | 未命名显示 `未命名会话` |
 | 2 | 会话 id / 文件 | `get_state.sessionId` / `sessionFile` | 握手、切换、fork | 状态抽屉 | 不显示 |
-| 3 | 模型（`id` `name` `provider` `contextWindow` `maxTokens` `cost` `reasoning` `input`） | `get_state.model`、`get_available_models` | 握手、`set_model`、`cycle_model` | 头部 chip（只显示短名）；完整信息进 chip 的 tooltip 与状态抽屉 | 无模型时 chip 显示「未选择模型」并打开模型选择 |
-| 4 | thinking 等级 | `get_state.thinkingLevel`、`thinking_level_changed`、`get_available_thinking_levels` | 事件驱动 | 头部 chip（`think · medium`） | 只支持 `off` 时 chip 置灰且不可点，提示「该模型不支持推理等级」 |
+| 3 | 模型（`id` `name` `provider` `contextWindow` `maxTokens` `cost` `reasoning` `input`） | `get_state.model`、`get_available_models` | 握手、`set_model`、`cycle_model` | 输入区动作行的模型下拉（D20）；完整信息进 tooltip 与状态抽屉 | 无模型时下拉显示「未选择模型」；无可用模型时禁用 |
+| 4 | thinking 等级 | `get_state.thinkingLevel`、`thinking_level_changed`、`get_available_thinking_levels` | 事件驱动 | 输入区动作行的 thinking 下拉（D20） | 只支持 `off` 时下拉禁用并提示「该模型不支持推理等级」 |
 | 5 | 运行中 / 压缩中 | `get_state.isStreaming` / `isCompacting`、`agent_start`、`agent_settled`、`compaction_start/end` | 事件驱动 | 头部状态点 + 状态行前缀；发送按钮变「停止」 | 状态未知时按空闲处理 |
 | 6 | 队列（steering / followUp） | `queue_update`、`get_state.pendingMessageCount` | 事件驱动 | 队列条（首条摘要 + 计数），运行结束后消失 | 为空时不渲染队列条 |
 | 7 | 消息数 / 待处理数 | `get_state.messageCount` / `pendingMessageCount` | 握手、`agent_settled` | 状态抽屉；历史列表行 | 显示 `—` |
@@ -83,7 +83,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 
 | 呈现位置 | 原型 |
 | --- | --- |
-| 头部状态 chips、状态行 | `chat-main.*.svg` ①⑥ |
+| 输入区动作行（模型/thinking）、头部状态点、状态行 | `chat-main.*.svg` ①⑥⑧ |
 | 队列条、压缩条、重试条 | `chat-main.*.svg` ⑤（队列）、折叠分隔条 |
 | 状态抽屉、扩展对话框队列、widget 行、通知 | `extension-ui.*.svg` |
 | 待审批徽标、审批状态 | `chat-main.*.svg` ③、`diff-review.*.svg` ② |
