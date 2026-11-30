@@ -1,7 +1,7 @@
 import { build, context } from "esbuild";
 
 const watch = process.argv.includes("--watch");
-const sourcemap = watch || process.env.PI_BRIDGE_SOURCEMAP === "1";
+const sourcemap = watch || process.argv.includes("--sourcemap") || process.env.PI_BRIDGE_SOURCEMAP === "1";
 
 /**
  * extension host 产物：单文件 CommonJS，`vscode` 保持 external。

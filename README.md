@@ -132,7 +132,16 @@ npm run build          # extension + webview 两份产物（guard 在 M3 加入�
 npm run dev:host        # 推荐：独立 profile（在仓库外）、只加载本扩展，不经过 VS Code 调试器
 ```
 
-或在"运行和调试"里选 **Run Pi Bridge（无调试器，推荐）**。F5 的调试器启动在本机这份 VS Code 上会让扩展宿主在 ~1.3s 时退出（exit code 6，与本扩展无关），所以默认配置改成了 `noDebug` + `--disable-extensions`。需要同时加载你自己的扩展时，选第三项配置。
+或在"运行和调试"里选 **Run Pi Bridge（无调试器，推荐）**。F5 的 extensionHost 调试启动在本机这份 VS Code 上会让扩展宿主在 ~1.3s 时退出（exit code 6，与本扩展无关），所以默认配置改成了 `noDebug` + `--disable-extensions`。需要同时加载你自己的扩展时，选第三项配置。
+
+**需要断点调试时**，不要用 extensionHost 调试启动，改成 attach：
+
+```bash
+npm run build:debug              # 带 sourcemap 构建
+npm run dev:host -- --inspect    # 扩展宿主暂停在 9229
+```
+
+然后在仓库窗口的"运行和调试"里选 **Attach to Dev Host (9229)** 按 F5，断点会命中 `src/`（sourcemap 映射）。
 
 然后：
 

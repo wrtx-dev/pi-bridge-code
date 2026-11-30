@@ -274,7 +274,8 @@
     "vscode:prepublish": "npm run build",
     "record:fixture": "node scripts/record-fixture.mjs",
     "smoke:vscode": "node scripts/smoke-vscode.mjs",
-    "dev:host": "node scripts/dev-host.mjs"
+    "dev:host": "node scripts/dev-host.mjs",
+    "build:debug": "npm run typecheck && node scripts/build-extension.mjs --sourcemap && vite build --sourcemap && npm run check:size"
   },
   "devDependencies": {
     "@eslint/js": "^9",

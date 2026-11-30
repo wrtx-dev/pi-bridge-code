@@ -13,7 +13,10 @@
  * - `--disable-extensions`：只加载本扩展与内置扩展
  * - 打开仓库目录，活动栏直接出现 Pi Bridge
  *
- * 用法：npm run dev:host [-- --profile <目录>]
+ * 用法：
+ *   npm run dev:host                     # 普通开发宿主
+ *   npm run dev:host -- --inspect        # 扩展宿主停在 9229，等调试器 attach
+ *   npm run dev:host -- --inspect --port 9339
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -34,6 +37,9 @@ if (!executable) {
 }
 
 const root = process.cwd();
+const inspectFlag = process.argv.indexOf("--inspect");
+const portFlag = process.argv.indexOf("--port");
+const inspectPort = portFlag > -1 ? (process.argv[portFlag + 1] ?? "9229") : "9229";
 const profileFlag = process.argv.indexOf("--profile");
 const profile = profileFlag > -1 ? process.argv[profileFlag + 1] : join(homedir(), ".pi-bridge-dev-profile");
 if (!profile) {
@@ -69,10 +75,18 @@ const args = [
   `--extensions-dir=${join(resolvedProfile, "extensions")}`,
 ];
 
+// 不在 --disable-extensions 之外再开 `--inspect-extensions`：这里显式用 brk 版本，
+// 让扩展宿主在加载扩展之前停住，便于在源码里下断点（attach 后自动继续）。
+if (inspectFlag > -1) args.push(`--inspect-brk-extensions=${inspectPort}`);
+
 const child = spawn(executable, args, { detached: true, stdio: "ignore" });
 child.unref();
 
 console.log("已启动开发宿主窗口（独立 profile，不加载其它扩展）：");
 console.log(`  profile: ${resolvedProfile}`);
 console.log(`  扩展目录: ${root}`);
+if (inspectFlag > -1) {
+  console.log(`扩展宿主已暂停，等待调试器 attach 到 127.0.0.1:${inspectPort}`);
+  console.log('在本仓库窗口的“运行和调试”里选择 “Attach to Dev Host”，再按 F5。');
+}
 console.log("改完代码后：npm run build → 在开发宿主窗口执行 “Developer: Reload Window”。");
