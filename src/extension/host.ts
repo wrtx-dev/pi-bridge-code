@@ -450,6 +450,7 @@ export class PiBridgeHost implements vscode.Disposable {
     if (!session) return null;
     const state = this.vm.getState();
     const forks = await session.fetchForkMessages();
+    const tree = await session.fetchForkTree();
     const sessions = await listSessions({
       root: this.sessionRoot(),
       currentFile: state.identity.sessionFile,
@@ -465,6 +466,13 @@ export class PiBridgeHost implements vscode.Disposable {
         entryId: fork.entryId,
         label: fork.text.replace(/\s+/g, " ").slice(0, 160) || "(empty)",
       })),
+      tree: tree.rows.map((row) => ({
+        entryId: row.entryId,
+        label: row.label,
+        depth: row.depth,
+        active: row.onActivePath,
+      })),
+      treeTruncated: tree.truncated,
       sessions: sessions.map((item) => ({
         file: item.file,
         label: item.name || (item.cwd ? basename(item.cwd) : item.id),

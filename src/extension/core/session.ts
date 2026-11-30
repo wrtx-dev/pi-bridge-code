@@ -6,6 +6,7 @@
  */
 import { t } from "../../shared/i18n";
 import { formatTokens } from "../../shared/format";
+import { flattenForkTree } from "./session-tree";
 import type {
   DialogRequest,
   DialogResponse,
@@ -420,6 +421,19 @@ export class PiSession {
     } catch (error) {
       this.deps.vm.addNotice("error", errorText(error));
       return 0;
+    }
+  }
+
+  /** 会话树（历史面板的可视 fork 树）；失败返回空。 */
+  async fetchForkTree(): Promise<{ rows: ReturnType<typeof flattenForkTree>["rows"]; leafId: string | null; truncated: boolean }> {
+    const client = this.client;
+    if (!client) return { rows: [], leafId: null, truncated: false };
+    try {
+      const { tree, leafId } = await client.getTree();
+      return flattenForkTree(tree, leafId);
+    } catch (error) {
+      this.deps.log(`[get_tree] 失败: ${errorText(error)}`);
+      return { rows: [], leafId: null, truncated: false };
     }
   }
 

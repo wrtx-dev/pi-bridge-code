@@ -28,6 +28,9 @@ export interface HistoryPanelData {
   forkMessages: HistoryForkItem[];
   /** 最近会话（读取本地 session 目录得到）。 */
   sessions: HistorySessionItem[];
+  /** 可视 fork 树（`get_tree` 摊平）。 */
+  tree: Array<{ entryId: string; label: string; depth: number; active: boolean }>;
+  treeTruncated?: boolean;
 }
 
 export interface HistoryPanelHtmlOptions {
@@ -56,6 +59,20 @@ export function renderHistoryPanelHtml(options: HistoryPanelHtmlOptions): string
             </li>`,
           )
           .join("")}</ul>`;
+
+  const tree =
+    data.tree.length === 0
+      ? `<p class="muted">${escapeHtml(t(locale, "history.treeEmpty"))}</p>`
+      : `<ul class="tree">${data.tree
+          .map(
+            (item) => `<li class="treeRow${item.active ? " active" : ""}" style="padding-left:${8 + item.depth * 14}px">
+              <span class="forkText" title="${escapeHtml(item.label)}">${escapeHtml(item.label)}</span>
+              <button data-action="fork" data-entry="${escapeHtml(item.entryId)}">${escapeHtml(t(locale, "history.fork"))}</button>
+            </li>`,
+          )
+          .join("")}</ul>${
+          data.treeTruncated ? `<p class="muted">${escapeHtml(t(locale, "history.treeTruncated"))}</p>` : ""
+        }`;
 
   const forks =
     data.forkMessages.length === 0
@@ -88,6 +105,10 @@ export function renderHistoryPanelHtml(options: HistoryPanelHtmlOptions): string
   .forks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
   .fork { display: flex; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 4px; }
   .fork:hover { background: var(--vscode-list-hoverBackground); }
+  .tree { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+  .treeRow { display: flex; gap: 8px; align-items: center; padding: 2px 6px; border-radius: 4px; border-left: 2px solid transparent; }
+  .treeRow:hover { background: var(--vscode-list-hoverBackground); }
+  .treeRow.active { border-left-color: var(--vscode-focusBorder); }
   .sessMeta { margin-left: 10px; color: var(--vscode-descriptionForeground); font-size: 10.5px; }
   .forkText { flex: 1 1 auto; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .muted { color: var(--vscode-descriptionForeground); font-size: 11px; }
@@ -108,6 +129,9 @@ export function renderHistoryPanelHtml(options: HistoryPanelHtmlOptions): string
   <input id="name" value="${escapeHtml(data.name)}" placeholder="${escapeHtml(t(locale, "header.session.untitled"))}" />
   <button class="primary" data-action="rename">${escapeHtml(t(locale, "history.rename"))}</button>
 </div>
+
+<h2>${escapeHtml(t(locale, "history.tree"))}</h2>
+${tree}
 
 <h2>${escapeHtml(t(locale, "history.sessions"))}</h2>
 ${sessions}

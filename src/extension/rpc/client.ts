@@ -372,6 +372,15 @@ export class RpcClient {
       .filter((item): item is ForkMessage => item !== null);
   }
 
+  /** 完整会话树（`get_tree`）；用于历史面板的可视 fork 树。 */
+  async getTree(): Promise<{ tree: unknown; leafId: string | null }> {
+    const data = await this.request<{ tree?: unknown; leafId?: unknown }>("get_tree");
+    return {
+      tree: data?.tree ?? [],
+      leafId: typeof data?.leafId === "string" ? data.leafId : null,
+    };
+  }
+
   /** 从某条用户消息分叉（进程内切换会话）。 */
   async fork(entryId: string): Promise<{ cancelled: boolean; text: string }> {
     const data = await this.request<{ cancelled?: unknown; text?: unknown }>("fork", { entryId });
