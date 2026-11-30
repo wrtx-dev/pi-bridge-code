@@ -13,6 +13,9 @@ export interface SettingOption {
   label: string;
 }
 
+import { t } from "../../shared/i18n";
+import type { Locale } from "../../shared/protocol";
+
 export interface SettingField {
   key: string;
   layer: SettingLayer;
@@ -35,16 +38,16 @@ export interface ConfigReader {
 }
 
 /** 审批 / 运行策略（C 层，立即生效）。 */
-function approvalFields(read: ConfigReader): SettingField[] {
+function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
   return [
     {
       key: "editApproval",
       layer: "C",
       kind: "enum",
       options: [
-        { value: "preview", label: "preview（先审后写）" },
-        { value: "perTool", label: "perTool（逐次确认）" },
-        { value: "auto", label: "auto（直接写）" },
+        { value: "preview", label: t(locale, "settings.editApproval.preview") },
+        { value: "perTool", label: t(locale, "settings.editApproval.perTool") },
+        { value: "auto", label: t(locale, "settings.editApproval.auto") },
       ],
       value: read.get("editApproval", "preview"),
     },
@@ -53,9 +56,9 @@ function approvalFields(read: ConfigReader): SettingField[] {
       layer: "C",
       kind: "enum",
       options: [
-        { value: "deny-dangerous", label: "deny-dangerous（危险命令硬拦）" },
-        { value: "confirm", label: "confirm（全部确认）" },
-        { value: "auto", label: "auto（全放行）" },
+        { value: "deny-dangerous", label: t(locale, "settings.bashApproval.deny") },
+        { value: "confirm", label: t(locale, "settings.bashApproval.confirm") },
+        { value: "auto", label: t(locale, "settings.bashApproval.auto") },
       ],
       value: read.get("bashApproval", "deny-dangerous"),
     },
@@ -65,15 +68,15 @@ function approvalFields(read: ConfigReader): SettingField[] {
 }
 
 /** 交互与上下文（C 层）。 */
-function interactionFields(read: ConfigReader): SettingField[] {
+function interactionFields(read: ConfigReader, locale: Locale): SettingField[] {
   return [
     {
       key: "streamingDefault",
       layer: "C",
       kind: "enum",
       options: [
-        { value: "steer", label: "steer（插入引导）" },
-        { value: "followUp", label: "followUp（排队后续）" },
+        { value: "steer", label: t(locale, "settings.streaming.steer") },
+        { value: "followUp", label: t(locale, "settings.streaming.followUp") },
       ],
       value: read.get("streamingDefault", "steer"),
     },
@@ -98,7 +101,7 @@ function interactionFields(read: ConfigReader): SettingField[] {
 }
 
 /** 启动参数（L2，改完需重启 pi）。 */
-function launchFields(read: ConfigReader): SettingField[] {
+function launchFields(read: ConfigReader, locale: Locale): SettingField[] {
   return [
     { key: "executablePath", layer: "L2", kind: "string", value: read.get("executablePath", "") },
     { key: "provider", layer: "L2", kind: "string", value: read.get("provider", "") },
@@ -109,7 +112,7 @@ function launchFields(read: ConfigReader): SettingField[] {
       kind: "enum",
       options: ["", "off", "minimal", "low", "medium", "high", "xhigh", "max"].map((value) => ({
         value,
-        label: value || "跟随 pi",
+        label: value || t(locale, "settings.followPi"),
       })),
       value: read.get("thinkingLevel", ""),
     },
@@ -121,16 +124,16 @@ function launchFields(read: ConfigReader): SettingField[] {
 }
 
 /** 组装面板数据；L1 只读展示（实际控件在输入区动作行）。 */
-export function buildSettingsGroups(read: ConfigReader): SettingsGroup[] {
+export function buildSettingsGroups(read: ConfigReader, locale: Locale): SettingsGroup[] {
   return [
-    { title: "审批与安全 (C)", fields: approvalFields(read) },
-    { title: "交互与上下文 (C)", fields: interactionFields(read) },
+    { title: t(locale, "settings.group.approval"), fields: approvalFields(read, locale) },
+    { title: t(locale, "settings.group.interaction"), fields: interactionFields(read, locale) },
     {
-      title: "启动参数 (L2 · 需重启 pi)",
-      fields: launchFields(read),
+      title: t(locale, "settings.group.launch"),
+      fields: launchFields(read, locale),
     },
     {
-      title: "运行时 (L1 · 在输入区切换)",
+      title: t(locale, "settings.group.runtime"),
       fields: [
         {
           key: "l1Note",
@@ -138,12 +141,12 @@ export function buildSettingsGroups(read: ConfigReader): SettingsGroup[] {
           kind: "string",
           value: "",
           readOnly: true,
-          hint: "模型与 thinking 在输入区动作行切换；队列模式由 pi 设置决定。",
+          hint: t(locale, "settings.l1Hint"),
         },
       ],
     },
     {
-      title: "pi settings.json (L3 · 只读)",
+      title: t(locale, "settings.group.l3"),
       fields: [
         {
           key: "piSettings",
@@ -151,7 +154,7 @@ export function buildSettingsGroups(read: ConfigReader): SettingsGroup[] {
           kind: "string",
           value: "",
           readOnly: true,
-          hint: "compaction / retry / packages 等高级项由 pi 读取，面板只提供跳转。",
+          hint: t(locale, "settings.l3Hint"),
         },
       ],
     },

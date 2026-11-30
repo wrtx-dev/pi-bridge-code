@@ -145,7 +145,8 @@
 > - 会话列表（扫描 `~/.pi/agent/sessions`：名称/模型/时间/token/当前标记）+ 一键切换
 >   （换进程 + `--session`，符合 D1）；新增 `piBridge.sessionDir`（L2）
 > - 可视 fork 树（`get_tree`）：按分支缩进、当前 leaf 路径高亮、200 行上限截断，可直接 fork
-> 仍待做：进程 LRU / 空闲回收、完整 i18n。
+> - i18n：设置面板的分组与选项文案跟随 `piBridge.language` 切换（zh-CN/en）
+> 仍待做：进程 LRU / 空闲回收、其余零散文案的 i18n 巡检。
 
 - `HistoryPanel`：会话列表（名称/模型/时间/token）、fork 树（`get_tree`）、`get_fork_messages`、fork/clone/resume、`set_session_name`、`export_html`、`compact`。
 - `SettingsPanel`：三层映射（`settings-mapping.md`），含 L3 项的 `↗ settings.json` 跳转。

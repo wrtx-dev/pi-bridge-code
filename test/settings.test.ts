@@ -15,6 +15,7 @@ describe("settings schema", () => {
   it("分组覆盖 C / L2 / L1 / L3，且读出当前值", () => {
     const groups = buildSettingsGroups(
       reader({ editApproval: "auto", showThinking: false, executablePath: "/opt/pi", enabledModels: ["a", "b"] }),
+      "zh-CN",
     );
     const all = groups.flatMap((group) => group.fields);
 
@@ -31,8 +32,16 @@ describe("settings schema", () => {
     expect(all.find((field) => field.key === "enabledModels")?.value).toEqual(["a", "b"]);
   });
 
+  it("英文 locale 下分组与选项文案跟随切换", () => {
+    const groups = buildSettingsGroups(reader(), "en");
+    expect(groups[0]?.title).toBe("Approval & safety (C)");
+    expect(groups[0]?.fields.find((field) => field.key === "editApproval")?.options?.[0]?.label).toContain(
+      "review before write",
+    );
+  });
+
   it("只有 C / L2 可写，L1 与 L3 不允许面板写入", () => {
-    const writable = writableKeys(buildSettingsGroups(reader()));
+    const writable = writableKeys(buildSettingsGroups(reader(), "zh-CN"));
     expect(writable.has("editApproval")).toBe(true);
     expect(writable.has("executablePath")).toBe(true);
     expect(writable.has("l1Note")).toBe(false);

@@ -5,6 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
+import { t } from "../../shared/i18n";
 import type { Locale } from "../../shared/protocol";
 import { renderSettingsPanelHtml } from "./settings-panel-html";
 import type { SettingsGroup, SettingField } from "./settings-schema";
@@ -37,7 +38,7 @@ export class SettingsPanel implements vscode.Disposable {
 
     const panel = vscode.window.createWebviewPanel(
       "piBridge.settings",
-      `Pi Bridge · ${this.deps.getLocale() === "zh-CN" ? "设置" : "Settings"}`,
+      `Pi Bridge · ${t(this.deps.getLocale(), "settings.title")}`,
       vscode.ViewColumn.Active,
       { enableScripts: true, retainContextWhenHidden: true },
     );

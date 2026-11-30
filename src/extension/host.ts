@@ -361,7 +361,7 @@ export class PiBridgeHost implements vscode.Disposable {
 
   /** 打开设置面板；数据每次从配置重新读取。 */
   private openSettingsPanel(): void {
-    this.settingsPanel.show(buildSettingsGroups(this.configReader()));
+    this.settingsPanel.show(buildSettingsGroups(this.configReader(), this.vm.getState().locale));
   }
 
   /** 配置读取端口（面板与 schema 共用）。 */
@@ -378,7 +378,7 @@ export class PiBridgeHost implements vscode.Disposable {
     kind: SettingField["kind"],
     raw: string | number | boolean | string[],
   ): Promise<void> {
-    const groups = buildSettingsGroups(this.configReader());
+    const groups = buildSettingsGroups(this.configReader(), this.vm.getState().locale);
     const field = writableKeys(groups).get(key);
     if (!field) return;
 
@@ -408,7 +408,7 @@ export class PiBridgeHost implements vscode.Disposable {
       if (field.layer === "L2") {
         this.vm.addNotice("warn", t(locale, "settings.restartNotice"));
       }
-      this.settingsPanel.show(buildSettingsGroups(this.configReader()));
+      this.settingsPanel.show(buildSettingsGroups(this.configReader(), this.vm.getState().locale));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.vm.addNotice("error", message);
