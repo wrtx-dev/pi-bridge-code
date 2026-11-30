@@ -10,7 +10,6 @@ import { Composer } from "./Composer";
 import { DialogLayer } from "./DialogLayer";
 import { QueueBar } from "./QueueBar";
 import { RetryBar } from "./RetryBar";
-import { SessionHeader } from "./SessionHeader";
 import { StatusDrawer } from "./StatusDrawer";
 import { StatusLine } from "./StatusLine";
 import { Toasts } from "./Toasts";
@@ -38,7 +37,6 @@ export interface SurfaceDefinition {
 
 /** 渲染顺序即数组顺序；`drawer` 目前承载按需展开的状态抽屉。 */
 export const SIDEBAR_SURFACES: readonly SurfaceDefinition[] = [
-  { slot: "header", component: SessionHeader },
   { slot: "banner", component: Banner },
   { slot: "transcript", component: Transcript },
   { slot: "inline", component: DialogLayer },

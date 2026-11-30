@@ -18,7 +18,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 
 | # | 数据 | 来源 | 刷新时机 | 呈现位置 | 缺失 / 降级 |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 会话名 | `get_state.sessionName`、`session_info_changed` | 事件驱动 | 头部标题 | 未命名显示 `未命名会话` |
+| 1 | 会话名 | `get_state.sessionName`、`session_info_changed` | 事件驱动 | 状态抽屉（按需）；侧边栏首行不再占用 | 未命名显示 `未命名会话` |
 | 2 | 会话 id / 文件 | `get_state.sessionId` / `sessionFile` | 握手、切换、fork | 状态抽屉 | 不显示 |
 | 3 | 模型（`id` `name` `provider` `contextWindow` `maxTokens` `cost` `reasoning` `input`） | `get_state.model`、`get_available_models` | 握手、`set_model`、`cycle_model` | 输入区动作行的模型下拉（D20）；完整信息进 tooltip 与状态抽屉 | 无模型时下拉显示「未选择模型」；无可用模型时禁用 |
 | 4 | thinking 等级 | `get_state.thinkingLevel`、`thinking_level_changed`、`get_available_thinking_levels` | 事件驱动 | 输入区动作行的 thinking 下拉（D20） | 只支持 `off` 时下拉禁用并提示「该模型不支持推理等级」 |

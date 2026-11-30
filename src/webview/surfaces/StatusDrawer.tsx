@@ -34,6 +34,7 @@ export function StatusDrawer(): ReactNode {
 
   return (
     <div className={styles.statusDrawer} aria-label="status details">
+      <Row label="name" value={state.identity.name ?? t("header.session.untitled")} />
       <Row label="session" value={state.identity.sessionId ?? "—"} />
       <Row label="file" value={state.identity.sessionFile ?? "—"} />
       <Row label="messages" value={`${counts.messages} · pending ${counts.pending}`} />

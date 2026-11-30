@@ -32,6 +32,7 @@
 <rect x="16.0" y="312.0" width="154.0" height="26.0" rx="6" fill="#005fb8"/>
 <text x="93.0" y="329.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="11" fill="#ffffff" font-weight="500" text-anchor="middle">＋ 新建会话</text>
 <text x="184.0" y="329.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10" fill="#8a8a8a" font-weight="400">或直接输入 / @</text>
+</g>
 <text x="16.0" y="686.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.3" fill="#8a8a8a" font-weight="400">Enter 发送 · ⇧Enter 换行</text>
 <line x1="0.0" y1="700.0" x2="400.0" y2="700.0" stroke="#e6e6e6" stroke-width="1"/>
 <rect x="12.0" y="708.0" width="376.0" height="124.0" rx="10" fill="#ffffff" stroke="#d8d8d8" stroke-width="1"/>
@@ -78,20 +79,19 @@
 <text x="484.0" y="160.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10" fill="#8a8a8a" font-weight="700" letter-spacing="1.5">标注</text>
 <circle cx="492.0" cy="170.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="492.0" y="173.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
-<text x="508.0" y="174.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">VS Code 视图标题栏：仅动作图标；未命名会话显示在</text>
-<text x="508.0" y="189.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">webview 首行</text>
-<circle cx="492.0" cy="210.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="213.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
-<text x="508.0" y="214.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">最近会话：按当前工作目录过滤（名称/模型/相对时间）</text>
-<text x="508.0" y="229.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">，点击直接切换</text>
-<circle cx="492.0" cy="250.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="253.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
-<text x="508.0" y="254.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">「＋ 新建会话」；也可以直接在下方输入开始</text>
-<circle cx="492.0" cy="275.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="278.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
-<text x="508.0" y="279.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">输入区单容器：📎 附件、@ 文件、/</text>
-<text x="508.0" y="294.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">命令、模型/thinking、发送；下方是上下文图标 +</text>
-<text x="508.0" y="309.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">used/window</text>
+<text x="508.0" y="174.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">VS Code 视图标题栏：仅动作图标；会话名在状态抽屉</text>
+<circle cx="492.0" cy="195.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="198.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="508.0" y="199.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">最近会话：按当前工作目录过滤（名称/模型/相对时间）</text>
+<text x="508.0" y="214.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">，点击直接切换</text>
+<circle cx="492.0" cy="235.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="238.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="508.0" y="239.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">「＋ 新建会话」；也可以直接在下方输入开始</text>
+<circle cx="492.0" cy="260.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="263.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<text x="508.0" y="264.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">输入区单容器：📎 附件、@ 文件、/</text>
+<text x="508.0" y="279.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">命令、模型/thinking、发送；下方是上下文图标 +</text>
+<text x="508.0" y="294.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">used/window</text>
 <line x1="484.0" y1="914.0" x2="780.0" y2="914.0" stroke="#d8d8d8" stroke-width="1"/>
 <text x="484.0" y="930.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400">chat-empty.light.svg</text>
 <text x="780.0" y="930.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400" text-anchor="end">prototypes/generate.py</text>

@@ -254,11 +254,8 @@ def screen_chat(p, dark):
     e = [R(0, 0, W, H, p["frame"])]
     e += titlebar(p, W)
 
-    # header / session strip
-    e.append(R(0, 36, W, 44, p["panel"]))
-    e.append(T(16, 57, "登录测试修复", 12.5, p["fg_strong"], weight="600"))
-    e.append(T(16, 72, "session 8f2a · 12 条消息", 9.5, p["dim"]))
-    e.append(L(0, 80, W, 80, p["hair"]))
+    # 不再有会话名条：消息流直接从标题栏下方开始（会话名在状态抽屉）
+    e.append('<g transform="translate(0,-44)">')
 
     # user message
     e.append(T(16, 98, "你", 9.5, p["dim"]))
@@ -331,6 +328,8 @@ def screen_chat(p, dark):
     e.append(L(30, 630, 370, 630, p["hair"]))
     e.append(T(30, 646, "Tab 补全 · ↑↓ 导航 · 只插入路径，内容由 pi 展开", 9, p["dim"]))
 
+    e.append("</g>")
+
     # queue bar
     e.append(R(0, 650, W, 28, p["warn_soft"]))
     e.append(R(0, 650, 3, 28, p["warn"]))
@@ -351,10 +350,10 @@ def screen_chat(p, dark):
     e.append(T(36, 849, "205k/1M · $0.07 · 3.1k tok", 9.5, p["dim"]))
     e.append(T(372, 849, "详情", 9.3, p["accent"], "end"))
 
-    pins = [(1, "l", 58), (2, "l", 264), (3, "l", 352), (4, "l", 560),
-            (5, "l", 677), (6, "l", 702), (7, "l", 732), (8, "l", 835)]
+    pins = [(1, "l", 28), (2, "l", 220), (3, "l", 308), (4, "l", 516),
+            (5, "l", 677), (6, "l", 845), (7, "l", 740), (8, "l", 800)]
     legend = [
-        (1, "VS Code 视图标题栏（chrome）：仅历史/新建/重启/设置图标；会话名在 webview 首行（Cline 同款）"),
+        (1, "VS Code 视图标题栏（chrome）：仅历史/新建/重启/设置图标；会话名在状态抽屉"),
         (2, "工具卡片：read 显示折叠摘要，bash 带输出与耗时，全部来自 tool_execution_* 事件"),
         (3, "写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 tool_call 驱动"),
         (4, "@ / 补全弹层：只插入路径，文件内容交给 pi 展开"),
@@ -397,6 +396,8 @@ def screen_chat_empty(p, dark):
     e += btn(16, 312, 154, 26, "＋ 新建会话", p, "primary", 11)
     e.append(T(184, 329, "或直接输入 / @", 10, p["dim"]))
 
+    e.append("</g>")
+
     # 提示行 + 输入区与聊天界面同构
     e.append(T(16, 686, "Enter 发送 · ⇧Enter 换行", 9.3, p["dim"]))
     composer_block(p, e, W, 700, "描述任务，或 @ 引用文件…")
@@ -407,7 +408,7 @@ def screen_chat_empty(p, dark):
 
     pins = [(1, "l", 60), (2, "l", 200), (3, "l", 324), (4, "l", 820)]
     legend = [
-        (1, "VS Code 视图标题栏：仅动作图标；未命名会话显示在 webview 首行"),
+        (1, "VS Code 视图标题栏：仅动作图标；会话名在状态抽屉"),
         (2, "最近会话：按当前工作目录过滤（名称/模型/相对时间），点击直接切换"),
         (3, "「＋ 新建会话」；也可以直接在下方输入开始"),
         (4, "输入区单容器：📎 附件、@ 文件、/ 命令、模型/thinking、发送；下方是上下文图标 + used/window"),
