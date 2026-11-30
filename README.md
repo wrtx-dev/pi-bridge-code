@@ -136,14 +136,13 @@ npm run dev:host        # 推荐：独立 profile（在仓库外）、只加载�
 
 F5 的两个 `extensionHost` 配置都带 `--disable-extensions`：本机验证过，加载全部用户扩展时（Copilot Chat 等）扩展宿主会被拖到被系统/VS Code 终止（`main.log` 里是 `killed`/SIGTERM）。需要和全部扩展共存时，先跑 `npm run dev:host` 再把扩展装回去并二分排查。
 
-**需要断点调试时**，不要用 extensionHost 调试启动，改成 attach：
+**断点调试（推荐）**：在"运行和调试"里选 **Attach to Dev Host (9229)** 按 F5 即可。这一条配置的 preLaunchTask 会自动：
 
-```bash
-npm run build:debug              # 带 sourcemap 构建
-npm run dev:host -- --inspect    # 扩展宿主暂停在 9229
-```
+1. `build:debug`（带 sourcemap 构建）
+2. 起一个隔离的开发宿主，扩展宿主**停在 9229**等调试器
+3. inspector 可连接后退出任务，attach 接上并自动继续，断点命中 `src/`
 
-然后在仓库窗口的"运行和调试"里选 **Attach to Dev Host (9229)** 按 F5，断点会命中 `src/`（sourcemap 映射）。
+改完代码后在开发宿主里 `Developer: Reload Window`，再按一次该配置的 F5 会**复用**现有的 inspector，不会重复开窗口。
 
 然后：
 

@@ -30,7 +30,8 @@
       "sourceMaps": true,
       "outFiles": ["${workspaceFolder}/dist/**/*.js"],
       "skipFiles": ["<node_internals>/**"],
-      "timeout": 30000
+      "timeout": 30000,
+      "preLaunchTask": "npm: dev:host:debug"
     }
   ]
 }

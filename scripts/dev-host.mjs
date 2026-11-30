@@ -16,6 +16,7 @@
  * 用法：
  *   npm run dev:host                     # 普通开发宿主
  *   npm run dev:host -- --inspect        # 扩展宿主停在 9229，等调试器 attach
+ *   npm run dev:host -- --inspect --wait # 同上，并在 9229 可连接后退出（供 preLaunchTask 用）
  *   npm run dev:host -- --inspect --port 9339
  */
 import { execFileSync, spawn } from "node:child_process";
@@ -38,6 +39,7 @@ if (!executable) {
 
 const root = process.cwd();
 const inspectFlag = process.argv.indexOf("--inspect");
+const waitFlag = process.argv.indexOf("--wait");
 const portFlag = process.argv.indexOf("--port");
 const inspectPort = portFlag > -1 ? (process.argv[portFlag + 1] ?? "9229") : "9229";
 const profileFlag = process.argv.indexOf("--profile");
@@ -75,6 +77,18 @@ await mkdir(join(resolvedProfile, "User"), { recursive: true });
 
 const running = findRunningHost(resolvedProfile);
 if (running.length > 0) {
+  // attach 场景：宿主已经在跑且 inspector 可连接 → 直接复用（Reload 后再次 F5 会走到这里）。
+  if (inspectFlag > -1 && waitFlag > -1) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${inspectPort}/json/list`);
+      if (response.ok) {
+        console.log(`复用已运行的开发宿主 inspector: 127.0.0.1:${inspectPort}`);
+        process.exit(0);
+      }
+    } catch {
+      // inspector 不在，走下面的报错分支。
+    }
+  }
   if (inspectFlag > -1) {
     console.error("开发宿主已在运行，无法再开启 --inspect。先关闭那个窗口再重试：");
     for (const line of running.slice(0, 3)) console.error(`  ${line.trim().slice(0, 160)}`);
@@ -118,3 +132,23 @@ if (inspectFlag > -1) {
   console.log('在本仓库窗口的“运行和调试”里选择 “Attach to Dev Host”，再按 F5。');
 }
 console.log("改完代码后：npm run build → 在开发宿主窗口执行 “Developer: Reload Window”。");
+
+// 供 attach 配置的 preLaunchTask 使用：等 inspector 真正可连接后再退出，
+// 这样 F5 的顺序是"构建 → 起暂停的宿主 → attach → 自动继续"。
+if (inspectFlag > -1 && waitFlag > -1) {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${inspectPort}/json/list`);
+      if (response.ok) {
+        console.log(`inspector ready: 127.0.0.1:${inspectPort}`);
+        process.exit(0);
+      }
+    } catch {
+      // 端口还没起来，继续等。
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  console.error(`等待 ${inspectPort} 超时；请关闭已存在的开发宿主后重试。`);
+  process.exit(1);
+}
