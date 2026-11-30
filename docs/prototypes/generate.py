@@ -216,6 +216,34 @@ def titlebar(p, w):
             T(24, 22, "Pi Bridge", 11.5, p["fg"], weight="700", ls="0.4")]
 
 
+# ----------------------------------------------------------------------------- composer（D21）
+def composer_block(p, e, W, y_top, placeholder="问点什么…"):
+    """Copilot 式单容器：pills + 文本域 + 工具条都在同一个圆角盒子里。"""
+    e.append(L(0, y_top, W, y_top, p["hair"]))
+    box_y = y_top + 8
+    e.append(R(12, box_y, W - 24, 124, p["input"], p["border"], rx=10))
+
+    px = 24
+    for label, w in [("@src/auth.test.ts", 132), ("⧉ 12–28", 70), ("🖼 shot.png", 92)]:
+        e.append(R(px, box_y + 8, w, 18, p["chip"], None, rx=9))
+        e.append(T(px + 8, box_y + 21, label, 9.2, p["fg"]))
+        px += w + 6
+
+    e.append(T(24, box_y + 52, placeholder, 12, p["dim"]))
+    e.append(T(24, box_y + 70, "@ 文件   / 命令   ⇧⌘V 粘贴截图", 9.2, p["dim"]))
+
+    for i, icon in enumerate(["📎", "@", "/"]):
+        e.append(T(24 + i * 22, box_y + 103, icon, 12, p["muted"]))
+
+    mc, mw = chip(238, box_y + 93, "sonnet-4.5 ▾", p, h=20, size=9.5, mono=True)
+    e += mc
+    tc, _ = chip(238 + mw + 5, box_y + 93, "thinking ▾", p, h=20, size=9.5)
+    e += tc
+
+    e.append(C(W - 36, box_y + 103, 13, p["accent"]))
+    e.append(T(W - 36, box_y + 107, "➤", 10, "#ffffff", "middle", "700"))
+
+
 # ----------------------------------------------------------------------------- screen 1
 def screen_chat(p, dark):
     W, H = 400, 856
@@ -314,25 +342,8 @@ def screen_chat(p, dark):
     e.append(T(22, 705, "context 32% · $0.07 · 3.1k tok", 9.5, p["dim"]))
     e.append(T(372, 705, "pi 1.7.0 · rpc", 9.5, p["dim"], "end"))
 
-    # composer
-    e.append(L(0, 712, W, 712, p["hair"]))
-    px = 16
-    for label, w in [("@src/auth.test.ts", 132), ("⧉ 12–28", 70), ("🖼 shot.png", 92)]:
-        e.append(R(px, 722, w, 20, p["chip"], None, rx=10))
-        e.append(T(px + 9, 736, label, 9.5, p["fg"]))
-        e.append(T(px + w - 12, 736, "×", 9.5, p["dim"]))
-        px += w + 6
-    e.append(R(16, 750, 368, 66, p["input"], p["border"], rx=7))
-    e.append(R(28, 762, 1.6, 13, p["accent"]))
-    e.append(T(34, 773, "问点什么…", 12, p["dim"]))
-    e.append(T(28, 792, "@ 文件   / 命令   ⇧⌘V 粘贴截图", 9.5, p["dim"]))
-    e.append(T(28, 806, "Enter 发送 · ⇧Enter 换行 · Esc 停止", 9, p["dim"]))
-    mc, mw = chip(16, 824, "sonnet-4.5 ▾", p, h=22, size=10, mono=True)
-    e += mc
-    tc, _ = chip(16 + mw + 6, 824, "thinking ▾", p, h=22, size=10)
-    e += tc
-    e += btn(288, 824, 56, 22, "■ 停止", p, "secondary", 10)
-    e += btn(350, 824, 34, 22, "➤", p, "primary", 11)
+    # composer（单容器，D21）
+    composer_block(p, e, W, 712, "问点什么…")
 
     pins = [(1, "l", 58), (2, "l", 264), (3, "l", 352), (4, "l", 560),
             (5, "l", 677), (6, "l", 702), (7, "l", 732), (8, "l", 835)]
@@ -347,6 +358,53 @@ def screen_chat(p, dark):
         (8, "动作行：模型与 thinking 下拉（唯一出现位置）、停止、发送"),
     ]
     return W, H, e, legend, pins, ("主聊天面板", "chat-main", "侧边栏 · WebviewView", dark)
+
+
+# ----------------------------------------------------------------------------- screen 1.1（空态）
+def screen_chat_empty(p, dark):
+    W, H = 400, 856
+    e = [R(0, 0, W, H, p["frame"])]
+    e += titlebar(p, W)
+
+    # header：未命名会话
+    e.append(R(0, 36, W, 44, p["panel"]))
+    e.append(T(16, 57, "未命名会话", 13, p["muted"], weight="600"))
+    e.append(T(16, 72, "未开始 · 0 条消息", 9.5, p["dim"]))
+    e.append(T(W - 92, 60, "＋", 14, p["fg"], "middle"))
+    e.append(T(W - 66, 60, "⟳", 13, p["fg"], "middle"))
+    e.append(T(W - 40, 60, "⚙", 12, p["fg"], "middle"))
+    e.append(L(0, 80, W, 80, p["hair"]))
+
+    # 空态：最近会话
+    e.append(T(20, 112, "开始新对话", 16, p["fg_strong"], weight="700"))
+    e.append(T(20, 132, "从当前目录的会话继续，或新建一个", 10.5, p["dim"]))
+    e.append(R(16, 146, W - 32, 154, p["card"], p["border"], rx=8))
+    e.append(T(28, 168, "最近会话 · 当前目录", 10, p["accent"], weight="600"))
+    rows = [("登录测试修复", "sonnet-4.5 · 2 分钟前"),
+            ("重构 RPC 帧解析", "gpt-5 · 昨天"),
+            ("修 CI 超时", "sonnet-4.5 · 3 天前")]
+    for i, (name, meta) in enumerate(rows):
+        y = 182 + i * 36
+        if i == 0:
+            e.append(R(24, y, W - 48, 32, p["accent_soft"], None, rx=5))
+        e.append(T(32, y + 12, name, 11.5, p["fg"]))
+        e.append(T(32, y + 25, meta, 9, p["dim"]))
+        e.append(T(W - 40, y + 19, "打开", 9.5, p["accent"], "end"))
+
+    e += btn(16, 312, 154, 26, "＋ 新建会话", p, "primary", 11)
+    e.append(T(184, 329, "或直接输入 / @", 10, p["dim"]))
+
+    # 输入区与聊天界面同构
+    composer_block(p, e, W, 700, "描述任务，或 @ 引用文件…")
+
+    pins = [(1, "l", 60), (2, "l", 200), (3, "l", 324), (4, "l", 800)]
+    legend = [
+        (1, "头部：未命名会话、上下文不可用、新会话/重启/设置入口"),
+        (2, "最近会话：按当前工作目录过滤（名称/模型/相对时间），点击直接切换"),
+        (3, "「＋ 新建会话」；也可以直接在下方输入开始"),
+        (4, "输入区单容器：📎 附件、@ 文件、/ 命令、模型/thinking、发送"),
+    ]
+    return W, H, e, legend, pins, ("新会话空态", "chat-empty", "侧边栏 · WebviewView", dark)
 
 
 # ----------------------------------------------------------------------------- screen 2
@@ -901,7 +959,8 @@ def compose(screen, p, dark: bool) -> str:
 
 
 def main():
-    screens = [(screen_chat, "chat-main"), (screen_extension_ui, "extension-ui"),
+    screens = [(screen_chat, "chat-main"), (screen_chat_empty, "chat-empty"),
+               (screen_extension_ui, "extension-ui"),
                (screen_diff, "diff-review"), (screen_history, "history-fork"),
                (screen_settings, "settings")]
     written = []

@@ -155,6 +155,8 @@
 > - 设置面板补齐剩余 C 项：发送快捷键（Enter / ⌘Ctrl+Enter）、完成通知策略、扩展交互形态策略、抽屉默认高度
 > - L1 组补齐自动压缩 / 自动重试开关；完成通知按 `notifyOnComplete` 在 `agent_settled` 时发出
 >
+> - 输入区按 D21 重做（Copilot 式单容器 + 📎 附件 + @ /），空态显示当前目录最近会话与新建入口
+>
 > M4 功能面完成。剩余：少数纯技术标签（setting key、文件名）保持英文，属有意为之。
 
 - `HistoryPanel`：会话列表（名称/模型/时间/token）、fork 树（`get_tree`）、`get_fork_messages`、fork/clone/resume、`set_session_name`、`export_html`、`compact`。

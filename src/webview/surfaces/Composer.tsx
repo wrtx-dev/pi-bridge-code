@@ -288,6 +288,20 @@ export function Composer(): ReactNode {
               ? t("composer.enabledHintMod")
               : t("composer.enabledHint");
 
+  /** 在当前光标处插入 token（@ / / / 附件路径）。 */
+  const insertToken = (token: string): void => {
+    const element = textareaRef.current;
+    const start = element?.selectionStart ?? value.length;
+    const end = element?.selectionEnd ?? start;
+    const next = value.slice(0, start) + token + value.slice(end);
+    setValue(next);
+    requestAnimationFrame(() => {
+      if (!element) return;
+      element.focus();
+      element.setSelectionRange(start + token.length, start + token.length);
+    });
+  };
+
   return (
     <div className={styles.composer}>
       {pendingHostText !== null ? (
@@ -311,81 +325,115 @@ export function Composer(): ReactNode {
         </div>
       ) : null}
 
-      {bashMode ? (
-        <div className={styles.pills}>
-          <span className={styles.chip}>{t("composer.bashMode")}</span>
-        </div>
-      ) : null}
+      <div className={styles.composerBox}>
+        {bashMode ? (
+          <div className={styles.pills}>
+            <span className={styles.chip}>{t("composer.bashMode")}</span>
+          </div>
+        ) : null}
 
-      {composerSource === "extension" ? (
-        <div className={styles.composerSource}>{t("composer.fromExtension")}</div>
-      ) : null}
+        {composerSource === "extension" ? (
+          <div className={styles.composerSource}>{t("composer.fromExtension")}</div>
+        ) : null}
 
-      {pills.length > 0 ? (
-        <div className={styles.pills}>
-          {pills.map((pill) => (
-            <span
-              key={pill.id}
-              className={styles.pill}
-              title={pill.kind === "selection" ? `${pill.path}:${pill.startLine}-${pill.endLine}` : `${pill.name} · ${formatBytes(pill.bytes)}`}
-            >
-              <span className={styles.pillText}>
-                {pill.kind === "selection" ? `⧉ ${pill.label}` : `🖼 ${pill.name} · ${formatBytes(pill.bytes)}`}
-              </span>
-              <button
-                type="button"
-                className={styles.pillRemove}
-                aria-label={t("composer.removePill")}
-                onClick={() => removePill(pill.id)}
+        {pills.length > 0 ? (
+          <div className={styles.pills}>
+            {pills.map((pill) => (
+              <span
+                key={pill.id}
+                className={styles.pill}
+                title={
+                  pill.kind === "selection"
+                    ? `${pill.path}:${pill.startLine}-${pill.endLine}`
+                    : `${pill.name} · ${formatBytes(pill.bytes)}`
+                }
               >
-                ×
+                <span className={styles.pillText}>
+                  {pill.kind === "selection" ? `⧉ ${pill.label}` : `🖼 ${pill.name} · ${formatBytes(pill.bytes)}`}
+                </span>
+                <button
+                  type="button"
+                  className={styles.pillRemove}
+                  aria-label={t("composer.removePill")}
+                  onClick={() => removePill(pill.id)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {popupOpen ? (
+          <div className={styles.completion} role="listbox">
+            {items.map((item, index) => (
+              <button
+                key={`${item.label}-${index}`}
+                type="button"
+                role="option"
+                aria-selected={index === selected}
+                className={cx(styles.completionItem, index === selected ? styles.selected : "")}
+                onMouseEnter={() => setSelected(index)}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  insertItem(item);
+                }}
+              >
+                <span className={styles.completionLabel}>{item.label}</span>
+                {item.detail ? <span className={styles.completionDetail}>{item.detail}</span> : null}
               </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
+            ))}
+          </div>
+        ) : null}
 
-      {popupOpen ? (
-        <div className={styles.completion} role="listbox">
-          {items.map((item, index) => (
-            <button
-              key={`${item.label}-${index}`}
-              type="button"
-              role="option"
-              aria-selected={index === selected}
-              className={cx(styles.completionItem, index === selected ? styles.selected : "")}
-              onMouseEnter={() => setSelected(index)}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                insertItem(item);
-              }}
-            >
-              <span className={styles.completionLabel}>{item.label}</span>
-              {item.detail ? <span className={styles.completionDetail}>{item.detail}</span> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
+        {imageError ? <div className={styles.imageError}>{imageError}</div> : null}
 
-      {imageError ? <div className={styles.imageError}>{imageError}</div> : null}
+        <textarea
+          ref={textareaRef}
+          className={styles.composerTextarea}
+          value={value}
+          placeholder={t("composer.placeholder")}
+          disabled={disabled}
+          rows={2}
+          onChange={(event) => onChange(event.target.value, event.target.selectionStart ?? event.target.value.length)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          onDrop={onDrop}
+          onDragOver={(event) => event.preventDefault()}
+          aria-label={t("composer.placeholder")}
+        />
 
-      <textarea
-        ref={textareaRef}
-        className={styles.textarea}
-        value={value}
-        placeholder={t("composer.placeholder")}
-        disabled={disabled}
-        rows={2}
-        onChange={(event) => onChange(event.target.value, event.target.selectionStart ?? event.target.value.length)}
-        onKeyDown={onKeyDown}
-        onPaste={onPaste}
-        onDrop={onDrop}
-        onDragOver={(event) => event.preventDefault()}
-        aria-label={t("composer.placeholder")}
-      />
+        <div className={styles.composerToolbar}>
+          <button
+            type="button"
+            className={styles.composerIconButton}
+            title={t("composer.attach")}
+            aria-label={t("composer.attach")}
+            onClick={() => postToHost({ kind: "composer/attach" })}
+          >
+            📎
+          </button>
+          <button
+            type="button"
+            className={styles.composerIconButton}
+            title={t("composer.insertAt")}
+            aria-label={t("composer.insertAt")}
+            onClick={() => insertToken("@")}
+          >
+            @
+          </button>
+          <button
+            type="button"
+            className={styles.composerIconButton}
+            title={t("composer.insertSlash")}
+            aria-label={t("composer.insertSlash")}
+            onClick={() => insertToken("/")}
+          >
+            /
+          </button>
 
-      <div className={styles.actionRow}>
-        <div className={styles.composerControls}>
+          <span className={styles.composerSpacer} />
+
           {state.models.length > 0 ? (
             <select
               className={styles.select}
@@ -432,25 +480,34 @@ export function Composer(): ReactNode {
           ) : state.thinking.current ? (
             <span className={styles.chip}>{t("header.thinking", { level: state.thinking.current })}</span>
           ) : null}
-        </div>
 
-        <span className={styles.hint} title={disabledHint}>
-          {disabledHint}
-        </span>
-        {running ? (
-          <button type="button" className={styles.button} onClick={() => postToHost({ kind: "abort" })}>
-            ■ {t("composer.stop")}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={`${styles.button} ${styles.primary}`}
-            disabled={state.connection !== "ready" || (value.trim().length === 0 && pills.length === 0)}
-            onClick={() => send("send")}
-          >
-            {t("composer.send")}
-          </button>
-        )}
+          {running ? (
+            <button
+              type="button"
+              className={styles.composerSend}
+              title={t("composer.stop")}
+              aria-label={t("composer.stop")}
+              onClick={() => postToHost({ kind: "abort" })}
+            >
+              ■
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={styles.composerSend}
+              title={t("composer.send")}
+              aria-label={t("composer.send")}
+              disabled={state.connection !== "ready" || (value.trim().length === 0 && pills.length === 0)}
+              onClick={() => send("send")}
+            >
+              ➤
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className={styles.composerHint} title={disabledHint}>
+        {disabledHint}
       </div>
     </div>
   );

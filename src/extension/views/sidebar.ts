@@ -222,6 +222,10 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
       return { kind: "queue/clear" };
     case "retry/abort":
       return { kind: "retry/abort" };
+    case "session/open":
+      return typeof obj.file === "string" ? { kind: "session/open", file: obj.file } : null;
+    case "composer/attach":
+      return { kind: "composer/attach" };
     case "set-thinking": {
       const level = obj.level;
       const allowed = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;

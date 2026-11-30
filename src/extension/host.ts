@@ -216,6 +216,12 @@ export class PiBridgeHost implements vscode.Disposable {
       case "completion/request":
         void this.complete(message.requestId, message.completionKind, message.query);
         return;
+      case "session/open":
+        void this.openSessionFile(message.file);
+        return;
+      case "composer/attach":
+        void this.attachFiles();
+        return;
       case "set-model":
         void this.session?.setModel(message.provider, message.modelId);
         return;
@@ -488,6 +494,25 @@ export class PiBridgeHost implements vscode.Disposable {
     } catch {
       this.vm.addNotice("warn", t(this.vm.getState().locale, "settings.openPi"));
       await vscode.commands.executeCommand("workbench.action.openSettings", "piBridge");
+    }
+  }
+
+  /** 📎 添加文件：打开文件选择器，把相对路径以 `@path` 插入输入框。 */
+  private async attachFiles(): Promise<void> {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri;
+    const picked = await vscode.window.showOpenDialog({
+      canSelectFiles: true,
+      canSelectFolders: false,
+      canSelectMany: true,
+      openLabel: t(this.vm.getState().locale, "composer.attachLabel"),
+      defaultUri: root,
+    });
+    if (!picked) return;
+    for (const uri of picked) {
+      this.provider.post({
+        kind: "composer/mention",
+        path: vscode.workspace.asRelativePath(uri, false),
+      });
     }
   }
 
@@ -941,6 +966,26 @@ export class PiBridgeHost implements vscode.Disposable {
 
     this.rekeyEntry(entry);
     this.activate(entry);
+    void this.refreshRecentSessions(vm, cwd);
+  }
+
+  /** 空态展示当前目录的最近会话（最多 5 条）。 */
+  private async refreshRecentSessions(vm: SessionViewModel, cwd: string): Promise<void> {
+    const sessions = await listSessions({
+      root: this.sessionRoot(),
+      currentFile: vm.getState().identity.sessionFile,
+      limit: 20,
+    });
+    vm.setRecentSessions(
+      sessions
+        .filter((item) => !item.cwd || item.cwd === cwd)
+        .slice(0, 5)
+        .map((item) => ({
+          file: item.file,
+          label: item.name || (item.cwd ? basename(item.cwd) : item.id),
+          meta: `${item.model || "—"} · ${new Date(item.modifiedAt).toLocaleString()}`,
+        })),
+    );
   }
 
   /** 握手后把 entry 的 key 换成真实 sessionFile，便于按文件切换与去重。 */

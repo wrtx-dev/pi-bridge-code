@@ -34,6 +34,8 @@ interface AppStore {
   receiveHostText: (text: string) => void;
   /** 处理待确认的扩展写入：覆盖 / 追加 / 取消。 */
   resolveHostText: (choice: "overwrite" | "append" | "cancel") => void;
+  /** 插入 `@path `（附件按钮 / 文件引用）。 */
+  insertMention: (path: string) => void;
 }
 
 /** 空态用 en 占位，宿主第一帧就会覆盖成真实语言。 */
@@ -97,6 +99,13 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       return;
     }
     set({ pendingHostText: text });
+  },
+
+  insertMention: (path) => {
+    const current = get().composerText;
+    const mention = path.startsWith("@") ? path : `@${path}`;
+    const separator = current.length === 0 || /\s$/.test(current) ? "" : " ";
+    set({ composerText: `${current}${separator}${mention} `, composerSource: null });
   },
 
   resolveHostText: (choice) => {

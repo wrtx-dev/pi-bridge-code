@@ -297,6 +297,51 @@ describe("webview App", () => {
     expect(screen.getAllByText(/12%/).length).toBeGreaterThan(0);
   });
 
+  it("空会话显示最近会话与新建会话；可切入历史会话", async () => {
+    await mountWith(
+      readyState({
+        recentSessions: [{ file: "/sessions/a.jsonl", label: "登录测试修复", meta: "sonnet · 2 分钟前" }],
+      }),
+    );
+
+    expect(screen.getByText("开始新对话")).toBeTruthy();
+    expect(screen.getByText("登录测试修复")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("登录测试修复"));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "session/open", file: "/sessions/a.jsonl" });
+
+    fireEvent.click(screen.getByRole("button", { name: "＋ 新建会话" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "new-session" });
+  });
+
+  it("📎 按钮请求宿主打开文件选择器；@ 与 / 插入到输入框", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+
+    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "composer/attach" });
+
+    fireEvent.click(screen.getByRole("button", { name: "引用文件" }));
+    expect(textarea.value).toBe("@");
+
+    fireEvent.change(textarea, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "插入命令" }));
+    expect(textarea.value).toBe("/");
+  });
+
+  it("宿主插入 @path 时追加到输入框", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", { data: { kind: "composer/mention", path: "src/a.ts" } }),
+      );
+    });
+
+    await waitFor(() => expect(textarea.value).toBe("@src/a.ts "));
+  });
+
   it("头部设置按钮打开扩展设置面板（而不是 VS Code 设置）", async () => {
     await mountWith(readyState());
     fireEvent.click(screen.getByRole("button", { name: "设置" }));

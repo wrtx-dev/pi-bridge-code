@@ -245,6 +245,8 @@ export interface ChatState {
   modes: { steering: "all" | "one-at-a-time"; followUp: "all" | "one-at-a-time" };
   /** L1 自动压缩 / 自动重试开关。 */
   automation: { autoCompaction: boolean | null; autoRetry: boolean };
+  /** 空态展示的当前目录最近会话（最多 5 条）。 */
+  recentSessions: Array<{ file: string; label: string; meta: string }>;
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
@@ -268,6 +270,8 @@ export type HostToWebview =
   | { kind: "state"; state: ChatState }
   | { kind: "transcript"; ops: TranscriptOp[] }
   | { kind: "composer/text"; text: string }
+  /** 宿主插入 `@path`（附件按钮/文件选择器）。 */
+  | { kind: "composer/mention"; path: string }
   /** 命令「引用选区」等来源把 pill 推进输入框。 */
   | { kind: "composer/pill"; pill: ComposerPill }
   | { kind: "completion/result"; requestId: string; items: CompletionItem[] };
@@ -285,6 +289,10 @@ export type WebviewToHost =
   | { kind: "queue/clear" }
   /** 停止自动重试（保留本次失败结果）。 */
   | { kind: "retry/abort" }
+  /** 空态点击最近会话。 */
+  | { kind: "session/open"; file: string }
+  /** 📎 添加文件：宿主打开文件选择器后回 `composer/mention`。 */
+  | { kind: "composer/attach" }
   | { kind: "dialog/respond"; id: string; response: DialogResponse }
   | { kind: "dialog/dismiss"; id: string }
   /** `editor` 请求：在编辑器区打开多行编辑面板。 */
@@ -318,6 +326,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     retry: null,
     modes: { steering: "one-at-a-time", followUp: "one-at-a-time" },
     automation: { autoCompaction: null, autoRetry: true },
+    recentSessions: [],
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",

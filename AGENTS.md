@@ -97,6 +97,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D17 | 许可证 **MIT**（与 pi 一致） | 与上游生态一致，降低采用门槛 | `LICENSE` |
 | D18 | **架构按注册表 + 端口分层组件化**：工具渲染器/命令/上下文/界面面/状态/设置全部经注册表接入，核心服务只依赖端口接口 | 新增能力不改核心；pi 升级只动 Normalizer；单测可替换实现 | `docs/architecture.md §11` |
 | D19 | **产品名固定为 `Pi Bridge`**（不翻译、不改大小写），扩展 `name` 为 `pi-bridge`，扩展 ID 为 `<publisher>.pi-bridge` | 名字是最便宜的接口；一旦在市场、文档、代码里出现三种写法就再也收不回来 | 本文 §1.1 |
+| D21 | **输入区采用 Copilot 式单一圆角容器**：上下文 pill、文本域、附件按钮、模型/thinking、发送按钮都在同一个容器内；空会话显示当前目录的最近会话与「新建会话」 | 一个容器减少边框与层级，工具栏就在输入处；空态直接给出"继续哪个会话/新建"的选择，不用先点 ＋ | `docs/ui-and-state.md §1 §4.9`、`docs/prototypes/chat-empty.*.svg` |
 | D20 | **模型与 thinking 控件放在输入区动作行**，头部只保留会话名、上下文占用与动作入口 | 这两项是"发消息前的选择"，和输入框一起用才顺手；头部 400px 宽度留给会话身份与状态，避免同一控件两处出现（D16） | `docs/ui-and-state.md §1`、`docs/status-surfaces.md #3 #4` |
 
 ---

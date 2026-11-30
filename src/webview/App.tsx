@@ -27,6 +27,9 @@ function applyHostMessage(message: HostToWebview): void {
     case "completion/result":
       store.setCompletion(message.requestId, message.items);
       return;
+    case "composer/mention":
+      store.insertMention(message.path);
+      return;
     case "composer/text":
       // `set_editor_text`：空输入框直接写入；有草稿时先确认（rpc-adapter.md §5.3）。
       store.receiveHostText(message.text);

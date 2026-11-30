@@ -167,6 +167,12 @@ export class SessionViewModel {
     this.emit({ ops: diffMessages(before, messages), stateChanged: false });
   }
 
+  /** 空态最近会话列表。 */
+  setRecentSessions(sessions: ChatState["recentSessions"]): void {
+    this.chat = { ...this.chat, recentSessions: sessions };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   /** L1 自动压缩 / 自动重试状态。 */
   setAutomation(automation: ChatState["automation"]): void {
     this.chat = { ...this.chat, automation };

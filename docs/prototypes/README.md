@@ -11,13 +11,14 @@
 python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 ```
 
-生成器用同一份布局代码输出明暗两套配色，保证两套永远同步。标注编号画在画布左右留白处并用引线指入画面，因此不会遮挡界面内容。共 5 个界面 × 2 套 = 10 个 SVG。
+生成器用同一份布局代码输出明暗两套配色，保证两套永远同步。标注编号画在画布左右留白处并用引线指入画面，因此不会遮挡界面内容。共 6 个界面 × 2 套 = 12 个 SVG。
 
 ## 1. 文件清单
 
 | 界面 | 深色 | 浅色 | 宿主 | 画布 |
 | --- | --- | --- | --- | --- |
 | 主聊天面板 | `chat-main.dark.svg` | `chat-main.light.svg` | 侧边栏 WebviewView | 400 × 856 |
+| 新会话空态 | `chat-empty.dark.svg` | `chat-empty.light.svg` | 侧边栏 WebviewView | 400 × 856 |
 | 扩展交互层 | `extension-ui.dark.svg` | `extension-ui.light.svg` | 侧边栏 WebviewView | 440 × 820 |
 | Diff 审批视图 | `diff-review.dark.svg` | `diff-review.light.svg` | 编辑器区 WebviewPanel | 1040 × 700 |
 | 历史与会话树 | `history-fork.dark.svg` | `history-fork.light.svg` | 编辑器区 WebviewPanel | 900 × 620 |
@@ -36,13 +37,22 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 | ⑤ | 队列条：steer / follow-up 分组显示，可单条清空 |
 | ⑥ | 状态行：上下文占用、费用与 token，来自 `get_session_stats` |
 | ⑦ | 上下文 pill：文件引用、编辑器选区、剪贴板截图 |
-| ⑧ | 动作行：模型与 thinking 下拉、停止、发送（模型/thinking 的唯一出现位置，D20） |
+| ⑧ | 工具条（容器内）：📎 添加文件、@、/、模型/thinking、停止/发送（D20/D21） |
 
 补充说明：
 
 - 消息流是**唯一**的滚动容器；工具卡片与 diff 都在流内，不额外开 tab（决策 D2）。
 - 思考块默认折叠成一行，点击展开；`piBridge.showThinking=false` 时完全不渲染。
 - 审批卡的三段式（路径统计 → 迷你 diff → 动作）在 400px 宽下必须保持单行不换行。
+
+## 2.1 新会话空态（`chat-empty.*.svg`）
+
+| # | 标注 |
+| --- | --- |
+| ① | 头部：未命名会话、上下文 `—`、新会话/重启/设置入口 |
+| ② | 最近会话：按当前工作目录过滤，显示名称/模型/时间，点击直接切会话 |
+| ③ | 「＋ 新建会话」与直接输入的提示 |
+| ④ | 输入区：单容器内的 📎 附件按钮、@、/、模型/thinking、发送（D21） |
 
 ## 3. 扩展交互层（`extension-ui.*.svg`）
 

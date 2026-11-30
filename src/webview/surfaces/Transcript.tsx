@@ -14,6 +14,7 @@ import { AssistantMessage } from "../messages/AssistantMessage";
 import { DividerBlock } from "../messages/DividerBlock";
 import { ErrorBlock } from "../messages/ErrorBlock";
 import { UserMessage } from "../messages/UserMessage";
+import { EmptyState } from "./EmptyState";
 import { ToolCard } from "../tool-renderers/ToolCard";
 
 /** 距底部多少像素内视为"跟随中"。 */
@@ -71,10 +72,7 @@ export function Transcript(): ReactNode {
   return (
     <div className={styles.transcript} ref={containerRef} role="log" aria-live="polite" aria-label="Transcript">
       {isEmpty ? (
-        <div className={styles.empty}>
-          <div className={styles.emptyTitle}>{t("transcript.empty.title")}</div>
-          <div>{t("transcript.empty.body")}</div>
-        </div>
+        <EmptyState />
       ) : (
         messages.map((node) => (
           <div key={node.id} data-node-id={node.id}>
