@@ -211,9 +211,13 @@ def pin(n, x, y, p, r=9.5):
 
 
 def titlebar(p, w):
+    # VS Code 视图标题栏（chrome）：左侧零宽产品名，右侧 view/title 动作图标
     return [R(0, 0, w, 36, p["frame"]), L(0, 36, w, 36, p["hair"]),
             C(14, 18, 4, p["accent"]),
-            T(24, 22, "Pi Bridge", 11.5, p["fg"], weight="700", ls="0.4")]
+            T(w - 92, 22, "≡", 13, p["muted"], "middle"),
+            T(w - 66, 22, "＋", 14, p["muted"], "middle"),
+            T(w - 40, 22, "⟳", 13, p["muted"], "middle"),
+            T(w - 18, 22, "⚙", 12, p["muted"], "middle")]
 
 
 # ----------------------------------------------------------------------------- composer（D21）
@@ -252,7 +256,7 @@ def screen_chat(p, dark):
 
     # header / session strip
     e.append(R(0, 36, W, 44, p["panel"]))
-    e.append(T(16, 57, "登录测试修复", 13, p["fg_strong"], weight="600"))
+    e.append(T(16, 57, "登录测试修复", 12.5, p["fg_strong"], weight="600"))
     e.append(T(16, 72, "session 8f2a · 12 条消息", 9.5, p["dim"]))
     e.append(L(0, 80, W, 80, p["hair"]))
 
@@ -350,7 +354,7 @@ def screen_chat(p, dark):
     pins = [(1, "l", 58), (2, "l", 264), (3, "l", 352), (4, "l", 560),
             (5, "l", 677), (6, "l", 702), (7, "l", 732), (8, "l", 835)]
     legend = [
-        (1, "VS Code 视图标题栏（chrome）：动态会话名 + 历史/新建/重启/设置菜单；webview 不再绘制头部"),
+        (1, "VS Code 视图标题栏（chrome）：仅历史/新建/重启/设置图标；会话名在 webview 首行（Cline 同款）"),
         (2, "工具卡片：read 显示折叠摘要，bash 带输出与耗时，全部来自 tool_execution_* 事件"),
         (3, "写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 tool_call 驱动"),
         (4, "@ / 补全弹层：只插入路径，文件内容交给 pi 展开"),
@@ -372,9 +376,6 @@ def screen_chat_empty(p, dark):
     e.append(R(0, 36, W, 44, p["panel"]))
     e.append(T(16, 57, "未命名会话", 13, p["muted"], weight="600"))
     e.append(T(16, 72, "未开始 · 0 条消息", 9.5, p["dim"]))
-    e.append(T(W - 92, 60, "＋", 14, p["fg"], "middle"))
-    e.append(T(W - 66, 60, "⟳", 13, p["fg"], "middle"))
-    e.append(T(W - 40, 60, "⚙", 12, p["fg"], "middle"))
     e.append(L(0, 80, W, 80, p["hair"]))
 
     # 空态：最近会话
@@ -406,7 +407,7 @@ def screen_chat_empty(p, dark):
 
     pins = [(1, "l", 60), (2, "l", 200), (3, "l", 324), (4, "l", 820)]
     legend = [
-        (1, "VS Code 视图标题栏：动态会话名（未命名会话）+ 动作菜单"),
+        (1, "VS Code 视图标题栏：仅动作图标；未命名会话显示在 webview 首行"),
         (2, "最近会话：按当前工作目录过滤（名称/模型/相对时间），点击直接切换"),
         (3, "「＋ 新建会话」；也可以直接在下方输入开始"),
         (4, "输入区单容器：📎 附件、@ 文件、/ 命令、模型/thinking、发送；下方是上下文图标 + used/window"),

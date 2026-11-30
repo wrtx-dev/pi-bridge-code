@@ -7,9 +7,12 @@
 <rect x="0.0" y="0.0" width="400.0" height="36.0" rx="0" fill="#f8f8f8"/>
 <line x1="0.0" y1="36.0" x2="400.0" y2="36.0" stroke="#e6e6e6" stroke-width="1"/>
 <circle cx="14.0" cy="18.0" r="4" fill="#005fb8"/>
-<text x="24.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="11.5" fill="#333333" font-weight="700" letter-spacing="0.4">Pi Bridge</text>
+<text x="308.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#616161" font-weight="400" text-anchor="middle">≡</text>
+<text x="334.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="14" fill="#616161" font-weight="400" text-anchor="middle">＋</text>
+<text x="360.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#616161" font-weight="400" text-anchor="middle">⟳</text>
+<text x="382.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#616161" font-weight="400" text-anchor="middle">⚙</text>
 <rect x="0.0" y="36.0" width="400.0" height="44.0" rx="0" fill="#ffffff"/>
-<text x="16.0" y="57.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#111111" font-weight="600">登录测试修复</text>
+<text x="16.0" y="57.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#111111" font-weight="600">登录测试修复</text>
 <text x="16.0" y="72.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">session 8f2a · 12 条消息</text>
 <line x1="0.0" y1="80.0" x2="400.0" y2="80.0" stroke="#e6e6e6" stroke-width="1"/>
 <text x="16.0" y="98.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">你</text>
@@ -135,33 +138,34 @@
 <text x="484.0" y="160.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10" fill="#8a8a8a" font-weight="700" letter-spacing="1.5">标注</text>
 <circle cx="492.0" cy="170.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="492.0" y="173.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
-<text x="508.0" y="174.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">VS Code 视图标题栏（chrome）：动态会话名 +</text>
-<text x="508.0" y="189.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">历史/新建/重启/设置菜单；webview 不再绘制头部</text>
-<circle cx="492.0" cy="210.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="213.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
-<text x="508.0" y="214.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">工具卡片：read 显示折叠摘要，bash</text>
-<text x="508.0" y="229.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">带输出与耗时，全部来自 tool_execution_* 事件</text>
-<circle cx="492.0" cy="250.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="253.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
-<text x="508.0" y="254.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">写入审批卡：真实基线 diff 预览 + Apply /</text>
-<text x="508.0" y="269.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">Reject，由 guard 阻塞式 tool_call 驱动</text>
-<circle cx="492.0" cy="290.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="293.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
-<text x="508.0" y="294.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">@ / 补全弹层：只插入路径，文件内容交给 pi 展开</text>
-<circle cx="492.0" cy="315.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="318.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
-<text x="508.0" y="319.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">队列条：steer / follow-up 分组显示，可单条清空</text>
-<circle cx="492.0" cy="340.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="343.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
-<text x="508.0" y="344.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">输入框下方状态行：上下文图标 + used/window（如</text>
-<text x="508.0" y="359.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">205k/1M）、费用与 token，来自 get_session_stats</text>
-<circle cx="492.0" cy="380.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="383.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
-<text x="508.0" y="384.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">上下文 pill：文件引用、编辑器选区、剪贴板截图</text>
-<circle cx="492.0" cy="405.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="492.0" y="408.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
-<text x="508.0" y="409.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">动作行：模型与 thinking</text>
-<text x="508.0" y="424.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">下拉（唯一出现位置）、停止、发送</text>
+<text x="508.0" y="174.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">VS Code</text>
+<text x="508.0" y="189.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">视图标题栏（chrome）：仅历史/新建/重启/设置图标；</text>
+<text x="508.0" y="204.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">会话名在 webview 首行（Cline 同款）</text>
+<circle cx="492.0" cy="225.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="228.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
+<text x="508.0" y="229.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">工具卡片：read 显示折叠摘要，bash</text>
+<text x="508.0" y="244.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">带输出与耗时，全部来自 tool_execution_* 事件</text>
+<circle cx="492.0" cy="265.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="268.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="508.0" y="269.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">写入审批卡：真实基线 diff 预览 + Apply /</text>
+<text x="508.0" y="284.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">Reject，由 guard 阻塞式 tool_call 驱动</text>
+<circle cx="492.0" cy="305.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="308.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<text x="508.0" y="309.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">@ / 补全弹层：只插入路径，文件内容交给 pi 展开</text>
+<circle cx="492.0" cy="330.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="333.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<text x="508.0" y="334.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">队列条：steer / follow-up 分组显示，可单条清空</text>
+<circle cx="492.0" cy="355.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="358.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
+<text x="508.0" y="359.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">输入框下方状态行：上下文图标 + used/window（如</text>
+<text x="508.0" y="374.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">205k/1M）、费用与 token，来自 get_session_stats</text>
+<circle cx="492.0" cy="395.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="398.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
+<text x="508.0" y="399.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">上下文 pill：文件引用、编辑器选区、剪贴板截图</text>
+<circle cx="492.0" cy="420.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="492.0" y="423.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
+<text x="508.0" y="424.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">动作行：模型与 thinking</text>
+<text x="508.0" y="439.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">下拉（唯一出现位置）、停止、发送</text>
 <line x1="484.0" y1="914.0" x2="780.0" y2="914.0" stroke="#d8d8d8" stroke-width="1"/>
 <text x="484.0" y="930.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400">chat-main.light.svg</text>
 <text x="780.0" y="930.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400" text-anchor="end">prototypes/generate.py</text>

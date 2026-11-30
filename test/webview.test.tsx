@@ -296,6 +296,11 @@ describe("webview App", () => {
     expect(screen.getByText("1k/200k")).toBeTruthy();
   });
 
+  it("webview 顶部显示会话名（标题栏只放动作图标）", async () => {
+    await mountWith(readyState());
+    expect(screen.getByText("fixture")).toBeTruthy();
+  });
+
   it("空会话显示最近会话与新建会话；可切入历史会话", async () => {
     await mountWith(
       readyState({

@@ -120,14 +120,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     }
   }
 
-  /** 把会话名/模型/待处理数映射到 VS Code 视图标题栏（webview 内不再画头部）。 */
+  /**
+   * 视图标题栏只放动作图标（Cline 同款：view name 为空，避免出现 ": 会话名"）。
+   * 会话名由 webview 内的 SessionHeader 显示；这里只维护待处理 badge。
+   */
   private updateViewMeta(): void {
     if (!this.view) return;
     const state = this.vm.getState();
-    // 容器名是零宽（用户要求不显示产品名），动态 title 承载会话名。
-    // VS Code 会在容器名与视图名之间插入 ": "，所以标题栏会以 ": 会话名" 呈现。
-    this.view.title = state.identity.name ?? t(state.locale, "header.session.untitled");
-    this.view.description = state.model?.name ?? "";
     const pending = state.dialogs.length;
     this.view.badge = pending > 0 ? { value: pending, tooltip: t(state.locale, "dialog.pending", { count: pending }) } : undefined;
   }

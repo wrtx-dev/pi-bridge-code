@@ -34,7 +34,7 @@
 
 ```
 ┌─ VS Code 侧边栏（默认 400px 宽，可拖拽）──────────────┐
-│ ① VS Code 视图标题栏（chrome，不属于 webview）：会话名（动态 view.title）· 模型 · 历史/新建/重启/设置菜单 │
+│ ① VS Code 视图标题栏（chrome）：仅历史/新建/重启/设置图标（Cline 同款，view name 为空） │
 ├──────────────────────────────────────────────────────┤
 │ ② 消息流（唯一的滚动容器）                            │
 │    · 用户消息（左对齐，带上下文 pill）                │
@@ -56,6 +56,7 @@
 
 ```
 <App>
+├─ <SessionHeader>         会话名（12.5px，一行，无按钮）
 ├─ <Transcript>             role="log" aria-live="polite"
 │   ├─ <EmptyState>         新会话空态：最近会话 + 新建会话（按当前工作目录过滤）
 │   ├─ <UserMessage>        文本 + ContextPill[]

@@ -37,7 +37,7 @@
         {
           "type": "webview",
           "id": "piBridge.chat",
-          "name": "Chat",
+          "name": "",
           "icon": "assets/icon-activity.svg"
         }
       ]
