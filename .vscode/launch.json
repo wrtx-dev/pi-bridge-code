@@ -43,7 +43,7 @@
     },
     {
       "name": "Attach to Dev Host (9229)",
-      "type": "node",
+      "type": "pwa-node",
       "request": "attach",
       "port": 9229,
       "restart": false,
@@ -51,7 +51,10 @@
       "outFiles": [
         "${workspaceFolder}/dist/**/*.js"
       ],
-      "timeout": 30000
+      "timeout": 30000,
+      "skipFiles": [
+        "<node_internals>/**"
+      ]
     }
   ]
 }

@@ -18,7 +18,7 @@
  *   npm run dev:host -- --inspect        # 扩展宿主停在 9229，等调试器 attach
  *   npm run dev:host -- --inspect --port 9339
  */
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -55,7 +55,35 @@ if (resolvedProfile === root || resolvedProfile.startsWith(`${root}/`)) {
   console.error(`  workspace: ${root}`);
   process.exit(1);
 }
+/**
+ * 同一 user-data-dir 只允许一个实例：已有实例时 CLI 会把参数转发给旧窗口，
+ * `--inspect` 之类启动参数会被默默忽略。这里提前检查并给出明确提示。
+ */
+function findRunningHost(profile) {
+  if (process.platform === "win32") return [];
+  try {
+    const output = execFileSync("ps", ["-eo", "pid=,command="], { encoding: "utf8" });
+    return output
+      .split("\n")
+      .filter((line) => line.includes(`--user-data-dir=${profile}`) && !line.includes("--type="));
+  } catch {
+    return [];
+  }
+}
+
 await mkdir(join(resolvedProfile, "User"), { recursive: true });
+
+const running = findRunningHost(resolvedProfile);
+if (running.length > 0) {
+  if (inspectFlag > -1) {
+    console.error("开发宿主已在运行，无法再开启 --inspect。先关闭那个窗口再重试：");
+    for (const line of running.slice(0, 3)) console.error(`  ${line.trim().slice(0, 160)}`);
+    process.exit(1);
+  }
+  console.log("开发宿主已在运行，直接切换到那个窗口即可（没有新开窗口）。");
+  console.log(`  profile: ${resolvedProfile}`);
+  process.exit(0);
+}
 
 // 独立 profile 没有用户的语言包与设置；把扩展自身语言固定成中文，
 // 免得开发时看到的 UI 和你日常窗口不一致（VS Code 外壳仍是英文）。
