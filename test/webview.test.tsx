@@ -170,6 +170,9 @@ describe("webview App", () => {
     expect(screen.getByText("+2")).toBeTruthy();
     expect(screen.getByText("文件过大，未计算 diff")).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: "审阅 diff" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/open-diff", id: "ui-proposal" });
+
     fireEvent.click(screen.getByRole("button", { name: "应用" }));
     expect(postMessage).toHaveBeenCalledWith({
       kind: "dialog/respond",

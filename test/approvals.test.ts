@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { isSafeProposalId, readProposal } from "../src/extension/core/approvals";
+import { isSafeProposalId, readProposal, readProposalDetail } from "../src/extension/core/approvals";
 
 const dirs: string[] = [];
 
@@ -51,6 +51,17 @@ describe("readProposal", () => {
     const dir = await spool();
     await writeFile(join(dir, "tc-2.json"), JSON.stringify({ ...proposal, toolName: "write" }));
     await expect(readProposal(dir, "tc-2")).resolves.toMatchObject({ toolName: "write" });
+  });
+
+  it("详情读取保留 before/after 供 diff 面板使用", async () => {
+    const dir = await spool();
+    await mkdir(join(dir, "session-1"), { recursive: true });
+    await writeFile(join(dir, "session-1", "tc-1.json"), JSON.stringify(proposal));
+
+    const detail = await readProposalDetail(dir, "tc-1");
+    expect(detail?.toolName).toBe("edit");
+    expect(detail?.files[0]).toMatchObject({ path: "src/a.ts", before: "a", after: "b" });
+    expect(detail?.files[1]).toMatchObject({ path: "src/new.ts", before: null, after: "x", truncated: true });
   });
 
   it("拒绝路径穿越、缺失与损坏的提案", async () => {

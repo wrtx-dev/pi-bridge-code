@@ -37,6 +37,8 @@ export interface DialogBridgePorts {
   openEditor?(request: Extract<DialogRequest, { method: "editor" }>): void;
   /** 读 guard 落盘的写盘提案；失败返回 null（退化成普通 select）。 */
   loadProposal?(toolCallId: string): Promise<ProposalSummary | null>;
+  /** 提案摘要已附着到队首时回调（宿主可自动打开 diff 面板）。 */
+  onProposalAttached?(id: string): void;
   /** 诊断日志（`setTitle` 等单向方法的落点）。 */
   log(line: string): void;
   /** 无 timeout 的请求在此毫秒后主动取消；0 表示一直等。 */
@@ -196,6 +198,7 @@ export class DialogBridge {
     if (!current || current.request.method !== "select") return;
     current.request = { ...current.request, proposal };
     this.syncQueue();
+    this.ports.onProposalAttached?.(current.request.id);
   }
 
   /** 把队列投影成 VM 的可渲染形态（队首 + 计数）。 */

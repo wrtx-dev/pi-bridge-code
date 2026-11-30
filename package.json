@@ -292,6 +292,11 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "关闭全部硬拦截（危险）。开启后 UI 会常驻红色告警。"
+        },
+        "piBridge.autoOpenDiffPanel": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "首个待审批提案到达时自动在编辑器区打开 diff 面板。"
         }
       }
     },

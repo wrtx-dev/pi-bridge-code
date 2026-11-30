@@ -57,6 +57,8 @@ export interface SessionDeps {
   extraEnv?: Record<string, string>;
   /** 读取 guard 提案摘要（写盘审批卡片用）。 */
   loadProposal?: (toolCallId: string) => Promise<ProposalSummary | null>;
+  /** 提案附着后回调（宿主按设置自动打开 diff 面板）。 */
+  onProposalAttached?: (id: string) => void;
   clock?: ClockPort;
 }
 
@@ -469,6 +471,7 @@ export class PiSession {
       setComposerText: (text) => this.deps.onComposerText(text),
       openEditor: (request) => this.deps.openEditorDialog?.(request),
       loadProposal: (toolCallId) => this.deps.loadProposal?.(toolCallId) ?? Promise.resolve(null),
+      onProposalAttached: (id) => this.deps.onProposalAttached?.(id),
       log: (line) => this.deps.log(line),
       dialogTimeoutMs: this.deps.getDialogTimeoutMs(),
       noticesInStream: this.deps.getNoticesInStream(),

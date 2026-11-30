@@ -207,6 +207,17 @@ describe("handleToolCall", () => {
     ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("取消") });
   });
 
+  it("驳回可以附带行内评论，作为模型看到的拒绝原因", async () => {
+    const harness = makeHarness({ files: { "src/a.ts": "a\n" }, answer: "Reject: 这里判断不对" });
+    const result = await handleToolCall(
+      editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }),
+      makeConfig(),
+      harness.host,
+      new Set(),
+    );
+    expect(result).toMatchObject({ block: true, reason: expect.stringContaining("这里判断不对") });
+  });
+
   it("Apply all 进入会话 allowlist，后续同类写入不再询问", async () => {
     const config = makeConfig();
     const harness = makeHarness({ files: { "src/a.ts": "a\n" }, answer: "Apply all" });

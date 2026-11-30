@@ -124,6 +124,13 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
               {t("approval.command")}: {request.proposal.command}
             </pre>
           ) : null}
+          <button
+            type="button"
+            className={styles.bannerLink}
+            onClick={() => postToHost({ kind: "dialog/open-diff", id: request.id })}
+          >
+            {t("approval.reviewDiff")}
+          </button>
         </div>
       ) : null}
 

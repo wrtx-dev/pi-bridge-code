@@ -213,6 +213,8 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
       return typeof obj.id === "string" ? { kind: "dialog/dismiss", id: obj.id } : null;
     case "dialog/open-editor":
       return typeof obj.id === "string" ? { kind: "dialog/open-editor", id: obj.id } : null;
+    case "dialog/open-diff":
+      return typeof obj.id === "string" ? { kind: "dialog/open-diff", id: obj.id } : null;
     case "dialog/respond": {
       const response = obj.response;
       if (typeof obj.id !== "string" || typeof response !== "object" || response === null) return null;

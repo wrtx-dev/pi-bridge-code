@@ -201,6 +201,8 @@ type Block =
 - 行内可留评论（“这里为什么用 0 判断？”），点击「回复给 pi」→ 驳回并附带评论作为 reason。
 - 键盘：`⌘/Ctrl+Enter` 应用当前文件，`⌘/Ctrl+Backspace` 驳回。
 - 审批结束后 `DiffPanel` 不自动关闭，转为“本轮变更”只读视图，直到下一轮。
+- 实现状态：提案到达时按 `piBridge.autoOpenDiffPanel` 自动打开面板；侧边栏审批卡的「审阅 diff」可重复打开；
+  面板里填写的评论会作为拒绝原因回给 pi（`Reject: <comment>`）；关闭面板不取消请求。
 
 ### 4.6 交互层：内联卡 / 抽屉 / 面板（`extension_ui_request`）
 

@@ -9,22 +9,26 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
-import type {
-  ComposerPill,
-  Locale,
-  PromptMode,
-  ThinkingLevel,
-  WebviewToHost,
+import {
+  PROPOSAL_TITLE_PREFIX,
+  type ComposerPill,
+  type Locale,
+  type PromptMode,
+  type ThinkingLevel,
+  type WebviewToHost,
 } from "../shared/protocol";
 import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
 import { decideShellCommand } from "../pi-guard/guard-core";
-import { readProposal } from "./core/approvals";
+import { readProposal, readProposalDetail } from "./core/approvals";
+import { computeDiff } from "./core/diff";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
 import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
+import { DiffPanel } from "./views/diff-panel";
+import type { DiffFileView } from "./views/diff-panel-html";
 import { EditorDialogPanel } from "./views/editor-dialog-panel";
 import { WorkspaceFileIndex } from "./views/file-index";
 import { createOutputs, type Outputs } from "./views/output";
@@ -43,6 +47,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly provider: SidebarViewProvider;
   private readonly fileIndex = new WorkspaceFileIndex();
   private readonly editorPanel: EditorDialogPanel;
+  private readonly diffPanel: DiffPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private session: PiSession | null = null;
   private startInFlight: Promise<void> | null = null;
@@ -64,6 +69,11 @@ export class PiBridgeHost implements vscode.Disposable {
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
+    this.diffPanel = new DiffPanel({
+      onDecision: (id, response) => this.session?.respondDialog(id, response),
+      getLocale: () => this.vm.getState().locale,
+      log: (line) => this.outputs.log(line),
+    });
     this.provider = new SidebarViewProvider(context.extensionUri, this.vm, {
       onMessage: (message) => this.handleWebviewMessage(message),
     }, (line) => this.outputs.log(line));
@@ -73,6 +83,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.statusBar,
       this.provider,
       this.editorPanel,
+      this.diffPanel,
       { dispose: unsubscribeVm },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
@@ -157,16 +168,21 @@ export class PiBridgeHost implements vscode.Disposable {
       case "dialog/respond":
         this.session?.respondDialog(message.id, message.response);
         this.editorPanel.close();
+        this.diffPanel.close();
         return;
       case "dialog/dismiss":
         this.session?.cancelDialog(message.id);
         this.editorPanel.close();
+        this.diffPanel.close();
         return;
       case "dialog/open-editor": {
         const dialog = this.vm.getState().dialogs.find((item) => item.id === message.id);
         if (dialog?.method === "editor") this.editorPanel.open(dialog);
         return;
       }
+      case "dialog/open-diff":
+        void this.openDiff(message.id);
+        return;
       case "action":
         switch (message.action) {
           case "detect":
@@ -281,6 +297,39 @@ export class PiBridgeHost implements vscode.Disposable {
       kind: "completion/result",
       requestId,
       items: await this.fileIndex.search(query, 20),
+    });
+  }
+
+  /**
+   * 打开写盘审批的 diff 面板：读完整提案 → 计算行级 hunks → 渲染。
+   *
+   * 提案读不到时退化成"仅文件列表"，不阻塞审批。
+   */
+  private async openDiff(id: string): Promise<void> {
+    const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
+    if (!dialog || dialog.method !== "select" || !dialog.proposal) return;
+
+    const toolCallId = dialog.title.startsWith(PROPOSAL_TITLE_PREFIX)
+      ? dialog.title.slice(PROPOSAL_TITLE_PREFIX.length)
+      : "";
+    const detail = toolCallId ? await readProposalDetail(this.guardSpoolDir, toolCallId) : null;
+
+    const files: DiffFileView[] = detail
+      ? detail.files.map((file) => {
+          if (file.truncated || file.before === null || file.after === null) {
+            return { path: file.path, hunks: [], truncated: true };
+          }
+          const diff = computeDiff(file.before, file.after);
+          return { path: file.path, hunks: diff.hunks, ...(diff.tooLarge ? { tooLarge: true } : {}) };
+        })
+      : dialog.proposal.files.map((file) => ({ path: file.path, hunks: [], ...(file.truncated ? { truncated: true } : {}) }));
+
+    this.diffPanel.show({
+      id,
+      title: `${t(this.vm.getState().locale, "approval.title")} · ${dialog.proposal.toolName}`,
+      toolName: dialog.proposal.toolName,
+      command: detail?.command ?? dialog.proposal.command,
+      files,
     });
   }
 
@@ -438,6 +487,11 @@ export class PiBridgeHost implements vscode.Disposable {
       openEditorDialog: (request) => this.editorPanel.open(request),
       extraEnv,
       loadProposal: (toolCallId) => readProposal(this.guardSpoolDir, toolCallId),
+      onProposalAttached: (id) => {
+        if (vscode.workspace.getConfiguration("piBridge").get<boolean>("autoOpenDiffPanel", true)) {
+          void this.openDiff(id);
+        }
+      },
     });
     this.session = session;
 
@@ -544,6 +598,7 @@ export class PiBridgeHost implements vscode.Disposable {
 
   private async stopSession(): Promise<void> {
     this.editorPanel.close();
+    this.diffPanel.close();
     const session = this.session;
     this.session = null;
     if (session) await session.dispose();

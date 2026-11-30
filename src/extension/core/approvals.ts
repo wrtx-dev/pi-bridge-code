@@ -6,7 +6,7 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ProposalFileSummary, ProposalSummary } from "../../shared/protocol";
+import type { ProposalSummary } from "../../shared/protocol";
 
 /** toolCallId 只允许安全字符；标题来自外部扩展，不能直接拼路径。 */
 const SAFE_ID = /^[A-Za-z0-9._-]{1,200}$/;
@@ -18,17 +18,95 @@ export function isSafeProposalId(toolCallId: string): boolean {
 
 /** 读取提案摘要；文件缺失/损坏返回 null（UI 退化成普通 select）。 */
 export async function readProposal(spoolDir: string, toolCallId: string): Promise<ProposalSummary | null> {
+  const detail = await readProposalDetail(spoolDir, toolCallId);
+  if (!detail) return null;
+  return {
+    toolName: detail.toolName,
+    command: detail.command,
+    files: detail.files.map((file) => ({
+      path: file.path,
+      existed: file.existed,
+      additions: file.stats?.additions ?? 0,
+      deletions: file.stats?.deletions ?? 0,
+      ...(file.stats?.approximate ? { approximate: true } : {}),
+      ...(file.truncated ? { truncated: true } : {}),
+    })),
+  };
+}
+
+export interface ProposalDetailFile {
+  path: string;
+  existed: boolean;
+  before: string | null;
+  after: string | null;
+  truncated?: boolean;
+  stats?: { additions: number; deletions: number; approximate?: boolean };
+}
+
+export interface ProposalDetail {
+  toolCallId: string;
+  toolName: string;
+  command: string | null;
+  files: ProposalDetailFile[];
+}
+
+/** 读取完整提案（含 before/after），供编辑器区 diff 面板使用。 */
+export async function readProposalDetail(
+  spoolDir: string,
+  toolCallId: string,
+): Promise<ProposalDetail | null> {
   if (!isSafeProposalId(toolCallId)) return null;
 
   for (const path of await candidatePaths(spoolDir, toolCallId)) {
     try {
-      const raw = await readFile(path, "utf8");
-      return toSummary(JSON.parse(raw));
+      const parsed = JSON.parse(await readFile(path, "utf8")) as unknown;
+      const detail = toDetail(parsed);
+      if (detail) return detail;
     } catch {
       // 换下一个候选路径；全部失败则返回 null。
     }
   }
   return null;
+}
+
+/** 窄化完整提案；只保留渲染 diff 需要的字段。 */
+function toDetail(value: unknown): ProposalDetail | null {
+  if (typeof value !== "object" || value === null) return null;
+  const obj = value as Record<string, unknown>;
+  if (typeof obj.toolName !== "string") return null;
+
+  const files: ProposalDetailFile[] = [];
+  if (Array.isArray(obj.files)) {
+    for (const raw of obj.files) {
+      if (typeof raw !== "object" || raw === null) continue;
+      const file = raw as Record<string, unknown>;
+      if (typeof file.path !== "string") continue;
+      const rawStats = typeof file.stats === "object" && file.stats !== null ? (file.stats as Record<string, unknown>) : null;
+      files.push({
+        path: file.path,
+        existed: file.existed === true,
+        before: typeof file.before === "string" ? file.before : null,
+        after: typeof file.after === "string" ? file.after : null,
+        ...(file.truncated === true ? { truncated: true } : {}),
+        ...(rawStats
+          ? {
+              stats: {
+                additions: typeof rawStats.additions === "number" ? rawStats.additions : 0,
+                deletions: typeof rawStats.deletions === "number" ? rawStats.deletions : 0,
+                ...(rawStats.approximate === true ? { approximate: true } : {}),
+              },
+            }
+          : {}),
+      });
+    }
+  }
+
+  return {
+    toolCallId: typeof obj.toolCallId === "string" ? obj.toolCallId : "",
+    toolName: obj.toolName,
+    command: typeof obj.command === "string" ? obj.command : null,
+    files,
+  };
 }
 
 /** 候选路径：优先 `<spool>/<session>/<id>.json`，再退回平铺结构。 */
@@ -44,35 +122,4 @@ async function candidatePaths(spoolDir: string, toolCallId: string): Promise<str
   }
   paths.push(join(spoolDir, `${toolCallId}.json`));
   return paths;
-}
-
-/** 窄化提案 JSON；字段缺失用安全默认值，路径不是字符串则丢弃该文件。 */
-function toSummary(value: unknown): ProposalSummary | null {
-  if (typeof value !== "object" || value === null) return null;
-  const obj = value as Record<string, unknown>;
-  if (typeof obj.toolName !== "string") return null;
-
-  const files: ProposalFileSummary[] = [];
-  if (Array.isArray(obj.files)) {
-    for (const raw of obj.files) {
-      if (typeof raw !== "object" || raw === null) continue;
-      const file = raw as Record<string, unknown>;
-      if (typeof file.path !== "string") continue;
-      const stats = typeof file.stats === "object" && file.stats !== null ? (file.stats as Record<string, unknown>) : {};
-      files.push({
-        path: file.path,
-        existed: file.existed === true,
-        additions: typeof stats.additions === "number" ? stats.additions : 0,
-        deletions: typeof stats.deletions === "number" ? stats.deletions : 0,
-        ...(stats.approximate === true ? { approximate: true } : {}),
-        ...(file.truncated === true ? { truncated: true } : {}),
-      });
-    }
-  }
-
-  return {
-    toolName: obj.toolName,
-    command: typeof obj.command === "string" ? obj.command : null,
-    files,
-  };
 }

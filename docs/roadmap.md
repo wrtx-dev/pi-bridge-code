@@ -103,7 +103,10 @@
 > - `!` 直通与模型 bash 共用同一套策略：`rm -rf /…` 在 `deny-dangerous` 下拦截（含 `/tmp`），
 >   根目录 `rm -rf /` 任何策略下都拦（`allowUnsafe` 除外），`confirm` 走宿主 modal
 >
-> 待做：编辑器区 diff 面板、行内评论、`git restore` 撤销、`editApproval` 与工具卡片的状态联动。
+> - 编辑器区 `DiffPanel`：文件 rail、unified hunk（上下文折叠）、`+N −M`、Apply/Reject/Apply all、
+>   `⌘/Ctrl+Enter` 应用、Esc 关闭不取消；行内评论随驳回回传给模型；提案到达可自动打开
+>
+> 待做：`git restore` 撤销、`editApproval` 与工具卡片的状态联动、审批面板的并排视图。
 
 
 

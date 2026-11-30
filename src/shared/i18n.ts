@@ -138,6 +138,13 @@ export const MESSAGES = {
   "approval.reject": { en: "Reject", "zh-CN": "驳回" },
   "approval.applyAll": { en: "Apply all", "zh-CN": "全部应用" },
   "approval.truncated": { en: "Too large to diff", "zh-CN": "文件过大，未计算 diff" },
+  "approval.tooLarge": { en: "File too large for a line diff", "zh-CN": "文件过大，未计算行级 diff" },
+  "approval.noChanges": { en: "No line changes", "zh-CN": "没有行级变化" },
+  "approval.commentPlaceholder": {
+    en: "Optional reason for rejecting — sent back to pi",
+    "zh-CN": "驳回理由（可选），会作为 tool result 回给 pi",
+  },
+  "approval.reviewDiff": { en: "Review diff", "zh-CN": "审阅 diff" },
   "notice.singleModel": { en: "Only one model available", "zh-CN": "只有一个可用模型" },
   "notice.noThinking": { en: "This model does not support reasoning levels", "zh-CN": "当前模型不支持推理等级" },
   "notice.compacted": { en: "Context compacted", "zh-CN": "上下文已压缩" },

@@ -393,7 +393,11 @@ export function decideShellCommand(
 /** 把用户回答映射成决策；非 Apply 一律阻断并带上理由。 */
 function decisionFromAnswer(answer: string | undefined, target: string): GuardDecision {
   if (answer === "Apply" || answer === "Apply all") return undefined;
-  if (answer === "Reject") return { block: true, reason: `用户拒绝了写入 ${target}` };
+  if (typeof answer === "string" && answer.startsWith("Reject")) {
+    // 审批面板可以把行内评论放进回包："Reject: <comment>"。
+    const comment = answer.slice("Reject".length).replace(/^:\s*/, "").trim();
+    return { block: true, reason: `用户拒绝了写入 ${target}${comment ? `：${comment}` : ""}` };
+  }
   return { block: true, reason: "用户取消了写入" };
 }
 
@@ -460,7 +464,11 @@ async function decide(
     );
     if (answer === TIMEOUT) return { block: true, reason: "用户未响应" };
     if (answer === "Apply") return undefined;
-    return { block: true, reason: "用户拒绝了 shell 命令" };
+    if (typeof answer === "string" && answer.startsWith("Reject")) {
+      const comment = answer.slice("Reject".length).replace(/^:\s*/, "").trim();
+      return { block: true, reason: `用户拒绝了 shell 命令${comment ? `：${comment}` : ""}` };
+    }
+    return { block: true, reason: "用户取消了 shell 命令" };
   }
 
   if (event.toolName !== "edit" && event.toolName !== "write") return undefined;

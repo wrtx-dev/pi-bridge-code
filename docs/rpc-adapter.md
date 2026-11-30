@@ -193,6 +193,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 | Apply | `{ value: "Apply" }` | `undefined` | 工具正常执行 |
 | Apply all | `{ value: "Apply all" }` | `undefined` + 会话 allowlist | 本会话后续同类工具不再询问 |
 | Reject | `{ value: "Reject" }` | `{ block: true, reason: "用户拒绝了写入 src/auth.ts" }` | 模型收到 error tool result，可改写方案 |
+| Reject + 行内评论 | `{ value: "Reject: <comment>" }` | `{ block: true, reason: "用户拒绝了写入 src/auth.ts：<comment>" }` | diff 面板的评论随拒绝原因回到模型 |
 | 关闭/超时 | `{ cancelled: true }` | `{ block: true, reason: "用户取消了写入" }` | 同上 |
 | guard 内部异常 | — | `{ block: true, reason: "pi-bridge-guard: <err>" }` | fail-safe，绝不静默放行 |
 
