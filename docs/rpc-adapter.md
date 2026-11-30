@@ -199,20 +199,20 @@ guard 在询问前先做静态检查，命中即 `block` 并把原因作为 tool
 
 ## 5. 扩展 UI 协议（全量）
 
-pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变成 stdout 上的 `extension_ui_request` 记录；阻塞类必须回 `extension_ui_response`。**这是 pi 扩展在 RPC 下唯一的交互通道**——漏一种，依赖它的扩展就永久挂起或静默失效，因此全量实现（决策 D11）。
+pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变成 stdout 上的 `extension_ui_request` 记录；阻塞类必须回 `extension_ui_response`。**这是 pi 扩展在 RPC 下唯一的交互通道**——漏一种，依赖它的扩展就永久挂起或静默失效，因此全量实现（决策 D11）。呈现形态见 §5.2 与决策 D13：**不是所有交互都做弹窗**。
 
 ### 5.1 记录形态
 
 请求（`type` 为 `extension_ui_request`，带唯一 `id` 与 `method`）：
 
 ```json
-{"type":"extension_ui_request","id":"uuid-1","method":"select","title":"允许写入？","options":["Apply","Reject"],"timeout":10000}
+{"type":"extension_ui_request","id":"uuid-1","method":"select","title":"选择目标环境","options":["dev","staging","prod"],"timeout":10000}
 ```
 
 响应三选一，`id` 必须原样回传：
 
 ```json
-{"type":"extension_ui_response","id":"uuid-1","value":"Apply"}
+{"type":"extension_ui_response","id":"uuid-1","value":"dev"}
 {"type":"extension_ui_response","id":"uuid-1","confirmed":true}
 {"type":"extension_ui_response","id":"uuid-1","cancelled":true}
 ```
@@ -221,44 +221,68 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 - 请求可能在任何时刻出现（运行中、空闲、`prompt` 尚未 settle 时），客户端必须随时可处理。
 - 请求与命令响应共用同一条 stdout 流：解析器按 `type` 分流，不得假设顺序或配对关系。
 
-### 5.2 九个方法
+### 5.2 呈现形态：内联 / 抽屉 / 面板（D13）
 
-| method | 类型 | 关键字段 | 客户端呈现 | 响应 |
+侧边栏只有 400px 宽。把一切都做成模态弹窗会挡住消息流、打断阅读，并且和"聊天流是唯一主界面"的决策冲突（D2）。因此按**信息量与打断成本**分三档：
+
+| 形态 | 位置 | 适用 | 打断程度 |
+| --- | --- | --- | --- |
+| **内联卡（inline）** | 消息流底部，紧跟最后一条消息 | 短确认、单行输入、≤5 个短选项 | 低：不遮挡历史，仍可滚动阅读 |
+| **抽屉（drawer）** | 侧边栏底部抽屉，从输入区上方滑出，可拖拽高度（默认 45%，最高 80%） | 选项多 / 带描述 / 需要滚动 / 需要看上下文再决定 | 中：遮住输入区，消息流仍可见上半部分 |
+| **编辑器面板（panel）** | 编辑器区 `WebviewPanel` | 多行编辑（`editor`）、diff 审批、设置、历史 | 高：切走焦点，但空间大且可并排 |
+
+形态选择**由客户端决定，不由扩展决定**（扩展只知道自己是 `select`）：
+
+| 条件 | 形态 |
+| --- | --- |
+| `select` 且 `options.length ≤ 5` 且每个选项 < 24 字符 | 内联卡 |
+| `select` 其余情况（长列表、带描述、需要滚动） | 抽屉 |
+| `confirm` | 内联卡（标题 + 正文折叠到 3 行，超出可展开） |
+| `input` | 内联卡（单行，带 placeholder 与字符计数） |
+| `editor` | 编辑器面板（多行 + `prefill`） |
+| `notify` | 右下角 toast + 流内系统消息（可折叠） |
+| `setStatus` | 头部状态 chip（不打断） |
+| `setWidget` | 输入框上/下方的纯文本行区（不打断） |
+| `setTitle` / `set_editor_text` | 不打断，静默生效 |
+
+同一条队列里形态可以混用：内联卡完成后，下一个请求若是长列表就升格为抽屉。**任何时刻只有一个交互处于"等待用户"状态**（§5.4）。
+
+### 5.3 九个方法
+
+| method | 类型 | 关键字段 | 呈现 | 响应 |
 | --- | --- | --- | --- | --- |
-| `select` | 阻塞 | `title` `options[]` `timeout?` | 会话流内的选项列表（`role="dialog"`），键盘 `↑↓` + `Enter`，`Esc` 取消 | `{value}` / `{cancelled:true}` |
-| `confirm` | 阻塞 | `title` `message` `timeout?` | 确认条：标题 + 正文 + 主/次按钮 | `{confirmed}` / `{cancelled:true}` |
-| `input` | 阻塞 | `title` `placeholder` | 单行输入框，`Enter` 提交，需校验空值（允许空串但提示） | `{value}` / `{cancelled:true}` |
-| `editor` | 阻塞 | `title` `prefill` | 编辑器区 WebviewPanel（多行、`prefill` 预填、等宽字体、`⌘↵` 提交） | `{value}` / `{cancelled:true}` |
-| `notify` | 单向 | `message` `notifyType` | VS Code 通知（info/warning/error）+ 流内系统消息（可折叠），同文 10s 内去重 | 不回 |
-| `setStatus` | 单向 | `statusKey` `statusText?` | 头部状态 chip，按 `statusKey` 覆盖；`statusText` 缺失即清除该 key | 不回 |
-| `setWidget` | 单向 | `widgetKey` `widgetLines?` `widgetPlacement` | 输入框上方/下方的纯文本行区（多个 key 纵向排列）；`widgetLines` 缺失即清除 | 不回 |
-| `setTitle` | 单向 | `title` | 不劫持 VS Code 窗口标题；写入 OutputChannel，并作为侧边栏 tooltip 的附加信息 | 不回 |
-| `set_editor_text` | 单向 | `text` | 覆盖输入框内容；用户正在输入时先确认，覆盖后在输入框显示「来自扩展」标记 | 不回 |
+| `select` | 阻塞 | `title` `options[]` `timeout?` | 内联卡或抽屉：`↑↓` 选择、`Enter` 确认、`Esc` 取消；抽屉底部固定 [取消] 与选项计数 | `{value}` / `{cancelled:true}` |
+| `confirm` | 阻塞 | `title` `message` `timeout?` | 内联卡：标题 + 正文 + 主/次按钮；`Enter` = 主按钮 | `{confirmed}` / `{cancelled:true}` |
+| `input` | 阻塞 | `title` `placeholder` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
+| `editor` | 阻塞 | `title` `prefill` | 编辑器面板：等宽、`⌘/Ctrl+Enter` 提交，关闭保留草稿 | `{value}` / `{cancelled:true}` |
+| `notify` | 单向 | `message` `notifyType` | toast（info/warning/error）+ 流内系统消息，同文 10s 去重 | 不回 |
+| `setStatus` | 单向 | `statusKey` `statusText?` | 头部状态 chip，按 `statusKey` 覆盖；`statusText` 缺失即清除 | 不回 |
+| `setWidget` | 单向 | `widgetKey` `widgetLines?` `widgetPlacement` | 输入框上/下的纯文本行区，多 key 纵向排列 | 不回 |
+| `setTitle` | 单向 | `title` | 不劫持窗口标题；写 OutputChannel，作为侧边栏 tooltip 附加信息 | 不回 |
+| `set_editor_text` | 单向 | `text` | 覆盖输入框；用户正在输入时先确认，覆盖后显示「来自扩展」标记 | 不回 |
 
-`notifyType` 缺省为 `info`；`widgetPlacement` 缺省为 `aboveEditor`，另一个取值是 `belowEditor`。RPC 模式下 `setWidget` 只接受字符串数组，组件工厂会被忽略——客户端不得指望收到组件。
+`notifyType` 缺省 `info`；`widgetPlacement` 缺省 `aboveEditor`，另一个取值 `belowEditor`。RPC 下 `setWidget` 只接受字符串数组，组件工厂被忽略——不要指望收到组件。
 
-### 5.3 串行化、超时与取消
+### 5.4 串行化、超时与取消
 
-对话框**按到达顺序 FIFO 串行**：同一时刻只渲染一个，关闭后再渲染下一个。并行弹窗会让用户回答 A 时 B 已超时，pi 侧状态错乱。
+交互**按到达顺序 FIFO 串行**：同一时刻只有一个"等待用户"。并行会让用户回答 A 时 B 已超时，pi 侧状态错乱。
 
-待决队列存在 extension host（`SessionViewModel.dialogs`），webview 只是渲染层。侧边栏隐藏、重建、切换会话都不能丢包——重建后重新渲染当前队首。
-
-超时与取消：
+待决队列存在 extension host（`SessionViewModel.dialogs`），webview 只是渲染层。侧边栏隐藏、重建、切换会话都不能丢包——重建后重新渲染队首。队列长度 > 1 时，卡片/抽屉头部显示「还有 N 个待处理」，状态栏同步提示。
 
 | 场景 | 行为 |
 | --- | --- |
 | 请求带 `timeout` | 以它为准；客户端在 `timeout - 500ms` 主动回 `{cancelled:true}`，UI 标注「已超时并自动取消」 |
 | 请求不带 `timeout` | 使用 `piBridge.dialogTimeoutMs`（默认 `0` = 不超时，等人） |
-| 用户点取消 / 按 `Esc` | 立即回 `{cancelled:true}` |
-| 运行被 abort | 对该会话所有 pending 对话框回 `{cancelled:true}` |
-| pi 进程退出 / 被重启 | 清空队列，全部回 `{cancelled:true}`（若管道仍在），并在流里留一条「扩展对话框已取消」的分隔记录 |
+| 用户取消 / `Esc` | 立即回 `{cancelled:true}` |
+| 运行被 abort | 对该会话所有 pending 回 `{cancelled:true}` |
+| pi 进程退出 / 重启 | 清空队列，全部回 `{cancelled:true}`（管道仍在时），流里留一条「扩展交互已取消」分隔记录 |
 | webview 不可见 | **不回包**，保留队列，等视图恢复后让用户回答；超过 `dialogTimeoutMs` 才按上一条处理 |
 
-### 5.4 特殊路由：写盘审批
+### 5.5 特殊路由：写盘审批
 
-`title` 以 `pi-bridge:proposal:` 开头时，不走通用 `select` 渲染，转给审批流程（§4）——RPC 的 `select` 没有结构化载荷，只能靠 `title` 传 `toolCallId`。其余 `title` 一律作为用户可见文案原样展示，不得改写。
+`title` 以 `pi-bridge:proposal:` 开头时，不走通用 `select`，转给审批流程（§4）：RPC 的 `select` 没有结构化载荷，只能靠 `title` 传 `toolCallId`。其余 `title` 一律作为用户可见文案原样展示，不改写。
 
-### 5.5 上报给 pi 的结果语义
+### 5.6 上报给 pi 的结果语义
 
 | 用户动作 | 回包 | 扩展侧拿到 |
 | --- | --- | --- |
@@ -270,30 +294,32 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 
 **不得**用空字符串代替 `cancelled`，也不得用 `confirmed:false` 表示「取消」——扩展会把它当成用户明确否认。
 
-### 5.6 pi 在 RPC 模式下自己声明为不可用的能力
+### 5.7 pi 在 RPC 模式下自己声明为不可用的能力
 
-以下 `ExtensionUIContext` 方法在 RPC 模式下由 pi 侧降级，**不会产生请求**，客户端无需实现，但要有心理准备：用到它们的扩展在 RPC 下功能会残缺（这是 pi 的限制，不是我们的 bug）。
+以下 `ExtensionUIContext` 方法在 RPC 模式下由 pi 侧降级，**不会产生请求**，客户端无需实现；用到它们的扩展在 RPC 下功能会残缺，这是 pi 的限制，不是我们的 bug。
 
 `custom()` 返回 `undefined`；`onTerminalInput()` 返回空订阅；`setWorkingMessage()`、`setWorkingVisible()`、`setWorkingIndicator()`、`setHiddenThinkingLabel()`、`setFooter()`、`setHeader()`、`addAutocompleteProvider()`、`setEditorComponent()`、`setToolsExpanded()` 均为 no-op；`getEditorText()` 返回 `""`；`getToolsExpanded()` 返回 `false`；`getAllThemes()` 返回 `[]`；`getTheme()` 返回 `undefined`；`setTheme()` 返回失败。`ctx.mode === "rpc"` 且 `ctx.hasUI === true`。
 
-在 UI 上不要为这些能力留空壳控件，也不要提示「即将支持」。用户看到的是 pi 扩展的实际能力。
+不要为这些能力留空壳控件，也不要提示「即将支持」。
 
-### 5.7 验收清单（M2 必须逐条通过）
+### 5.8 验收清单（M2 必须逐条通过）
 
-用 pi 的示例扩展（`examples/extensions/rpc-demo.ts` 与 `examples/rpc-extension-ui.ts`）逐项触发：
+用 pi 官方示例扩展（`examples/extensions/rpc-demo.ts` 与 `examples/rpc-extension-ui.ts`）逐项触发：
 
-- [ ] `select` 选项 → 扩展收到选项原文；`Esc` → 收到 `undefined`
+- [ ] 3 个短选项的 `select` → 走内联卡，选中返回原文，`Esc` 返回 `undefined`
+- [ ] 8 个带描述的 `select` → 自动升格为抽屉，可滚动，底部固定动作
 - [ ] `confirm` 是/否 → 扩展分别收到 `true` / `false`
-- [ ] `input` 提交与取消分别返回文本 / `undefined`
+- [ ] `input` 提交与取消分别返回文本 / `undefined`；空串提交有二次确认
 - [ ] `editor` 的 `prefill` 正确预填，编辑后全文回传
-- [ ] 两个对话框连续到达时**不重叠**，第二个在第一个关闭后才出现
-- [ ] 侧边栏隐藏期间到达的对话框，重新打开后仍可回答，且 pi 不超时崩溃
-- [ ] 带 `timeout` 的请求在超时后 UI 无残留，扩展收到 `undefined`
-- [ ] kill pi 进程后所有 pending 对话框变为「已取消」，UI 可继续新建会话
-- [ ] `notify` 同文去重；`warning` / `error` 用不同样式
-- [ ] 两个 `statusKey` 同时存在时互不覆盖，清除单个不影响其他
+- [ ] 两个请求连续到达 → 形态各自正确、不重叠，第二个在第一个结束后出现
+- [ ] 侧边栏隐藏期间到达的请求，重新打开后仍可回答，pi 未因超时退出
+- [ ] 带 `timeout` 的请求超时后 UI 无残留，扩展收到 `undefined`
+- [ ] kill pi 进程 → 所有 pending 变「已取消」，UI 可新建会话
+- [ ] `notify` 同文去重；`warning` / `error` 样式不同
+- [ ] 两个 `statusKey` 并存互不覆盖，清除单个不影响其他
 - [ ] 两个 `widgetKey` 纵向叠加，`belowEditor` 落在输入框下方，清除后布局回收
-- [ ] `set_editor_text` 在用户已输入内容时先确认，确认后覆盖并显示来源标记
+- [ ] `set_editor_text` 在用户已输入时先确认，确认后覆盖并标记来源
+- [ ] 抽屉高度可拖拽，折叠后消息流恢复全高，滚动位置不跳
 
 ---
 
@@ -387,3 +413,23 @@ interface Capabilities {
 | 端到端 | M3 起用 `@vscode/test-electron` + 假 pi（Node 脚本回放 fixture） |
 
 **所有 fixture 都放 `test/fixtures/rpc/*.jsonl`，并在文件名里标注 pi 版本**（如 `pi-1.7.0-stream-text.jsonl`）。
+
+## 11. 协议铁律（必读）
+
+这些规则来自 pi 官方 RPC 文档里明确写出的坑，以及我们在设计阶段踩过的判断错误。**违反任何一条都算 bug，不是风格问题。** 违反时先改本节，再改代码。
+
+1. **只按 `\n` 切分记录。** 禁止 `readline`、`str.splitlines()` 或任何"智能"行分割——`U+2028` / `U+2029` 是合法 JSON 字符串内容，会被错误拆帧。
+2. **必须持续读取 stdout。** 读取端停止消费会把 pi 阻塞到死。解析要放进有背压的流式管线，不要"先 collect 再解析"。
+3. **写 stdin 要处理背压**（`write()` 返回 false 时等 `drain`）。永远以一次 `JSON.stringify(obj) + "\n"` 写出整条记录。
+4. **每条命令都要带唯一 `id`**（`req-<单调递增>`），按 `id` 关联 `response`，不依赖顺序。会话事件一般**没有** `id`。
+5. **`prompt` 成功 ≠ 完成。** 只看 `data.disposition`（`started` / `queued` / `handled`）；`handled` 时不等待 `agent_settled`。
+6. **判断"空闲"用 `agent_settled`，不要用 `agent_end`。** 之后仍可能有重试、溢出恢复、压缩、steering、follow-up。
+7. **先订阅事件再发 prompt**，否则会漏掉极快的完成。
+8. **流式重建**：`message_update.assistantMessageEvent` 只带 delta。按 `contentIndex` 累积；收到 `text_end` / `thinking_end` / `toolcall_end` 用权威内容覆盖，收到 `message_end.message` 整条替换。
+9. **所有阻塞式扩展交互都必须回包**（`select` / `confirm` / `input` / `editor`），`id` 原样回传；单向方法（`notify` / `setStatus` / `setWidget` / `setTitle` / `set_editor_text`）不回。多个请求按 FIFO 串行，不得并行（§5.4）。
+10. **不要解析 stderr 当协议**。stderr 只做诊断展示（限长、可折叠）。
+11. **RPC 拒绝 `@file` 命令行参数**。文件引用只能出现在 `prompt.message` 文本里，或由 pi 的 `read` 工具读取。
+12. **关停顺序**：`stdin.end()` → 等退出（5s）→ `SIGTERM` → 等 2s → `SIGKILL`。不要一上来就 kill。
+13. **stdout 是协议专用**。我们不向 pi 的 stdout 写任何东西；宿主侧日志一律走 OutputChannel。
+14. **交互队列与运行状态不能只活在 webview 里。** 侧边栏可能隐藏/重建，队列与 VM 必须存在 extension host；webview 重新挂载后重放（否则 pi 永久阻塞）。
+15. **状态数字只有一处权威计算**（见 `docs/status-surfaces.md`）。组件不得自行调用 RPC 读取状态。

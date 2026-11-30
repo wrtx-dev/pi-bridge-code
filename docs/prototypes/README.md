@@ -1,6 +1,9 @@
 # 原型图索引
 
-本目录是 **Pi Bridge 的视觉真源**。`docs/ui-and-state.md` 描述行为，这里描述长什么样、每个标注指什么。
+本目录是 **Pi Bridge 的位置契约**（决策 D15）。`docs/ui-and-state.md` 描述行为，这里描述**哪个元素在哪个区域、谁在谁左边、占多宽、什么层级**。
+
+> **实现时不做像素级复刻。** 对齐的是位置与结构约束，不是字体粗细、1–2px 间距或图标细节。视觉细节一律按 VS Code 主题变量落地。
+> 但**结构/层级不一致必须改代码或先改原型**——不允许"实现时顺手换个布局"。详见 `docs/ui-and-state.md §8`。
 
 > ⚠️ 不要手改 SVG。所有 SVG 由 `generate.py` 生成；要改视觉，改脚本后重新生成。
 
@@ -8,18 +11,19 @@
 python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 ```
 
-生成器用同一份布局代码输出明暗两套配色，保证两套永远同步。标注编号画在画布左右留白处并用引线指入画面，因此不会遮挡界面内容。
+生成器用同一份布局代码输出明暗两套配色，保证两套永远同步。标注编号画在画布左右留白处并用引线指入画面，因此不会遮挡界面内容。共 5 个界面 × 2 套 = 10 个 SVG。
 
 ## 1. 文件清单
 
 | 界面 | 深色 | 浅色 | 宿主 | 画布 |
 | --- | --- | --- | --- | --- |
 | 主聊天面板 | `chat-main.dark.svg` | `chat-main.light.svg` | 侧边栏 WebviewView | 400 × 856 |
+| 扩展交互层 | `extension-ui.dark.svg` | `extension-ui.light.svg` | 侧边栏 WebviewView | 440 × 820 |
 | Diff 审批视图 | `diff-review.dark.svg` | `diff-review.light.svg` | 编辑器区 WebviewPanel | 1040 × 700 |
 | 历史与会话树 | `history-fork.dark.svg` | `history-fork.light.svg` | 编辑器区 WebviewPanel | 900 × 620 |
 | 设置面板 | `settings.dark.svg` | `settings.light.svg` | 编辑器区 WebviewPanel | 620 × 980 |
 
-配色基准：深色取 VS Code Default Dark Modern，浅色取 Default Light Modern。实现里必须用 `--vscode-*` 变量，不得硬编码这里的色值（详见 `AGENTS.md §7`）。
+配色基准：深色取 VS Code Default Dark Modern，浅色取 Default Light Modern。实现里必须用 `--vscode-*` 变量，不得硬编码这里的色值（详见 `AGENTS.md §2` R3）。
 
 ## 2. 主聊天面板（`chat-main.*.svg`）
 
@@ -40,7 +44,31 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 - 思考块默认折叠成一行，点击展开；`piBridge.showThinking=false` 时完全不渲染。
 - 审批卡的三段式（路径统计 → 迷你 diff → 动作）在 400px 宽下必须保持单行不换行。
 
-## 3. Diff 审批视图（`diff-review.*.svg`）
+## 3. 扩展交互层（`extension-ui.*.svg`）
+
+对应决策 D13：**不是所有扩展交互都做成弹窗**。协议细节见 `docs/rpc-adapter.md §5`，形态选择规则见 §5.2。
+
+| # | 标注 |
+| --- | --- |
+| ① | 头部状态 chips：模型、thinking、上下文占用、费用、运行态、待批准与待处理计数（来源见 `status-surfaces.md`） |
+| ② | 内联卡：`confirm` / `input` / 短 `select`，插在消息流末尾，不遮挡历史、不抢焦点 |
+| ③ | 抽屉：长列表 `select`，可拖拽高度（默认 45%），底部固定取消与确认 |
+| ④ | 待处理计数：同一 FIFO 队列里其余的请求数，卡片与抽屉都要显示 |
+| ⑤ | toast：`notify` 的浮层，`warning` / `error` 不自动消失，同文 10 秒内去重 |
+| ⑥ | widget 行：`setWidget` 的纯文本区，多个 key 纵向叠加，可带进度条 |
+| ⑦ | 编辑器面板：`editor` / diff / 设置 / 历史都进编辑器区，不挤占侧边栏 |
+| ⑧ | 抽屉打开时输入区置灰但保留内容，避免切走上下文 |
+
+补充说明：
+
+- 形态由**客户端**决定，不由扩展决定（扩展只知道自己是 `select`）。
+- 内联卡与抽屉都用 `role="dialog"` + `aria-modal="false"`：不阻塞页面其余部分，用户仍可滚动消息流。
+- 抽屉**不使用全屏遮罩**，只用顶部强调线与阴影表示层级——遮罩会让用户失去对消息流的参照。
+- 同一队列里形态可以混用：内联卡确认完后，下一个长列表请求升格为抽屉。
+
+---
+
+## 4. Diff 审批视图（`diff-review.*.svg`）
 
 | # | 标注 |
 | --- | --- |
@@ -59,7 +87,7 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 - 「驳回并说明」= 把行内评论拼成 `reason` 回传，模型会看到具体原因（对应 `rpc-adapter.md §4.3`）。
 - 非 git 仓库时 ⑦ 整块变成灰字说明，不出按钮。
 
-## 4. 历史与会话树（`history-fork.*.svg`）
+## 5. 历史与会话树（`history-fork.*.svg`）
 
 | # | 标注 |
 | --- | --- |
@@ -76,7 +104,7 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 - 切换会话 = 重建 pi 进程 + `--session`（决策 D1），右下角固定提示这句话，避免用户以为会话是热切换。
 - 「从此处分叉」只在有过子分支的节点上出现，避免误操作。
 
-## 5. 设置面板（`settings.*.svg`）
+## 6. 设置面板（`settings.*.svg`）
 
 | # | 标注 |
 | --- | --- |
@@ -90,7 +118,7 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 
 四种标记（**L1 / C / L2 / L3**）的完整映射表见 `docs/settings-mapping.md`。**标记是本设计最关键的信息层级**：不要为了“看起来统一”而把 L2 项做成假开关，也不要让 C 项伪装成会影响模型行为的设置。
 
-## 6. 设计规范摘要
+## 7. 设计规范摘要
 
 | 项 | 值 |
 | --- | --- |
@@ -102,19 +130,23 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 | 强调色 | 仅用于：主按钮、当前选中项、进行中状态、标注编号 |
 | diff 语义色 | 增 = 绿系，删 = 红系；不用纯红/纯绿，需满足 AA 对比度 |
 | 空态 | 每个 panel 必须有空态文案 + 一个主要动作，禁止空白页 |
+| 交互层 | 内联卡 ≤ 220px 高；抽屉默认 45%、最高 80%；同一时刻只有一个交互等待用户 |
+| 状态数字 | `tabular-nums`；token 用 k/M 缩写，费用两位小数，空值统一 `—`（见 `status-surfaces.md §4`） |
 
-## 7. 新增或修改界面时的流程
+## 8. 新增或修改界面时的流程
 
 1. 改 `generate.py` 中对应 `screen_*` 函数（只加新函数不必动 `compose`）。
 2. 在 `main()` 的 `screens` 里注册 `(函数, 文件名前缀)`。
 3. 重新生成，肉眼比对明暗两套。
-4. 更新本文件的表格与图例；若涉及交互行为，同时更新 `docs/ui-and-state.md`。
-5. 提交信息用 `docs(prototypes): ...`。
+4. 更新本文件的表格与图例；若涉及交互行为，同时更新 `docs/ui-and-state.md`；若出现新的状态展示，同步 `docs/status-surfaces.md`。
+5. 先提交原型（`docs(prototypes): 中文说明`），再按原型实现 UI；实现完成后在 PR 里贴实现截图对照。
 
-## 8. 相关文档
+## 9. 相关文档
 
 - 交互行为、状态模型、可访问性：`docs/ui-and-state.md`
 - 架构与进程模型：`docs/architecture.md`
 - 协议适配与审批机制：`docs/rpc-adapter.md`
 - 设置三层映射：`docs/settings-mapping.md`
+- 状态信息落位：`docs/status-surfaces.md`
+- 工程规范（注释/测试/构建）：`docs/engineering.md`
 - 里程碑与验收标准：`docs/roadmap.md`

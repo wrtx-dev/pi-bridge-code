@@ -88,8 +88,10 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.maxPromptImages` | `number` / `4` | 单条消息图片上限 |
 | `piBridge.dialogTimeoutMs` | `number` / `0` | 扩展对话框（`select`/`confirm`/`input`/`editor`）的客户端超时；`0` = 等人。请求自带 `timeout` 时以请求为准（见 `rpc-adapter.md §5.3`） |
 | `piBridge.extensionUiNotices` | `boolean` / `true` | 是否把 `notify` 同时写入会话流（关闭后只弹 VS Code 通知） |
+| `piBridge.extensionUiLayout` | `"auto" \| "inline" \| "drawer"` / `"auto"` | 扩展交互的形态策略；`auto` 按 `docs/rpc-adapter.md §5.2` 的规则自动选择，强制 `inline` 会让长列表变成滚动内联卡 |
+| `piBridge.drawerHeight` | `number` / `45` | 抽屉默认高度（百分比 30–80），可拖拽覆盖 |
 
-> 面板只展示其中最常用的 7 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流）只在 `settings.json` 中配置，面板不重复搬一遍。
+> 面板只展示其中最常用的 7 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度）只在 `settings.json` 中配置，面板不重复搬一遍。
 
 ---
 

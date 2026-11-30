@@ -48,7 +48,8 @@
 - 队列：`queue_update` 渲染、steer / follow_up、`clear_queue` + `abort` 的 Esc 语义。
 - 模型与 thinking 切换控件（含 `cycle_*` 快捷键）。
 - `get_commands` / `get_available_models` / `get_available_thinking_levels` 的能力探测与禁用逻辑。
-- **扩展 UI 全量**（`rpc-adapter.md §5`）：补齐 `select` / `input` / `editor` 三个阻塞对话框与 `setWidget` / `setTitle` / `set_editor_text` 三个单向方法；FIFO 串行、超时取消、视图隐藏不丢包。
+- **扩展交互层三形态**（`rpc-adapter.md §5`、决策 D13）：内联卡 / 抽屉 / 编辑器面板；9 种方法全通；FIFO 串行、超时取消、视图隐藏不丢包。原型见 `docs/prototypes/extension-ui.*.svg`。
+- **状态面落地**（`status-surfaces.md`）：头部 chips、状态行、状态抽屉、队列/压缩/重试条、待审批与待处理计数；所有数字来自唯一权威位置。
 
 ### 验收标准
 
@@ -61,10 +62,12 @@
 - [ ] 模型下拉显示 `get_available_models` 的全部模型，切换后 `get_state.model` 与头部一致。
 - [ ] 选中不支持 thinking 的模型 → thinking 控件禁用且提示原因，不弹红条。
 - [ ] 一条消息含 5 张图片 → 第 5 张被拒绝并明确提示上限。
-- [ ] 用 pi 官方示例扩展（`examples/extensions/rpc-demo.ts`）逐项跑完 `rpc-adapter.md §5.7` 的 12 条清单，全部通过。
-- [ ] 两个对话框连续到达 → 不重叠，第二个在第一个关闭后出现，且回包的 `id` 不串台。
-- [ ] 侧边栏隐藏时到达的对话框，重开后仍可回答，pi 未因超时退出。
-- [ ] 杀掉 pi 进程 → 所有 pending 对话框变「已取消」，UI 可新建会话。
+- [ ] 用 pi 官方示例扩展（`examples/extensions/rpc-demo.ts`）逐项跑完 `rpc-adapter.md §5.8` 的 14 条清单，全部通过。
+- [ ] 3 个短选项走内联卡、8 个带描述的选项自动升格为抽屉；两者连续到达时不重叠、`id` 不串台。
+- [ ] 侧边栏隐藏时到达的交互，重开后仍可回答，pi 未因超时退出。
+- [ ] 杀掉 pi 进程 → 所有 pending 交互变「已取消」，UI 可新建会话。
+- [ ] `status-surfaces.md §2` 表中 25 项状态，除标注"不显示"的外全部在对应用户在场景里可查；`contextUsage` 为 `null` 时显示 `—` 而不是 `0%`。
+- [ ] 状态刷新符合 §3 节流：运行中 `get_session_stats` 每 2s 最多一次，`message_update` 不触发任何 RPC 读取。
 
 ---
 
@@ -130,7 +133,8 @@
 - 可访问性巡检（键盘可达、aria、对比度）。
 - 文档齐备：README、CHANGELOG、`docs/*` 与原型同步。
 - 打包：`.vsix`、图标（`assets/` 派生）、`activationEvents` 最小化、发布说明。
-- 发布流程落地：`v0.0.1` tag + `release/v0.0.1` 分支 + `CHANGELOG.md`（流程见 `AGENTS.md §12.4`）。
+- 发布流程落地：`v0.0.1` tag + `release/v0.0.1` 分支 + `CHANGELOG.md`（流程见 `docs/git-workflow.md §6`）。
+- Marketplace 上架：publisher 注册、`package.json` 清单补全（`icon` / `categories` / `license` / `repository`）、`vsce ls` 产物审计、README 三节齐备（安装 / 首次配置 / 已知限制），流程见 `docs/git-workflow.md §7`。
 
 ### 验收标准
 
@@ -142,6 +146,8 @@
 - [ ] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）。
 - [ ] 图标四件套齐备且同源：`assets/icon.svg`（真源）、`icon-128.png`（市场）、`icon-activity.svg`（活动栏）、`icon-256.png`（README），均由 `scripts/render-icons.sh` 从真源生成，仓库内不存在第二份手画图标。
 - [ ] 首个发布按流程完成：`main` 打 `v0.0.1` tag，同时创建 `release/v0.0.1` 分支，`CHANGELOG.md` 有对应条目，`.vsix` 由该 tag 构建。
+- [ ] Marketplace 上架成功：市场页图标 / README / LICENSE 渲染正常，干净环境安装后无激活错误；`vsce ls` 产物 ≤ 15MB。
+- [ ] 发布一次 pre-release 版本（`vsce publish --pre-release`），并在 README 标注早期功能限制。
 - [ ] 演练一次 hotfix：从 `release/v0.0.1` 切 `hotfix/x`，合入 release → develop → main，`main` 打 `v0.0.2`，`release/v0.0.1` 跟进同一提交。
 
 ---
@@ -168,4 +174,4 @@ M3 的 guard 依赖 M1 的 client 能正确处理 `extension_ui_request`（M1 �
 
 ## 明确不做（v1 与 M1–M5 均不含）
 
-见 `AGENTS.md §2.2`。任何“顺手加上”的提案必须先写 ADR 并更新该节。
+见 `AGENTS.md §3.2`。任何“顺手加上”的提案必须先写 ADR 并更新那一节。

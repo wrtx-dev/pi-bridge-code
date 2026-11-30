@@ -1,0 +1,91 @@
+# 状态信息与呈现位置
+
+pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的。本文件是这些状态的**唯一清单**：每一个可得数据，都在这里指定它出现在界面的哪个位置、刷新策略、以及拿不到时显示什么。
+
+> 规则（决策 D16）：**同一份数据只有一个权威呈现位置**。其他地方只能引用或派生，不得各自计算。看到某个数字在两处不一致，就是 bug。
+
+## 1. 三层呈现
+
+| 层 | 位置 | 特征 | 例子 |
+| --- | --- | --- | --- |
+| **常驻** | 侧边栏头部、状态行 | 一直在，字号小，不抢注意力 | 模型、thinking、上下文占用、费用 |
+| **触发式** | 消息流内的分隔条 / 队列条 / 横幅 | 只在对应事件存在时出现 | 压缩条、重试条、扩展错误横幅 |
+| **按需** | 状态抽屉（侧边栏底部抽屉）、编辑器区面板 | 用户主动展开才看到 | token 明细、进程状态、会话元信息 |
+
+侧边栏只有 400px 宽，**常驻层最多两行**：第一行模型与 thinking，第二行上下文与费用。再多就挪进抽屉。
+
+## 2. 数据总表
+
+| # | 数据 | 来源 | 刷新时机 | 呈现位置 | 缺失 / 降级 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 会话名 | `get_state.sessionName`、`session_info_changed` | 事件驱动 | 头部标题 | 未命名显示 `未命名会话` |
+| 2 | 会话 id / 文件 | `get_state.sessionId` / `sessionFile` | 握手、切换、fork | 状态抽屉 | 不显示 |
+| 3 | 模型（`id` `name` `provider` `contextWindow` `maxTokens` `cost` `reasoning` `input`） | `get_state.model`、`get_available_models` | 握手、`set_model`、`cycle_model` | 头部 chip（只显示短名）；完整信息进 chip 的 tooltip 与状态抽屉 | 无模型时 chip 显示「未选择模型」并打开模型选择 |
+| 4 | thinking 等级 | `get_state.thinkingLevel`、`thinking_level_changed`、`get_available_thinking_levels` | 事件驱动 | 头部 chip（`think · medium`） | 只支持 `off` 时 chip 置灰且不可点，提示「该模型不支持推理等级」 |
+| 5 | 运行中 / 压缩中 | `get_state.isStreaming` / `isCompacting`、`agent_start`、`agent_settled`、`compaction_start/end` | 事件驱动 | 头部状态点 + 状态行前缀；发送按钮变「停止」 | 状态未知时按空闲处理 |
+| 6 | 队列（steering / followUp） | `queue_update`、`get_state.pendingMessageCount` | 事件驱动 | 队列条（首条摘要 + 计数），运行结束后消失 | 为空时不渲染队列条 |
+| 7 | 消息数 / 待处理数 | `get_state.messageCount` / `pendingMessageCount` | 握手、`agent_settled` | 状态抽屉；历史列表行 | 显示 `—` |
+| 8 | token 汇总（`input` `output` `cacheRead` `cacheWrite` `total`） | `get_session_stats.tokens` | `agent_settled` + 2s 节流 | 状态行 tooltip、状态抽屉明细 | 未产生用量时不显示 |
+| 9 | 费用 | `get_session_stats.cost` | 同上 | 状态行（`$0.07`，两位小数） | `—` |
+| 10 | 上下文占用（`tokens` `contextWindow` `percent`） | `get_session_stats.contextUsage` | 同上 | 头部环形 + 状态行百分比；≥80% 转警告色并在压缩条预告 | 压缩后可能为 `null` → 显示 `—`，不得显示 0% |
+| 11 | 单条消息用量 | `message_end.message.usage` | 消息落定 | 助手消息脚注（悬停显示 input/output/cache） | 不显示 |
+| 12 | 工具耗时 | `tool_execution_end.durationMs` | 工具结束 | 工具卡片右侧（`1.8s`） | 未执行时显示 `—` |
+| 13 | 工具调用 / 结果数 | `get_session_stats.toolCalls` / `toolResults` | `agent_settled` | 状态抽屉 | `—` |
+| 14 | 压缩结果（`reason` `tokensBefore` `estimatedTokensAfter`） | `compaction_start/end` | 事件驱动 | 流内分隔条（`150k → 32k`）+ 抽屉「上次压缩」 | 失败时红条显示 `errorMessage` |
+| 15 | 自动重试（`attempt` `maxAttempts` `delayMs` `errorMessage`） | `auto_retry_start/end` | 事件驱动 | 重试条（含倒计时）+ 头部状态点转黄 | 重试失败时红条 + `finalError` |
+| 16 | 中止标记 | `agent_settled.aborted`、`message.stopReason:"aborted"` | 事件驱动 | 消息块标记「已中止」+ 分隔条 | — |
+| 17 | 扩展错误 | `extension_error` | 事件驱动 | 黄色横幅（可关闭）+ OutputChannel 链接 | 连续 3 次同类错误合并为一条 |
+| 18 | 可用命令 | `get_commands` | 握手、`/reload` 后 | `/` 补全弹层；抽屉「已加载资源」 | 空数组 → `/` 弹层显示「无可用命令」 |
+| 19 | 能力探测（模型/thinking/命令/guard） | 握手时并发拉取 | 握手、进程重启 | 设置面板对应控件的可用性；状态抽屉「能力」 | 缺失即禁用控件，不弹错误 |
+| 20 | 待审批提案数 | 审批服务 | 事件驱动 | 头部徽标（`2 待批准`）+ 状态栏 | 0 时不显示徽标 |
+| 21 | 扩展对话框队列长度 | 扩展 UI 队列 | 事件驱动 | 抽屉/内联卡片的「还有 N 个待处理」 | 1 个时不显示 |
+| 22 | 进程状态（pid、重启次数、空闲回收倒计时） | supervisor | 状态变化 | 状态栏 tooltip + 状态抽屉「进程」 | 未启动时显示「未启动」 |
+| 23 | pi 版本 / 模式 | 握手时 `--version` 探测、stderr 首行 | 握手 | 状态抽屉「关于」 | 探测失败显示「未知」 |
+| 24 | 工作区信任 | `workspace.isTrusted` | 变化时 | 顶部黄条 + 只读模式提示 | — |
+| 25 | 设置生效层（L1/C/L2/L3） | 配置读取 | 变更时 | 设置面板标签 | — |
+
+## 3. 刷新与节流
+
+| 数据 | 策略 |
+| --- | --- |
+| 事件驱动的状态（5、6、14、15、16、17、20、21） | 收到事件立即更新，不轮询 |
+| `get_session_stats`（8、9、10、13） | `agent_settled` 后刷新一次；运行中每 2s 最多一次；不得在 `message_update` 上触发 |
+| `get_state`（1–7） | 握手、会话切换、`agent_settled`、`thinking_level_changed` 时刷新；不做定时轮询 |
+| 进程状态（22） | supervisor 主动推送，UI 只订阅 |
+| 能力探测（19） | 每个进程生命周期内只探测一次，缓存到进程销毁 |
+
+**禁止**：任何 UI 组件自己发起 RPC 读取。所有读取经过 `SessionViewModel`，组件只消费 VM。
+
+## 4. 数字与文案格式
+
+| 类型 | 规则 | 示例 |
+| --- | --- | --- |
+| token | ≥ 1000 用 `k`，≥ 1e6 用 `M`，保留一位小数 | `3.1k`、`1.2M` |
+| 费用 | 两位小数；< 0.01 但非零显示 `<0.01` | `$0.07`、`<0.01` |
+| 百分比 | 整数；`<70` 常规色，`70–89` 警告色，`≥90` 危险色 | `32%`、`86%` |
+| 耗时 | < 1s 显示毫秒；否则一位小数秒 | `840ms`、`1.8s` |
+| 时间 | 相对时间（`2 分钟前`），> 7 天显示日期 | `2 分钟前`、`2025-03-04` |
+| 空值 | 统一 `—`，不显示 `0` 冒充数据 | `context —` |
+
+数字一律 `font-variant-numeric: tabular-nums`，避免刷新时宽度跳动。
+
+## 5. 刻意不呈现的东西
+
+| 数据 | 为什么不显示 |
+| --- | --- |
+| 原始 JSONL 记录流 | 只进 OutputChannel，界面展示会淹没信息 |
+| `thinkingSignature` / `thoughtSignature` | 不透明字段，展示无意义且可能含 provider 内部数据 |
+| 每个工具调用的完整参数 JSON | 默认折叠，仅在「原始参数」里按需展开 |
+| 内部重试的每一次失败堆栈 | 只保留最后一次 `finalError` |
+| token 的 `cacheWrite1h` 子集 | 太细，需要时在抽屉明细里看 |
+
+## 6. 与原型图的对应
+
+| 呈现位置 | 原型 |
+| --- | --- |
+| 头部状态 chips、状态行 | `chat-main.*.svg` ①⑥ |
+| 队列条、压缩条、重试条 | `chat-main.*.svg` ⑤（队列）、折叠分隔条 |
+| 状态抽屉、扩展对话框队列、widget 行、通知 | `extension-ui.*.svg` |
+| 待审批徽标、审批状态 | `chat-main.*.svg` ③、`diff-review.*.svg` ② |
+| 会话统计、上下文条 | `history-fork.*.svg` ⑥ |
+| 能力与设置的生效层 | `settings.*.svg` ②③④⑥ |

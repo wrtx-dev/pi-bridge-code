@@ -722,6 +722,129 @@ def screen_settings(p, dark):
     return W, H, e, legend, pins, ("设置面板", "settings", "编辑器区 · WebviewPanel", dark)
 
 
+
+# ----------------------------------------------------------------------------- screen 5
+def screen_extension_ui(p, dark):
+    """扩展交互层：内联卡 / 抽屉 / 面板入口 + 状态 chips + widget 行 + toast。"""
+    W, H = 440, 820
+    e = [R(0, 0, W, H, p["frame"])]
+    e += titlebar(p, W)
+
+    # ---- header：会话 + 模型/thinking + 状态 chips
+    e.append(R(0, 36, W, 66, p["panel"]))
+    e.append(T(16, 55, "登录测试修复", 12.5, p["fg_strong"], weight="600"))
+    mc, mw = chip(196, 42, "sonnet-4.5", p, h=18, size=9.5, mono=True)
+    e += mc
+    tc, _ = chip(196 + mw + 5, 42, "think · medium", p, h=18, size=9.5)
+    e += tc
+
+    e.append(C(20, 76, 3.5, p["success"]))
+    e.append(T(29, 80, "运行中", 9.5, p["success"]))
+    sx = 74
+    for label, fg, bg in [("ctx 32%", p["muted"], p["chip"]),
+                          ("$0.07", p["muted"], p["chip"]),
+                          ("待批准 1", p["warn"], p["warn_soft"]),
+                          ("待处理 2", p["accent"], p["accent_soft"])]:
+        cb, w = chip(sx, 68, label, p, h=17, size=9, fg=fg, bg=bg, pad=6)
+        e += cb
+        sx += w + 5
+    e.append(L(0, 102, W, 102, p["hair"]))
+
+    # ---- 消息
+    e.append(T(16, 120, "你", 9.5, p["dim"]))
+    e.append(R(16, 126, 300, 50, p["card"], p["border"], rx=8))
+    e.append(T(28, 148, "跑一下 review-kit 的检查", 12, p["fg_strong"]))
+    pc, _ = chip(28, 154, "@.reviewrc", p, h=16, size=9, mono=True,
+                 bg=p["accent_soft"], fg=p["accent"])
+    e += pc
+
+    e.append(T(16, 186, "已启动检查，扩展在等你的选择。", 12, p["fg"]))
+    e.append(R(16, 196, 408, 30, p["card"], p["border"], rx=6))
+    e.append(M(28, 215, "bash", 10.5, p["accent"]))
+    e.append(M(60, 215, "npm run review", 10.5, p["fg"]))
+    e.append(T(412, 215, "0.9s", 9.5, p["dim"], "end"))
+
+    # ---- 内联卡：confirm
+    e.append(R(16, 238, 408, 76, p["card"], p["accent"], rx=8, sw=1.2))
+    e.append(C(32, 258, 8, p["accent_soft"]))
+    e.append(T(32, 261, "扩", 8.5, p["accent"], "middle", "600"))
+    e.append(T(46, 262, "review-kit 请求确认", 10.5, p["fg_strong"], weight="600"))
+    e.append(T(46, 280, "允许读取 .reviewrc 并生成报告？", 10.5, p["muted"]))
+    e += btn(46, 288, 62, 20, "允许", p, "primary", 9.5)
+    e += btn(114, 288, 62, 20, "拒绝", p, "secondary", 9.5)
+    e.append(T(412, 262, "还有 1 个", 9, p["dim"], "end"))
+
+    # ---- toast：notify
+    e.append(R(224, 324, 200, 46, p["panel"], p["warn"], rx=8, sw=1))
+    e.append(C(240, 340, 5, p["warn"]))
+    e.append(T(252, 334, "review-kit · 警告", 9.5, p["warn"], weight="600"))
+    e.append(T(252, 350, "3 个文件超出体积阈值", 9.5, p["muted"]))
+    e.append(T(406, 350, "忽略", 9, p["dim"], "end"))
+
+    # ---- 抽屉：长列表 select
+    e.append(R(8, 430, W - 16, 280, p["panel"], p["border"], rx=12))
+    e.append(R(W / 2 - 16, 438, 32, 3.5, p["border"], None, rx=2))
+    e.append(T(24, 470, "选择报告格式", 12.5, p["fg_strong"], weight="600"))
+    e.append(T(24, 486, "来自 review-kit · 抽屉形态（长列表）", 9.5, p["dim"]))
+    e += btn(W - 96, 458, 72, 18, "↗ 面板", p, "ghost", 8.5)
+    cb, _ = chip(W - 78, 480, "还有 1 个", p, h=16, size=8.5, bg=p["chip"], fg=p["muted"], pad=6)
+    e += cb
+    e.append(L(24, 496, W - 24, 496, p["hair"]))
+
+    opts = [("markdown", "单文件，适合贴到 PR 描述"),
+            ("html", "带高亮的独立页面，可分享"),
+            ("json", "给下游工具消费"),
+            ("sarif", "接入代码扫描平台"),
+            ("plain", "纯文本，最快")]
+    for i, (name, desc) in enumerate(opts):
+        y = 504 + i * 34
+        if i == 1:
+            e.append(R(16, y, W - 32, 32, p["accent_soft"], None, rx=6))
+        e.append(C(34, y + 16, 6, p["frame"], p["accent"] if i == 1 else p["border"], 2))
+        if i == 1:
+            e.append(C(34, y + 16, 2.6, p["accent"]))
+        e.append(M(50, y + 20, name, 10.5, p["fg_strong"] if i == 1 else p["fg"]))
+        e.append(T(140, y + 20, desc, 9.5, p["dim"]))
+    # 滚动条
+    e.append(R(W - 20, 510, 2, 96, p["border"], None, rx=1))
+    e.append(R(W - 20, 510, 2, 52, p["muted"], None, rx=1))
+
+    e.append(L(24, 684, W - 24, 684, p["hair"]))
+    e += btn(24, 690, 62, 20, "取消", p, "secondary", 9.5)
+    e.append(T(96, 704, "Esc 取消 · ↑↓ 选择 · 可拖拽调整高度", 9, p["dim"]))
+    e += btn(352, 690, 64, 20, "确认", p, "primary", 9.5)
+
+    # ---- widget 行（setWidget）
+    e.append(R(0, 716, W, 40, p["surface"]))
+    e.append(R(0, 716, 3, 40, p["accent"]))
+    e.append(T(16, 731, "review-kit · 正在索引 128/530 文件", 9.5, p["accent"]))
+    e.append(R(16, 736, 300, 3, p["chip"], None, rx=1.5))
+    e.append(R(16, 736, 72, 3, p["accent"], None, rx=1.5))
+    e.append(T(16, 751, "pi-bridge · 1 个待处理请求", 9.5, p["dim"]))
+    e.append(T(412, 751, "setWidget ×2", 8.5, p["dim"], "end"))
+    e.append(L(0, 756, W, 756, p["hair"]))
+
+    # ---- composer（禁用态：抽屉打开时不抢输入）
+    e.append(R(12, 766, W - 24, 40, p["input"], p["border"], rx=7))
+    e.append(T(24, 790, "抽屉打开时输入区禁用发送…", 10, p["dim"]))
+    e += btn(344, 776, 40, 20, "…", p, "secondary", 9.5)
+    e += btn(388, 776, 40, 20, "➤", p, "ghost", 10)
+
+    pins = [(1, "l", 78), (2, "l", 276), (3, "l", 500), (4, "r", 488),
+            (5, "r", 346), (6, "l", 740), (7, "r", 468), (8, "l", 786)]
+    legend = [
+        (1, "头部状态 chips：模型、thinking、上下文占用、费用、运行态、待批准与待处理计数（来源见 status-surfaces.md）"),
+        (2, "内联卡：confirm / input / 短 select，插在消息流末尾，不遮挡历史、不抢焦点"),
+        (3, "抽屉：长列表 select，可拖拽高度（默认 45%），底部固定取消与确认"),
+        (4, "待处理计数：同一 FIFO 队列里其余的请求数，卡片与抽屉都要显示"),
+        (5, "toast：notify 的浮层，warning/error 不自动消失，同文 10 秒内去重"),
+        (6, "widget 行：setWidget 的纯文本区，多个 key 纵向叠加，可带进度条"),
+        (7, "编辑器面板：editor / diff / 设置 / 历史都进编辑器区，不挤占侧边栏"),
+        (8, "抽屉打开时输入区置灰但保留内容，避免切走上下文"),
+    ]
+    return W, H, e, legend, pins, ("扩展交互层", "extension-ui", "侧边栏 · WebviewView", dark)
+
+
 # ----------------------------------------------------------------------------- compose
 def compose(screen, p, dark: bool) -> str:
     fw, fh, els, legend, pins, (title, slug, kind, _) = screen(p, dark)
@@ -786,8 +909,9 @@ def compose(screen, p, dark: bool) -> str:
 
 
 def main():
-    screens = [(screen_chat, "chat-main"), (screen_diff, "diff-review"),
-               (screen_history, "history-fork"), (screen_settings, "settings")]
+    screens = [(screen_chat, "chat-main"), (screen_extension_ui, "extension-ui"),
+               (screen_diff, "diff-review"), (screen_history, "history-fork"),
+               (screen_settings, "settings")]
     written = []
     for s, slug in screens:
         for dark in (True, False):
