@@ -186,6 +186,9 @@ export const MESSAGES = {
     "zh-CN": "设置已更新，重启 pi 后生效",
   },
 
+  "retry.title": { en: "Retrying {attempt}/{max}", "zh-CN": "重试中 {attempt}/{max}" },
+  "retry.in": { en: "next attempt in {seconds}s", "zh-CN": "{seconds}s 后重试" },
+  "retry.stop": { en: "Stop retrying", "zh-CN": "停止重试" },
   "status.showDetails": { en: "details", "zh-CN": "详情" },
   "status.hideDetails": { en: "hide", "zh-CN": "收起" },
   "status.context": { en: "context {value}", "zh-CN": "上下文 {value}" },

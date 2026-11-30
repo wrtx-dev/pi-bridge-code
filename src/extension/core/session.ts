@@ -159,6 +159,21 @@ export class PiSession {
       if (event.type === "tool_execution_end") {
         this.deps.onToolExecutionEnd?.(event.toolCallId, event.toolName);
       }
+      if (event.type === "auto_retry_start") {
+        this.deps.vm.setRetry({
+          attempt: event.attempt,
+          maxAttempts: event.maxAttempts,
+          delayMs: event.delayMs,
+          errorMessage: event.errorMessage,
+          startedAt: this.clock.now(),
+        });
+      }
+      if (event.type === "auto_retry_end") {
+        this.deps.vm.setRetry(null);
+        if (!event.success && event.finalError) {
+          this.deps.vm.addNotice("error", event.finalError);
+        }
+      }
       if (event.type === "unknown") {
         this.deps.log(`[rpc] 未识别事件: ${JSON.stringify(event.raw).slice(0, 500)}`);
       }
@@ -405,6 +420,18 @@ export class PiSession {
     } catch (error) {
       this.deps.vm.addNotice("error", errorText(error));
       return 0;
+    }
+  }
+
+  /** 停止自动重试（重试条上的按钮）。 */
+  async abortRetry(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    try {
+      await client.abortRetry();
+      this.deps.vm.setRetry(null);
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
     }
   }
 

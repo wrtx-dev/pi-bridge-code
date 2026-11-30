@@ -167,6 +167,12 @@ export class SessionViewModel {
     this.emit({ ops: diffMessages(before, messages), stateChanged: false });
   }
 
+  /** 自动重试状态。 */
+  setRetry(retry: ChatState["retry"]): void {
+    this.chat = { ...this.chat, retry };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   /** 工作区信任状态（未信任时展示黄条）。 */
   setTrusted(trusted: boolean): void {
     if (this.chat.trusted === trusted) return;

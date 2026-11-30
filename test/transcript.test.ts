@@ -205,6 +205,18 @@ describe("transcript reducer（边界）", () => {
     expect(event).toEqual({ type: "bash_delta", id: "bash-1", delta: "x\n" });
   });
 
+  it("auto_retry 事件归一化", () => {
+    expect(
+      toPiEvent({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "529" }),
+    ).toEqual({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "529" });
+    expect(toPiEvent({ type: "auto_retry_end", success: false, attempt: 2, finalError: "boom" })).toEqual({
+      type: "auto_retry_end",
+      success: false,
+      attempt: 2,
+      finalError: "boom",
+    });
+  });
+
   it("压缩事件生成一条带 token 数字的分隔条", () => {
     let state = createTranscriptState();
     state = reduceTranscript(state, { type: "compaction_start", reason: "threshold" });

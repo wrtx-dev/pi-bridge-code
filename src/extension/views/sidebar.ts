@@ -202,6 +202,8 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
     }
     case "queue/clear":
       return { kind: "queue/clear" };
+    case "retry/abort":
+      return { kind: "retry/abort" };
     case "set-thinking": {
       const level = obj.level;
       const allowed = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;

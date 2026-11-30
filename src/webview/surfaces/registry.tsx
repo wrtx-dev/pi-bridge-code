@@ -10,6 +10,7 @@ import { Composer } from "./Composer";
 import { DialogLayer } from "./DialogLayer";
 import { Header } from "./Header";
 import { QueueBar } from "./QueueBar";
+import { RetryBar } from "./RetryBar";
 import { StatusDrawer } from "./StatusDrawer";
 import { StatusLine } from "./StatusLine";
 import { Toasts } from "./Toasts";
@@ -21,6 +22,7 @@ export type SurfaceSlot =
   | "banner"
   | "transcript"
   | "inline"
+  | "retry"
   | "widgetAbove"
   | "queue"
   | "drawer"
@@ -40,6 +42,7 @@ export const SIDEBAR_SURFACES: readonly SurfaceDefinition[] = [
   { slot: "banner", component: Banner },
   { slot: "transcript", component: Transcript },
   { slot: "inline", component: DialogLayer },
+  { slot: "retry", component: RetryBar },
   { slot: "widgetAbove", component: () => <WidgetLayer placement="aboveEditor" /> },
   { slot: "queue", component: QueueBar },
   { slot: "drawer", component: StatusDrawer },

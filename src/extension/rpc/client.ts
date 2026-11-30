@@ -352,6 +352,11 @@ export class RpcClient {
     );
   }
 
+  /** 停止自动重试（`abort_retry`）。 */
+  abortRetry(): Promise<void> {
+    return this.request("abort_retry").then(() => undefined);
+  }
+
   /** 中止正在运行的 shell 命令。 */
   abortBash(): Promise<void> {
     return this.request("abort_bash").then(() => undefined);

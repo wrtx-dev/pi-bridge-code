@@ -136,6 +136,9 @@
 
 ### 交付物
 
+> 状态：进行中。已落地自动重试条（`auto_retry_*` → 次数/倒计时/原因/停止重试）；
+> 历史/fork 面板、设置面板、进程 LRU、完整 i18n 仍待做。
+
 - `HistoryPanel`：会话列表（名称/模型/时间/token）、fork 树（`get_tree`）、`get_fork_messages`、fork/clone/resume、`set_session_name`、`export_html`、`compact`。
 - `SettingsPanel`：三层映射（`settings-mapping.md`），含 L3 项的 `↗ settings.json` 跳转。
 - 会话进程 LRU 回收 + 空闲超时 + 「立即重启」提示流。

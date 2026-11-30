@@ -210,6 +210,25 @@ describe("webview App", () => {
     expect(screen.getByText("已应用")).toBeTruthy();
   });
 
+  it("自动重试条显示次数/原因并可停止", async () => {
+    await mountWith(
+      readyState({
+        retry: {
+          attempt: 1,
+          maxAttempts: 3,
+          delayMs: 2000,
+          errorMessage: "529 overloaded",
+          startedAt: Date.now(),
+        },
+      }),
+    );
+
+    expect(screen.getByText(/重试中 1\/3/)).toBeTruthy();
+    expect(screen.getByText("529 overloaded")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "停止重试" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "retry/abort" });
+  });
+
   it("工作区未信任时显示黄条与信任入口", async () => {
     await mountWith(readyState({ trusted: false }));
     expect(screen.getByText(/工作区未信任/)).toBeTruthy();

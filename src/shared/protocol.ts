@@ -173,6 +173,15 @@ export interface Notice {
   ts: number;
 }
 
+/** 自动重试状态（status-surfaces.md #15）。 */
+export interface RetryState {
+  attempt: number;
+  maxAttempts: number;
+  delayMs: number;
+  errorMessage: string;
+  startedAt: number;
+}
+
 export interface SessionStats {
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
   cost: number;
@@ -222,6 +231,8 @@ export interface ChatState {
   git: { isRepo: boolean | null; revertableFiles: number };
   /** 工作区是否已信任（未信任时展示黄条）。 */
   trusted: boolean;
+  /** 自动重试中；null 表示没有重试。 */
+  retry: RetryState | null;
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
@@ -260,6 +271,8 @@ export type WebviewToHost =
   | { kind: "set-thinking"; level: ThinkingLevel }
   /** 清空排队消息，把文本还回输入框（保留运行状态）。 */
   | { kind: "queue/clear" }
+  /** 停止自动重试（保留本次失败结果）。 */
+  | { kind: "retry/abort" }
   | { kind: "dialog/respond"; id: string; response: DialogResponse }
   | { kind: "dialog/dismiss"; id: string }
   /** `editor` 请求：在编辑器区打开多行编辑面板。 */
@@ -288,6 +301,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     counts: { messages: 0, pending: 0 },
     git: { isRepo: null, revertableFiles: 0 },
     trusted: true,
+    retry: null,
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",

@@ -111,6 +111,8 @@ export type PiEvent =
       durationMs?: number;
     }
   | { type: "bash_delta"; id: string; delta: string }
+  | { type: "auto_retry_start"; attempt: number; maxAttempts: number; delayMs: number; errorMessage: string }
+  | { type: "auto_retry_end"; success: boolean; attempt: number; finalError?: string }
   | { type: "queue_update"; steering: string[]; followUp: string[] }
   | { type: "session_info_changed"; name: string | null }
   | { type: "thinking_level_changed"; level: ThinkingLevel }
@@ -362,6 +364,21 @@ export function toPiEvent(record: Record<string, unknown>): PiEvent {
       if (!id || delta === undefined) return { type: "unknown", raw: record };
       return { type: "bash_delta", id, delta };
     }
+    case "auto_retry_start":
+      return {
+        type: "auto_retry_start",
+        attempt: asNumber(record.attempt) ?? 1,
+        maxAttempts: asNumber(record.maxAttempts) ?? 1,
+        delayMs: asNumber(record.delayMs) ?? 0,
+        errorMessage: asString(record.errorMessage) ?? "",
+      };
+    case "auto_retry_end":
+      return {
+        type: "auto_retry_end",
+        success: asBoolean(record.success) ?? false,
+        attempt: asNumber(record.attempt) ?? 0,
+        finalError: asString(record.finalError),
+      };
     case "queue_update":
       return {
         type: "queue_update",
