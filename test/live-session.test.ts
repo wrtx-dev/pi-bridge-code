@@ -6,12 +6,16 @@
  * 覆盖 spawn → 握手 → prompt → 流式 → 工具卡片 → agent_settled → 优雅关停。
  * 不放进默认 CI：需要已安装并登录的 pi，且会消耗真实 token。
  */
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PiSession } from "../src/extension/core/session";
+import type { DialogResponse } from "../src/shared/protocol";
 import { SessionViewModel } from "../src/extension/core/session-view-model";
 import { resolvePiExecutable } from "../src/extension/rpc/supervisor";
 
 const LIVE = process.env.PI_BRIDGE_LIVE === "1";
+/** 交互自检扩展：用 `-e` 显式加载，模拟用户配置 piBridge.extraArgs 的效果。 */
+const UI_PROBE = fileURLToPath(new URL("./fixtures/pi-extensions/ui-probe.ts", import.meta.url));
 
 /** 轮询等待条件成立；用于观察事件驱动的状态变化。 */
 async function waitFor(predicate: () => boolean, timeoutMs = 90_000, intervalMs = 100): Promise<void> {
@@ -62,6 +66,67 @@ describe.skipIf(!LIVE)("live pi session", () => {
         expect(messages.some((node) => node.kind === "tool")).toBe(true);
         const assistant = messages.filter((node) => node.kind === "assistant").at(-1);
         expect(assistant?.kind === "assistant" ? assistant.streaming : true).toBe(false);
+      } finally {
+        await session.dispose();
+      }
+    },
+    150_000,
+  );
+
+  it(
+    "扩展交互：confirm / select / input / editor / notify 在真实 pi 上往返正确",
+    async () => {
+      const probe = await resolvePiExecutable({});
+      if (!probe) return;
+
+      const vm = new SessionViewModel("zh-CN");
+      const session = new PiSession({
+        vm,
+        executable: probe.path,
+        cwd: process.cwd(),
+        args: ["--mode", "rpc", "--no-session", "-e", UI_PROBE],
+        getLocale: () => "zh-CN",
+        log: () => undefined,
+        logPi: () => undefined,
+        notify: () => undefined,
+        onComposerText: () => undefined,
+        getDialogTimeoutMs: () => 0,
+        getNoticesInStream: () => true,
+      });
+
+      /** 跑一个子命令：等对话框 → 回包 → 等扩展通过 notify 回显它收到的值。 */
+      const runCase = async (command: string, response: DialogResponse | null, expected: string): Promise<void> => {
+        // pi 先发 extension_ui_request，handler 结束后才回 prompt 响应：
+        // 所以不能先 await prompt，否则会与"等用户回答"互相卡死。
+        const promptDone = session.prompt(`/ui-probe ${command}`);
+        if (response) {
+          await waitFor(() => vm.getState().dialogs.length > 0, 20_000);
+          const dialog = vm.getState().dialogs.at(-1);
+          expect(dialog).toBeDefined();
+          if (!dialog) return;
+          expect(vm.getState().run).toBe("waiting-user");
+          session.respondDialog(dialog.id, response);
+        }
+        await waitFor(() => vm.getState().notices.some((notice) => notice.text.includes(expected)), 20_000);
+        await promptDone;
+        await waitFor(() => vm.getState().dialogs.length === 0, 10_000);
+      };
+
+      try {
+        expect(await session.start()).toBe(true);
+
+        await runCase("confirm", { confirmed: true }, "confirm → true");
+        await runCase("confirm", { confirmed: false }, "confirm → false");
+        await runCase("select", { value: "预发" }, 'select → "预发"');
+        await runCase("input", { value: "hello" }, 'input → "hello"');
+        await runCase("editor", { value: "edited line" }, 'editor → "edited line"');
+
+        // notify：三种级别各一条，同文第二条应被 10s 去重。
+        await runCase("notify", null, "warning 通知");
+        const notices = vm.getState().notices;
+        expect(notices.filter((notice) => notice.text.includes("info 通知"))).toHaveLength(1);
+        expect(notices.some((notice) => notice.level === "warn" && notice.text.includes("warning 通知"))).toBe(true);
+        expect(notices.some((notice) => notice.level === "error" && notice.text.includes("error 通知"))).toBe(true);
       } finally {
         await session.dispose();
       }

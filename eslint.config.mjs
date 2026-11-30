@@ -9,7 +9,7 @@ import reactHooks from "eslint-plugin-react-hooks";
  * 这两条一旦破坏，extension host 的单测和 webview 的可移植性会一起消失。
  */
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", "node_modules/.cache/**", "coverage/**"] },
+  { ignores: ["dist/**", "node_modules/**", "node_modules/.cache/**", "coverage/**", "test/fixtures/pi-extensions/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

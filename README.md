@@ -156,6 +156,7 @@ sh scripts/render-icons.sh            # 从 assets/icon.svg 派生 PNG 图标
 
 - **看协议流量**：OutputChannel `Pi Bridge (pi)` 里是 pi 的 stderr，`Pi Bridge` 里是扩展的诊断日志（含 spawn 参数与未识别事件）。
 - **不启动真 pi 也能测**：`test/fixtures/rpc/*.jsonl` 是录制好的事件流（`npm run record:fixture -- "<prompt>"` 重新录制），回放后断言 VM；需要真实链路时跑 `PI_BRIDGE_LIVE=1 npx vitest run test/live-session.test.ts`。
+- **手测扩展交互**：把 `piBridge.extraArgs` 设为 `["-e", "<仓库>/test/fixtures/pi-extensions/ui-probe.ts"]` 并重启 pi，然后发 `/ui-probe all`，逐项触发 9 种 `extension_ui_request`（清单见该目录 README）。
 - **审批链路**：`piBridge.editApproval` 切到 `auto` 可以跳过审批，专注调试其他部分。
 - **性能**：`npm run bench` 从 M3 起提供流式与滚动基准；现在只用 `npm run check:size` 卡体积预算，数字对照 [`docs/performance.md`](./docs/performance.md)。
 
