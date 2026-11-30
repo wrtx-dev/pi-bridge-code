@@ -433,7 +433,8 @@
     "build:debug": "npm run typecheck && node scripts/build-extension.mjs --sourcemap && vite build --sourcemap && npm run check:size",
     "dev:host:debug": "npm run build:debug && node scripts/dev-host.mjs --inspect --wait",
     "bench": "node scripts/build-bench.mjs && node scripts/bench.mjs",
-    "package": "vsce package --no-dependencies"
+    "package": "vsce package --no-dependencies",
+    "start": "node scripts/dev-host.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9",
