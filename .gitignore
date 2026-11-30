@@ -13,7 +13,7 @@ coverage/
 # 扩展运行期产物
 .pi-bridge/
 
-# 开发宿主专用 profile（npm run dev:host）
+# 旧版 dev host 把 profile 放在仓库里（已改为 ~/.pi-bridge-dev-profile）
 .dev-profile/
 
 # 编辑器 / 系统

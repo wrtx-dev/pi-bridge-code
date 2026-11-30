@@ -6,7 +6,10 @@
  * `--disable-extensions` 也仍然如此，暂时无解。用普通启动即可稳定开发。
  *
  * 特点：
- * - 独立的 user-data-dir（默认 `<仓库>/.dev-profile`），不与日常窗口抢单例锁
+ * - 独立的 user-data-dir（默认 `~/.pi-bridge-dev-profile`），不与日常窗口抢单例锁；
+ *   **绝不能放在被打开的工作区里**——VS Code 会监听自己的用户数据目录（日志、SQLite、缓存），
+ *   自监听会导致长时间任务、卡死甚至窗口消失
+ * - 独立的 extensions-dir（`<profile>/extensions`），不会动到你日常的扩展目录
  * - `--disable-extensions`：只加载本扩展与内置扩展
  * - 打开仓库目录，活动栏直接出现 Pi Bridge
  *
@@ -15,6 +18,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 const candidates = [
@@ -31,12 +35,21 @@ if (!executable) {
 
 const root = process.cwd();
 const profileFlag = process.argv.indexOf("--profile");
-const profile = profileFlag > -1 ? process.argv[profileFlag + 1] : join(root, ".dev-profile");
+const profile = profileFlag > -1 ? process.argv[profileFlag + 1] : join(homedir(), ".pi-bridge-dev-profile");
 if (!profile) {
   console.error("--profile 需要跟一个目录");
   process.exit(1);
 }
-await mkdir(profile, { recursive: true });
+
+// 自监听保护：用户数据目录落在工作区里会让 VS Code 监视自己，直接拒绝启动。
+const resolvedProfile = profile.startsWith("~") ? join(homedir(), profile.slice(2)) : profile;
+if (resolvedProfile === root || resolvedProfile.startsWith(`${root}/`)) {
+  console.error("开发 profile 不能放在被打开的工作区内（VS Code 会监听自己的数据目录）：");
+  console.error(`  profile: ${resolvedProfile}`);
+  console.error(`  workspace: ${root}`);
+  process.exit(1);
+}
+await mkdir(resolvedProfile, { recursive: true });
 
 const args = [
   root,
@@ -45,13 +58,14 @@ const args = [
   "--new-window",
   "--skip-welcome",
   "--skip-release-notes",
-  `--user-data-dir=${profile}`,
+  `--user-data-dir=${resolvedProfile}`,
+  `--extensions-dir=${join(resolvedProfile, "extensions")}`,
 ];
 
 const child = spawn(executable, args, { detached: true, stdio: "ignore" });
 child.unref();
 
 console.log("已启动开发宿主窗口（独立 profile，不加载其它扩展）：");
-console.log(`  profile: ${profile}`);
+console.log(`  profile: ${resolvedProfile}`);
 console.log(`  扩展目录: ${root}`);
 console.log("改完代码后：npm run build → 在开发宿主窗口执行 “Developer: Reload Window”。");

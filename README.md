@@ -129,7 +129,7 @@ npm run build          # extension + webview 两份产物（guard 在 M3 加入�
 然后用 VS Code 打开这个目录，任选一种方式启动"扩展开发宿主"：
 
 ```bash
-npm run dev:host        # 推荐：独立 profile、只加载本扩展，不经过 VS Code 调试器
+npm run dev:host        # 推荐：独立 profile（在仓库外）、只加载本扩展，不经过 VS Code 调试器
 ```
 
 或在"运行和调试"里选 **Run Pi Bridge（无调试器，推荐）**。F5 的调试器启动在本机这份 VS Code 上会让扩展宿主在 ~1.3s 时退出（exit code 6，与本扩展无关），所以默认配置改成了 `noDebug` + `--disable-extensions`。需要同时加载你自己的扩展时，选第三项配置。

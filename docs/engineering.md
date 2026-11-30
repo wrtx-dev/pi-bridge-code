@@ -113,6 +113,8 @@ React 组件同样适用：组件顶部写清「渲染什么 + 数据来源 + �
 
 开发宿主里的扩展宿主若在启动 ~1s 内以 exit code 6 退出，通常不是本扩展的问题（先用隔离配置对照）；重点看 `~/Library/Application Support/Code/logs/<会话>/main.log` 里的 `Extension host ... exited with code`。
 
+`npm run dev:host` 的 profile **必须放在工作区之外**（默认 `~/.pi-bridge-dev-profile`）。把 VS Code 的 user-data-dir 放进被打开的工作区，会让它监听自己的日志/SQLite/缓存，表现为超长任务、卡死或窗口直接消失；脚本对这种情况会拒绝启动。
+
 ## 8. 常见坑（踩过就别再踩）
 
 1. 用 `readline` 解析 stdout → 遇到 `U+2028` 拆帧崩溃。
