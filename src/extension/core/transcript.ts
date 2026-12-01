@@ -473,7 +473,7 @@ function onToolEnd(
       id,
       toolCallId: event.toolCallId,
       toolName: event.toolName,
-      args: {},
+      args: event.args ?? {},
       status: event.isError ? "error" : "ok",
       output: truncated.text,
       isError: event.isError,
@@ -614,10 +614,24 @@ export function resetAbortMarker(state: TranscriptState): TranscriptState {
  */
 export function seedTranscript(messages: readonly PiMessage[]): TranscriptState {
   let state = createTranscriptState();
+
+  // 历史里 toolResult 只带输出，参数在 assistant 的 toolCall 块上；先建索引再合成卡片。
+  const argsById = new Map<string, Record<string, unknown>>();
+  for (const message of messages) {
+    if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
+    for (const block of message.content) {
+      if (block.type !== "toolCall" || !block.id) continue;
+      if (typeof block.arguments === "object" && block.arguments !== null) {
+        argsById.set(block.id, block.arguments as Record<string, unknown>);
+      }
+    }
+  }
+
   for (const message of messages) {
     if (message.role === "toolResult") {
       const result = message as PiMessage & { toolCallId?: string; toolName?: string; isError?: boolean; durationMs?: number };
       if (result.toolCallId && result.toolName) {
+        const args = argsById.get(result.toolCallId);
         state = reduceTranscript(state, {
           type: "tool_execution_end",
           toolCallId: result.toolCallId,
@@ -625,6 +639,7 @@ export function seedTranscript(messages: readonly PiMessage[]): TranscriptState 
           text: contentToText(result.content),
           isError: result.isError === true,
           durationMs: result.durationMs,
+          ...(args ? { args } : {}),
         });
       }
       continue;

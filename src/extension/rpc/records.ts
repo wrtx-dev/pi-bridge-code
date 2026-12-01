@@ -109,6 +109,8 @@ export type PiEvent =
       text: string;
       isError: boolean;
       durationMs?: number;
+      /** 历史重建时补的参数（实时事件没有）；用于恢复卡片摘要。 */
+      args?: Record<string, unknown>;
     }
   | { type: "bash_delta"; id: string; delta: string }
   | { type: "auto_retry_start"; attempt: number; maxAttempts: number; delayMs: number; errorMessage: string }

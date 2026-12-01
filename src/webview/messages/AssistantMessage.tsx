@@ -3,7 +3,7 @@
  *
  * 流式期间 `streaming=true`，但内容以宿主补丁为准（vm 里 text_end 已覆盖为权威内容）。
  */
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { formatCost, formatTokens } from "../../shared/format";
 import type { MessageNode } from "../../shared/protocol";
 import { useT } from "../i18n";
@@ -15,6 +15,12 @@ import { ThinkingBlock } from "./ThinkingBlock";
 export function AssistantMessage({ node }: { node: Extract<MessageNode, { kind: "assistant" }> }): ReactNode {
   const t = useT();
   const showThinking = useAppStore((store) => store.state.settings.showThinking);
+  const messages = useAppStore((store) => store.messages);
+  // 工具卡是工具调用的权威呈现；已有卡片时不再把 assistant 的 toolCall 块渲染成一行提示（R2-5）。
+  const toolCallIds = useMemo(
+    () => new Set(messages.filter((item) => item.kind === "tool").map((item) => item.toolCallId)),
+    [messages],
+  );
 
   return (
     <div className={styles.assistant}>
@@ -26,6 +32,7 @@ export function AssistantMessage({ node }: { node: Extract<MessageNode, { kind: 
           if (!showThinking) return null;
           return <ThinkingBlock key={`thinking-${index}`} text={block.text} done={block.done} redacted={block.redacted} />;
         }
+        if (block.toolCallId && toolCallIds.has(block.toolCallId)) return null;
         return (
           <div key={`toolcall-${block.toolCallId || index}`} className={styles.systemNotice}>
             {block.name}

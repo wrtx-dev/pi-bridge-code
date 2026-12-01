@@ -148,6 +148,11 @@ describe("transcript reducer（边界）", () => {
     const state = seedTranscript([
       { role: "user", content: "跑一下", timestamp: 1 },
       {
+        role: "assistant",
+        content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "ls" } }],
+        timestamp: 2,
+      } as PiMessage,
+      {
         role: "toolResult",
         toolCallId: "call-1",
         toolName: "bash",
@@ -157,10 +162,13 @@ describe("transcript reducer（边界）", () => {
       } as PiMessage,
     ]);
 
-    const tool = state.messages.find((node) => node.kind === "tool");
+    const tools = state.messages.filter((node) => node.kind === "tool");
+    expect(tools).toHaveLength(1);
+    const tool = tools[0];
     expect(tool?.kind === "tool" ? tool.toolName : "").toBe("bash");
     expect(tool?.kind === "tool" ? tool.output : "").toContain("hello");
     expect(tool?.kind === "tool" ? tool.status : "").toBe("ok");
+    expect(tool?.kind === "tool" ? tool.args : {}).toEqual({ command: "ls" });
   });
 
   it("缺少 timestamp 的多条消息不会互相合并", () => {

@@ -261,6 +261,30 @@ describe("webview App", () => {
     expect(screen.queryByText("4321")).toBeNull();
   });
 
+  it("已有工具卡时不再渲染 assistant 的 toolCall 行（不重复）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "assistant",
+        id: "a-tool",
+        blocks: [{ kind: "toolcall", toolCallId: "c1", name: "bash", argsJson: "{}", done: true }],
+        streaming: false,
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "tool-c1",
+        toolCallId: "c1",
+        toolName: "bash",
+        args: { command: "ls" },
+        status: "ok",
+        output: "ok",
+        isError: false,
+        ts: 2,
+      },
+    ]);
+    expect(screen.getAllByText("bash")).toHaveLength(1);
+  });
+
   it("挂载后向宿主报到一次", async () => {
     await mountWith(readyState());
     expect(postMessage).toHaveBeenCalledWith({ kind: "webview/ready" });
