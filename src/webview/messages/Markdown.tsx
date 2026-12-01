@@ -4,7 +4,7 @@
  *
  * 解析器在 `markdown-parser.ts`（纯函数、可单测）；这里只负责映射成组件。
  */
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import styles from "../styles/app.module.css";
 import { postToHost } from "../bridge";
 import { CodeBlock } from "./CodeBlock";
@@ -60,8 +60,12 @@ function headingClass(level: number): string {
   return styles.mdH3 ?? "";
 }
 
-/** 把一段助手文本渲染成块级 Markdown。 */
-export function Markdown({ text }: { text: string }): ReactNode {
+/**
+ * 把一段助手文本渲染成块级 Markdown。
+ *
+ * memo 按 `text` 比较：流式 delta 只让当前变化的那一段重新解析（R3-2）。
+ */
+export const Markdown = memo(function Markdown({ text }: { text: string }): ReactNode {
   const blocks = parseMarkdownBlocks(text);
   return (
     <>
@@ -109,4 +113,4 @@ export function Markdown({ text }: { text: string }): ReactNode {
       })}
     </>
   );
-}
+});

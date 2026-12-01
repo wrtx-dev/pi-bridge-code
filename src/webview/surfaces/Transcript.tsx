@@ -4,7 +4,7 @@
  * - 只在用户停留在底部时自动跟随；否则显示"有新消息"按钮，避免抢滚动位置
  * - 系统通知（`notify`）也在这里留痕，保证不只靠会消失的 toast
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { MessageNode } from "../../shared/protocol";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
@@ -21,12 +21,12 @@ import { ToolCard } from "../tool-renderers/ToolCard";
 const BOTTOM_THRESHOLD_PX = 48;
 
 /** 单条消息节点的分派；新增类型必须在这里有分支，否则渲染成占位。 */
-function renderMessage(node: MessageNode): ReactNode {
+function renderMessage(node: MessageNode, toolCallIds: ReadonlySet<string>): ReactNode {
   switch (node.kind) {
     case "user":
       return <UserMessage node={node} />;
     case "assistant":
-      return <AssistantMessage node={node} />;
+      return <AssistantMessage node={node} toolCallIds={toolCallIds} />;
     case "tool":
       return <ToolCard node={node} />;
     case "divider":
@@ -38,9 +38,36 @@ function renderMessage(node: MessageNode): ReactNode {
   }
 }
 
+/**
+ * 单行消息：memo 依赖 node 引用与 toolCallIds 集合引用。
+ *
+ * reducer/projector 保证未变节点引用相等，所以流式 delta 只会重渲染真正变化的节点（R3-2）。
+ */
+const MessageRow = memo(function MessageRow({
+  node,
+  toolCallIds,
+}: {
+  node: MessageNode;
+  toolCallIds: ReadonlySet<string>;
+}): ReactNode {
+  return (
+    <div data-node-id={node.id}>
+      {renderMessage(node, toolCallIds)}
+    </div>
+  );
+});
+
 export function Transcript(): ReactNode {
   const messages = useAppStore((store) => store.messages);
   const notices = useAppStore((store) => store.state.notices);
+  // 只在工具卡集合变化时换 Set 引用；避免每个 delta 让所有 AssistantMessage 重渲染。
+  const toolCallIdsKey = useAppStore((store) =>
+    store.messages
+      .filter((node) => node.kind === "tool")
+      .map((node) => node.toolCallId)
+      .join("\u0000"),
+  );
+  const toolCallIds = useMemo(() => new Set(toolCallIdsKey.split("\u0000").filter(Boolean)), [toolCallIdsKey]);
   const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);
@@ -74,11 +101,7 @@ export function Transcript(): ReactNode {
       {isEmpty ? (
         <EmptyState />
       ) : (
-        messages.map((node) => (
-          <div key={node.id} data-node-id={node.id}>
-            {renderMessage(node)}
-          </div>
-        ))
+        messages.map((node) => <MessageRow key={node.id} node={node} toolCallIds={toolCallIds} />)
       )}
 
       {notices.map((notice) => (

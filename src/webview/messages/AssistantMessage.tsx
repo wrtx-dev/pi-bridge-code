@@ -3,7 +3,7 @@
  *
  * 流式期间 `streaming=true`，但内容以宿主补丁为准（vm 里 text_end 已覆盖为权威内容）。
  */
-import { useMemo, type ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { formatCost, formatTokens } from "../../shared/format";
 import type { MessageNode } from "../../shared/protocol";
 import { useT } from "../i18n";
@@ -12,15 +12,21 @@ import styles from "../styles/app.module.css";
 import { Markdown } from "./Markdown";
 import { ThinkingBlock } from "./ThinkingBlock";
 
-export function AssistantMessage({ node }: { node: Extract<MessageNode, { kind: "assistant" }> }): ReactNode {
+/**
+ * 工具卡是工具调用的权威呈现；已有卡片时不再把 assistant 的 toolCall 块渲染成一行提示（R2-5）。
+ *
+ * `toolCallIds` 由 Transcript 统一下传（只在工具卡集合变化时才换引用），
+ * 这样本组件 memo 后不会因每个流式 delta 的 messages 引用变化而全量重渲染（R3-2）。
+ */
+export const AssistantMessage = memo(function AssistantMessage({
+  node,
+  toolCallIds,
+}: {
+  node: Extract<MessageNode, { kind: "assistant" }>;
+  toolCallIds: ReadonlySet<string>;
+}): ReactNode {
   const t = useT();
   const showThinking = useAppStore((store) => store.state.settings.showThinking);
-  const messages = useAppStore((store) => store.messages);
-  // 工具卡是工具调用的权威呈现；已有卡片时不再把 assistant 的 toolCall 块渲染成一行提示（R2-5）。
-  const toolCallIds = useMemo(
-    () => new Set(messages.filter((item) => item.kind === "tool").map((item) => item.toolCallId)),
-    [messages],
-  );
 
   return (
     <div className={styles.assistant}>
@@ -55,4 +61,4 @@ export function AssistantMessage({ node }: { node: Extract<MessageNode, { kind: 
       )}
     </div>
   );
-}
+});
