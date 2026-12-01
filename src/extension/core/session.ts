@@ -43,6 +43,11 @@ export interface SessionDeps {
   getLocale: () => Locale;
   /** 扩展自己的诊断日志。 */
   log: (line: string) => void;
+  /**
+   * 重要事件上报：VS Code 通知（系统级弹窗）+ OutputChannel。
+   * 消息流不再承载这类信息（T52）；普通错误仍用 `vm.addNotice`（toast）。
+   */
+  report: (level: "info" | "warn" | "error", text: string) => void;
   /** pi 的 stderr（独立通道）。 */
   logPi: (chunk: string) => void;
   notify: (level: Notice["level"], text: string) => void;
@@ -151,7 +156,7 @@ export class PiSession {
       onInternalError: (error) => {
         this.deps.log(`[rpc] ${errorText(error)}`);
         // 解析失步是唯一会写进流里的协议级错误，其余只进日志。
-        if (error instanceof ProtocolError) this.deps.vm.addNotice("warn", errorText(error));
+        if (error instanceof ProtocolError) this.deps.report("warn", errorText(error));
       },
     });
     this.client = client;
@@ -178,7 +183,7 @@ export class PiSession {
       if (event.type === "auto_retry_end") {
         // 清理由 VM 统一处理（agent_start / auto_retry_end / agent_settled / message_start 都会清）。
         if (!event.success && event.finalError) {
-          this.deps.vm.addNotice("error", event.finalError);
+          this.deps.report("error", event.finalError);
         }
       }
       if (event.type === "unknown") {
@@ -797,7 +802,7 @@ export class PiSession {
   /** 按 500/2000/5000ms 退避重启；超过 3 次停止并提示手动重启。 */
   private scheduleRestart(reason: string): void {
     if (this.restartAttempts >= RESTART_DELAYS_MS.length) {
-      this.deps.vm.addNotice("error", `${reason} — 已停止自动重启，请手动重启 pi`);
+      this.deps.report("error", `${reason} — 已停止自动重启，请手动重启 pi`);
       return;
     }
     const delay = RESTART_DELAYS_MS[this.restartAttempts] ?? 5000;

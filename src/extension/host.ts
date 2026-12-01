@@ -588,7 +588,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.settingsPanel.show(this.settingsGroups());
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.vm.addNotice("error", message);
+      this.report("error", message);
     }
   }
 
@@ -1010,7 +1010,7 @@ export class PiBridgeHost implements vscode.Disposable {
     if (!this.ledger.hasChanges || !this.workspaceCwd) return;
     const locale = this.vm.getState().locale;
     if (this.vm.getState().git.isRepo === false) {
-      this.vm.addNotice("error", t(locale, "revert.notGit"));
+      this.report("warn", t(locale, "revert.notGit"));
       return;
     }
 
@@ -1019,7 +1019,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.vm.flash("info", t(locale, "revert.done", { count }));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.vm.addNotice("error", t(locale, "revert.failed", { error: message }));
+      this.report("error", t(locale, "revert.failed", { error: message }));
     }
   }
 
@@ -1187,6 +1187,7 @@ export class PiBridgeHost implements vscode.Disposable {
       getLocale: () => vm.getState().locale,
       log: (line) => this.outputs.log(line),
       logPi: (chunk) => this.outputs.logPi(chunk),
+      report: (level, text) => this.report(level, text),
       notify: (level, text) => this.notify(level, text),
       onComposerText: (text) => this.provider.post({ kind: "composer/text", text }),
       getDialogTimeoutMs: () => vscode.workspace.getConfiguration("piBridge").get<number>("dialogTimeoutMs", 0),
@@ -1296,7 +1297,7 @@ export class PiBridgeHost implements vscode.Disposable {
       // guard 每次 tool_call 重新读这个文件，所以 C 层策略改完立即生效。
       void this.writeGuardConfig();
       if (this.readGuardConfig().allowUnsafe) {
-        this.vm.addNotice("warn", t(this.vm.getState().locale, "notice.allowUnsafe"));
+        this.report("warn", t(this.vm.getState().locale, "notice.allowUnsafe"));
       }
     }
     if (
@@ -1340,6 +1341,17 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 扩展 `notify` 的宿主落点：VS Code 通知（流内消息由 DialogBridge 追加）。 */
+  /**
+   * 重要事件上报（T52）：写 OutputChannel + VS Code 系统通知。
+   *
+   * 消息流只放"跟对话有关的内容"，进程崩溃、协议失步、撤销/审批失败这类
+   * 需要用户注意的信息走这里，而不是在流里堆一行永远不消失的字。
+   */
+  private report(level: "info" | "warn" | "error", text: string): void {
+    this.outputs.log(`[${level}] ${text}`);
+    this.notify(level, text);
+  }
+
   private notify(level: "info" | "warn" | "error", text: string): void {
     if (level === "error") void vscode.window.showErrorMessage(text);
     else if (level === "warn") void vscode.window.showWarningMessage(text);

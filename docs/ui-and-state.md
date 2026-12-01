@@ -412,21 +412,27 @@ type Block =
 > 为什么正文要显式 `user-select: text`：宿主（VS Code webview）或用户主题可能在 `body` 上关掉选择，
 > 继承下来就变成"整块文字都选不中"；显式声明不依赖宿主默认值。
 
-### 6.3 一次性反馈 vs 流内记录
+### 6.3 通知的四个出口（消息流不承载通知）
 
-消息流是**带时间线的账本**，写进去的每一行都是永久的。所以不是所有提示都该进流。
+消息流是**带时间线的对话记录**，里面只放"跟这一轮对话有关的内容"：消息、工具卡片、分隔条、错误块。
+任何"系统提示"都不再往流里写——写进去就是永久的，用户没法消除（T51/T52 的两个 bug 都出在这里）。
 
-判据一句话：**用户刚刚做的事，看界面就能看出结果 → 只弹 toast；界面自己说不清的（历史事实、数据损失、异常）→ 写流。**
-
-| 归类 | 规则 | 例子（i18n key） |
+| 出口 | 放什么 | 生命周期 |
 | --- | --- | --- |
-| **一次性反馈（transient）** | 动作已成功/被拒绝，结果在界面自明；8s 后自动消失，不占流 | `history.switched`、`history.forked`、`revert.done`、`settings.saved`、`settings.restart`、`settings.restartNotice`、`shell.cancelled`、`composer.bashEmpty`、`composer.bashPillsIgnored`、`composer.selectionOnly`、`notice.imageTooMany`、`notice.imageTooLarge`、`notice.singleModel`、`notice.noThinking`、`session.alreadyRunning`、`settings.openPi`、`link.blocked`、`transcript.trimmed`（丢消息的提示，按 200 条一批） |
-| **流内记录（永久）** | 事后还要查、或者说明"为什么没有反应"；时间线本身就是信息 | 全部 `error`（协议失败、guard 拦截、撤销失败、崩溃）；`dialog.timedOut` / `dialog.cancelled`（交互被自动结束）；`history.exported`（导出路径要能复制）；`notice.allowUnsafe`（安全告警必须常驻）；崩溃重启/退避重启（`session.ts` 内的生命周期提示） |
+| **webview toast** | 一次性确认（切换会话、分叉、撤销成功、设置保存…）、以及**不需要用户立刻处理**的失败（单条命令失败、图片超限、shell 取消） | info/warn 8s 自动消失；error 留到用户点掉 |
+| **VS Code 系统通知 + OutputChannel** | **需要用户注意或处理**的事：进程崩溃/重启耗尽、协议失步、自动重试最终失败、撤销失败、设置写入失败、`allowUnsafe` 开启 | 系统通知由 VS Code 管理（可进通知中心），OutputChannel 永久留痕 |
+| **OutputChannel（`Pi Bridge` / `Pi Bridge (pi)`）** | 诊断细节：未识别事件、spawn 参数、pi 的 stderr、扩展 UI 的无效请求 | 只记录，不打扰 |
+| **消息流** | 只有对话本身；**没有任何 notice 行** | 随会话存在 |
 
-实现：`Notice.transient`（`shared/protocol.ts`）+ `SessionViewModel.flash()`；`Transcript` 过滤 `transient`，
-`Toasts` 照常渲染（info/warn 8s 自动消失，error 留到用户点掉）。
-新增提示时先按上表落位，不要默认写流。
+判断顺序：**会不会影响用户当下的操作？**
+会 → 系统通知（用户可能没看侧边栏）；不会 → toast；只是排障素材 → Output。
 
+实现：
+
+- `SessionViewModel.addNotice/flash` 只负责 webview toast（前者常驻到点掉、后者 8s 自动消失），
+  `Transcript` **不渲染 notices**。
+- 宿主 `report(level, text)` = OutputChannel + VS Code 通知，供"需要注意力"的事件使用
+  （`session.ts` 的崩溃/重试/协议、`host.ts` 的撤销/设置写入/`allowUnsafe`）。
 
 ## 7. 空态与边界态
 

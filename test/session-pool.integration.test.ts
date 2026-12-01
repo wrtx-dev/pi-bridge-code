@@ -36,6 +36,7 @@ async function startSession(): Promise<Entry> {
     getLocale: () => "zh-CN",
     log: () => undefined,
     logPi: () => undefined,
+    report: () => undefined,
     notify: () => undefined,
     onComposerText: () => undefined,
     getDialogTimeoutMs: () => 0,
