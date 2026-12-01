@@ -1525,3 +1525,180 @@
 .select {
   cursor: pointer;
 }
+
+/* ---- 窄侧边栏适配（ui-and-state.md §1.1）----
+ * 400px 是设计基准；VS Code 允许把侧边栏拖到 ~200px。
+ * 只做两档：≤360px 换行/让位，≤280px 收窄并存留必要信息。不改信息归属（D16）。
+ */
+
+/* 与宽度无关的防错位：状态、工具名不该在窄宽时被逐字折行 */
+.toolName,
+.toolStatus,
+.chip,
+.queueTag {
+  white-space: nowrap;
+}
+
+/* 长路径 / 长标识：宁可折行也不要横向溢出 */
+.statusValue,
+.proposalFile,
+.dialogTitle,
+.toolSummary {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 360px) {
+  .header {
+    padding: 6px 8px 4px;
+  }
+
+  .chips {
+    gap: 3px;
+  }
+
+  /* 工具卡：名称 + 徽标 + 状态占第一行，摘要换到第二行独占 */
+  .toolHeader {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .toolName {
+    order: 1;
+  }
+
+  .toolHeader > .chip {
+    order: 2;
+  }
+
+  .toolStatus {
+    order: 3;
+  }
+
+  .toolSummary {
+    order: 4;
+    flex: 1 0 100%;
+  }
+
+  /* 状态行 / 队列条 / 横幅：换行而不是互相挤压 */
+  .statusLine {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .queueRow {
+    flex-wrap: wrap;
+  }
+
+  .queueText {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .banner {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .emptyActions {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  /* 输入区：两个下拉各占半行，发送按钮始终留在原地 */
+  .composerToolbar {
+    flex-wrap: wrap;
+    row-gap: 3px;
+  }
+
+  /* 38% + 30% 让路给发送按钮：两者相加 + 34px 仍能留在一行内 */
+  .composerToolbar .composerModel {
+    max-width: 38%;
+    min-width: 0;
+  }
+
+  .composerToolbar .composerThinking {
+    max-width: 30%;
+    min-width: 0;
+  }
+
+  /* 对话框 / 抽屉：标题与按钮不再互相顶 */
+  .dialogHeader,
+  .drawerHeader,
+  .drawerFooter {
+    flex-wrap: wrap;
+    row-gap: 3px;
+  }
+
+  .dialogRow {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  /* 状态抽屉：标签让出固定宽度，值折行显示长路径 */
+  .statusLabel {
+    flex: 0 1 auto;
+    max-width: 42%;
+  }
+
+  .statusValue {
+    white-space: normal;
+  }
+
+  /* 空态最近会话：让「打开」让位于标题 */
+  .recentRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .recentOpen {
+    display: none;
+  }
+}
+
+@media (max-width: 280px) {
+  .header {
+    padding: 4px 6px 2px;
+  }
+
+  .actions {
+    gap: 2px;
+  }
+
+  .iconButton {
+    width: 26px;
+    height: 26px;
+    font-size: 16px;
+  }
+
+  .composerBox {
+    padding: 5px 6px 4px;
+  }
+
+  /* 提示语优先让位：宽度不够时先藏"Enter 发送…"这类说明 */
+  .composerHint,
+  .hint,
+  .emptyTip {
+    display: none;
+  }
+
+  .statusLine {
+    font-size: 10.5px;
+  }
+
+  .toolStatus,
+  .toolDetails {
+    font-size: 10.5px;
+  }
+
+  .pillText {
+    max-width: 120px;
+  }
+
+  .dialogRow .button,
+  .drawerFooter .button {
+    padding: 3px 8px;
+  }
+
+  .sessionName {
+    font-size: 12px;
+  }
+}
