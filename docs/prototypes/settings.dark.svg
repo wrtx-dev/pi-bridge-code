@@ -98,23 +98,13 @@
 <line x1="24.0" y1="488.0" x2="596.0" y2="488.0" stroke="#333335" stroke-width="1"/>
 <text x="24.0" y="512.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="700" letter-spacing="0.4">工具与审批</text>
 <line x1="24.0" y1="520.0" x2="596.0" y2="520.0" stroke="#333335" stroke-width="1"/>
-<text x="24.0" y="550.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="11" fill="#cccccc" font-weight="400">默认工具</text>
-<rect x="339.3" y="540.0" width="14.0" height="14.0" rx="3" fill="#0078d4" stroke="#3c3c3c" stroke-width="1"/>
-<path d="M342.275 547.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="358.3" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9a9a9a" font-weight="400">read</text>
-<rect x="392.2" y="540.0" width="14.0" height="14.0" rx="3" fill="#0078d4" stroke="#3c3c3c" stroke-width="1"/>
-<path d="M395.17499999999995 547.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="411.2" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9a9a9a" font-weight="400">bash</text>
-<rect x="445.1" y="540.0" width="14.0" height="14.0" rx="3" fill="#0078d4" stroke="#3c3c3c" stroke-width="1"/>
-<path d="M448.07499999999993 547.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="464.1" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9a9a9a" font-weight="400">edit</text>
-<rect x="498.0" y="540.0" width="14.0" height="14.0" rx="3" fill="#0078d4" stroke="#3c3c3c" stroke-width="1"/>
-<path d="M500.9749999999999 547.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="517.0" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9a9a9a" font-weight="400">write</text>
-<rect x="556.1" y="540.0" width="14.0" height="14.0" rx="3" fill="none" stroke="#3c3c3c" stroke-width="1"/>
-<text x="575.1" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9a9a9a" font-weight="400">grep</text>
-<rect x="144.0" y="539.0" width="22.0" height="16.0" rx="4" fill="#3d3520"/>
-<text x="155.0" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="8" fill="#d7ba7d" font-weight="700" text-anchor="middle">L2</text>
+<text x="24.0" y="550.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="11" fill="#cccccc" font-weight="400">自动批复</text>
+<rect x="499.9" y="540.0" width="14.0" height="14.0" rx="3" fill="none" stroke="#3c3c3c" stroke-width="1"/>
+<text x="518.9" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9a9a9a" font-weight="400">写入</text>
+<rect x="550.9" y="540.0" width="14.0" height="14.0" rx="3" fill="none" stroke="#3c3c3c" stroke-width="1"/>
+<text x="569.9" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9a9a9a" font-weight="400">shell</text>
+<rect x="144.0" y="539.0" width="22.0" height="16.0" rx="4" fill="#16351f"/>
+<text x="155.0" y="551.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="8" fill="#89d185" font-weight="700" text-anchor="middle">C</text>
 <line x1="24.0" y1="558.0" x2="596.0" y2="558.0" stroke="#333335" stroke-width="1"/>
 <text x="24.0" y="574.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="11" fill="#cccccc" font-weight="400">写入审批</text>
 <rect x="486.0" y="561.0" width="110.0" height="20.0" rx="5" fill="#1f1f1f" stroke="#3c3c3c" stroke-width="1"/>

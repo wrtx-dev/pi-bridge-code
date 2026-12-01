@@ -224,6 +224,64 @@ describe("DialogBridge", () => {
     void bridge;
   });
 
+  it("自动批复：提案就绪后直接回 Apply，队列清空且不产生等待", async () => {
+    const { vm, sent } = setup();
+    const decided: string[] = [];
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      noticesInStream: true,
+      loadProposal: async () => ({ toolName: "edit", command: null, files: [] }),
+      // 只有写盘提案被放行（策略由宿主判定，这里模拟"开了 write"）。
+      autoDecide: (request) => {
+        const proposal = request.method === "select" ? request.proposal : undefined;
+        decided.push(proposal?.toolName ?? "");
+        return proposal?.toolName === "edit";
+      },
+    });
+
+    bridge.handleRequest(
+      request({ id: "ui-auto", method: "select", title: "pi-bridge:proposal:tc-1", options: ["Apply", "Reject"] }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(decided).toEqual(["edit"]);
+    expect(sent).toEqual([{ id: "ui-auto", response: { value: "Apply" } }]);
+    expect(vm.getState().dialogs).toHaveLength(0);
+    expect(bridge.pendingCount).toBe(0);
+    bridge.dispose();
+  });
+
+  it("自动批复不越界：无提案的 select 与 confirm 仍等用户", async () => {
+    const { vm, sent } = setup();
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      noticesInStream: true,
+      autoDecide: () => true,
+    });
+
+    bridge.handleRequest(request({ id: "ui-plain", method: "select", options: ["a", "b"] }));
+    bridge.handleRequest(request({ id: "ui-confirm", method: "confirm", title: "sure?" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(sent).toEqual([]);
+    expect(bridge.pendingCount).toBe(2);
+    bridge.dispose();
+  });
+
   it("字段不完整的阻塞请求立即回 cancelled，避免 pi 挂死", () => {
     const { bridge, sent, vm } = setup();
     bridge.handleRequest(request({ id: "ui-1", method: "select" }));

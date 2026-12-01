@@ -272,6 +272,21 @@
           ],
           "markdownDescription": "%config.bashApproval.description%"
         },
+        "piBridge.autoApproveWrite": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.autoApproveWrite.description%"
+        },
+        "piBridge.autoApproveBash": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.autoApproveBash.description%"
+        },
+        "piBridge.autoApproveOther": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.autoApproveOther.description%"
+        },
         "piBridge.protectedGlobs": {
           "type": "array",
           "items": {

@@ -87,6 +87,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.sendKey` | `"enter" \| "mod+enter"` / `"enter"` | 发送快捷键 |
 | `piBridge.language` | `"auto" \| "zh-CN" \| "en"` / `"auto"` | `auto` 跟随 VS Code 语言 |
 | `piBridge.notifyOnComplete` | `"never" \| "unfocused" \| "always"` / `"unfocused"` | 完成通知策略 |
+| `piBridge.autoApprove` | `{ write: boolean; bash: boolean; other: boolean }` / 全 `false` | 自动批复（D23）：对**会弹确认**的提案直接回 `{value:"Apply"}`。`write` 管 `edit`/`write`，`bash` 管 shell 提案，`other` 管其它工具（guard 目前只拦前两类，`other` 需等 `F03` 才有作用对象）。不设次数上限；`auto` 档不受影响；硬拦截（路径越界/危险 shell）仍然优先 |
 | `piBridge.autoOpenDiffPanel` | `boolean` / `true` | 首个待审批提案到达时自动打开 diff 面板 |
 | `piBridge.maxPromptImages` | `number` / `4` | 单条消息图片上限 |
 | `piBridge.dialogTimeoutMs` | `number` / `0` | 扩展对话框（`select`/`confirm`/`input`/`editor`）的客户端超时；`0` = 等人。请求自带 `timeout` 时以请求为准（见 `rpc-adapter.md §5.3`） |
@@ -94,7 +95,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.extensionUiLayout` | `"auto" \| "inline" \| "drawer"` / `"auto"` | 扩展交互的形态策略；`auto` 按 `docs/rpc-adapter.md §5.2` 的规则自动选择，强制 `inline` 会让长列表变成滚动内联卡 |
 | `piBridge.drawerHeight` | `number` / `45` | 抽屉默认高度（百分比 30–80），可拖拽覆盖 |
 
-> 面板只展示其中最常用的 7 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度）只在 `settings.json` 中配置，面板不重复搬一遍。
+> 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、自动批复三开关、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度）只在 `settings.json` 中配置，面板不重复搬一遍。
 
 ---
 
@@ -150,7 +151,7 @@ pi 的 settings 分三类处理。**下表就是“支持所有设置项”的�
 | 运行 | 可执行文件（含探测结果徽标，L2）、附加参数（L2）、agent 目录（L2）、会话持久化（L2） |
 | 模型 | 默认模型（L2）、推理等级（L1）、模型范围（L2） |
 | 交互 | 发送快捷键（C）、运行中默认行为（C）、steering / follow-up 模式（L1）、语言（C） |
-| 工具与审批 | 默认工具（L2）、写入审批（C）、shell 审批（C）、保护路径（C）、`allowUnsafe` 开关（C，红） |
+| 工具与审批 | 自动批复（C：写入 / shell / 其它，默认全关）、写入审批（C）、shell 审批（C）、保护路径（C）、`allowUnsafe` 开关（C，红） |
 | 会话与上下文 | 会话目录（L2）、自动压缩（L1）、自动重试（L1）、保留 token（L3 只读） |
 | 资源 | 已加载命令数（L3，按 `prompt` / `skill` / `extension` 分组）、enableSkillCommands（L3 只读） |
 

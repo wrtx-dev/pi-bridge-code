@@ -427,6 +427,17 @@ describe("webview App", () => {
     expect(screen.getByText("开始新对话")).toBeTruthy();
   });
 
+  it("状态抽屉显示自动批复策略（按档位显示有/—）", async () => {
+    await mountWith(
+      readyState({
+        settings: { ...readyState().settings, autoApprove: { write: true, bash: false, other: false } },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    expect(screen.getByText(/写入\s有/)).toBeTruthy();
+    expect(screen.getByText(/shell\s—/)).toBeTruthy();
+  });
+
   it("RSS 超过阈值时提供重启入口", async () => {
     await mountWith(
       readyState({

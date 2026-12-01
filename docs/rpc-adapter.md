@@ -209,6 +209,24 @@ guard 在询问前先做静态检查，命中即 `block` 并把原因作为 tool
   `bashApproval=confirm` 时用宿主侧的 modal 确认，而不是 guard 的审批卡
 - 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**（关闭需显式设置 `piBridge.allowUnsafe = true`，UI 红色告警）
 
+### 4.5 自动批复（D23）
+
+参考 Cline 的 auto-approve，但**不另开一条写盘路径**：guard 照常阻塞、照常落提案，宿主在提案附着后
+按策略立即回 `{value:"Apply"}`。效果等价于"用户点了 Apply"，因此 diff、`git` 撤销、卡片审计全部保留。
+
+| 项 | 规则 |
+| --- | --- |
+| 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复 |
+| 分类 | `edit`/`write` → `write` 档；`bash` → `bash` 档；其它工具名 → `other` 档（需等 `F03` 把 MCP 纳入审批链路才有作用对象） |
+| 配置 | `piBridge.autoApprove.write/bash/other`，默认全 `false`；改完立即生效（每次提案到达重读） |
+| 次数上限 | **不设**（用户决策）。要加需先改本节与 `settings-mapping.md §3` |
+| 与 `auto` 档的关系 | `editApproval=auto` / `bashApproval=auto` 是"不生成提案、直接放行"的快路径；自动批复只接管"会弹确认"的档位。两者不叠加、不互相降级 |
+| 优先级 | `allowUnsafe` 与硬拦截（§4.4）在 guard 里先执行，自动批复拿不到被拦的调用 |
+| 审计 | 自动批复的 toolCall 在账本里标记 `auto`，工具卡片显示「自动应用」；状态抽屉显示当前策略 |
+
+**永不做的事**：自动回 `Reject`、自动回复扩展自定义询问、自动批复 `!` 直通（那条由宿主自己按
+`decideShellCommand` 决策，不经过 dialog 队列）。
+
 ## 5. 扩展 UI 协议（全量）
 
 pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变成 stdout 上的 `extension_ui_request` 记录；阻塞类必须回 `extension_ui_response`。**这是 pi 扩展在 RPC 下唯一的交互通道**——漏一种，依赖它的扩展就永久挂起或静默失效，因此全量实现（决策 D11）。呈现形态见 §5.2 与决策 D13：**不是所有交互都做弹窗**。

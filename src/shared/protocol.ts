@@ -232,6 +232,18 @@ export interface ClientSettings {
   extensionUiLayout: "auto" | "inline" | "drawer";
   /** 抽屉默认高度（百分比）。 */
   drawerHeight: number;
+  /** 自动批复策略（D23）：只作用于"会弹确认"的提案，`auto` 档不受影响。 */
+  autoApprove: AutoApprovePolicy;
+}
+
+/** 自动批复开关：按动作类型分别控制（参考 Cline 的 auto-approve）。 */
+export interface AutoApprovePolicy {
+  /** `edit` / `write` 的写盘提案。 */
+  write: boolean;
+  /** `bash` 的 shell 提案。 */
+  bash: boolean;
+  /** 其它工具的提案（guard 目前不拦 MCP，见 `docs/todo.md F03`）。 */
+  other: boolean;
 }
 
 /** 宿主侧持有的完整界面状态（不含 transcript，transcript 单独走增量补丁）。 */
@@ -356,6 +368,7 @@ export function createInitialChatState(locale: Locale): ChatState {
       notifyOnComplete: "unfocused",
       extensionUiLayout: "auto",
       drawerHeight: 45,
+      autoApprove: { write: false, bash: false, other: false },
     },
     models: [],
     commands: [],

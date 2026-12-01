@@ -66,5 +66,8 @@
   "config.extensionUiLayout.enum0": "按信息量自动选择",
   "config.extensionUiLayout.enum1": "强制内联卡",
   "config.extensionUiLayout.enum2": "长列表强制抽屉",
-  "config.drawerHeight.description": "抽屉默认高度（百分比），可拖拽覆盖。"
+  "config.drawerHeight.description": "抽屉默认高度（百分比），可拖拽覆盖。",
+  "config.autoApproveWrite.description": "自动批复 `edit`/`write` 提案：宿主直接回 Apply，不再询问（提案、diff 与 git 撤销仍然保留）。默认关闭。",
+  "config.autoApproveBash.description": "自动批复 shell 提案：宿主直接回 Apply，不再询问；危险命令仍由 guard 硬拦截。默认关闭。",
+  "config.autoApproveOther.description": "自动批复其它工具的提案。guard 目前只拦 edit/write/bash，这一项要等其它工具进入审批链路后才会生效。默认关闭。"
 }

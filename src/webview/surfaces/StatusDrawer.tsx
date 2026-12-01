@@ -30,6 +30,16 @@ export function StatusDrawer(): ReactNode {
   if (!open) return null;
 
   const { model, thinking, stats, process, capabilities, commands, counts } = state;
+  // 自动批复策略（status-surfaces #26）：全关时显示"关闭"，避免三个破折号看不出含义。
+  const auto = state.settings.autoApprove;
+  const autoValue =
+    !auto.write && !auto.bash && !auto.other
+      ? t("drawer.no")
+      : [
+          `${t("drawer.autoApprove.write")} ${auto.write ? t("drawer.yes") : "—"}`,
+          `${t("drawer.autoApprove.bash")} ${auto.bash ? t("drawer.yes") : "—"}`,
+          `${t("drawer.autoApprove.other")} ${auto.other ? t("drawer.yes") : "—"}`,
+        ].join(" · ");
   const tokenParts = stats
     ? `in ${formatTokens(stats.tokens.input)} · out ${formatTokens(stats.tokens.output)} · cache ${formatTokens(stats.tokens.cacheRead)}`
     : "—";
@@ -39,6 +49,7 @@ export function StatusDrawer(): ReactNode {
       <Row label={t("drawer.name")} value={state.identity.name ?? t("header.session.untitled")} />
       <Row label={t("drawer.session")} value={state.identity.sessionId ?? "—"} />
       <Row label={t("drawer.file")} value={state.identity.sessionFile ?? "—"} />
+      <Row label={t("drawer.autoApprove")} value={autoValue} />
       <Row label={t("drawer.messages")} value={`${counts.messages} · pending ${counts.pending}`} />
 
       <div className={styles.statusSection}>

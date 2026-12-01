@@ -17,6 +17,17 @@ function config(values: Record<string, unknown> = {}): ConfigReader {
 }
 
 describe("settings-values", () => {
+  it("自动批复三开关默认全关，缺字段按关闭处理", () => {
+    expect(readClientSettings(config()).autoApprove).toEqual({ write: false, bash: false, other: false });
+  });
+
+  it("只认 true：写成字符串或 1 都不算开启", () => {
+    const policy = readClientSettings(
+      config({ autoApproveWrite: true, autoApproveBash: "yes", autoApproveOther: 1 }),
+    ).autoApprove;
+    expect(policy).toEqual({ write: true, bash: false, other: false });
+  });
+
   it("客户端设置收敛到协议枚举并夹紧抽屉高度", () => {
     expect(readClientSettings(config())).toMatchObject({
       streamingDefault: "steer",

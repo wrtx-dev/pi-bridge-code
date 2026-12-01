@@ -13,6 +13,7 @@ import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
 import {
   type ComposerPill,
+  type DialogRequest,
   type Locale,
   type DialogResponse,
   type PromptMode,
@@ -32,6 +33,7 @@ import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs } from "./core/launch-args";
 import { buildPrompt } from "./core/prompt-builder";
 import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
+import { planAutoApproval } from "./core/auto-approve";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
@@ -724,6 +726,20 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /**
+   * 自动批复判定（D23）：只处理写盘/命令提案，策略每次重读所以改设置立即生效。
+   *
+   * 返回 `true` 前必须先把账本记成 `auto` 并登记撤销文件——桥随后会回 Apply，
+   * 之后 `onToolExecutionEnd` 用这份账本把卡片标成「自动应用」。
+   */
+  private autoApproveRequest(request: DialogRequest): boolean {
+    const toolCallId = planAutoApproval(request, this.readClientSettings().autoApprove);
+    if (!toolCallId) return false;
+    this.ledger.mark(toolCallId, "auto");
+    void this.ledger.rememberProposal(toolCallId);
+    return true;
+  }
+
+  /**
    * 工具结束时收尾：标注审批结果；auto 模式下把文件纳入撤销集合。
    *
    * auto 模式没有提案，所以只能从工具卡片的 args 里取路径，并用 git 判断是否 tracked。
@@ -949,6 +965,7 @@ export class PiBridgeHost implements vscode.Disposable {
           void this.openDiff(id);
         }
       },
+      autoDecide: (request) => this.autoApproveRequest(request),
       onToolExecutionEnd: (toolCallId, toolName) => this.onToolExecutionEnd(vm, toolCallId, toolName),
       onAgentSettled: () => this.notifyComplete(vm),
       isActive: (): boolean => this.active?.session === session,
@@ -1053,7 +1070,10 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.sendKey") ||
       event.affectsConfiguration("piBridge.notifyOnComplete") ||
       event.affectsConfiguration("piBridge.extensionUiLayout") ||
-      event.affectsConfiguration("piBridge.drawerHeight")
+      event.affectsConfiguration("piBridge.drawerHeight") ||
+      event.affectsConfiguration("piBridge.autoApproveWrite") ||
+      event.affectsConfiguration("piBridge.autoApproveBash") ||
+      event.affectsConfiguration("piBridge.autoApproveOther")
     ) {
       this.vm.setSettings(this.readClientSettings());
     }

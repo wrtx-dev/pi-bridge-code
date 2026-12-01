@@ -698,7 +698,7 @@ def screen_settings(p, dark):
             ("语言", ("select", "自动（跟随 VS Code）"), 4),
         ]),
         ("工具与审批", [
-            ("默认工具", ("checks", ["read", "bash", "edit", "write", "grep"]), 2),
+            ("自动批复", ("checks", ["写入", "shell"]), 4),
             ("写入审批", ("select", "预览 + 批准"), 4),
             ("shell 审批", ("select", "拦截高危命令"), 4),
             ("保护路径", ("text", ".git/**  node_modules/**  .env*  +2", None), 4),

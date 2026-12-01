@@ -227,6 +227,8 @@ type Block =
   面板里填写的评论会作为拒绝原因回给 pi（`Reject: <comment>`）；关闭面板不取消请求。
 - Apply / Apply all 后，状态行出现「撤销 N」：跟踪文件用 `git restore`，新建文件用 `git clean -f`；
   非 git 仓库时按钮禁用并提示原因。
+- **自动批复**（D23）：设置里开启后，`edit`/`write`/shell 的提案由宿主直接回 Apply，卡片 chip 显示「自动应用」；
+  提案与 diff 仍然生成，撤销与审计不受影响。非提案类扩展对话框（`confirm`/`input`/`editor`）永不被自动批复。
 
 ### 4.6 交互层：内联卡 / 抽屉 / 面板（`extension_ui_request`）
 

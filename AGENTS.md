@@ -102,6 +102,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D19 | **产品名固定为 `Pi Bridge`**（不翻译、不改大小写），扩展 `name` 为 `pi-bridge`，扩展 ID 为 `<publisher>.pi-bridge` | 名字是最便宜的接口；一旦在市场、文档、代码里出现三种写法就再也收不回来 | 本文 §1.1 |
 | D21 | **输入区采用 Copilot 式单一圆角容器**：上下文 pill、文本域、附件按钮、模型/thinking、发送按钮都在同一个容器内；空会话显示当前目录的最近会话与「新建会话」 | 一个容器减少边框与层级，工具栏就在输入处；空态直接给出"继续哪个会话/新建"的选择，不用先点 ＋ | `docs/ui-and-state.md §1 §4.9`、`docs/prototypes/chat-empty.*.svg` |
 | D20 | **模型与 thinking 控件放在输入区动作行**，头部只保留会话名、上下文占用与动作入口 | 这两项是"发消息前的选择"，和输入框一起用才顺手；头部 400px 宽度留给会话身份与状态，避免同一控件两处出现（D16） | `docs/ui-and-state.md §1`、`docs/status-surfaces.md #3 #4` |
+| D23 | **自动批复只作用于"会弹确认"的档**（`editApproval=preview/perTool`、`bashApproval=confirm`），`auto` 档保持"无提案直写"；报文走同一条 `respondDialog` 路径，因此保留提案、`git` 撤销与卡片审计 | 两套"不问就写"会互相覆盖：`auto` 是无提案的快路径，自动批复是"先留证据再放行"；合并会丢掉 diff 与撤销。默认全关，不设次数上限（用户决定）| `docs/rpc-adapter.md §4.5`、`docs/settings-mapping.md §3` |
 
 ---
 

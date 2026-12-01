@@ -61,6 +61,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T15 | 工具卡片去噪：删掉「原始参数」折叠区；`read`/`write`/`edit` 默认不铺输出（失败才显示错误）；折叠控件从裸 `+N` 改成「展开 N 行 / 收起」；摘要可选可复制；错误输出用错误色 | UI 优化 | `ui-and-state.md §4.4` 重写为新结构；卡片高度在 400px 侧边栏里不再被参数 JSON 撑开；`webview.test.tsx` 覆盖"无原始参数 / read 不铺输出 / bash 可展开 / 失败显示错误" | `ui-and-state.md §4.4` 重写（输出分档表 + 明确不做）；`registry.ts` 增加 `output` 策略（read/write/edit 关）；`ToolCard.tsx` 重写；i18n 删 `tool.raw`/`tool.output`，加 `tool.expand/collapse`；CSS 加 `.toolOutputError/.toolExpand/.toolSummarySpacer`，摘要改为可选；用例 4 条（原始参数消失、read 不铺内容、bash 展开收起、运行中不喊无输出）；275 passed | ✅ |
 
+
+## 1.5 批次六：工具调用自动批复（参考 Cline）
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T16 | 自动批复：`piBridge.autoApprove{write,bash,other}`，对**会弹确认**的提案直接回 `Apply`；`auto` 档保持"无提案直写"；不设次数上限；卡片标「自动应用」；设置面板三开关；状态抽屉显示策略 | 功能（D23） | ① 三开关默认全关，开启后对应提案不再阻塞；② 非提案的扩展对话框（`confirm`/`input`/`editor`）永不被自动批复；③ 自动批复仍生成提案、仍可 `git` 撤销、卡片显示「自动应用」；④ 硬拦截（越界/危险 shell）优先于自动批复；⑤ 关掉开关立刻恢复人工确认（无需重启） | `AGENTS.md D23`；`rpc-adapter.md §4.5`；`settings-mapping.md §3`（三条扁平设置）；`status-surfaces.md #26`；原型 `settings.*.svg` 已更新。代码：`core/auto-approve.ts`（分类 + `planAutoApproval`）、`dialog-bridge` 的 `autoDecide` 端口、`host.autoApproveRequest`（先记 `auto` 账再回包）、`settings-values.readAutoApprove`、设置面板三开关、状态抽屉策略行。用例：`auto-approve.test.ts`（5）、`dialog-bridge.test.ts`（自动回包 / 不越界）、`settings*.test.ts`、`webview.test.tsx`；285 passed | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -89,6 +96,7 @@
 | ID | 专项 | 现状 / 缺口 | 范围与验收 | 前置条件 |
 | --- | --- | --- | --- | --- |
 | F01 | 工具卡片「查看 diff ↗」+ 按 `toolCallId` 重开 `DiffPanel` | 现在只有审批**待决**时能打开 diff：入口是 `dialog/open-diff`，靠队列里那条 dialog 的 id 路由；审批结束（`respond` 之后）dialog 出队，`edit`/`write` 卡片上就再没有回头看改动的入口，只能去 git 或编辑器翻 | **验收**：① 已应用/自动应用/已拒绝的 `edit`/`write` 卡片显示「查看 diff ↗」；② 点击后在编辑器区打开同一份提案的 diff（文件 rail + hunk 折叠），`readOnly` 模式不出现 Apply/Reject；③ 提案已被清理（spool 24h）或本来就是 auto 无提案时，入口显示为「提案已过期」的禁用态而不是报错；④ 不改变待决审批的现有路径（回归 `approval-ui-loop.test.tsx`） | ① webview → 宿主新消息 `{kind:"tool/open-diff", toolCallId}`（`shared/protocol.ts`）；② 宿主按 `toolCallId` 读 spool（`readProposalDetail`）拼 `DiffPanel` 数据，不依赖 dialog 队列；③ `DiffPanel` 增加 `readOnly` 模式（只读时隐藏动作行与行内评论，Esc 关闭）；④ `ApprovalLedger` 记录 toolCallId → 文件清单，供提案过期后降级成"仅文件列表 + 为什么看不到 diff" |
+| F03 | MCP / 未知工具纳入审批链路 | guard 目前只拦 `edit`/`write`/`bash`，MCP 与其它工具不产生提案，因此 `autoApprove.other` 暂时没有作用对象 | **验收**：① `mcp__*` 与未知工具按 `otherApproval`（默认 `off` = 保持现在的直接放行）决定是否生成提案；② 开启后卡片与审批卡显示工具名 + 参数摘要（不含全文）；③ 默认值不改变现有行为（回归 `guard-core.test.ts`） | 需要先决定默认姿态（`off` 以免现有用户被打断），再补 guard 的提案分支与 i18n |
 | F02 | 工具输出"打开完整输出"（可选，看 F01 后再定） | 单条工具输出 > 200KB 直接截断，全文丢弃（`performance.md §3` 已按"不做"收敛） | 若做：全文落 `<globalStorage>/outputs/<toolCallId>.txt`，卡片显示「已截断 · 打开完整输出」，提供清理策略（随会话删除） | 需要先确认用户是否真的需要（当前无反馈），并接受临时文件的生命周期与隐私成本 |
 
 ---
@@ -122,3 +130,5 @@
 | 2026-12-01 | 登记 T15：工具卡片去噪（原始参数、read 输出、折叠控件文案） |
 | 2026-12-01 | T15 完成：卡片改为三段式、删原始参数、输出按工具分档；四道门绿（275 passed） |
 | 2026-12-01 | 新增「后续专项」区：F01（卡片重开 diff）、F02（完整输出，待验证需求） |
+| 2026-12-01 | 登记批次六 T16（自动批复）与 F03（MCP 纳入审批链路，`autoApprove.other` 生效前提） |
+| 2026-12-01 | T16 完成：自动批复（写入/shell/其它开关，不设上限，走 Apply 同一路径）；四道门绿（285 passed） |

@@ -39,6 +39,11 @@ export interface DialogBridgePorts {
   loadProposal?(toolCallId: string): Promise<ProposalSummary | null>;
   /** 提案摘要已附着到队首时回调（宿主可自动打开 diff 面板）。 */
   onProposalAttached?(id: string): void;
+  /**
+   * 是否自动批复该提案（D23）。返回 `true` 时桥自己回 `{value:"Apply"}`，
+   * 走的是与用户点 Apply 完全相同的路径；策略判定与账本记录由宿主负责。
+   */
+  autoDecide?(request: DialogRequest): boolean;
   /** 该会话是否是当前活跃会话；非活跃时阻塞请求直接取消，避免 pi 永久挂起。 */
   isActive?(): boolean;
   /** 诊断日志（`setTitle` 等单向方法的落点）。 */
@@ -208,6 +213,11 @@ export class DialogBridge {
     current.request = { ...current.request, proposal };
     this.syncQueue();
     this.ports.onProposalAttached?.(current.request.id);
+    // 自动批复放在提案就绪之后：没有 proposal 就没有可审计的目标，不能盲批（§4.5）。
+    if (this.ports.autoDecide?.(current.request)) {
+      this.ports.log(`[auto-approve] ${proposal.toolName} ${toolCallId}`);
+      this.respond(current.request.id, { value: "Apply" });
+    }
   }
 
   /** 把队列投影成 VM 的可渲染形态（队首 + 计数）。 */
