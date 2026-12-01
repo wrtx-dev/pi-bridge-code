@@ -202,6 +202,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T36 | `publish.yml` 发布 pre-release 失败：`--packagePath` 要求 vsix 自带 pre-release 标记，而我们打的是稳定包 | CI / 发布阻断 | ① 按 `inputs.pre_release` 分别打包（`vsce package --pre-release`）；② 发布前断言 vsix 条目数 ≤ 40；③ 本地验证 pre-release vsix 的 manifest 带 `PreRelease=true` | `publish.yml`：`inputs.pre_release` 时用 `npx vsce package --no-dependencies --pre-release`，否则 `npm run package`；发布前断言 vsix 条目 ≤ 40。本地验证：`--pre-release` 打出的 vsix manifest 含 `Microsoft.VisualStudio.Code.PreRelease=true`，17 个条目 | ✅ |
 
+
+## 1.25 批次二十六：CI 长期红的两个门
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T37 | 自动 CI 在 main/release 上长期失败：linux `bench` 时间门、windows `npm test` 路径断言 | CI（发布阻断） | ① bench 时间阈值改为 `max(3x, 5ms)`，微基准不再受共享 runner 噪声影响；② 平台相关的路径断言改用 `join`/`resolve`（guard-core / proposal-path / thumbnails）；③ push 到 main 后两个 job 全绿 | — | ⬜ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -306,4 +313,5 @@
 | 2026-12-01 | 0.0.3 未发布成功（流水线把 VS Code 打进包），按约定改为 0.0.4 重发，登记 T35 |
 | 2026-12-01 | T35 完成：0.0.3 tag/branch 已删，0.0.4 就绪；按用户要求以 pre-release 发布（下一稳定版 0.0.5） |
 | 2026-12-01 | 首次 pre-release 发布失败（vsix 缺 pre-release 标记），登记 T36 |
-| 2026-12-01 | T36 完成：按输入分别打包 + 条目数断言；待重新触发发布 |
+| 2026-12-01 | T36 完成：按输入分别打包 + 条目数断言；0.0.4 pre-release 已上架（市场 latest 0.0.4） |
+| 2026-12-01 | 登记 T37：CI 在 main/release 上的 bench 与 windows 测试长期红 |

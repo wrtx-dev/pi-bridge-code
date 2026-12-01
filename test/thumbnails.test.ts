@@ -3,6 +3,7 @@
  *
  * 纯函数 + 端口注入，不碰真实文件系统。
  */
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   MAX_THUMBNAIL_BYTES,
@@ -23,9 +24,10 @@ describe("缩略图路径与类型", () => {
   });
 
   it("解析到工作区内；越界与相对逃逸都拒绝", () => {
-    expect(resolveThumbnailPath(CWD, "img/a.png")).toBe("/work/repo/img/a.png");
-    expect(resolveThumbnailPath(CWD, "./img/a.png")).toBe("/work/repo/img/a.png");
-    expect(resolveThumbnailPath(CWD, "/work/repo/b.jpg")).toBe("/work/repo/b.jpg");
+    // 用 join 构造期望值：Windows 的分隔符与 POSIX 不同。
+    expect(resolveThumbnailPath(CWD, "img/a.png")).toBe(join(CWD, "img", "a.png"));
+    expect(resolveThumbnailPath(CWD, "./img/a.png")).toBe(join(CWD, "img", "a.png"));
+    expect(resolveThumbnailPath(CWD, join(CWD, "b.jpg"))).toBe(join(CWD, "b.jpg"));
     expect(resolveThumbnailPath(CWD, "../secret.png")).toBeNull();
     expect(resolveThumbnailPath(CWD, "/etc/passwd.png")).toBeNull();
     expect(resolveThumbnailPath(CWD, "notes.md")).toBeNull();
