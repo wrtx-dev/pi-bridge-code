@@ -6,6 +6,8 @@ docs/**
 .vscode/**
 .dev-profile/**
 dist-bench/**
+.vscode-linux/**
+.vscode-test/**
 node_modules/**
 .git/**
 .github/**

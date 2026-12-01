@@ -2,7 +2,7 @@
   "name": "pi-bridge",
   "displayName": "Pi Bridge",
   "description": "Run the pi coding agent in your VS Code sidebar: auditable tool calls, review-before-write diffs, interruptible sessions.",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "publisher": "khChen",
   "license": "MIT",
   "engines": {
@@ -92,6 +92,16 @@
       {
         "command": "piBridge.referenceSelection",
         "title": "%command.referenceSelection.title%",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.addToPiBridge",
+        "title": "%command.addToPiBridge.title%",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.fixWithPiBridge",
+        "title": "%command.fixWithPiBridge.title%",
         "category": "Pi Bridge"
       },
       {
@@ -430,9 +440,9 @@
     "menus": {
       "editor/context": [
         {
-          "command": "piBridge.referenceSelection",
-          "when": "editorHasSelection",
-          "group": "piBridge@1"
+          "command": "piBridge.addToPiBridge",
+          "group": "navigation@3",
+          "when": "editorHasSelection"
         }
       ],
       "commandPalette": [

@@ -72,5 +72,7 @@
   "config.autoApproveOther.description": "自动批复其它工具的提案。guard 目前只拦 edit/write/bash，这一项要等其它工具进入审批链路后才会生效。默认关闭。",
   "config.queueModifier.description": "运行中「排队后续指令」使用的修饰键。发送键本身是 ⌘/Ctrl+Enter 时会自动退回 Alt。",
   "config.queueModifier.alt": "Alt+Enter（Enter 发送时推荐）",
-  "config.queueModifier.mod": "⌘/Ctrl+Enter"
+  "config.queueModifier.mod": "⌘/Ctrl+Enter",
+  "command.addToPiBridge.title": "添加到 Pi Bridge",
+  "command.fixWithPiBridge.title": "用 Pi Bridge 修复"
 }

@@ -775,6 +775,24 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "composer/attach" });
   });
 
+  it("编辑器「Add to Pi Bridge」把文本追加到输入框（不覆盖草稿）", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByLabelText("给 pi 发消息…") as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "已有草稿" } });
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "composer/append", text: "@src/a.ts\n\n```ts\nconst a = 1;\n```" },
+        }),
+      );
+    });
+
+    expect(textarea.value.startsWith("已有草稿")).toBe(true);
+    expect(textarea.value).toContain("@src/a.ts");
+    expect(textarea.value).toContain("const a = 1;");
+  });
+
   it("宿主插入 @path 时追加到输入框", async () => {
     await mountWith(readyState());
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;

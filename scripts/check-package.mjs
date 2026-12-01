@@ -44,9 +44,13 @@ for (const required of [
   if (!files.includes(required)) problems.push(`缺少 ${required}`);
 }
 
+// 数量上限：正常产物 ~15 个文件；超过说明打包把源码/依赖带进来了（市场会警告 3227 files）。
+const MAX_FILES = 40;
+if (files.length > MAX_FILES) problems.push(`文件数 ${files.length} 超过上限 ${MAX_FILES}（检查 .vscodeignore 与发布方式）`);
+
 if (problems.length > 0) {
   console.error("vsix 内容不合规：");
   for (const problem of problems) console.error(`  - ${problem}`);
   process.exit(1);
 }
-console.log(`✓ vsix 白名单通过（${files.length} 个文件）`);
+console.log(`✓ vsix 白名单通过（${files.length} 个文件，上限 ${MAX_FILES}）`);

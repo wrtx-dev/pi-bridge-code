@@ -182,10 +182,16 @@ code --install-extension khChen.pi-bridge
 | Pi Bridge: 循环切换模型 | `⌥⌘M` / `Alt+Ctrl+M` |
 | Pi Bridge: 循环切换推理等级 | `⌥⌘T` / `Alt+Ctrl+T` |
 | Pi Bridge: 引用选区 | — |
+| Pi Bridge: 添加到 Pi Bridge | 编辑器右键菜单（需选中）/ 快速修复 |
+| Pi Bridge: 用 Pi Bridge 修复 | 快速修复（仅当范围有诊断时出现） |
 | Pi Bridge: 撤销上一次应用的写入 | — |
 | Pi Bridge: 重新检测 pi · 显示日志 · 打开设置 | — |
 
 快捷键只在 Pi Bridge 视图聚焦时生效；所有命令都能在命令面板里找到。
+
+两个编辑器入口参考 Cline：**添加到 Pi Bridge** 在编辑器右键菜单（需选中）与快速修复菜单里都有，
+把选中代码与附近诊断追加到输入框（**不发送**）；**用 Pi Bridge 修复** 只在范围确实有诊断时出现，
+直接把修复请求发出去。
 
 ---
 

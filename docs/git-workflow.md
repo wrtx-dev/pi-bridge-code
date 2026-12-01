@@ -144,7 +144,9 @@ npx vsce publish --no-dependencies   # 读取 VSCE_PAT
    - `pre_release=false` → stable
    - `run_smoke=true`（默认）→ 发布前先跑真实 VS Code 冒烟；冒烟失败则不发布
 4. 工作流会依次跑 typecheck / lint / test / build / package / check:package，
-   再下载 linux-x64 的 VS Code + xvfb 跑 `npm run smoke:vscode`，全绿才发布。
+   再下载 linux-x64 的 VS Code（解压到 `$RUNNER_TEMP`，**不进仓库**）+ xvfb 跑 `npm run smoke:vscode`，全绿才发布。
+5. 发布的是**已审计的 vsix**（`vsce publish --packagePath`），不让 vsce 现场重新打包——
+   现场重打包会绕过 `check:package` 的白名单（历史上把 `.vscode-linux` 打进包，市场警告 3227 files）。
 
 本地 PAT 发布只作为应急路径，不再是默认流程。
 

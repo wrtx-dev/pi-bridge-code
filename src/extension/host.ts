@@ -34,6 +34,7 @@ import { buildPiArgs } from "./core/launch-args";
 import { buildPrompt } from "./core/prompt-builder";
 import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
 import { planAutoApproval } from "./core/auto-approve";
+import { registerEditorActions } from "./editor-actions";
 import { loadThumbnail } from "./core/thumbnails";
 import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
@@ -203,6 +204,7 @@ export class PiBridgeHost implements vscode.Disposable {
       }),
     );
     this.registerCommands();
+    this.registerEditorEntrypoints();
     this.vm.setSettings(this.readClientSettings());
     this.statusBar.update(this.vm.getState());
     void this.start();
@@ -243,6 +245,34 @@ export class PiBridgeHost implements vscode.Disposable {
     register("piBridge.openSettingsPanel", () => this.openSettingsPanel());
     register("piBridge.cycleModel", () => this.session?.cycleModel());
     register("piBridge.cycleThinking", () => this.session?.cycleThinking());
+  }
+
+  /**
+   * 编辑器快捷入口（D25）：快速修复动作 + Add / Fix 两个命令。
+   *
+   * 命令不携带参数（CodeAction 的 commands 缓存会失效），上下文由处理器自己重建。
+   */
+  private registerEditorEntrypoints(): void {
+    const locale = (): Locale => this.vm.getState().locale;
+    this.disposables.push(
+      ...registerEditorActions({
+        appendToComposer: (text) => this.provider.post({ kind: "composer/append", text }),
+        sendPrompt: async (text) => {
+          if (this.vm.getState().connection !== "ready" || !this.session) return false;
+          await this.applyPrompt(text, [], "send");
+          return true;
+        },
+        focusChat: async () => {
+          await vscode.commands.executeCommand("piBridge.chat.focus");
+        },
+        warn: (reason) => {
+          const key =
+            reason === "no-editor" || reason === "no-selection" ? "composer.selectionOnly" : "composer.disabled.connecting";
+          this.vm.flash("warn", t(locale(), key));
+        },
+        log: (line) => this.outputs.log(line),
+      }),
+    );
   }
 
   /** webview 的意图分派；所有副作用都在宿主侧发生。 */

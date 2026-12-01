@@ -46,6 +46,53 @@ function disposable(): { dispose(): void } {
   return { dispose: () => undefined };
 }
 
+/** 编辑器入口（D25）需要的最小桩；测试里没有真实编辑器，activeTextEditor 为 undefined。 */
+export class Range {
+  constructor(
+    readonly startLine: number,
+    readonly startCharacter: number,
+    readonly endLine: number,
+    readonly endCharacter: number,
+  ) {}
+  get start(): { line: number; character: number } {
+    return { line: this.startLine, character: this.startCharacter };
+  }
+  get end(): { line: number; character: number } {
+    return { line: this.endLine, character: this.endCharacter };
+  }
+  intersection(other: Range): Range | undefined {
+    const startLine = Math.max(this.startLine, other.startLine);
+    const endLine = Math.min(this.endLine, other.endLine);
+    return startLine <= endLine ? new Range(startLine, 0, endLine, 0) : undefined;
+  }
+}
+
+export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
+
+export const CodeActionKind = { QuickFix: "quickfix" } as const;
+
+export class CodeAction {
+  isPreferred = false;
+  command?: { command: string; title: string };
+  constructor(
+    readonly title: string,
+    readonly kind: string,
+  ) {}
+}
+
+export const languages = {
+  /** 记录注册过的 provider，测试可以断言"确实挂上了"。 */
+  registerCodeActionsProvider(selector: unknown, provider: unknown): { dispose(): void } {
+    void selector;
+    void provider;
+    return disposable();
+  },
+  getDiagnostics(uri?: unknown): unknown[] {
+    void uri;
+    return [];
+  },
+};
+
 export const commands = {
   registerCommand(id: string, callback: (...args: unknown[]) => unknown): { dispose(): void } {
     __stub.commands.set(id, callback);
@@ -76,6 +123,8 @@ function createOutputChannel(name: string) {
 }
 
 export const window = {
+  /** 编辑器入口（D25）用；测试里没有真实编辑器。 */
+  activeTextEditor: undefined as unknown,
   createOutputChannel,
   createStatusBarItem() {
     const item = {

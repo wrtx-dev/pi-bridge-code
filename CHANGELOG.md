@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.4 — 2026-12-01
+
+（0.0.3 的 tag 建了但从未发布成功，已删除；内容并入本版。）
+
+
+### 新增
+
+- 编辑器快捷入口（参考 Cline）：右键 **Add to Pi Bridge** 把选中代码 + 附近诊断追加到输入框（不发送）；
+  快速修复（`Ctrl/Cmd+.`）里始终有 Add，范围有诊断时多一条 **Fix with Pi Bridge**（直接发送修复请求）
+
 ## 0.0.3 — 2026-12-01
 
 稳定版（0.0.2 是同一批回归的 pre-release）。
@@ -27,6 +37,11 @@
 - 状态行在没有 `stats` 时也显示运行态（此前冷启动第一次运行可能完全看不到状态）
 
 ### 工程
+
+- 修发布流水线产物不洁净：冒烟用的 VS Code 被解压到仓库目录（`.vscode-linux/`），
+  `vsce publish` 现场重打包时把它们打了进去（市场警告 3227 files / 696 JS）。
+  现在解压到 `$RUNNER_TEMP`、发布改用 `--packagePath` 发已审计的 vsix，
+  `check:package` 增加 40 个文件的硬上限
 
 - 取消 nightly 冒烟，改到 `publish.yml`：发布前自动下载 VS Code + xvfb 跑 `smoke:vscode`，
   失败即中止发布（入参 `run_smoke=false` 可跳过）；自动 CI 仍只覆盖 `main` 与 `release/**`
