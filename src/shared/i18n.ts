@@ -411,6 +411,7 @@ export const MESSAGES = {
   },
   "history.exported": { en: "Exported: {path}", "zh-CN": "已导出：{path}" },
   "retry.title": { en: "Retrying {attempt}/{max}", "zh-CN": "重试中 {attempt}/{max}" },
+  "retry.attempting": { en: "attempting now", "zh-CN": "正在重试" },
   "retry.in": { en: "next attempt in {seconds}s", "zh-CN": "{seconds}s 后重试" },
   "retry.stop": { en: "Stop retrying", "zh-CN": "停止重试" },
   "status.showDetails": { en: "details", "zh-CN": "详情" },

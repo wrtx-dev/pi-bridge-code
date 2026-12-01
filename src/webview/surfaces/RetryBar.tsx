@@ -30,7 +30,7 @@ export function RetryBar(): ReactNode {
     <div className={styles.retryBar} role="status">
       <span className={styles.retryHead}>
         {t("retry.title", { attempt: retry.attempt, max: retry.maxAttempts })}
-        {` · ${t("retry.in", { seconds })}`}
+        {seconds > 0 ? ` · ${t("retry.in", { seconds })}` : ` · ${t("retry.attempting")}`}
       </span>
       <span className={styles.retryError} title={retry.errorMessage}>
         {retry.errorMessage}
