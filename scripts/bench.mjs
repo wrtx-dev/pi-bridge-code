@@ -93,9 +93,13 @@ for (const key of sizeKeys) {
   const limit = baseline[key] * 1.2;
   if (results[key] > limit) problems.push(`${key} 超过基线 20%（${results[key]} > ${limit.toFixed(0)}）`);
 }
+// 时间阈值有两层：3 倍基线，外加 5ms 的地板。
+// 微基准（framing ~0.08ms）在共享 runner 上是纯噪声，地板避免"CI 慢 0.2ms 就红"；
+// diff 这种量级（~3.5ms）仍然由 3 倍基线把关。
+const TIME_FLOOR_MS = 5;
 for (const key of timeKeys) {
-  const limit = baseline[key] * 3;
-  if (results[key] > limit) problems.push(`${key} 超过基线 3 倍（${results[key].toFixed(2)} > ${limit.toFixed(2)}）`);
+  const limit = Math.max(baseline[key] * 3, TIME_FLOOR_MS);
+  if (results[key] > limit) problems.push(`${key} 超过阈值（${results[key].toFixed(2)} > ${limit.toFixed(2)}ms）`);
 }
 await writeFile(RESULTS, `${JSON.stringify(results, null, 2)}\n`);
 
@@ -104,4 +108,4 @@ if (problems.length > 0) {
   for (const problem of problems) console.error(`  - ${problem}`);
   process.exit(1);
 }
-console.log("\n✓ 与基线对比通过（体积 ≤1.2x，时间 ≤3x）");
+console.log("\n✓ 与基线对比通过（体积 ≤1.2x，时间 ≤max(3x, 5ms)）");
