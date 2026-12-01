@@ -300,7 +300,7 @@
 
 | ID | 专项 | 现状 / 缺口 | 验收 | 前置 |
 | --- | --- | --- | --- | --- |
-| F04 | dev 依赖升级（vitest 5 / vite 7 / @types/node 22） | `npm audit` 显示 6 条（4 moderate / 2 critical）全在 dev 链；生产依赖 0 漏洞。直接 `npm install -D vitest@latest vite@latest` 会因 peer 冲突失败（vitest 5 要更高 @types/node、@vitejs/plugin-react 版本需同步） | 升级后四道门全绿、`bench` 无回归、`smoke:vscode` 通过、CI（Node 20）绿 | 需要一次性协调 vitest / vite / plugin-react / @types/node / jsdom 的版本组合 |
+| ~~F04~~ ✅ | dev 依赖升级（已完成） | vitest 3→5、vite 6→7、plugin-react 4→5、@types/node 20→22、esbuild 0.24→0.28 一次性对齐升级 | 四道门 + bench + 两种冒烟 + 真实 pi 全绿；`npm audit` 从 6 条（含 2 critical）降到 **2 moderate**（仅 `@vscode/vsce` 的 minimatch，dev 工具链，vsce 最新 4.1.1 仍未修） | 无 |
 
 > 这些不是 0.0.1 的欠账，是"值得单独做一轮"的能力。排期时把它们拆成带 ID 的批次，
 > 不要混进小修小补里。
