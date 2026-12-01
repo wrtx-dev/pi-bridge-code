@@ -310,6 +310,13 @@
 | --- | --- | --- | --- | --- |
 | T53 | 0.0.7 收口：回归（含 grep 审计出的 `extensionUiNotices` 语义漂移）、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.7` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 两种冒烟 / 打包）；② 语义漂移已修（设置文案 + `noticesInStream`→`notifyToast` 改名）；③ tag 与 release 分支同提交；④ 市场发布走 `publish.yml`（`pre_release=false`） | — | ⬜ | 回归三轮：typecheck / lint / test（366 passed）/ build（gzip 74.8KB）/ bench / bench:render / 真实 pi 6/6 / package（0.0.7，15 文件 197KB）/ check:package / smoke:vscode（71ms）/ smoke:installed（50ms）；发现并修 2 处漂移（`extensionUiNotices` 文案与 `notifyToast` 命名、`status-surfaces #17` 扩展错误呈现）；版本 0.0.7，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.7` tag 与 `release/v0.0.7` 同提交 | ✅ |
 
+
+## 1.39 批次四十：新需求分析（待评审）
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T54 | 需求分析：`/loop`（Claude Code 定时重复）、`/goal`（完成条件跨轮续跑）、subagents（不装 pi 扩展） | ① 上游定义已核对（Claude Code CHANGELOG / opencode agents 文档）；② 逐个需求给出能力边界、数据模型、状态机、UI 落点、风险与验收；③ 给出分期与待拍板问题 | `docs/proposals/loop-goal-subagents.md`（含能力边界表、`/loop` 与 `/goal` 状态机、subagent 两种执行模式、分期估算、明确不做） | 🟨 待评审 |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -449,3 +456,4 @@
 | 2026-12-01 | T52 完成：流内不再有任何通知；重要项走系统通知 + Output |
 | 2026-12-01 | 0.0.7 回归中发现 extensionUiNotices 文案仍写「写入会话流」，改名 notifyToast 并校正文案；登记 T53 |
 | 2026-12-01 | T53 完成：三轮回归全绿，0.0.7 合入 main 并打 tag |
+| 2026-12-01 | 用户提出 loop / goal / subagents 三个需求（不装 pi 扩展）；登记 T54 并写提案 `docs/proposals/loop-goal-subagents.md` |
