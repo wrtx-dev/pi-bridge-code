@@ -48,6 +48,8 @@ describe.skipIf(!GIT)("审批账本 + git 撤销（集成）", () => {
     const spool = await tempDir("pi-bridge-ledger-spool-");
 
     await git(repo, "init", "-q");
+    // Windows 的全局 core.autocrlf 默认为 true，restore 会把换行改成 CRLF。
+    await git(repo, "config", "core.autocrlf", "false");
     await git(repo, "config", "user.email", "test@example.com");
     await git(repo, "config", "user.name", "Test");
     await writeFile(join(repo, "tracked.txt"), "old\n");
@@ -98,6 +100,8 @@ describe.skipIf(!GIT)("审批账本 + git 撤销（集成）", () => {
   it("auto 模式按 git tracked 归类后也能撤销", async () => {
     const repo = await tempDir("pi-bridge-ledger-auto-");
     await git(repo, "init", "-q");
+    // Windows 的全局 core.autocrlf 默认为 true，restore 会把换行改成 CRLF。
+    await git(repo, "config", "core.autocrlf", "false");
     await git(repo, "config", "user.email", "test@example.com");
     await git(repo, "config", "user.name", "Test");
     await writeFile(join(repo, "tracked.txt"), "old\n");

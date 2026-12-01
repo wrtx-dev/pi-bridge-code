@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildProposal,
@@ -17,7 +17,8 @@ import {
   type ToolCallEvent,
 } from "../src/pi-guard/guard-core";
 
-const CWD = "/work/repo";
+// Windows 上 resolve 会补盘符；用 resolve 生成基准，避免 join 与 resolve 混用。
+const CWD = resolve("/work/repo");
 
 /** 测试用配置：默认值与生产一致，可按用例覆盖。 */
 function makeConfig(overrides: Partial<GuardConfig> = {}): GuardConfig {
@@ -60,7 +61,8 @@ function makeHarness(options: {
     now: () => 1000,
     readTextFile: async (absPath) => {
       if (options.readError) throw new Error("EACCES");
-      const rel = absPath.replace(`${CWD}/`, "");
+      // 用 relative 而不是字符串前缀：Windows 的路径分隔符是反斜杠。
+      const rel = relative(CWD, absPath).split("\\").join("/");
       if (!(rel in files)) return { existed: false, content: null, truncated: false };
       return { existed: true, content: files[rel] ?? "", truncated: false };
     },
@@ -86,7 +88,7 @@ const editEvent = (input: Record<string, unknown>, toolName = "edit"): ToolCallE
 describe("路径与规则匹配", () => {
   it("把目标路径限制在 cwd 内", () => {
     // Windows 上 join 会产出反斜杠：用 join 构造期望值，别硬编码 POSIX 路径。
-    expect(resolveInsideCwd(CWD, "src/a.ts")).toEqual({ abs: join(CWD, "src/a.ts"), rel: "src/a.ts" });
+    expect(resolveInsideCwd(CWD, "src/a.ts")).toEqual({ abs: resolve(CWD, "src/a.ts"), rel: "src/a.ts" });
     expect(resolveInsideCwd(CWD, "../outside.ts")).toBeNull();
     expect(resolveInsideCwd(CWD, "/etc/passwd")).toBeNull();
     expect(resolveInsideCwd(CWD, "")).toBeNull();

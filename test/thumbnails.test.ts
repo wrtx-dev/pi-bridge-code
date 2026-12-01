@@ -3,7 +3,7 @@
  *
  * 纯函数 + 端口注入，不碰真实文件系统。
  */
-import { join } from "node:path";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   MAX_THUMBNAIL_BYTES,
@@ -12,7 +12,7 @@ import {
   resolveThumbnailPath,
 } from "../src/extension/core/thumbnails";
 
-const CWD = "/work/repo";
+const CWD = resolve("/work/repo");
 
 describe("缩略图路径与类型", () => {
   it("只认图片扩展名", () => {
@@ -24,10 +24,10 @@ describe("缩略图路径与类型", () => {
   });
 
   it("解析到工作区内；越界与相对逃逸都拒绝", () => {
-    // 用 join 构造期望值：Windows 的分隔符与 POSIX 不同。
-    expect(resolveThumbnailPath(CWD, "img/a.png")).toBe(join(CWD, "img", "a.png"));
-    expect(resolveThumbnailPath(CWD, "./img/a.png")).toBe(join(CWD, "img", "a.png"));
-    expect(resolveThumbnailPath(CWD, join(CWD, "b.jpg"))).toBe(join(CWD, "b.jpg"));
+    // 实现里用的是 resolve，期望值也用 resolve（Windows 会补盘符）。
+    expect(resolveThumbnailPath(CWD, "img/a.png")).toBe(resolve(CWD, "img/a.png"));
+    expect(resolveThumbnailPath(CWD, "./img/a.png")).toBe(resolve(CWD, "img/a.png"));
+    expect(resolveThumbnailPath(CWD, resolve(CWD, "b.jpg"))).toBe(resolve(CWD, "b.jpg"));
     expect(resolveThumbnailPath(CWD, "../secret.png")).toBeNull();
     expect(resolveThumbnailPath(CWD, "/etc/passwd.png")).toBeNull();
     expect(resolveThumbnailPath(CWD, "notes.md")).toBeNull();
