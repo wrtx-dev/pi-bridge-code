@@ -207,7 +207,7 @@
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T37 | 自动 CI 在 main/release 上长期失败：linux `bench` 时间门、windows `npm test` 路径断言 | CI（发布阻断） | ① bench 时间阈值改为 `max(3x, 5ms)`，微基准不再受共享 runner 噪声影响；② 平台相关的路径断言改用 `join`/`resolve`（guard-core / proposal-path / thumbnails）；③ push 到 main 后两个 job 全绿 | — | ⬜ |
+| T37 | 自动 CI 在 main/release 上长期失败：linux `bench` 时间门、windows `npm test` 路径断言 | CI（发布阻断） | ① bench 时间阈值改为 `max(3x, 5ms)`，微基准不再受共享 runner 噪声影响；② 平台相关的路径断言改用 `join`/`resolve`（guard-core / proposal-path / thumbnails）；③ push 到 main 后两个 job 全绿 | bench 时间阈值改为 `max(3x, 5ms)`；`guard-core` 的 CWD 与期望值统一用 `resolve`、harness 用 `relative` 取相对路径；`thumbnails` 期望值改 `resolve`；`approval-ledger.integration` 显式 `core.autocrlf false`；`ci.yml` 增加「失败用例打 annotation」步骤。CI main `19b8058` **两个 job 全绿** | ✅ |
 
 ### 需人工完成（我无法代替）
 
@@ -215,7 +215,8 @@
 | --- | --- | --- | --- |
 | M01 | M1 验收清单剩余 6 项：干净环境引导页、真实流式、中止、重开侧边栏重放、启动/体积预算、`confirm`/`notify` 手测 | 需要真实 VS Code + 已装 pi 的可视化观察 | 🔵 |
 | M02 | 可访问性：不用鼠标完成一次对话（Tab 顺序记录）、亮/暗主题对比度截图 | 需要真实像素与键盘交互（`ui-and-state.md §6.1`） | 🔵 |
-| M03 | Marketplace 后台动作：publisher 绑定仓库/`publish.yml`、OIDC 信任、干净环境安装验证 | 需要 Marketpace 账号权限 | 🔵 |
+| M04 | 远端实机验收：devcontainer 走 `architecture.md §3.4` 的 6 条清单（连接/流式/审批落盘/撤销/导出定位/窄宽） | 需要真实 devcontainer 或 SSH 主机，本机没有 | 🔵 |
+| M03 | Marketplace 后台动作：publisher 绑定仓库/`publish.yml`、OIDC 信任、干净环境安装验证 | Marketplace 后台：OIDC 信任已验证（0.0.4 pre-release 发布成功）；剩干净环境安装验证 | 🔵 |
 
 ---
 
@@ -315,3 +316,5 @@
 | 2026-12-01 | 首次 pre-release 发布失败（vsix 缺 pre-release 标记），登记 T36 |
 | 2026-12-01 | T36 完成：按输入分别打包 + 条目数断言；0.0.4 pre-release 已上架（市场 latest 0.0.4） |
 | 2026-12-01 | 登记 T37：CI 在 main/release 上的 bench 与 windows 测试长期红 |
+| 2026-12-01 | T37 完成：bench 时间地板 + Windows 路径/换行断言；CI main 全绿；0.0.4 pre-release 已上架 |
+| 2026-12-01 | 登记 M04（远端实机验收）；M03 收敛为「干净环境安装验证」 |
