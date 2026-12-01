@@ -238,7 +238,7 @@ M3 的 guard 依赖 M1 的 client 能正确处理 `extension_ui_request`（M1 �
 | 审批依赖 guard 的 `tool_call` 可阻塞 | pi 升级导致行为变化 | 降级为 auto + 只读 diff + git 撤销，并在 UI 明示 |
 | 撤销仅 git | 用户反馈强烈且非 git 工作区占比高 | 引入影子副本（shadow copy）快照 |
 | 单一聊天流的信息密度 | 用户抱怨长任务难追踪 | 评估「任务分组」而非多 tab |
-| `host.ts` 1,200 行、副作用密集且仅覆盖引导分支（review P2-5） | 多会话/审批/撤销编排出现回归 | 拆 `SessionPool` / `ApprovalLedger` / `SettingsWriter`，用假 pi 补集成测试；`smoke:vscode` 放 nightly |
+| `host.ts` 仍含设置/命令/视图编排（review P2-5 的剩余部分） | 设置写入或命令分派出现回归 | 已拆出 `SessionPool` / `ApprovalLedger` 并补假 pi / 临时 git 集成测试；剩余 `SettingsWriter` 与 `smoke:vscode` nightly 按需再做 |
 
 ## 明确不做（v1 与 M1–M5 均不含）
 

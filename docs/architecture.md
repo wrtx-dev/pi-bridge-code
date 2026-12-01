@@ -256,13 +256,14 @@ export function decodeToken(t: string) { ... }
 注册表层      ToolRendererRegistry · SlashCommandRegistry · ContextProviderRegistry
               SurfaceRegistry · StatusContributor · SettingsSchema
    ↓
-核心服务      SessionManager · TranscriptStore · ApprovalService · ContextBuilder · CommandRouter
+核心服务      SessionManager · SessionPool · TranscriptStore · ApprovalLedger · ContextBuilder · CommandRouter
    ↓
 端口（接口）  RpcTransport · FsPort · GitPort · ClockPort · VscodePort
 ```
 
 - 上层只依赖下层的**接口**，实现由 `createContainer()` 在 activate 时注入。
 - **核心服务不得 import 视图层**，视图层不得 import RPC 记录类型（只消费 VM）。用 ESLint `no-restricted-imports` 强制。
+- `SessionPool`（多会话/LRU/空闲回收）与 `ApprovalLedger`（Applied/Created 集合 + 撤销编排）从 `host.ts` 拆出，端口注入，可用假会话与临时 git 仓库集成测试。
 - 端口的价值：单测里可以注入内存实现的 `RpcTransport`（回放 fixture）与假 `ClockPort`（跳过超时等待）。
 
 ### 11.2 六个注册表
