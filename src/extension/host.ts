@@ -396,7 +396,7 @@ export class PiBridgeHost implements vscode.Disposable {
     this.provider.post({
       kind: "completion/result",
       requestId,
-      items: await this.fileIndex.search(query, 20),
+      items: await this.fileIndex.search(query, 20, this.vm.getState().locale),
     });
   }
 

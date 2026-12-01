@@ -102,6 +102,18 @@ describe("completions", () => {
     expect(filterFileCandidates(paths, "", 2)).toHaveLength(2);
   });
 
+  it("含空格的路径排到末尾并提示手动处理", () => {
+    const items = filterFileCandidates(
+      ["dir/with space.ts", "src/plain.ts", "another dir/x.ts"],
+      "",
+      10,
+      "zh-CN",
+    );
+    expect(items.slice(0, 1).map((item) => item.label)).toEqual(["src/plain.ts"]);
+    expect(items.slice(1).every((item) => item.label.includes(" "))).toBe(true);
+    expect(items[1]?.detail).toContain("含空格");
+  });
+
   it("命令候选插入文本自带斜杠与空格", () => {
     const items = filterCommandCandidates(
       [

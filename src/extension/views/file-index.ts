@@ -20,8 +20,8 @@ export class WorkspaceFileIndex {
   }
 
   /** 按查询词返回相对路径候选。 */
-  async search(query: string, limit = 20): Promise<CompletionItem[]> {
-    return filterFileCandidates(await this.load(), query, limit);
+  async search(query: string, limit = 20, locale: "zh-CN" | "en" = "en"): Promise<CompletionItem[]> {
+    return filterFileCandidates(await this.load(), query, limit, locale);
   }
 
   /** 懒加载一次，之后命中缓存；不做定时刷新。 */
