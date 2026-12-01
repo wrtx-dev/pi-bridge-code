@@ -30,7 +30,7 @@
   "config.showThinking.description": "是否展示思考块（客户端行为，不写 pi 配置）。",
   "config.maxToolOutputLines.description": "工具卡片默认折叠的输出行数。",
   "config.dialogTimeoutMs.description": "扩展对话框的客户端超时（毫秒）。`0` 表示一直等用户；请求自带 `timeout` 时以请求为准。",
-  "config.extensionUiNotices.description": "是否把扩展的 `notify` 同时写入会话流（关闭后只弹 VS Code 通知）。",
+  "config.extensionUiNotices.description": "扩展的 `notify` 是否在 VS Code 通知之外再弹一个界面内 toast（关闭后只弹 VS Code 通知）。",
   "config.language.description": "界面语言。",
   "config.language.enum0": "跟随 VS Code 显示语言",
   "config.language.enum1": "简体中文",

@@ -54,8 +54,9 @@ export interface SessionDeps {
   onComposerText: (text: string) => void;
   /** 取客户端对话框超时（getter：C 层设置改完立即生效）。 */
   getDialogTimeoutMs: () => number;
-  /** 是否把 `notify` 写入会话流（getter）。 */
-  getNoticesInStream: () => boolean;
+  /** `notify` 是否额外弹 webview toast（getter，T52）。 */
+  /** `notify` 是否额外弹 webview toast（T52）。 */
+  getNotifyToast: () => boolean;
   /** 本地 `/new` 交给宿主重建会话（这里不直接 spawn）。 */
   onLocalNewSession: () => void;
   /** `editor` 请求交给宿主打开编辑器面板。 */
@@ -697,8 +698,8 @@ export class PiSession {
       get dialogTimeoutMs() {
         return deps.getDialogTimeoutMs();
       },
-      get noticesInStream() {
-        return deps.getNoticesInStream();
+      get notifyToast() {
+        return deps.getNotifyToast();
       },
     };
   }

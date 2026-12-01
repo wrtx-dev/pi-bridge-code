@@ -93,7 +93,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.autoOpenDiffPanel` | `boolean` / `true` | 首个待审批提案到达时自动打开 diff 面板 |
 | `piBridge.maxPromptImages` | `number` / `4` | 单条消息图片上限 |
 | `piBridge.dialogTimeoutMs` | `number` / `0` | 扩展对话框（`select`/`confirm`/`input`/`editor`）的客户端超时；`0` = 等人。请求自带 `timeout` 时以请求为准（见 `rpc-adapter.md §5.3`） |
-| `piBridge.extensionUiNotices` | `boolean` / `true` | 是否把 `notify` 同时写入会话流（关闭后只弹 VS Code 通知） |
+| `piBridge.extensionUiNotices` | `boolean` / `true` | `notify` 是否在 VS Code 通知之外再弹界面内 toast（关闭后只弹 VS Code 通知；消息流不承载通知，见 `ui-and-state.md §6.3`） |
 | `piBridge.extensionUiLayout` | `"auto" \| "inline" \| "drawer"` / `"auto"` | 扩展交互的形态策略；`auto` 按 `docs/rpc-adapter.md §5.2` 的规则自动选择，强制 `inline` 会让长列表变成滚动内联卡 |
 | `piBridge.drawerHeight` | `number` / `45` | 抽屉默认高度（百分比 30–80），可拖拽覆盖 |
 

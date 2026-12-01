@@ -40,7 +40,7 @@ async function startSession(): Promise<Entry> {
     notify: () => undefined,
     onComposerText: () => undefined,
     getDialogTimeoutMs: () => 0,
-    getNoticesInStream: () => true,
+    getNotifyToast: () => true,
     onLocalNewSession: () => undefined,
   });
   expect(await session.start()).toBe(true);

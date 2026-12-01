@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.0.7 — 2026-12-01
+
+（0.0.6 是未发布的 hotfix tag，内容并入本版。）
+
+### 新增
+
+- **图标重做**：去掉桥拱，只留加粗的像素 π。主图标 16px 像素块（横梁/腿 32px 粗、块间 1px 视觉分界、
+  每块白→淡蓝渐变），活动栏图标与主图标同构（3px 单元、纯单色 mask）
+
+### 修复
+
+- **消息流不再承载系统通知**：崩溃、协议失步、重试最终失败、撤销失败、设置写入失败、`allowUnsafe`
+  提醒都改走 **VS Code 系统通知 + OutputChannel**；一次性确认与非阻塞失败留给 webview toast；
+  诊断细节只进 Output。消息流里只剩对话内容（`ui-and-state.md §6.3` 已重写为四个出口）
+- **「已丢弃最早的 N 条消息」不再常驻**：改为一次性 toast（裁剪按 200 条一批，不会逐条弹）
+- 重试条倒计时归零后显示「正在重试」，不再显示 `0s 后重试`（0.0.6 hotfix 内容）
+- `piBridge.extensionUiNotices` 语义澄清：控制是否额外弹界面内 toast（原来写的是"写入会话流"）
+
+### 工程
+
+- dev 工具链一次性升级：Vitest 3→5、Vite 6→7、@vitejs/plugin-react 4→5、@types/node 20→22、
+  esbuild 0.24→0.28；`npm audit` 从 6 条（含 2 critical）降到 2 条（仅 vsce 的 minimatch）
+- 编辑器快捷入口补 6 条宿主路径用例；新增干净环境安装冒烟 `npm run smoke:installed`
+- CI 增加运行时依赖漏洞门（`npm audit --omit=dev`）与 README 命令表守卫；
+  失败用例打成 annotation，不必登录也能定位
+- 第四轮代码审查：修掉空 diff 面板、只读面板迟到回包、快速修复诊断来源、等待时空转等 4 个问题
+- 清掉 16 个未引用的 i18n key；`docs/todo.md` 表格列数修正
+
 ## 0.0.6 — 2026-12-01
 
 hotfix（补丁版本）：重试条倒计时归零后仍显示「0s 后重试」，改为「正在重试」。

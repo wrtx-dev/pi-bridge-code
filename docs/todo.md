@@ -303,6 +303,13 @@
 | --- | --- | --- | --- | --- |
 | T52 | 审查所有 `addNotice` 常驻项：消息流不再渲染通知；需要注意的走 VS Code 系统通知 + OutputChannel；其余走 toast | ① `Transcript` 不渲染任何 notice；② `PiSession` 依赖新增 `report`，宿主实现为 OutputChannel + `showXxxMessage`；③ 崩溃/重启耗尽/协议失步/重试失败/撤销失败/设置写入失败/`allowUnsafe` 走 `report`；④ `ui-and-state §6.3` 重写为四个出口 | — | ⬜ | `Transcript` 删掉 notices 渲染与相关滚动依赖（`systemNotice` 仅剩助手 toolCall 占位还在用）；`SessionDeps` 新增 `report(level,text)`，宿主实现为 OutputChannel + `showXxxMessage`；改走 `report` 的站点：崩溃、重启耗尽、协议失步、重试最终失败、撤销失败/非 git、设置写入失败、`allowUnsafe`；`ui-and-state §6.3` 重写为「toast / VS Code 通知 / Output / 流」四个出口。用例：`webview` 新增「普通通知也不再进消息流（只弹 toast）」 | ✅ |
 
+
+## 1.38 批次三十九：0.0.7 发布
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T53 | 0.0.7 收口：回归（含 grep 审计出的 `extensionUiNotices` 语义漂移）、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.7` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 两种冒烟 / 打包）；② 语义漂移已修（设置文案 + `noticesInStream`→`notifyToast` 改名）；③ tag 与 release 分支同提交；④ 市场发布走 `publish.yml`（`pre_release=false`） | — | ⬜ | 回归三轮：typecheck / lint / test（366 passed）/ build（gzip 74.8KB）/ bench / bench:render / 真实 pi 6/6 / package（0.0.7，15 文件 197KB）/ check:package / smoke:vscode（71ms）/ smoke:installed（50ms）；发现并修 2 处漂移（`extensionUiNotices` 文案与 `notifyToast` 命名、`status-surfaces #17` 扩展错误呈现）；版本 0.0.7，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.7` tag 与 `release/v0.0.7` 同提交 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -440,3 +447,5 @@
 | 2026-12-01 | T51 完成：裁剪提示走 flash，不再占流 |
 | 2026-12-01 | 登记 T52：审查其余常驻通知，收敛到 toast / VS Code 通知 / Output |
 | 2026-12-01 | T52 完成：流内不再有任何通知；重要项走系统通知 + Output |
+| 2026-12-01 | 0.0.7 回归中发现 extensionUiNotices 文案仍写「写入会话流」，改名 notifyToast 并校正文案；登记 T53 |
+| 2026-12-01 | T53 完成：三轮回归全绿，0.0.7 合入 main 并打 tag |

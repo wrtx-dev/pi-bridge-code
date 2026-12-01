@@ -1191,7 +1191,7 @@ export class PiBridgeHost implements vscode.Disposable {
       notify: (level, text) => this.notify(level, text),
       onComposerText: (text) => this.provider.post({ kind: "composer/text", text }),
       getDialogTimeoutMs: () => vscode.workspace.getConfiguration("piBridge").get<number>("dialogTimeoutMs", 0),
-      getNoticesInStream: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("extensionUiNotices", true),
+      getNotifyToast: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("extensionUiNotices", true),
       onLocalNewSession: () => void this.newSession(),
       openEditorDialog: (request) => this.editorPanel.open(request),
       extraEnv,

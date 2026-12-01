@@ -6,7 +6,7 @@ import type { ExtensionUiRequestRecord } from "../src/extension/rpc/records";
 import { createFakeClock } from "./helpers";
 
 /** 组装 bridge + 真实 VM，记录回包与通知。 */
-function setup(options: { dialogTimeoutMs?: number; noticesInStream?: boolean } = {}) {
+function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean } = {}) {
   const vm = new SessionViewModel("zh-CN");
   const fake = createFakeClock();
   const sent: Array<{ id: string; response: DialogResponse }> = [];
@@ -25,7 +25,7 @@ function setup(options: { dialogTimeoutMs?: number; noticesInStream?: boolean } 
     },
     log: (line) => logs.push(line),
     dialogTimeoutMs: options.dialogTimeoutMs ?? 0,
-    noticesInStream: options.noticesInStream ?? true,
+    notifyToast: options.notifyToast ?? true,
   });
 
   return { vm, bridge, fake, sent, notified, logs, getComposerText: () => composerText };
@@ -143,7 +143,7 @@ describe("DialogBridge", () => {
   });
 
   it("extensionUiNotices=false 时只弹通知，不写流", () => {
-    const { bridge, notified, vm } = setup({ noticesInStream: false });
+    const { bridge, notified, vm } = setup({ notifyToast: false });
     bridge.handleRequest(request({ id: "ui-1", method: "notify", message: "only toast" }));
 
     expect(notified).toHaveLength(1);
@@ -199,7 +199,7 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      noticesInStream: true,
+      notifyToast: true,
       loadProposal: async (toolCallId) => (toolCallId === "tc-1" ? proposal : null),
     });
 
@@ -236,7 +236,7 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      noticesInStream: true,
+      notifyToast: true,
       loadProposal: async () => ({ toolName: "edit", command: null, files: [] }),
       // 只有写盘提案被放行（策略由宿主判定，这里模拟"开了 write"）。
       autoDecide: (request) => {
@@ -269,7 +269,7 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      noticesInStream: true,
+      notifyToast: true,
       autoDecide: () => true,
     });
 

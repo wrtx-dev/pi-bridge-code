@@ -34,7 +34,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 14 | 压缩结果（`reason` `tokensBefore` `estimatedTokensAfter`） | `compaction_start/end` | 事件驱动 | 流内分隔条（`150k → 32k`）+ 抽屉「上次压缩」 | 失败时红条显示 `errorMessage` |
 | 15 | 自动重试（`attempt` `maxAttempts` `delayMs` `errorMessage`） | `auto_retry_start/end` | 事件驱动 | 重试条（含倒计时）+ 头部状态点转黄 | 重试失败时红条 + `finalError`；**重试一跑起来或本轮结束立即消失**（`agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 任一到达即清，T42） |
 | 16 | 中止标记 | `agent_settled.aborted`、`message.stopReason:"aborted"` | 事件驱动 | 消息块标记「已中止」+ 分隔条 | — |
-| 17 | 扩展错误 | `extension_error` | 事件驱动 | 黄色横幅（可关闭）+ OutputChannel 链接 | 连续 3 次同类错误合并为一条 |
+| 17 | 扩展错误 | `extension_error` | 事件驱动 | **流内错误块**（属于这一轮对话的记录，按 §6.3 允许出现在流里）+ OutputChannel 详情 | 每次一条，不合并（错误内容不同，合并会丢信息） |
 | 18 | 可用命令 | `get_commands` | 握手、`/reload` 后 | `/` 补全弹层；抽屉「已加载资源」 | 空数组 → `/` 弹层显示「无可用命令」 |
 | 19 | 能力探测（模型/thinking/命令/guard） | 握手时并发拉取 | 握手、进程重启 | 设置面板对应控件的可用性；状态抽屉「能力」 | 缺失即禁用控件，不弹错误 |
 | 20 | 待审批提案数 | 审批服务 | 事件驱动 | VS Code 视图标题栏 badge（`view.badge`）+ 状态栏 | 0 时不显示徽标 |

@@ -35,7 +35,7 @@ describe("fake pi 集成", () => {
       notify: () => undefined,
       onComposerText: () => undefined,
       getDialogTimeoutMs: () => 0,
-      getNoticesInStream: () => true,
+      getNotifyToast: () => true,
       onLocalNewSession: () => undefined,
     });
 

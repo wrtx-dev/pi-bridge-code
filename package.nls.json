@@ -30,7 +30,7 @@
   "config.showThinking.description": "Whether to render thinking blocks (client-side only; does not write pi config).",
   "config.maxToolOutputLines.description": "Number of output lines shown before a tool card is collapsed.",
   "config.dialogTimeoutMs.description": "Client-side timeout for extension dialogs in milliseconds. `0` waits for the user; a request-provided `timeout` wins.",
-  "config.extensionUiNotices.description": "Whether extension `notify` calls are also written into the transcript (off: VS Code notification only).",
+  "config.extensionUiNotices.description": "Whether extension `notify` calls also show an in-panel toast besides the VS Code notification (off: VS Code notification only).",
   "config.language.description": "Interface language.",
   "config.language.enum0": "Follow the VS Code display language",
   "config.language.enum1": "Simplified Chinese",

@@ -55,7 +55,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -101,7 +101,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -127,7 +127,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -178,7 +178,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
         extraEnv: { PI_BRIDGE_GUARD_CONFIG_FILE: configPath },
       });
@@ -214,7 +214,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -259,7 +259,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -304,7 +304,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
