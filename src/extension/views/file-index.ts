@@ -1,7 +1,8 @@
 /**
  * 工作区文件索引：`@` 补全的数据源。
  *
- * 遵守 `files.exclude` 与常见构建目录；上限 5000 项（docs/architecture.md §6.2）。
+ * 走 VS Code 默认排除（`files.exclude` + `search.exclude`）；上限 5000 项
+ * （docs/architecture.md §6.2）。不能自己传 exclude，否则会覆盖用户设置（R2-9）。
  * 只返回相对路径，内容交给 pi 展开（决策 D5）。
  */
 import * as vscode from "vscode";
@@ -9,7 +10,6 @@ import type { CompletionItem } from "../../shared/protocol";
 import { filterFileCandidates } from "../core/completions";
 
 const MAX_FILES = 5000;
-const HARD_EXCLUDES = "**/{node_modules,.git,dist,out,.dev-profile}/**";
 
 export class WorkspaceFileIndex {
   private cache: string[] | null = null;
@@ -32,7 +32,7 @@ export class WorkspaceFileIndex {
       this.cache = [];
       return this.cache;
     }
-    const found = await vscode.workspace.findFiles("**/*", HARD_EXCLUDES, MAX_FILES);
+    const found = await vscode.workspace.findFiles("**/*", undefined, MAX_FILES);
     this.cache = found.map((uri) => vscode.workspace.asRelativePath(uri, false)).sort();
     return this.cache;
   }
