@@ -81,5 +81,5 @@ if (result.ok) {
   process.exit(0);
 }
 
-console.error(`冒烟失败（exit=${code}）：\n- ${result.problems.join("\n- ")}`);
+console.error(`冒烟失败：\n- ${result.problems.join("\n- ")}`);
 process.exit(1);

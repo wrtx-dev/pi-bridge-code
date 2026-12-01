@@ -191,7 +191,8 @@
 > - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
-> 已发布：Marketplace pre-release `0.0.1` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）。
+> 已发布：Marketplace pre-release `0.0.1` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）；
+> `0.0.2` 已作为 pre-release 候选合入 `main` 并打 tag（下一稳定版按市场规则需换号，即 `0.0.3`）。
 > 待做：可访问性人工巡检与干净环境验收（`docs/todo.md` M01 / M02），hotfix 演练。
 
 ### M5 收口计划（执行中）

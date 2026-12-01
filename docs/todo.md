@@ -96,6 +96,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T20 | README 面向 VS Code 市场重写：英文 `README.md` + 中文 `README.zh-CN.md`，配由原型派生的截图；`package.json` 描述/关键词/banner 英文化 | 发布物料 | ① 英文版含安装 / 环境要求 / 已知限制三节；② 两版互链且事实一致；③ 截图与原型同源（脚本可重生成）；④ 打包体积不因截图变大 | `README.md`（英文，市场正文）/ `README.zh-CN.md`（中文，互链）；`scripts/render-screenshots.sh` + `generate.py --panels` 派生 3 张 PNG（chat-main / diff-review / extension-ui）；`assets/README.md §7` 记生成方式；`.vscodeignore` 排除 `assets/screenshots/**`（vsix 15 文件 / 202KB，未因截图变大）；`package.json` description 英文化 + keywords 11 个 + galleryBanner | ✅ |
 
+
+## 1.10 批次十一：0.0.2 pre-release
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T21 | 发布前回归 + 版本准备：全套自动化测试、版本号 0.0.2、CHANGELOG 定稿、`develop → main`、tag 与 `release/v0.0.2` | 发布收口 | ① typecheck / lint / test / build / bench / smoke:vscode 全绿；② 真实 pi 冒烟 6/6；③ vsix 白名单通过且体积不超预算；④ main 上 tag 与 release 分支指向同一提交 | 回归：typecheck / lint / **300 passed / 7 skipped** / build（extension 152.0KB、gzip 71.8KB）/ bench（与基线通过）/ `smoke:vscode`（activate **48ms**）/ `PI_BRIDGE_LIVE=1` 真实 pi **6/6**；打包 `pi-bridge-0.0.2.vsix` 15 文件 203KB 且白名单通过；版本 0.0.2、CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.2` tag 与 `release/v0.0.2` 均指向同一提交 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -168,3 +175,5 @@
 | 2026-12-01 | T19 完成：↑↓ 历史浏览 + 草稿还原；四道门绿（300 passed） |
 | 2026-12-01 | 登记 T20：市场页 README（英文正文 + 中文版 + 派生截图） |
 | 2026-12-01 | T20 完成：README 英文重写 + 中文版 + 3 张原型派生截图；四道门绿，vsix 15 文件 202KB |
+| 2026-12-01 | 登记 T21：0.0.2 pre-release 回归与版本准备 |
+| 2026-12-01 | T21 完成：全套回归绿，0.0.2 已合入 main 并打 tag；pre-release 由 `publish.yml` 手动触发 |

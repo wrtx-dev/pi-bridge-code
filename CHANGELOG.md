@@ -1,12 +1,20 @@
 # Changelog
 
-## 未发布
+## 0.0.2 — 2026-12-01
+
+以 **pre-release** 形式发布（同一版本号不会再作为稳定版发布；下一个稳定版是 0.0.3）。
+
 
 ### 文档
 
 - 重写市场页 README（英文），新增中文版 `README.zh-CN.md`：安装、环境要求、配置、命令与快捷键、
   安全与隐私、已知限制、排障；配 3 张由原型派生的界面截图（`scripts/render-screenshots.sh`）
 - `package.json` 描述改为英文，补充关键词与 gallery banner
+
+### 工程
+
+- 修复 `npm run smoke:vscode` 在 macOS 上不可用：改用 app 包内的 CLI 壳、参数改空格分隔、
+  改为轮询结果文件而不是等子进程退出（实测 activate 48ms）
 
 ### 新增
 
