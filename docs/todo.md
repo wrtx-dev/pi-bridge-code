@@ -219,6 +219,16 @@
 | T38.3 | 提案带 `argsPreview`（截断的 JSON），审批卡展示；`autoApproveOther` 生效 | ① 卡片能看到参数摘要（≤ 400 字符）；② 打开自动批复后这类提案直接应用、卡片显示「自动应用」；③ 带命中规则的危险命令仍不进自动批复 | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
 | T38.4 | 测试与文档 | `guard-core`：off 不问 / confirm 问 / reject 理由 / argsPreview；`settings-values` 与 `schema`；`webview` 卡片渲染；`rpc-adapter §4.6`、`settings-mapping`、`ui-and-state §4.5` | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
 
+
+## 1.27 批次二十八：F01 落地（审批后回看 diff）
+
+| ID | 子任务 | 验收标准 |
+| --- | --- | --- |
+| T39.1 | 工具卡片：`edit`/`write` 卡片在结束（`ok`/`error`）后显示「查看 diff ↗」 | 已应用 / 自动应用 / 已拒绝 / 无审批结果的写入卡片都能看到入口；运行中不显示 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
+| T39.2 | 新消息 `tool/open-diff`（webview → 宿主）：按 `toolCallId` 读 spool，不依赖待决 dialog | 点击后编辑器区打开**同一份提案**的 diff（文件 rail + hunk）；不改变待决审批路径 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
+| T39.3 | `DiffPanel` 只读模式：隐藏动作行、行内评论、快捷键应用；Esc 关闭 | 只读时看不到 Apply/Reject/Apply all，也不能提交评论 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
+| T39.4 | 提案过期与测试 | ① spool 里没有该 `toolCallId` 时提示「提案已过期（24 小时后清理）」而不是报错；② 用例覆盖 html 只读渲染 + webview 入口；③ 文档（ui-and-state §4.4/§4.5）同步 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -330,3 +340,5 @@
 | 2026-12-01 | 登记 M04（远端实机验收）；M03 收敛为「干净环境安装验证」 |
 | 2026-12-01 | F03 拆成 T38.1–T38.4（MCP/未知工具进审批链） |
 | 2026-12-01 | T38.1–T38.4 完成：otherApproval 设置 + 审批分支 + 参数摘要 + 自动批复打通；全部用例绿 |
+| 2026-12-01 | F01 拆成 T39.1–T39.4（审批后回看 diff） |
+| 2026-12-01 | T39.1–T39.4 完成：卡片入口 + tool/open-diff + 只读面板 + 过期提示 |

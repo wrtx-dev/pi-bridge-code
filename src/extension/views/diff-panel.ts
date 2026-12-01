@@ -21,6 +21,8 @@ export interface DiffPanelRequest {
   toolName: string;
   command: string | null;
   files: DiffFileView[];
+  /** 只读快照（审批后回看，F01）：不出现 Apply / Reject / 评论。 */
+  readOnly?: boolean;
 }
 
 export class DiffPanel implements vscode.Disposable {
@@ -107,6 +109,7 @@ export class DiffPanel implements vscode.Disposable {
       toolName: request.toolName,
       command: request.command,
       files: request.files,
+      readOnly: request.readOnly,
     });
   }
 }

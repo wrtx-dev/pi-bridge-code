@@ -181,6 +181,7 @@ export const MESSAGES = {
   "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
   "tool.preview": { en: "Preview", "zh-CN": "缩略" },
+  "tool.reviewDiff": { en: "View diff ↗", "zh-CN": "查看 diff ↗" },
   "tool.previewMore": { en: "{count} more lines", "zh-CN": "还有 {count} 行" },
   "tool.expand": { en: "Show {count} more lines", "zh-CN": "展开 {count} 行" },
   "tool.collapse": { en: "Collapse", "zh-CN": "收起" },
@@ -243,6 +244,11 @@ export const MESSAGES = {
   "revert.failed": { en: "Revert failed: {error}", "zh-CN": "撤销失败：{error}" },
   "diff.split": { en: "Split", "zh-CN": "并排" },
   "diff.unified": { en: "Unified", "zh-CN": "统一" },
+  "diff.readOnly": {
+    en: "Read-only snapshot — this approval already finished; proposals are cleaned up after 24h",
+    "zh-CN": "只读快照——这次审批已结束；提案 24 小时后清理",
+  },
+  "diff.close": { en: "Close", "zh-CN": "关闭" },
   "diff.viewToggle": { en: "Toggle diff view", "zh-CN": "切换 diff 视图" },
   "approval.title": { en: "Write approval", "zh-CN": "写入审批" },
   "approval.files": { en: "{count} file(s)", "zh-CN": "{count} 个文件" },
@@ -269,6 +275,10 @@ export const MESSAGES = {
   "approval.editPrompt": {
     en: "The original call is blocked; the edited command runs right away",
     "zh-CN": "原命令不会执行；修改后的命令会立刻运行",
+  },
+  "approval.expired": {
+    en: "That proposal has expired (spool is cleaned after 24h), so the diff is no longer available",
+    "zh-CN": "提案已过期（spool 24 小时后清理），diff 已不可用",
   },
   "approval.reason": { en: "Matched rule", "zh-CN": "命中规则" },
   "approval.apply": { en: "Apply", "zh-CN": "应用" },

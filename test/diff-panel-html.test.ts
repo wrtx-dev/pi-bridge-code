@@ -64,3 +64,24 @@ describe("renderDiffPanelHtml", () => {
     expect(html).toContain("rm -rf /tmp/x");
   });
 });
+
+describe("只读快照（F01）", () => {
+  it("没有 Apply / Reject / 评论，只有关闭", () => {
+    const files = [{ path: "src/a.ts", hunks: computeDiff("a\n", "b\n").hunks }];
+    const html = renderDiffPanelHtml({ ...base, files, readOnly: true });
+    expect(html).not.toContain('id="apply"');
+    expect(html).not.toContain('id="reject"');
+    expect(html).not.toContain('id="apply-all"');
+    expect(html).not.toContain('id="comment"');
+    expect(html).toContain('id="close"');
+    expect(html).toContain("只读快照");
+  });
+
+  it("待决审批仍然有完整动作行", () => {
+    const files = [{ path: "src/a.ts", hunks: computeDiff("a\n", "b\n").hunks }];
+    const html = renderDiffPanelHtml({ ...base, files });
+    expect(html).toContain('id="apply"');
+    expect(html).toContain('id="reject"');
+    expect(html).not.toContain('id="close"');
+  });
+});

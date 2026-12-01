@@ -229,6 +229,8 @@ type Block =
 
 - 运行中只显示已有输出，不显示「无输出」；结束后确实为空才显示。
 - 展开按钮带 `aria-expanded`，文案是「展开 N 行 / 收起」，不用裸 `+N`。
+- **审批后回看**（F01）：`edit`/`write` 卡片在结束（`ok`/`error`）后出现「查看 diff ↗」，
+  点击按 `toolCallId` 读 spool，在编辑器区用**只读**面板打开同一份提案；提案已过期（24h）时提示而不是打开空面板。
 - 失败时输出区用错误色左边框，与状态文字颜色一致。
 
 **不做**（留理由）：卡片内联 diff（属于编辑器区 `DiffPanel`，侧边栏 400px 放不下——按需重开面板见
@@ -241,6 +243,7 @@ type Block =
 - 行内可留评论（“这里为什么用 0 判断？”），点击「回复给 pi」→ 驳回并附带评论作为 reason。
 - 键盘：`⌘/Ctrl+Enter` 应用当前文件，`⌘/Ctrl+Backspace` 驳回。
 - 审批结束后 `DiffPanel` 不自动关闭，转为“本轮变更”只读视图，直到下一轮。
+- 回看历史提案走同一个面板的 `readOnly` 模式：隐藏动作行、行内评论与 `⌘/Ctrl+Enter`，只留「关闭」+ Esc。
 - 实现状态：提案到达时按 `piBridge.autoOpenDiffPanel` 自动打开面板；侧边栏审批卡的「审阅 diff」可重复打开；
   面板里填写的评论会作为拒绝原因回给 pi（`Reject: <comment>`）；关闭面板不取消请求。
 - Apply / Apply all 后，状态行出现「撤销 N」：跟踪文件用 `git restore`，新建文件用 `git clean -f`；

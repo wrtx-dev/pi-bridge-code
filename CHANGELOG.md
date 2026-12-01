@@ -4,6 +4,11 @@
 
 ### 新增
 
+- 审批后回看 diff：`edit`/`write` 卡片结束后有「查看 diff ↗」，按 `toolCallId` 读 spool 并用只读面板打开
+  同一份提案（无 Apply/Reject/评论）；提案过期（24h）时给明确提示（F01）
+
+### 新增
+
 - MCP / 未知工具可进审批链：新设置 `piBridge.otherApproval`（`off` 默认 / `confirm`）。`confirm` 时生成
   无文件 diff 的提案，卡片显示工具名与参数摘要；配合 `autoApproveOther` 可自动批复（F03）
 

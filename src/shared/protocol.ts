@@ -356,6 +356,8 @@ export type WebviewToHost =
   | { kind: "queue/clear" }
   /** 停止自动重试（保留本次失败结果）。 */
   | { kind: "retry/abort" }
+  /** 审批结束后回看 diff（F01）：按 toolCallId 读 spool，不依赖待决 dialog。 */
+  | { kind: "tool/open-diff"; toolCallId: string }
   /** 工具卡片请求图片缩略图（T28）；宿主按工作区边界读取后回 `tool/thumbnail`。 */
   | { kind: "tool/thumbnail/request"; requestId: string; path: string }
   /** 空态点击最近会话。 */

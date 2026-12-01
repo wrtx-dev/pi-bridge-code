@@ -22,6 +22,8 @@ export interface DiffPanelHtmlOptions {
   toolName: string;
   command: string | null;
   files: DiffFileView[];
+  /** 只读快照（审批已结束，回看用；F01）。 */
+  readOnly?: boolean;
 }
 
 /** 把文本转义成 HTML 文本节点。 */
@@ -129,6 +131,7 @@ function renderFile(file: DiffFileView, locale: Locale): string {
 export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
   const { nonce, cspSource, locale } = options;
   const files = options.files;
+  const readOnly = options.readOnly === true;
   const rail = files
     .map(
       (file) =>
@@ -202,25 +205,37 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
   </div>
 </main>
 <footer>
-  <textarea id="comment" placeholder="${escapeHtml(t(locale, "approval.commentPlaceholder"))}"></textarea>
+  ${
+    readOnly
+      ? `<div class="muted">${escapeHtml(t(locale, "diff.readOnly"))}</div>`
+      : `<textarea id="comment" placeholder="${escapeHtml(t(locale, "approval.commentPlaceholder"))}"></textarea>`
+  }
   <div class="actions">
-    <button id="cancel">${escapeHtml(t(locale, "dialog.select.cancel"))}</button>
+    ${
+      readOnly
+        ? `<button id="close">${escapeHtml(t(locale, "diff.close"))}</button>`
+        : `<button id="cancel">${escapeHtml(t(locale, "dialog.select.cancel"))}</button>
     <button id="reject">${escapeHtml(t(locale, "approval.reject"))}</button>
     <button id="apply-all">${escapeHtml(t(locale, "approval.applyAll"))}</button>
-    <button id="apply" class="primary">${escapeHtml(t(locale, "approval.apply"))}</button>
+    <button id="apply" class="primary">${escapeHtml(t(locale, "approval.apply"))}</button>`
+    }
   </div>
 </footer>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
+  const readOnly = ${readOnly ? "true" : "false"};
   const comment = document.getElementById("comment");
-  const send = (decision) => vscode.postMessage({ type: "decision", decision, comment: comment.value.trim() });
-  document.getElementById("apply").addEventListener("click", () => send("apply"));
-  document.getElementById("apply-all").addEventListener("click", () => send("apply-all"));
-  document.getElementById("reject").addEventListener("click", () => send("reject"));
-  document.getElementById("cancel").addEventListener("click", () => send("cancel"));
+  const send = (decision) => vscode.postMessage({ type: "decision", decision, comment: comment ? comment.value.trim() : "" });
+  document.getElementById("close")?.addEventListener("click", () => vscode.postMessage({ type: "close" }));
+  if (!readOnly) {
+    document.getElementById("apply").addEventListener("click", () => send("apply"));
+    document.getElementById("apply-all").addEventListener("click", () => send("apply-all"));
+    document.getElementById("reject").addEventListener("click", () => send("reject"));
+    document.getElementById("cancel").addEventListener("click", () => send("cancel"));
+  }
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "close" }); }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send("apply"); }
+    if (!readOnly && event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send("apply"); }
   });
 </script>
 </body>

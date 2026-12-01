@@ -544,6 +544,37 @@ describe("webview App", () => {
     });
   });
 
+  it("写入卡片结束后有「查看 diff ↗」，点击按 toolCallId 请求（F01）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-edit-done",
+        toolCallId: "tc-edit-done",
+        toolName: "edit",
+        args: { path: "src/a.ts" },
+        status: "ok",
+        output: "ok",
+        approval: "applied",
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "tool-edit-running",
+        toolCallId: "tc-edit-running",
+        toolName: "edit",
+        args: { path: "src/b.ts" },
+        status: "running",
+        ts: 2,
+      },
+    ]);
+
+    // 结束的写入卡片有入口（只有一个：运行中的没有）
+    const buttons = screen.getAllByRole("button", { name: /查看 diff/ });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0] as HTMLElement);
+    expect(postMessage).toHaveBeenCalledWith({ kind: "tool/open-diff", toolCallId: "tc-edit-done" });
+  });
+
   it("MCP 工具审批卡显示工具名与参数摘要（F03）", async () => {
     await mountWith(
       readyState({

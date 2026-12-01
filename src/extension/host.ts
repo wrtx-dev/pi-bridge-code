@@ -302,6 +302,9 @@ export class PiBridgeHost implements vscode.Disposable {
       case "set-thinking":
         void this.session?.setThinking(message.level);
         return;
+      case "tool/open-diff":
+        void this.openProposalDiff(message.toolCallId);
+        return;
       case "tool/thumbnail/request":
         void this.sendThumbnail(message.requestId, message.path);
         return;
@@ -795,6 +798,37 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
     /**
+   * 审批结束后回看 diff（F01）：按 toolCallId 读 spool，用只读面板打开。
+   *
+   * 提案在 spool 里只保留 24 小时，过期就给明确提示，而不是打开一个空白面板。
+   */
+  private async openProposalDiff(toolCallId: string): Promise<void> {
+    const locale = this.vm.getState().locale;
+    const detail = await readProposalDetail(this.guardSpoolDir, toolCallId);
+    if (!detail) {
+      this.vm.flash("warn", t(locale, "approval.expired"));
+      return;
+    }
+
+    const files: DiffFileView[] = detail.files.map((file) => {
+      if (file.truncated || file.before === null || file.after === null) {
+        return { path: file.path, hunks: [], truncated: true };
+      }
+      const diff = computeDiff(file.before, file.after);
+      return { path: file.path, hunks: diff.hunks, ...(diff.tooLarge ? { tooLarge: true } : {}) };
+    });
+
+    this.diffPanel.show({
+      id: toolCallId,
+      title: `${t(locale, "approval.title")} · ${detail.toolName}`,
+      toolName: detail.toolName,
+      command: detail.command,
+      files,
+      readOnly: true,
+    });
+  }
+
+  /**
    * 工具卡片的图片缩略图（T28）：按需读盘，失败静默回 null。
    *
    * 只读工作区内、≤ 400KB 的图片；边界与错误处理都在 `core/thumbnails.ts`。
