@@ -7,6 +7,7 @@
  */
 import { open, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 
 export interface SessionSummary {
   file: string;
@@ -27,18 +28,26 @@ export interface SessionSummary {
 const MAX_PARSE_BYTES = 2 * 1024 * 1024;
 
 /**
- * 只读文件头部（最多 MAX_PARSE_BYTES）。
+ * 只读文件头部（最多 MAX_PARSE_BYTES，优先切在换行处）。
  *
  * 不能先 `readFile` 再切片：整文件进内存会让 20MB 会话吃掉 40MB+ 堆，
  * 而 listSessions 会在新建会话/打开历史面板时连续读 20–30 个文件。
+ * 截断点优先回退到最后一个 LF，避免把 UTF-8 多字节字符切成两半（R3-5）。
  */
-async function readHead(file: string, size: number): Promise<string> {
+export async function readHead(file: string, size: number): Promise<string> {
   const length = Math.min(size, MAX_PARSE_BYTES);
   const handle = await open(file, "r");
   try {
     const buffer = Buffer.allocUnsafe(length);
     const { bytesRead } = await handle.read(buffer, 0, length, 0);
-    return buffer.subarray(0, bytesRead).toString("utf8");
+    let end = bytesRead;
+    if (size > MAX_PARSE_BYTES) {
+      const newline = buffer.lastIndexOf(0x0a, bytesRead - 1);
+      if (newline >= 0) end = newline + 1;
+    }
+    const slice = buffer.subarray(0, end);
+    // 截断时用 StringDecoder：不完整的尾部字节会被丢弃，而不是产生 U+FFFD。
+    return size > MAX_PARSE_BYTES ? new StringDecoder("utf8").write(slice) : slice.toString("utf8");
   } finally {
     await handle.close();
   }

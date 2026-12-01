@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { listSessions, parseSessionFile } from "../src/extension/core/session-index";
+import { listSessions, parseSessionFile, readHead } from "../src/extension/core/session-index";
 
 const dirs: string[] = [];
 
@@ -63,6 +63,31 @@ describe("parseSessionFile", () => {
   it("损坏的行被跳过，不影响其他元信息", () => {
     const parsed = parseSessionFile(`{"type":"session","id":"s2","cwd":"/w"}\nnot json\n`);
     expect(parsed.id).toBe("s2");
+  });
+});
+
+describe("readHead", () => {
+  it("超过上限时优先切在换行，不产生替换字符", async () => {
+    const dir = await tempRoot();
+    const file = join(dir, "large.jsonl");
+    const prefix = Buffer.from('{"type":"session","id":"s1","cwd":"/w"}');
+    const max = 2 * 1024 * 1024;
+    // 让 3 字节汉字跨过 2MB 边界，且头部没有换行。
+    const filler = Buffer.alloc(max - prefix.length - 1, 0x61);
+    const crossing = Buffer.from("中");
+    const tail = Buffer.alloc(1024, 0x62);
+    await writeFile(file, Buffer.concat([prefix, filler, crossing, tail]));
+
+    const text = await readHead(file, prefix.length + filler.length + crossing.length + tail.length);
+    expect(text).toContain('"id":"s1"');
+    expect(text).not.toContain("\uFFFD");
+  });
+
+  it("小文件完整读出", async () => {
+    const dir = await tempRoot();
+    const file = join(dir, "small.jsonl");
+    await writeFile(file, "line1\nline2\n");
+    await expect(readHead(file, 12)).resolves.toBe("line1\nline2\n");
   });
 });
 
