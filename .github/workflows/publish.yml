@@ -1,0 +1,61 @@
+name: Publish extension
+
+on:
+  workflow_dispatch:
+    inputs:
+      pre_release:
+        description: "Publish as pre-release (beta)"
+        type: boolean
+        default: true
+      skip_duplicate:
+        description: "Skip silently if this version already exists"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  # OIDC trusted publishing：不存 PAT，由 GitHub 签发短期令牌。
+  id-token: write
+
+concurrency:
+  group: marketplace-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # 发布前仍跑四道门；失败不发布。
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+      - run: npm run package
+      - run: npm run check:package
+
+      - name: Publish pre-release
+        if: ${{ inputs.pre_release }}
+        run: |
+          npx vsce publish --oidc --pre-release --no-dependencies \
+            ${{ inputs.skip_duplicate && '--skip-duplicate' || '' }}
+
+      - name: Publish stable
+        if: ${{ !inputs.pre_release }}
+        run: |
+          npx vsce publish --oidc --no-dependencies \
+            ${{ inputs.skip_duplicate && '--skip-duplicate' || '' }}
+
+      - name: Summary
+        run: |
+          echo "Publisher: $(node -p "require('./package.json').publisher")"
+          echo "Version: $(node -p "require('./package.json').version")"
+          echo "Pre-release: ${{ inputs.pre_release }}"
