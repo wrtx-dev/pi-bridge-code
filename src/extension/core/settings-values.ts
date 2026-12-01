@@ -1,0 +1,89 @@
+/**
+ * C/L2 设置的读取与归一化（从 host.ts 拆出）。
+ *
+ * 只依赖注入的配置读取端口，不碰 vscode；所有宽松输入都收敛成协议里的枚举，
+ * 避免界面拿到配置里的任意字符串。
+ */
+import type { ChatState, Locale } from "../../shared/protocol";
+import type { LaunchConfig } from "./launch-args";
+import type { PromptLimits } from "./prompt-builder";
+
+export interface ConfigReader {
+  get<T>(key: string, fallback: T): T;
+}
+
+export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+export type ThinkingLevelValue = (typeof THINKING_LEVELS)[number];
+
+/** guard 配置快照（C 层）；locale 用于 guard 内部的拒因文案。 */
+export interface GuardSettings {
+  editApproval: "preview" | "auto" | "perTool";
+  bashApproval: "deny-dangerous" | "confirm" | "auto";
+  allowUnsafe: boolean;
+  protectedGlobs: string[];
+  bashDenyPatterns: string[];
+  spoolDir: string;
+  timeoutMs: number;
+  maxBeforeBytes: number;
+  locale: Locale;
+}
+
+/** 立即生效的客户端设置（C 层）。 */
+export function readClientSettings(config: ConfigReader): ChatState["settings"] {
+  const notify = config.get<string>("notifyOnComplete", "unfocused");
+  const layout = config.get<string>("extensionUiLayout", "auto");
+  return {
+    showThinking: config.get<boolean>("showThinking", true),
+    maxToolOutputLines: config.get<number>("maxToolOutputLines", 8),
+    streamingDefault: config.get<string>("streamingDefault", "steer") === "followUp" ? "followUp" : "steer",
+    maxPromptImages: config.get<number>("maxPromptImages", 4),
+    sendKey: config.get<string>("sendKey", "enter") === "mod+enter" ? "mod+enter" : "enter",
+    notifyOnComplete: notify === "always" ? "always" : notify === "never" ? "never" : "unfocused",
+    extensionUiLayout: layout === "inline" ? "inline" : layout === "drawer" ? "drawer" : "auto",
+    drawerHeight: Math.min(80, Math.max(30, config.get<number>("drawerHeight", 45))),
+  };
+}
+
+/** 启动参数（只读，变更需重启 pi）。 */
+export function readLaunchConfig(config: ConfigReader): LaunchConfig & { executablePath: string } {
+  const thinking = config.get<string>("thinkingLevel", "");
+  return {
+    executablePath: config.get<string>("executablePath", ""),
+    provider: config.get<string>("provider", ""),
+    model: config.get<string>("model", ""),
+    thinkingLevel: (THINKING_LEVELS as readonly string[]).includes(thinking)
+      ? (thinking as ThinkingLevelValue)
+      : "",
+    enabledModels: config.get<string[]>("enabledModels", []),
+    agentDir: config.get<string>("agentDir", ""),
+    sessionDir: config.get<string>("sessionDir", ""),
+    sessionPersistence: config.get<boolean>("sessionPersistence", true),
+    extraArgs: config.get<string[]>("extraArgs", []),
+  };
+}
+
+/** guard 配置；spoolDir 由宿主按 globalStorage 注入。 */
+export function readGuardSettings(config: ConfigReader, spoolDir: string, locale: Locale): GuardSettings {
+  const edit = config.get<string>("editApproval", "preview");
+  const bash = config.get<string>("bashApproval", "deny-dangerous");
+  return {
+    editApproval: edit === "auto" || edit === "perTool" ? edit : "preview",
+    bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
+    allowUnsafe: config.get<boolean>("allowUnsafe", false),
+    protectedGlobs: config.get<string[]>("protectedGlobs", []),
+    bashDenyPatterns: config.get<string[]>("bashDenyPatterns", []),
+    spoolDir,
+    timeoutMs: 120_000,
+    maxBeforeBytes: 512 * 1024,
+    locale,
+  };
+}
+
+/** C 层输入限制（每次读取，改配置立即生效）。 */
+export function readPromptLimits(config: ConfigReader): PromptLimits {
+  return {
+    maxSelectionLines: config.get<number>("maxSelectionLines", 400),
+    maxImages: config.get<number>("maxPromptImages", 4),
+    maxImageBytes: 5 * 1024 * 1024,
+  };
+}

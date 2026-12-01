@@ -464,4 +464,4 @@ RangeError: Maximum call stack size exceeded （18ms）
 | R2-12 guard 写入路径 | ✅ | shared/safe-id + proposal-path；穿越/非法字符用例 |
 | R2-13 零散一致性 | ✅（除文件轮转） | import/aria/QueueBar/tooltip 已改；bench 加 type:module；日志改为"只进 OutputChannel，不落盘"（文档收敛，不做文件轮转） |
 
-**P2-5 已处理**：`SessionPool` 与 `ApprovalLedger` 从 `host.ts` 拆出，端口注入；新增假 pi 双会话切换集成测试与真实 git 仓库的审批→撤销集成测试。`host.ts` 仍保留设置/命令/视图编排（`SettingsWriter` 未拆），已更新 roadmap 技术债。日志文件轮转明确不在本版范围。
+**P2-5 已处理**：`SessionPool` 与 `ApprovalLedger` 从 `host.ts` 拆出，端口注入；新增假 pi 双会话切换集成测试与真实 git 仓库的审批→撤销集成测试。`host.ts` 仍保留设置写入/命令/视图编排（`SettingsWriter` 未拆，读取与归一化已到 `settings-values`），已更新 roadmap 技术债。日志文件轮转明确不在本版范围。

@@ -14,10 +14,8 @@ import { resolveLocale, t } from "../shared/i18n";
 import {
   type ComposerPill,
   type Locale,
-  type ChatState,
   type DialogResponse,
   type PromptMode,
-  type ThinkingLevel,
   type WebviewToHost,
 } from "../shared/protocol";
 import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
@@ -30,8 +28,9 @@ import { computeDiff } from "./core/diff";
 import { formatRelativeTime, formatTokens } from "../shared/format";
 import { cleanUntracked, isGitRepo, isTracked, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
-import { buildPiArgs, type LaunchConfig } from "./core/launch-args";
-import { buildPrompt, type PromptLimits } from "./core/prompt-builder";
+import { buildPiArgs } from "./core/launch-args";
+import { buildPrompt } from "./core/prompt-builder";
+import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
@@ -48,8 +47,6 @@ import { SidebarViewProvider } from "./views/sidebar";
 import { StatusBar } from "./views/status-bar";
 
 const INSTALL_COMMAND = "npm i -g @earendil-works/pi-coding-agent";
-
-const THINKING_LEVELS: readonly ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 interface SessionEntry extends SessionPoolEntry {
   session: PiSession;
@@ -826,31 +823,8 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 读 guard 配置（C 层）：审批策略、保护路径、危险命令、spool/超时。 */
-  private readGuardConfig(): {
-    editApproval: "preview" | "auto" | "perTool";
-    bashApproval: "deny-dangerous" | "confirm" | "auto";
-    allowUnsafe: boolean;
-    protectedGlobs: string[];
-    bashDenyPatterns: string[];
-    spoolDir: string;
-    timeoutMs: number;
-    maxBeforeBytes: number;
-    locale: Locale;
-  } {
-    const config = vscode.workspace.getConfiguration("piBridge");
-    const edit = config.get<string>("editApproval", "preview");
-    const bash = config.get<string>("bashApproval", "deny-dangerous");
-    return {
-      editApproval: edit === "auto" || edit === "perTool" ? edit : "preview",
-      bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
-      allowUnsafe: config.get<boolean>("allowUnsafe", false),
-      protectedGlobs: config.get<string[]>("protectedGlobs", []),
-      bashDenyPatterns: config.get<string[]>("bashDenyPatterns", []),
-      spoolDir: this.guardSpoolDir,
-      timeoutMs: 120_000,
-      maxBeforeBytes: 512 * 1024,
-      locale: this.currentLocale(),
-    };
+  private readGuardConfig(): ReturnType<typeof readGuardSettings> {
+    return readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale());
   }
 
   /** 原子写 guard 配置；写失败只记日志（guard 会退回环境变量里的快照）。 */
@@ -865,13 +839,8 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** C 层设置里的输入限制（每次读取，改配置立即生效）。 */
-  private promptLimits(): PromptLimits {
-    const config = vscode.workspace.getConfiguration("piBridge");
-    return {
-      maxSelectionLines: config.get<number>("maxSelectionLines", 400),
-      maxImages: config.get<number>("maxPromptImages", 4),
-      maxImageBytes: 5 * 1024 * 1024,
-    };
+  private promptLimits(): ReturnType<typeof readPromptLimits> {
+    return readPromptLimits(this.configReader());
   }
 
   /** 启动：没有活跃会话时创建；已有活跃会话则不打断（detect/重载走这里）。 */
@@ -1084,45 +1053,13 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 读取 C 层客户端设置（立即生效，不重启 pi）。 */
-  private readClientSettings(): ChatState["settings"] {
-    const config = vscode.workspace.getConfiguration("piBridge");
-    return {
-      showThinking: config.get<boolean>("showThinking", true),
-      maxToolOutputLines: config.get<number>("maxToolOutputLines", 8),
-      streamingDefault: config.get<string>("streamingDefault", "steer") === "followUp" ? "followUp" : "steer",
-      maxPromptImages: config.get<number>("maxPromptImages", 4),
-      sendKey: config.get<string>("sendKey", "enter") === "mod+enter" ? "mod+enter" : "enter",
-      notifyOnComplete:
-        config.get<string>("notifyOnComplete", "unfocused") === "always"
-          ? "always"
-          : config.get<string>("notifyOnComplete", "unfocused") === "never"
-            ? "never"
-            : "unfocused",
-      extensionUiLayout:
-        config.get<string>("extensionUiLayout", "auto") === "inline"
-          ? "inline"
-          : config.get<string>("extensionUiLayout", "auto") === "drawer"
-            ? "drawer"
-            : "auto",
-      drawerHeight: Math.min(80, Math.max(30, config.get<number>("drawerHeight", 45))),
-    };
+  private readClientSettings(): ReturnType<typeof readClientSettings> {
+    return readClientSettings(this.configReader());
   }
 
   /** 读取并归一化扩展配置。 */
-  private readConfig(): LaunchConfig & { executablePath: string } {
-    const config = vscode.workspace.getConfiguration("piBridge");
-    const thinking = config.get<string>("thinkingLevel", "");
-    return {
-      executablePath: config.get<string>("executablePath", ""),
-      provider: config.get<string>("provider", ""),
-      model: config.get<string>("model", ""),
-      thinkingLevel: (THINKING_LEVELS as readonly string[]).includes(thinking) ? (thinking as ThinkingLevel) : "",
-      enabledModels: config.get<string[]>("enabledModels", []),
-      agentDir: config.get<string>("agentDir", ""),
-      sessionDir: config.get<string>("sessionDir", ""),
-      sessionPersistence: config.get<boolean>("sessionPersistence", true),
-      extraArgs: config.get<string[]>("extraArgs", []),
-    };
+  private readConfig(): ReturnType<typeof readLaunchConfig> {
+    return readLaunchConfig(this.configReader());
   }
 
   /** 扩展 `notify` 的宿主落点：VS Code 通知（流内消息由 DialogBridge 追加）。 */

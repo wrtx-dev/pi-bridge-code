@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import {
+  readClientSettings,
+  readGuardSettings,
+  readLaunchConfig,
+  readPromptLimits,
+  type ConfigReader,
+} from "../src/extension/core/settings-values";
+
+/** 简单配置表；未设置的 key 返回 fallback。 */
+function config(values: Record<string, unknown> = {}): ConfigReader {
+  return {
+    get<T>(key: string, fallback: T): T {
+      return (key in values ? values[key] : fallback) as T;
+    },
+  };
+}
+
+describe("settings-values", () => {
+  it("客户端设置收敛到协议枚举并夹紧抽屉高度", () => {
+    expect(readClientSettings(config())).toMatchObject({
+      streamingDefault: "steer",
+      sendKey: "enter",
+      notifyOnComplete: "unfocused",
+      extensionUiLayout: "auto",
+      drawerHeight: 45,
+    });
+    expect(
+      readClientSettings(
+        config({
+          streamingDefault: "followUp",
+          sendKey: "mod+enter",
+          notifyOnComplete: "always",
+          extensionUiLayout: "drawer",
+          drawerHeight: 200,
+        }),
+      ),
+    ).toMatchObject({
+      streamingDefault: "followUp",
+      sendKey: "mod+enter",
+      notifyOnComplete: "always",
+      extensionUiLayout: "drawer",
+      drawerHeight: 80,
+    });
+    expect(
+      readClientSettings(
+        config({ streamingDefault: "bogus", notifyOnComplete: "bogus", extensionUiLayout: "bogus", drawerHeight: 1 }),
+      ),
+    ).toMatchObject({
+      streamingDefault: "steer",
+      notifyOnComplete: "unfocused",
+      extensionUiLayout: "auto",
+      drawerHeight: 30,
+    });
+  });
+
+  it("启动配置只接受合法 thinking 等级", () => {
+    expect(readLaunchConfig(config()).thinkingLevel).toBe("");
+    expect(readLaunchConfig(config({ thinkingLevel: "high" })).thinkingLevel).toBe("high");
+    expect(readLaunchConfig(config({ thinkingLevel: "max" })).thinkingLevel).toBe("max");
+    expect(readLaunchConfig(config({ thinkingLevel: "bogus" })).thinkingLevel).toBe("");
+  });
+
+  it("guard 配置收敛枚举并带 spool/locale", () => {
+    expect(readGuardSettings(config(), "/spool", "zh-CN")).toMatchObject({
+      editApproval: "preview",
+      bashApproval: "deny-dangerous",
+      spoolDir: "/spool",
+      locale: "zh-CN",
+    });
+    expect(
+      readGuardSettings(config({ editApproval: "auto", bashApproval: "bogus" }), "/s", "en"),
+    ).toMatchObject({ editApproval: "auto", bashApproval: "deny-dangerous", locale: "en" });
+  });
+
+  it("输入限制有默认值", () => {
+    expect(readPromptLimits(config())).toEqual({
+      maxSelectionLines: 400,
+      maxImages: 4,
+      maxImageBytes: 5 * 1024 * 1024,
+    });
+  });
+});
