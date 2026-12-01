@@ -31,6 +31,7 @@ export const MESSAGES = {
     en: "Type below and press Enter. The transcript is the only scrolling surface.",
     "zh-CN": "在下面输入并回车。消息流是这里唯一的滚动区域。",
   },
+  "transcript.aria": { en: "Conversation transcript", "zh-CN": "对话消息流" },
   "transcript.jumpToBottom": { en: "New messages ↓", "zh-CN": "有新消息 ↓" },
 
   "composer.placeholder": { en: "Message pi…", "zh-CN": "给 pi 发消息…" },
