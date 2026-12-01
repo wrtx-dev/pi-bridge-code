@@ -1,5 +1,13 @@
 # Changelog
 
+## 未发布
+
+### 工程
+
+- 修复自动 CI 长期红：bench 时间阈值改为 `max(3x, 5ms)`（微基准不再受共享 runner 噪声影响）；
+  Windows 测试的路径断言改用 `relative`/`resolve`、临时 git 仓库显式关闭 `core.autocrlf`
+- CI 失败时把失败用例写成 annotation，不必登录也能定位
+
 ## 0.0.4 — 2026-12-01
 
 以 **pre-release** 发布（紧急修复发布链问题；同一版本号不会再作为稳定版发布，下一个稳定版是 0.0.5）。
