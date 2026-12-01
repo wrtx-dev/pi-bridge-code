@@ -38,6 +38,15 @@
 | T09 | 文字可选性没有规则：正文/代码/输出应可选中复制，按钮/标签/计数等 chrome 不应被选中 | UI 细节 | `ui-and-state.md §6.2` 列出的两块各自成立；`base.css` 保证正文在宿主默认样式下仍可选 | `ui-and-state.md §6.2` 新增规则表；`base.css` 显式 `user-select: text`；`app.module.css` 末尾「选择与指针」段列可复制内容与 chrome 两组；四个编辑器面板按钮同步 `user-select: none` | ✅ |
 | T10 | 鼠标指针样式不统一：可点元素 pointer、禁用 not-allowed、可复制文本 text、抽屉手柄 ns-resize | UI 细节 | 逐个查标题栏动作、发送/停止、补全项、工具卡展开、抽屉手柄、状态行按钮 | `base.css` 统一 `button: pointer`、`:disabled → not-allowed`；模块内补 `.mdLink/.dialogOption/.drawerOption/summary/.toast/.completionItem/.select`；`.iconButton:disabled`、`.button:disabled`、`.select:disabled` 从 `default` 改 `not-allowed` | ✅ |
 
+
+## 1.2 批次三：会话切换提示、提交即推送、CI 触发范围
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T11 | 切换会话后「已切换会话」永久留在消息流（toast 8s 消失但流内行不回收） | bug（回归） | 切换会话后消息流不多出任何行，只出现一条 8s 后自动消失的 toast；`transient` 通知不进 transcript 有用例 | `protocol.ts Notice.transient` + `SessionViewModel.addNotice(..., {transient})` + `Transcript` 过滤；`host.ts` 切换会话那条改 transient；用例：`webview.test.tsx`「transient 通知只弹 toast」、`view-model.test.ts`「一次性通知」 | ✅ |
+| T12 | 提交即推送：`AGENTS.md` 增加 R12，`git-workflow.md §4` 补执行细则 | 契约（R6 扩展） | 两份文件表述一致；红线表述含"commit 后立即 push 对应分支"与例外（冲突/无权限时明确说明） | `AGENTS.md §2 R12` + `docs/git-workflow.md §4.1`（含 tag 单推、rebase 后再推、不强推主干） | ✅ |
+| T13 | CI 触发范围收敛：自动 CI 只跑 `main` 与 `release/**` | CI | `ci.yml` 的 `push` / `pull_request` 只含这两类分支；`develop` 本地四道门不变；保留 `workflow_dispatch` | `.github/workflows/ci.yml`：`push/pull_request` → `[main, "release/**"]`，加 `workflow_dispatch`；`AGENTS.md §7` 写明触发范围 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -79,3 +88,5 @@
 | 2026-12-01 | T07 完成：`v0.0.1` tag 与 `release/v0.0.1` 均指向 `df1f9ce`；本地完成，待推 origin。剩下只有人工项 M01–M03 |
 | 2026-12-01 | 上架后反馈批次：登记 T08（扩展请求累积噪声）、T09（文字可选性）、T10（指针样式） |
 | 2026-12-01 | T08–T10 完成；四道门绿（268 passed / 7 skipped，webview gzip 70.0KB）；视觉确认仍需人工看一次真机 |
+| 2026-12-01 | 登记批次三：T11（切换会话提示不消失）、T12（提交即推送红线）、T13（CI 只跑 main/release） |
+| 2026-12-01 | T11–T13 完成；四道门绿（270 passed），并首次按 R12 推送到 origin |

@@ -56,6 +56,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | R9 | **性能与资源不得超预算**：启动、CPU、内存、RPC 频率、体积、磁盘都有硬指标，超标按 bug 处理 | `docs/performance.md` |
 | R10 | **图标合规**：图标必须满足 VS Code 平台规范（活动栏 icon 为 24×24 纯单色 mask、市场 icon 为 ≥128 PNG 且有安全区），不得依赖颜色语义 | `assets/README.md §3` |
 | R11 | **进度只认 TODO 板**：开发项先登记到 `docs/todo.md` 再动手；一项做完立刻改状态、填证据（命令 / 文件 / 提交）；批次收尾回写 roadmap。没登记的活不算计划内工作 | `docs/todo.md §0` |
+| R12 | **提交即推送**：每个 commit 完成后立即 `git push` 到 origin 对应分支（`develop`、`main`、`release/*`），不留本地堆积；推送失败（冲突/无权限）必须当次说明原因，不得默默攒着 | `docs/git-workflow.md §4.1` |
 
 ---
 
@@ -186,6 +187,10 @@ sh scripts/render-icons.sh             # 从 assets/icon.svg 派生 PNG
 ```
 
 CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合并。
+
+**CI 触发范围**：GitHub Actions 只跑 `main` 与 `release/**`（push 与 PR 都限定在这两类分支）；
+`develop` / `feature/*` 靠本地四道门把关，不占额度（`.github/workflows/ci.yml`）。
+`nightly.yml` 只跑 `smoke:vscode`，`publish.yml` 手动触发。
 
 ---
 
