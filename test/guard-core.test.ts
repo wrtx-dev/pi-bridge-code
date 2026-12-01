@@ -8,6 +8,7 @@ import {
   matchDangerousCommand,
   matchGlob,
   matchProtected,
+  argsPreview,
   parseGuardConfig,
   resolveInsideCwd,
   DEFAULT_BASH_DENY_PATTERNS,
@@ -25,6 +26,7 @@ function makeConfig(overrides: Partial<GuardConfig> = {}): GuardConfig {
   return {
     editApproval: "preview",
     bashApproval: "deny-dangerous",
+    otherApproval: "off",
     allowUnsafe: false,
     protectedGlobs: [...DEFAULT_PROTECTED_GLOBS],
     bashDenyPatterns: [...DEFAULT_BASH_DENY_PATTERNS],
@@ -449,5 +451,60 @@ describe("handleToolCall", () => {
       handleToolCall({ toolName: "read", toolCallId: "tc-1", input: { path: "src/a.ts" } }, makeConfig(), harness.host, new Set()),
     ).resolves.toBeUndefined();
     expect(harness.asks).toHaveLength(0);
+  });
+});
+
+describe("MCP / 未知工具进审批链（F03）", () => {
+  const mcpEvent: ToolCallEvent = {
+    toolName: "mcp__github__create_issue",
+    toolCallId: "tc-mcp",
+    input: { owner: "wrtx-dev", repo: "pi-bridge-code", title: "bug" },
+  };
+
+  it("默认 off：不拦也不询问", async () => {
+    const harness = makeHarness();
+    await expect(handleToolCall(mcpEvent, makeConfig(), harness.host, new Set())).resolves.toBeUndefined();
+    expect(harness.asks).toHaveLength(0);
+    expect(harness.proposals).toHaveLength(0);
+  });
+
+  it("confirm：弹审批（Apply / Reject），提案带参数摘要", async () => {
+    const harness = makeHarness({ answer: "Apply" });
+    await expect(
+      handleToolCall(mcpEvent, makeConfig({ otherApproval: "confirm" }), harness.host, new Set()),
+    ).resolves.toBeUndefined();
+
+    expect(harness.asks[0]?.options).toEqual(["Apply", "Reject"]);
+    const proposal = JSON.parse(harness.proposals[0]?.contents ?? "{}");
+    expect(proposal.files).toEqual([]);
+    expect(proposal.toolName).toBe("mcp__github__create_issue");
+    expect(proposal.argsPreview).toContain("owner");
+    expect(proposal.argsPreview.length).toBeLessThanOrEqual(401);
+  });
+
+  it("拒绝时把工具名写进理由；取消也同样带工具名", async () => {
+    const reject = makeHarness({ answer: "Reject" });
+    await expect(
+      handleToolCall(mcpEvent, makeConfig({ otherApproval: "confirm" }), reject.host, new Set()),
+    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("mcp__github__create_issue") });
+
+    const cancel = makeHarness({ answer: undefined });
+    await expect(
+      handleToolCall(mcpEvent, makeConfig({ otherApproval: "confirm" }), cancel.host, new Set()),
+    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("mcp__github__create_issue") });
+  });
+
+  it("allowUnsafe 仍然优先：confirm 也不询问", async () => {
+    const harness = makeHarness();
+    await expect(
+      handleToolCall(mcpEvent, makeConfig({ otherApproval: "confirm", allowUnsafe: true }), harness.host, new Set()),
+    ).resolves.toBeUndefined();
+    expect(harness.asks).toHaveLength(0);
+  });
+
+  it("参数摘要超长会截断", () => {
+    const long = { data: "x".repeat(1000) };
+    expect(argsPreview(long).length).toBe(401);
+    expect(argsPreview(long).endsWith("…")).toBe(true);
   });
 });

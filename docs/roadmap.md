@@ -205,7 +205,7 @@
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销；`smoke:vscode` 进 `publish.yml`；Windows job 与 bench 的长期红已修，`main` CI 全绿） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（0.0.1 stable、0.0.2 pre-release、0.0.4 pre-release 已发布（0.0.3 未发布即撤回）；tag 与 release 分支齐备；hotfix 演练未做） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（0.0.1 stable、0.0.2 pre-release、0.0.4 pre-release、0.0.5 stable 已发布（0.0.3 未发布即撤回）；tag 与 release 分支齐备；hotfix 演练未做） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 

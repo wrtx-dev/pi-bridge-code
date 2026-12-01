@@ -544,6 +544,61 @@ describe("webview App", () => {
     });
   });
 
+  it("写入卡片结束后有「查看 diff ↗」，点击按 toolCallId 请求（F01）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-edit-done",
+        toolCallId: "tc-edit-done",
+        toolName: "edit",
+        args: { path: "src/a.ts" },
+        status: "ok",
+        output: "ok",
+        approval: "applied",
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "tool-edit-running",
+        toolCallId: "tc-edit-running",
+        toolName: "edit",
+        args: { path: "src/b.ts" },
+        status: "running",
+        ts: 2,
+      },
+    ]);
+
+    // 结束的写入卡片有入口（只有一个：运行中的没有）
+    const buttons = screen.getAllByRole("button", { name: /查看 diff/ });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0] as HTMLElement);
+    expect(postMessage).toHaveBeenCalledWith({ kind: "tool/open-diff", toolCallId: "tc-edit-done" });
+  });
+
+  it("MCP 工具审批卡显示工具名与参数摘要（F03）", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-mcp",
+            method: "select",
+            title: "pi-bridge:proposal:tc-mcp",
+            options: ["Apply", "Reject"],
+            proposal: {
+              toolName: "mcp__github__create_issue",
+              command: null,
+              files: [],
+              argsPreview: '{"owner":"wrtx-dev","title":"bug"}',
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText(/mcp__github__create_issue/)).toBeTruthy();
+    expect(screen.getByText(/wrtx-dev/)).toBeTruthy();
+  });
+
   it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
     await mountWith(
       readyState({
@@ -927,6 +982,27 @@ describe("webview App", () => {
     expect(hint.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("队列条列出所有排队消息（steering 在前，followUp 在后）", async () => {
+    await mountWith(
+      readyState({
+        queue: {
+          steering: ["先跑单测", "再看 lint"],
+          followUp: ["最后更新文档", "提交并推送"],
+        },
+      }),
+    );
+
+    // 四条消息都要在，不能只显示首条
+    for (const text of ["先跑单测", "再看 lint", "最后更新文档", "提交并推送"]) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
+    // 头部是分组计数
+    expect(screen.getByText("插话 2 · 后续 2")).toBeTruthy();
+    // 每行都带自己的标签
+    expect(screen.getAllByText("插话")).toHaveLength(2);
+    expect(screen.getAllByText("后续")).toHaveLength(2);
+  });
+
   it("用户消息显示图片数量，队列条可一键清空", async () => {
     await mountWith(
       readyState({ queue: { steering: ["换个方向"], followUp: [] } }),
@@ -934,7 +1010,9 @@ describe("webview App", () => {
     );
 
     expect(screen.getByText("🖼 2 张图片")).toBeTruthy();
-    expect(screen.getByText(/插话/)).toBeTruthy();
+    // 头部是分组计数，行内是标签：两处都出现"插话"，用精确文本各取一处。
+    expect(screen.getByText("插话 1")).toBeTruthy();
+    expect(screen.getByText("换个方向")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "清空" }));
     expect(postMessage).toHaveBeenCalledWith({ kind: "queue/clear" });
   });

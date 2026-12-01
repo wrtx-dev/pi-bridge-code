@@ -74,5 +74,8 @@
   "config.queueModifier.alt": "Alt+Enter（Enter 发送时推荐）",
   "config.queueModifier.mod": "⌘/Ctrl+Enter",
   "command.addToPiBridge.title": "添加到 Pi Bridge",
-  "command.fixWithPiBridge.title": "用 Pi Bridge 修复"
+  "command.fixWithPiBridge.title": "用 Pi Bridge 修复",
+  "config.otherApproval.description": "MCP 与未知工具是否需要审批。`off` 保持现在的直接放行；`confirm` 生成提案（无文件 diff）并等待 Apply。配合 `piBridge.autoApproveOther` 可自动批复。",
+  "config.otherApproval.off": "off — 不询问，直接放行（默认）",
+  "config.otherApproval.confirm": "confirm — 运行 MCP / 未知工具前先询问"
 }

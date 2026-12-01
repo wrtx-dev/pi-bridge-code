@@ -209,6 +209,55 @@
 | --- | --- | --- | --- | --- | --- |
 | T37 | 自动 CI 在 main/release 上长期失败：linux `bench` 时间门、windows `npm test` 路径断言 | CI（发布阻断） | ① bench 时间阈值改为 `max(3x, 5ms)`，微基准不再受共享 runner 噪声影响；② 平台相关的路径断言改用 `join`/`resolve`（guard-core / proposal-path / thumbnails）；③ push 到 main 后两个 job 全绿 | bench 时间阈值改为 `max(3x, 5ms)`；`guard-core` 的 CWD 与期望值统一用 `resolve`、harness 用 `relative` 取相对路径；`thumbnails` 期望值改 `resolve`；`approval-ledger.integration` 显式 `core.autocrlf false`；`ci.yml` 增加「失败用例打 annotation」步骤。CI main `19b8058` **两个 job 全绿** | ✅ |
 
+
+## 1.26 批次二十七：F03 落地（MCP / 未知工具进审批链）
+
+| ID | 子任务 | 验收标准 |
+| --- | --- | --- |
+| T38.1 | 新 C 层设置 `piBridge.otherApproval`（`off` / `confirm`，默认 `off`）+ 设置面板 + nls + README | 默认 `off` 时行为与现在完全一致（MCP 工具不弹任何东西） | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
+| T38.2 | guard：`otherApproval=confirm` 时对 `mcp__*` 与未知工具生成提案（无文件 diff）+ 审批 | ① 出现审批卡（工具名 + 参数摘要），选项 Apply / Reject；② Reject 时模型收到含工具名的拒绝原因；③ `allowUnsafe` 仍优先 | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
+| T38.3 | 提案带 `argsPreview`（截断的 JSON），审批卡展示；`autoApproveOther` 生效 | ① 卡片能看到参数摘要（≤ 400 字符）；② 打开自动批复后这类提案直接应用、卡片显示「自动应用」；③ 带命中规则的危险命令仍不进自动批复 | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
+| T38.4 | 测试与文档 | `guard-core`：off 不问 / confirm 问 / reject 理由 / argsPreview；`settings-values` 与 `schema`；`webview` 卡片渲染；`rpc-adapter §4.6`、`settings-mapping`、`ui-and-state §4.5` | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
+
+
+## 1.27 批次二十八：F01 落地（审批后回看 diff）
+
+| ID | 子任务 | 验收标准 |
+| --- | --- | --- |
+| T39.1 | 工具卡片：`edit`/`write` 卡片在结束（`ok`/`error`）后显示「查看 diff ↗」 | 已应用 / 自动应用 / 已拒绝 / 无审批结果的写入卡片都能看到入口；运行中不显示 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
+| T39.2 | 新消息 `tool/open-diff`（webview → 宿主）：按 `toolCallId` 读 spool，不依赖待决 dialog | 点击后编辑器区打开**同一份提案**的 diff（文件 rail + hunk）；不改变待决审批路径 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
+| T39.3 | `DiffPanel` 只读模式：隐藏动作行、行内评论、快捷键应用；Esc 关闭 | 只读时看不到 Apply/Reject/Apply all，也不能提交评论 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
+| T39.4 | 提案过期与测试 | ① spool 里没有该 `toolCallId` 时提示「提案已过期（24 小时后清理）」而不是报错；② 用例覆盖 html 只读渲染 + webview 入口；③ 文档（ui-and-state §4.4/§4.5）同步 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
+
+
+## 1.28 批次二十九：两个交互 bug（0.0.4 反馈）
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T40.1 | 自动批复快捷开关点了没反应 | ① 宿主白名单放行 `auto-approve/set`；② 新增 `test/webview-messages.test.ts`：用映射类型强制"每个 WebviewToHost 种类都要有样例并能被解析"，新增消息忘了放行会**编译失败**；③ 顺带补上被丢掉的 `tool/thumbnail/request` 与 `tool/open-diff` | — | ⬜ | `views/sidebar.ts` 白名单补 `auto-approve/set` / `tool/thumbnail/request` / `tool/open-diff`；`parseWebviewMessage` 导出；新增 `test/webview-messages.test.ts`（映射类型强制样例齐全 + 非法形状拒绝），2 条用例；`host.integration` 增加端到端断言（发 `auto-approve/set` → 配置写入 → 状态回包） | ✅ |
+| T40.2 | 重试条的「停止重试」被挤成竖排 | ① 按钮独立类名 `.retryStop`：`flex: 0 0 auto` + `nowrap`；② 重试条本身 `flex-wrap: wrap`，窄宽时整块换行而不是压扁按钮 | — | ⬜ | `RetryBar` 改用 `.retryStop`（`flex:0 0 auto` + `nowrap`），`.retryBar` 改 `flex-wrap: wrap`；窄宽时整条换行，按钮不再竖排 | ✅ |
+
+
+## 1.29 批次三十：队列条列出全部消息
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T41 | 队列条只显示"首条摘要 + 计数"，看不到后面排了什么 | ① 每条排队消息单独一行，steering 在前、followUp 在后，各带标签；② 头部是分组计数 + 清空；③ 超过 5 行在列表内滚动；④ 空队列不渲染 | — | ⬜ | `QueueBar` 改为「头部计数 + 逐条列表」：`queueBar` 增加 `queueHead`/`queueList`，列表 `max-height:96px` 内部滚动；每行 `queueTag` + 原文（`title` 悬停看全文）。用例：`webview` 1 条（4 条消息全部渲染 + 分组计数 + 每行标签） | ✅ |
+
+
+## 1.30 批次三十一：重试条消失时机
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T42 | 重试条在重试成功后会延迟消失（只等 `auto_retry_end`，上游事件顺序不一致时就挂着） | ① 重试的开始与结束都收敛到 `SessionViewModel.applyEvent`；② `agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 任一到达即清；③ 失败时仍保留 `finalError` 通知 | — | ⬜ | `SessionViewModel.applyEvent`：`auto_retry_start` 写入 `retry`，`agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 清空；`session.ts` 删掉重复的 `setRetry` 调用（只留 `finalError` 通知）。用例：`view-model` 4 条（成功/开始跑/本轮结束或新消息/失败） | ✅ |
+
+
+## 1.31 批次三十二：0.0.5 发布
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T43 | 0.0.5 stable 收口：发布前多轮回归、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.5` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 冒烟 / 打包）；② main 上 tag 与 release 分支同一提交；③ 市场发布走 `publish.yml`（`pre_release=false`） | — | ⬜ | 两轮回归全绿：typecheck / lint / test（355 passed）/ build（gzip 75.3KB）/ bench / bench:render（137.4ms、3.57ms）/ 真实 pi 6/6 / package（0.0.5，15 文件 218KB）/ check:package（15 ≤ 40）/ smoke:vscode（14 条命令、activate 55ms）；版本 0.0.5，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.5` tag 与 `release/v0.0.5` 同提交；市场发布走 `publish.yml`（pre_release=false） | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -237,8 +286,8 @@
 
 | ID | 专项 | 现状 / 缺口 | 范围与验收 | 前置条件 |
 | --- | --- | --- | --- | --- |
-| F01 | 工具卡片「查看 diff ↗」+ 按 `toolCallId` 重开 `DiffPanel` | 现在只有审批**待决**时能打开 diff：入口是 `dialog/open-diff`，靠队列里那条 dialog 的 id 路由；审批结束（`respond` 之后）dialog 出队，`edit`/`write` 卡片上就再没有回头看改动的入口，只能去 git 或编辑器翻 | **验收**：① 已应用/自动应用/已拒绝的 `edit`/`write` 卡片显示「查看 diff ↗」；② 点击后在编辑器区打开同一份提案的 diff（文件 rail + hunk 折叠），`readOnly` 模式不出现 Apply/Reject；③ 提案已被清理（spool 24h）或本来就是 auto 无提案时，入口显示为「提案已过期」的禁用态而不是报错；④ 不改变待决审批的现有路径（回归 `approval-ui-loop.test.tsx`） | ① webview → 宿主新消息 `{kind:"tool/open-diff", toolCallId}`（`shared/protocol.ts`）；② 宿主按 `toolCallId` 读 spool（`readProposalDetail`）拼 `DiffPanel` 数据，不依赖 dialog 队列；③ `DiffPanel` 增加 `readOnly` 模式（只读时隐藏动作行与行内评论，Esc 关闭）；④ `ApprovalLedger` 记录 toolCallId → 文件清单，供提案过期后降级成"仅文件列表 + 为什么看不到 diff" |
-| F03 | MCP / 未知工具纳入审批链路 | guard 目前只拦 `edit`/`write`/`bash`，MCP 与其它工具不产生提案，因此 `autoApprove.other` 暂时没有作用对象 | **验收**：① `mcp__*` 与未知工具按 `otherApproval`（默认 `off` = 保持现在的直接放行）决定是否生成提案；② 开启后卡片与审批卡显示工具名 + 参数摘要（不含全文）；③ 默认值不改变现有行为（回归 `guard-core.test.ts`） | 需要先决定默认姿态（`off` 以免现有用户被打断），再补 guard 的提案分支与 i18n |
+| ~~F01~~ ✅ | 工具卡片「查看 diff ↗」+ 按 `toolCallId` 重开 `DiffPanel`（已落地，见 T39.1–T39.4） | 现在只有审批**待决**时能打开 diff：入口是 `dialog/open-diff`，靠队列里那条 dialog 的 id 路由；审批结束（`respond` 之后）dialog 出队，`edit`/`write` 卡片上就再没有回头看改动的入口，只能去 git 或编辑器翻 | **验收**：① 已应用/自动应用/已拒绝的 `edit`/`write` 卡片显示「查看 diff ↗」；② 点击后在编辑器区打开同一份提案的 diff（文件 rail + hunk 折叠），`readOnly` 模式不出现 Apply/Reject；③ 提案已被清理（spool 24h）或本来就是 auto 无提案时，入口显示为「提案已过期」的禁用态而不是报错；④ 不改变待决审批的现有路径（回归 `approval-ui-loop.test.tsx`） | ① webview → 宿主新消息 `{kind:"tool/open-diff", toolCallId}`（`shared/protocol.ts`）；② 宿主按 `toolCallId` 读 spool（`readProposalDetail`）拼 `DiffPanel` 数据，不依赖 dialog 队列；③ `DiffPanel` 增加 `readOnly` 模式（只读时隐藏动作行与行内评论，Esc 关闭）；④ `ApprovalLedger` 记录 toolCallId → 文件清单，供提案过期后降级成"仅文件列表 + 为什么看不到 diff" |
+| ~~F03~~ ✅ | MCP / 未知工具纳入审批链路（已落地，见 T38.1–T38.4） | guard 目前只拦 `edit`/`write`/`bash`，MCP 与其它工具不产生提案，因此 `autoApprove.other` 暂时没有作用对象 | **验收**：① `mcp__*` 与未知工具按 `otherApproval`（默认 `off` = 保持现在的直接放行）决定是否生成提案；② 开启后卡片与审批卡显示工具名 + 参数摘要（不含全文）；③ 默认值不改变现有行为（回归 `guard-core.test.ts`） | 需要先决定默认姿态（`off` 以免现有用户被打断），再补 guard 的提案分支与 i18n |
 | F02 | 工具输出"打开完整输出"（可选，看 F01 后再定） | 单条工具输出 > 200KB 直接截断，全文丢弃（`performance.md §3` 已按"不做"收敛） | 若做：全文落 `<globalStorage>/outputs/<toolCallId>.txt`，卡片显示「已截断 · 打开完整输出」，提供清理策略（随会话删除） | 需要先确认用户是否真的需要（当前无反馈），并接受临时文件的生命周期与隐私成本 |
 
 ---
@@ -318,3 +367,14 @@
 | 2026-12-01 | 登记 T37：CI 在 main/release 上的 bench 与 windows 测试长期红 |
 | 2026-12-01 | T37 完成：bench 时间地板 + Windows 路径/换行断言；CI main 全绿；0.0.4 pre-release 已上架 |
 | 2026-12-01 | 登记 M04（远端实机验收）；M03 收敛为「干净环境安装验证」 |
+| 2026-12-01 | F03 拆成 T38.1–T38.4（MCP/未知工具进审批链） |
+| 2026-12-01 | T38.1–T38.4 完成：otherApproval 设置 + 审批分支 + 参数摘要 + 自动批复打通；全部用例绿 |
+| 2026-12-01 | F01 拆成 T39.1–T39.4（审批后回看 diff） |
+| 2026-12-01 | T39.1–T39.4 完成：卡片入口 + tool/open-diff + 只读面板 + 过期提示 |
+| 2026-12-01 | 0.0.4 反馈：自动批复开关失效（消息被白名单丢弃）、重试条按钮竖排；登记 T40.1/T40.2 |
+| 2026-12-01 | T40.1/T40.2 完成：白名单补齐 + 消息守卫用例；重试条按钮独立样式 |
+| 2026-12-01 | T41 完成：队列条逐条列出全部排队消息 |
+| 2026-12-01 | T42 完成：重试条消失时机收敛到 VM |
+| 2026-12-01 | 收口前审查又发现：新建文件 diff 被误判成「已截断」，抽成 `diffFileFromProposal` 并补用例 |
+| 2026-12-01 | 登记 T43：0.0.5 stable 收口 |
+| 2026-12-01 | T43 完成：两轮回归全绿，0.0.5 合入 main 并打 tag |

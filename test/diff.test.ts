@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeDiff, splitLines } from "../src/extension/core/diff";
+import { computeDiff, diffFileFromProposal, splitLines } from "../src/extension/core/diff";
 
 describe("splitLines", () => {
   it("空文本零行，末尾换行不产生多余空行", () => {
@@ -47,5 +47,40 @@ describe("computeDiff", () => {
   it("大文件返回 tooLarge 而不是做 DP", () => {
     const before = Array.from({ length: 5000 }, () => "x").join("\n");
     expect(computeDiff(before, `${before}\ny`)).toEqual({ hunks: [], tooLarge: true });
+  });
+});
+
+describe("提案文件 → diff（新建文件不能退化成「已截断」）", () => {
+  it("新建文件按 before='' 计算，能看到新增行", () => {
+    const file = diffFileFromProposal({
+      path: "src/new.ts",
+      existed: false,
+      before: null,
+      after: "export const a = 1;\nexport const b = 2;\n",
+    });
+    expect(file.truncated).toBeUndefined();
+    const added = file.hunks.flatMap((hunk) => hunk.lines).filter((line) => line.kind === "add");
+    expect(added.map((line) => line.text.trim())).toEqual(["export const a = 1;", "export const b = 2;"]);
+  });
+
+  it("真的读不到 after 或标记 truncated 时仍然退化为截断", () => {
+    expect(
+      diffFileFromProposal({ path: "a.ts", existed: true, before: "x", after: null }),
+    ).toMatchObject({ truncated: true });
+    expect(
+      diffFileFromProposal({ path: "a.ts", existed: true, before: "x", after: "y", truncated: true }),
+    ).toMatchObject({ truncated: true });
+  });
+
+  it("修改文件照常给出增删行", () => {
+    const file = diffFileFromProposal({
+      path: "src/a.ts",
+      existed: true,
+      before: "old\n",
+      after: "new\n",
+    });
+    const kinds = file.hunks.flatMap((hunk) => hunk.lines.map((line) => line.kind));
+    expect(kinds).toContain("del");
+    expect(kinds).toContain("add");
   });
 });

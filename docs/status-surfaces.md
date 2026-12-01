@@ -23,7 +23,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 3 | 模型（`id` `name` `provider` `contextWindow` `maxTokens` `cost` `reasoning` `input`） | `get_state.model`、`get_available_models` | 握手、`set_model`、`cycle_model` | 输入区动作行的模型下拉（D20）；完整信息进 tooltip 与状态抽屉 | 无模型时下拉显示「未选择模型」；无可用模型时禁用 |
 | 4 | thinking 等级 | `get_state.thinkingLevel`、`thinking_level_changed`、`get_available_thinking_levels` | 事件驱动 | 输入区动作行的 thinking 下拉（D20） | 只支持 `off` 时下拉禁用并提示「该模型不支持推理等级」 |
 | 5 | 运行态与子阶段（思考 / 调用工具 / 压缩 / 重试 / 等你回答） | `agent_start`、`tool_execution_*`、`compaction_*`、`auto_retry_*`、对话框队列 | 事件驱动；运行中 1s tick 只用于计时 | **输入框上方 working 行**（spinner + 阶段 + 已运行时长，权威位置，T30）+ 输入框下方状态行的状态点 + 发送按钮变「停止」 | 空闲时不渲染、无定时器；TUI 的 working 文案在 RPC 下拿不到（`setWorkingMessage` 是 no-op），阶段由我们合成 |
-| 6 | 队列（steering / followUp） | `queue_update`、`get_state.pendingMessageCount` | 事件驱动 | 队列条（首条摘要 + 计数），运行结束后消失 | 为空时不渲染队列条 |
+| 6 | 队列（steering / followUp） | `queue_update`、`get_state.pendingMessageCount` | 事件驱动 | 队列条：**逐条列出全部排队消息**（steering 在前、followUp 在后，每行带标签，超过 5 行在列表内滚动），头部是分组计数 + 清空；运行结束后消失 | 为空时不渲染队列条 |
 | 7 | 消息数 / 待处理数 | `get_state.messageCount` / `pendingMessageCount` | 握手、`agent_settled` | 状态抽屉；历史列表行 | 显示 `—` |
 | 8 | token 汇总（`input` `output` `cacheRead` `cacheWrite` `total`） | `get_session_stats.tokens` | `agent_settled` + 2s 节流 | 状态行 tooltip、状态抽屉明细 | 未产生用量时不显示 |
 | 9 | 费用 | `get_session_stats.cost` | 同上 | 状态行（`$0.07`，两位小数） | `—` |
@@ -32,7 +32,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 12 | 工具耗时 | `tool_execution_end.durationMs` | 工具结束 | 工具卡片右侧（`1.8s`） | 未执行时显示 `—` |
 | 13 | 工具调用 / 结果数 | `get_session_stats.toolCalls` / `toolResults` | `agent_settled` | 状态抽屉 | `—` |
 | 14 | 压缩结果（`reason` `tokensBefore` `estimatedTokensAfter`） | `compaction_start/end` | 事件驱动 | 流内分隔条（`150k → 32k`）+ 抽屉「上次压缩」 | 失败时红条显示 `errorMessage` |
-| 15 | 自动重试（`attempt` `maxAttempts` `delayMs` `errorMessage`） | `auto_retry_start/end` | 事件驱动 | 重试条（含倒计时）+ 头部状态点转黄 | 重试失败时红条 + `finalError` |
+| 15 | 自动重试（`attempt` `maxAttempts` `delayMs` `errorMessage`） | `auto_retry_start/end` | 事件驱动 | 重试条（含倒计时）+ 头部状态点转黄 | 重试失败时红条 + `finalError`；**重试一跑起来或本轮结束立即消失**（`agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 任一到达即清，T42） |
 | 16 | 中止标记 | `agent_settled.aborted`、`message.stopReason:"aborted"` | 事件驱动 | 消息块标记「已中止」+ 分隔条 | — |
 | 17 | 扩展错误 | `extension_error` | 事件驱动 | 黄色横幅（可关闭）+ OutputChannel 链接 | 连续 3 次同类错误合并为一条 |
 | 18 | 可用命令 | `get_commands` | 握手、`/reload` 后 | `/` 补全弹层；抽屉「已加载资源」 | 空数组 → `/` 弹层显示「无可用命令」 |

@@ -154,7 +154,8 @@ All settings live under `piBridge.*` and are documented in the Settings UI. The 
 | `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` blocks risky commands · `confirm` asks for every command · `auto` allows everything |
 | `piBridge.autoApproveWrite` | `false` | Auto-approve write proposals (the guard still creates the proposal). Also toggled from the bar above the composer |
 | `piBridge.autoApproveBash` | `false` | Auto-approve shell proposals |
-| `piBridge.autoApproveOther` | `false` | Auto-approve proposals from other tools |
+| `piBridge.otherApproval` | `off` | Whether MCP / unknown tools need approval; `confirm` creates a proposal (no diff) with the tool name and argument preview |
+| `piBridge.autoApproveOther` | `false` | Auto-approve those proposals (effective with `otherApproval=confirm`) |
 | `piBridge.allowUnsafe` | `false` | Disables every block and approval. Dangerous; shows a persistent warning |
 | `piBridge.protectedGlobs` | `.git`, `node_modules`, `.env*`, `*.pem`, `*.key`, `.ssh` | Paths that are always blocked on write |
 | `piBridge.bashDenyPatterns` | `rm -rf /`, `sudo`, `git reset --hard`, … | Regex fragments blocked for shell commands |

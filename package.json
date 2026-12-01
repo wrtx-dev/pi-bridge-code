@@ -2,7 +2,7 @@
   "name": "pi-bridge",
   "displayName": "Pi Bridge",
   "description": "Run the pi coding agent in your VS Code sidebar: auditable tool calls, review-before-write diffs, interruptible sessions.",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "publisher": "khChen",
   "license": "MIT",
   "engines": {
@@ -295,6 +295,19 @@
             "%config.bashApproval.enum2%"
           ],
           "markdownDescription": "%config.bashApproval.description%"
+        },
+        "piBridge.otherApproval": {
+          "type": "string",
+          "enum": [
+            "off",
+            "confirm"
+          ],
+          "enumDescriptions": [
+            "%config.otherApproval.off%",
+            "%config.otherApproval.confirm%"
+          ],
+          "default": "off",
+          "markdownDescription": "%config.otherApproval.description%"
         },
         "piBridge.autoApproveWrite": {
           "type": "boolean",

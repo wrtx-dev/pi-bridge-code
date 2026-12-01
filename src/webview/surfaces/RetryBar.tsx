@@ -35,7 +35,7 @@ export function RetryBar(): ReactNode {
       <span className={styles.retryError} title={retry.errorMessage}>
         {retry.errorMessage}
       </span>
-      <button type="button" className={styles.bannerLink} onClick={() => postToHost({ kind: "retry/abort" })}>
+      <button type="button" className={styles.retryStop} onClick={() => postToHost({ kind: "retry/abort" })}>
         {t("retry.stop")}
       </button>
     </div>

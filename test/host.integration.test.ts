@@ -107,6 +107,19 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       await waitFor(() => [...nodes.values()].some((node) => node.kind === "tool" && node.toolName === "bash"));
       const tool = [...nodes.values()].find((node) => node.kind === "tool");
       expect(tool?.kind === "tool" ? tool.status : "").not.toBe("running");
+
+      // 输入框上方的自动批复开关：消息必须穿过滤白名单、写进配置、再回到状态里。
+      send({ kind: "auto-approve/set", write: true, bash: false, other: false });
+      await waitFor(
+        () =>
+          posted.some(
+            (message) =>
+              message.kind === "state" &&
+              message.state.settings.autoApprove.write === true &&
+              message.state.settings.autoApprove.bash === false,
+          ),
+      );
+      expect(vscode.__stub.config.get("autoApproveWrite")).toBe(true);
     } finally {
       await host.dispose();
       vscode.__stub.config.clear();

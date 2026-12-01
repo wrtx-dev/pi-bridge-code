@@ -17,6 +17,12 @@ function config(values: Record<string, unknown> = {}): ConfigReader {
 }
 
 describe("settings-values", () => {
+  it("guard 配置读 otherApproval：默认 off，只认 confirm", () => {
+    expect(readGuardSettings(config(), "/spool", "zh-CN").otherApproval).toBe("off");
+    expect(readGuardSettings(config({ otherApproval: "confirm" }), "/spool", "zh-CN").otherApproval).toBe("confirm");
+    expect(readGuardSettings(config({ otherApproval: "yes" }), "/spool", "zh-CN").otherApproval).toBe("off");
+  });
+
   it("排队修饰键：默认 alt，只接受 alt / mod", () => {
     expect(readClientSettings(config()).queueModifier).toBe("alt");
     expect(readClientSettings(config({ queueModifier: "mod" })).queueModifier).toBe("mod");

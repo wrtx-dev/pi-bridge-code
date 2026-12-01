@@ -22,6 +22,7 @@ export async function readProposal(spoolDir: string, toolCallId: string): Promis
     toolName: detail.toolName,
     command: detail.command,
     ...(detail.reason ? { reason: detail.reason } : {}),
+    ...(detail.argsPreview ? { argsPreview: detail.argsPreview } : {}),
     files: detail.files.map((file) => ({
       path: file.path,
       existed: file.existed,
@@ -49,6 +50,8 @@ export interface ProposalDetail {
   files: ProposalDetailFile[];
   /** 危险命令的命中规则（T25）。 */
   reason?: string;
+  /** MCP / 未知工具的参数摘要（F03）。 */
+  argsPreview?: string;
 }
 
 /** 读取完整提案（含 before/after），供编辑器区 diff 面板使用。 */
@@ -107,6 +110,7 @@ function toDetail(value: unknown): ProposalDetail | null {
     toolName: obj.toolName,
     command: typeof obj.command === "string" ? obj.command : null,
     ...(typeof obj.reason === "string" ? { reason: obj.reason } : {}),
+    ...(typeof obj.argsPreview === "string" ? { argsPreview: obj.argsPreview } : {}),
     files,
   };
 }

@@ -7,6 +7,7 @@
  */
 import { useState, type ReactNode } from "react";
 import { formatDuration } from "../../shared/format";
+import { postToHost } from "../bridge";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import styles from "../styles/app.module.css";
@@ -45,6 +46,10 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
   const hiddenPreview =
     node.toolName === "read" ? Math.max(0, (node.output ?? "").split("\n").filter((line) => line.trim().length > 0).length - previewLines.length) : 0;
   const failed = node.status === "error" || node.isError === true;
+  // 只有写类工具在结束之后才有"回看 diff"的意义：运行中还没有提案。
+  const canReview =
+    (node.toolName === "edit" || node.toolName === "write") &&
+    (node.status === "ok" || node.status === "error");
 
   return (
     <div className={styles.toolCard}>
@@ -118,6 +123,17 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
       ) : null}
 
       {node.outputTruncated ? <div className={styles.toolDetails}>{t("tool.truncated")}</div> : null}
+
+      {/* 审批结束后回看改动（F01）：按 toolCallId 读 spool，用只读面板打开。 */}
+      {canReview ? (
+        <button
+          type="button"
+          className={styles.toolExpand}
+          onClick={() => postToHost({ kind: "tool/open-diff", toolCallId: node.toolCallId })}
+        >
+          {t("tool.reviewDiff")}
+        </button>
+      ) : null}
 
       {renderer?.extra ? renderer.extra(node, t) : null}
     </div>

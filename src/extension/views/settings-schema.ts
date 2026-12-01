@@ -62,6 +62,16 @@ function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
       value: read.get("bashApproval", "deny-dangerous"),
     },
     {
+      key: "otherApproval",
+      layer: "C",
+      kind: "enum",
+      options: [
+        { value: "off", label: t(locale, "settings.otherApproval.off") },
+        { value: "confirm", label: t(locale, "settings.otherApproval.confirm") },
+      ],
+      value: read.get("otherApproval", "off"),
+    },
+    {
       key: "autoApproveWrite",
       layer: "C",
       kind: "boolean",
