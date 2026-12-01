@@ -141,6 +141,29 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/dismiss", id: "ui-drawer" });
   });
 
+  it("input 卡片 Esc 只回一次 dismiss", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-input", method: "input", title: "补充说明", placeholder: "输入" }] }),
+    );
+    const input = document.querySelector("input") as HTMLInputElement;
+    fireEvent.keyDown(input, { key: "Escape" });
+    const dismisses = postMessage.mock.calls.filter(
+      ([message]) => (message as { kind?: string }).kind === "dialog/dismiss",
+    );
+    expect(dismisses).toHaveLength(1);
+  });
+
+  it("抽屉选项上的 Enter 不被抽屉重复处理", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-drawer", method: "select", title: "选一个", options: longOptions }] }),
+    );
+    fireEvent.keyDown(screen.getByRole("option", { name: longOptions[0] }), { key: "Enter" });
+    const responses = postMessage.mock.calls.filter(
+      ([message]) => (message as { kind?: string }).kind === "dialog/respond",
+    );
+    expect(responses).toHaveLength(0);
+  });
+
   it("editor 请求通过「在编辑器中打开」进入面板形态", async () => {
     await mountWith(
       readyState({ dialogs: [{ id: "ui-editor", method: "editor", title: "编辑说明", prefill: "预填" }] }),

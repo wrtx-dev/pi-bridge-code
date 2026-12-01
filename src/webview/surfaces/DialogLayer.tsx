@@ -171,6 +171,8 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
+              // 卡片根节点也监听 Esc；输入框处理完必须阻止冒泡，否则回包两次（R2-11）。
+              event.stopPropagation();
               event.preventDefault();
               cancel();
               return;
@@ -292,6 +294,8 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
       cancel();
       return;
     }
+    // 焦点在选项按钮上时，Enter 由原生 click 处理；抽屉不能再抢一次（R2-11）。
+    if (event.target !== event.currentTarget) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setSelected((value) => (value + 1) % request.options.length);
