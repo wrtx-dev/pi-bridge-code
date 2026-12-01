@@ -129,7 +129,7 @@
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T25 | 危险 shell 命令不再直接拒绝：命中 `bashDenyPatterns` 或写入受保护路径时弹审批卡，可选「运行 / 编辑后运行 / 拒绝」；`rm -rf /` 类不可逆命令仍可执行但需**二次确认**；编辑后由宿主直接执行修改版（输出进上下文） | 功能（D3 修订） | ① 危险匹配 → 审批卡显示命令 + 命中规则，选项含「编辑后运行」；② 编辑后原调用被 block（模型看到理由），修改版走 `bash` RPC 执行并插卡片；③ 不可逆命令需两次确认，取消则 block；④ `bashApproval=auto` / `allowUnsafe` / 相对路径 `rm -rf ./dist` 行为不变；⑤ `edit`/`write` 的路径拦截仍硬拦（没有命令可改） | `guard-core.ts`：`ShellDecision` 增 `dangerous{level:always|pattern|protected}`、`matchProtectedShellTarget`、`decideDangerousShell`（二次确认）与 `DANGER_OPTIONS/DANGER_ALWAYS_OPTIONS`；`host`：`!` 直通的三选项 modal + `editShellCommand` + 审批卡「编辑后运行」→ `runBash`；提案/协议增 `reason`，卡片显示命中规则；i18n 新增 8 个 key。用例：`guard-core.test.ts` 5 条改写/新增，`webview.test.tsx` 1 条；307 passed。文档：rpc-adapter §4.4、settings-mapping、ui-and-state §4.5、README×2、CHANGELOG | ✅ |
+| T25 | 危险 shell 命令不再直接拒绝：命中 `bashDenyPatterns` 或写入受保护路径时弹审批卡，可选「运行 / 编辑后运行 / 拒绝」；`rm -rf /` 类不可逆命令仍可执行但需**二次确认**；编辑后由宿主直接执行修改版（输出进上下文） | 功能（D3 修订） | ① 危险匹配 → 审批卡显示命令 + 命中规则，选项含「编辑后运行」；② 编辑后原调用被 block（模型看到理由），修改版走 `bash` RPC 执行并插卡片；③ 不可逆命令需两次确认，取消则 block；④ `bashApproval=auto` / `allowUnsafe` / 相对路径 `rm -rf ./dist` 行为不变；⑤ `edit`/`write` 的路径拦截仍硬拦（没有命令可改）`guard-core.ts`：`ShellDecision` 增 `dangerous{level:alwayspattern | protected}`、`matchProtectedShellTarget`、`decideDangerousShell`（二次确认）与 `DANGER_OPTIONS/DANGER_ALWAYS_OPTIONS`；`host`：`!` 直通的三选项 modal + `editShellCommand` + 审批卡「编辑后运行」→ `runBash`；提案/协议增 `reason`，卡片显示命中规则；i18n 新增 8 个 key。用例：`guard-core.test.ts` 5 条改写/新增，`webview.test.tsx` 1 条；307 passed。文档：rpc-adapter §4.4、settings-mapping、ui-and-state §4.5、README×2、CHANGELOG | ✅ |
 
 
 ## 1.15 批次十六：自动批复快捷开关
@@ -193,7 +193,7 @@
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T35 | 0.0.4 发布收口：删除未发布的 0.0.3 tag/branch、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.4` | 发布收口 | ① 市场无 0.0.3（已确认，最新 0.0.2）；② 本地与远端都不再有 `v0.0.3` / `release/v0.0.3`；③ 四道门 + 冒烟 + 打包全绿；④ main 上 tag 与 release 分支同一提交 | — | ⬜ |
+| T35 | 0.0.4 发布收口：删除未发布的 0.0.3 tag/branch、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.4` | 发布收口 | ① 市场无 0.0.3（已确认）；② 本地与远端都已删除 `v0.0.3` / `release/v0.0.3`；③ 四道门 + 冒烟 + 打包全绿；④ `v0.0.4` tag 与 `release/v0.0.4` 同提交（后因 pre-release 打包修复重指到 `cb12b38`） | `git tag -d v0.0.3` + `git push origin :refs/tags/v0.0.3`；`release/v0.0.4` 已推送；0.0.4 最终以 pre-release 上架 | ✅ |
 
 
 ## 1.24 批次二十五：pre-release 打包标记
@@ -234,29 +234,29 @@
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T40.1 | 自动批复快捷开关点了没反应 | ① 宿主白名单放行 `auto-approve/set`；② 新增 `test/webview-messages.test.ts`：用映射类型强制"每个 WebviewToHost 种类都要有样例并能被解析"，新增消息忘了放行会**编译失败**；③ 顺带补上被丢掉的 `tool/thumbnail/request` 与 `tool/open-diff` | — | ⬜ | `views/sidebar.ts` 白名单补 `auto-approve/set` / `tool/thumbnail/request` / `tool/open-diff`；`parseWebviewMessage` 导出；新增 `test/webview-messages.test.ts`（映射类型强制样例齐全 + 非法形状拒绝），2 条用例；`host.integration` 增加端到端断言（发 `auto-approve/set` → 配置写入 → 状态回包） | ✅ |
-| T40.2 | 重试条的「停止重试」被挤成竖排 | ① 按钮独立类名 `.retryStop`：`flex: 0 0 auto` + `nowrap`；② 重试条本身 `flex-wrap: wrap`，窄宽时整块换行而不是压扁按钮 | — | ⬜ | `RetryBar` 改用 `.retryStop`（`flex:0 0 auto` + `nowrap`），`.retryBar` 改 `flex-wrap: wrap`；窄宽时整条换行，按钮不再竖排 | ✅ |
+| T40.1 | 自动批复快捷开关点了没反应 | ① 宿主白名单放行 `auto-approve/set`；② 新增 `test/webview-messages.test.ts`：用映射类型强制"每个 WebviewToHost 种类都要有样例并能被解析"，新增消息忘了放行会**编译失败**；③ 顺带补上被丢掉的 `tool/thumbnail/request` 与 `tool/open-diff` | `views/sidebar.ts` 白名单补 `auto-approve/set` / `tool/thumbnail/request` / `tool/open-diff`；`parseWebviewMessage` 导出；新增 `test/webview-messages.test.ts`（映射类型强制样例齐全 + 非法形状拒绝），2 条用例；`host.integration` 增加端到端断言（发 `auto-approve/set` → 配置写入 → 状态回包） | ✅ |
+| T40.2 | 重试条的「停止重试」被挤成竖排 | ① 按钮独立类名 `.retryStop`：`flex: 0 0 auto` + `nowrap`；② 重试条本身 `flex-wrap: wrap`，窄宽时整块换行而不是压扁按钮 | `RetryBar` 改用 `.retryStop`（`flex:0 0 auto` + `nowrap`），`.retryBar` 改 `flex-wrap: wrap`；窄宽时整条换行，按钮不再竖排 | ✅ |
 
 
 ## 1.29 批次三十：队列条列出全部消息
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T41 | 队列条只显示"首条摘要 + 计数"，看不到后面排了什么 | ① 每条排队消息单独一行，steering 在前、followUp 在后，各带标签；② 头部是分组计数 + 清空；③ 超过 5 行在列表内滚动；④ 空队列不渲染 | — | ⬜ | `QueueBar` 改为「头部计数 + 逐条列表」：`queueBar` 增加 `queueHead`/`queueList`，列表 `max-height:96px` 内部滚动；每行 `queueTag` + 原文（`title` 悬停看全文）。用例：`webview` 1 条（4 条消息全部渲染 + 分组计数 + 每行标签） | ✅ |
+| T41 | 队列条只显示"首条摘要 + 计数"，看不到后面排了什么 | ① 每条排队消息单独一行，steering 在前、followUp 在后，各带标签；② 头部是分组计数 + 清空；③ 超过 5 行在列表内滚动；④ 空队列不渲染 | `QueueBar` 改为「头部计数 + 逐条列表」：`queueBar` 增加 `queueHead`/`queueList`，列表 `max-height:96px` 内部滚动；每行 `queueTag` + 原文（`title` 悬停看全文）。用例：`webview` 1 条（4 条消息全部渲染 + 分组计数 + 每行标签） | ✅ |
 
 
 ## 1.30 批次三十一：重试条消失时机
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T42 | 重试条在重试成功后会延迟消失（只等 `auto_retry_end`，上游事件顺序不一致时就挂着） | ① 重试的开始与结束都收敛到 `SessionViewModel.applyEvent`；② `agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 任一到达即清；③ 失败时仍保留 `finalError` 通知 | — | ⬜ | `SessionViewModel.applyEvent`：`auto_retry_start` 写入 `retry`，`agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 清空；`session.ts` 删掉重复的 `setRetry` 调用（只留 `finalError` 通知）。用例：`view-model` 4 条（成功/开始跑/本轮结束或新消息/失败） | ✅ |
+| T42 | 重试条在重试成功后会延迟消失（只等 `auto_retry_end`，上游事件顺序不一致时就挂着） | ① 重试的开始与结束都收敛到 `SessionViewModel.applyEvent`；② `agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 任一到达即清；③ 失败时仍保留 `finalError` 通知 | `SessionViewModel.applyEvent`：`auto_retry_start` 写入 `retry`，`agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 清空；`session.ts` 删掉重复的 `setRetry` 调用（只留 `finalError` 通知）。用例：`view-model` 4 条（成功/开始跑/本轮结束或新消息/失败） | ✅ |
 
 
 ## 1.31 批次三十二：0.0.5 发布
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T43 | 0.0.5 stable 收口：发布前多轮回归、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.5` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 冒烟 / 打包）；② main 上 tag 与 release 分支同一提交；③ 市场发布走 `publish.yml`（`pre_release=false`） | — | ⬜ | 两轮回归全绿：typecheck / lint / test（355 passed）/ build（gzip 75.3KB）/ bench / bench:render（137.4ms、3.57ms）/ 真实 pi 6/6 / package（0.0.5，15 文件 218KB）/ check:package（15 ≤ 40）/ smoke:vscode（14 条命令、activate 55ms）；版本 0.0.5，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.5` tag 与 `release/v0.0.5` 同提交；市场发布走 `publish.yml`（pre_release=false）。**已上架**：市场 latest = 0.0.5，pre-release 标记为无，发布时间 2026-12-01 14:25Z（workflow run 46665517931 / release/v0.0.5 / `af2f94f`） | ✅ |
+| T43 | 0.0.5 stable 收口：发布前多轮回归、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.5` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 冒烟 / 打包）；② main 上 tag 与 release 分支同一提交；③ 市场发布走 `publish.yml`（`pre_release=false`） | 两轮回归全绿：typecheck / lint / test（355 passed）/ build（gzip 75.3KB）/ bench / bench:render（137.4ms、3.57ms）/ 真实 pi 6/6 / package（0.0.5，15 文件 218KB）/ check:package（15 ≤ 40）/ smoke:vscode（14 条命令、activate 55ms）；版本 0.0.5，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.5` tag 与 `release/v0.0.5` 同提交；市场发布走 `publish.yml`（pre_release=false）。**已上架**：市场 latest = 0.0.5，pre-release 标记为无，发布时间 2026-12-01 14:25Z（workflow run 46665517931 / release/v0.0.5 / `af2f94f`） | ✅ |
 
 
 ## 1.32 批次三十三：0.0.5 后自查（M03 / 第四轮审查 / F02 评估）
@@ -272,8 +272,8 @@
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T47 | 编辑器快捷入口的宿主路径用例（`collectEditorContext` / CodeActionProvider / 两个命令） | ① 有选区时取选区、空选区时展开到光标行；② 诊断按范围过滤并带行号级别；③ Provider 始终给 Add、仅 `context.diagnostics` 非空时给 Fix；④ 两个命令分别走「追加」与「发送，失败退回追加」 | — | ⬜ | `test/editor-actions-host.test.ts` 6 条：有选区取选区 / 空选区展开到光标行 / 无编辑器返回 null / 诊断按范围过滤 / Provider 始终给 Add 且诊断非空才给 Fix（`isPreferred`）/ Add 追加不发送、Fix 直接发送且失败退回追加。桩扩展：`__stub.activeTextEditor`、`__stub.diagnostics`、`__stub.codeActionProviders`、`window.activeTextEditor` getter、可注入 `update` | ✅ |
-| T48 | 依赖与文档体检：`npm audit`、i18n 未引用 key、README 命令表与 `package.json` 同步 | ① 生产依赖无高危；② 未引用的 i18n key 有清单且能解释；③ README×2 命令条数与清单一致（不一致就修） | — | ⬜ | 生产依赖 `npm audit --omit=dev` → **0 vulnerabilities**（`dependencies` 为空，运行时全部打包进产物）；dev 链 6 条（vitest/vite/esbuild 传递依赖，含 2 critical）——尝试升级被 peer 冲突挡住（vitest 5 需要更高 @types/node），记录为后续专项 F04，不在本批强行升级；i18n 清掉 16 个未引用 key（`header.*`/`transcript.empty.*`/`notice.shellBlocked` 等），剩余 276 个 key 全部有引用；README×2 命令表与 14 条命令一致（最后一行合并了 3 条只读命令） | ✅ |
+| T47 | 编辑器快捷入口的宿主路径用例（`collectEditorContext` / CodeActionProvider / 两个命令） | ① 有选区时取选区、空选区时展开到光标行；② 诊断按范围过滤并带行号级别；③ Provider 始终给 Add、仅 `context.diagnostics` 非空时给 Fix；④ 两个命令分别走「追加」与「发送，失败退回追加」 | `test/editor-actions-host.test.ts` 6 条：有选区取选区 / 空选区展开到光标行 / 无编辑器返回 null / 诊断按范围过滤 / Provider 始终给 Add 且诊断非空才给 Fix（`isPreferred`）/ Add 追加不发送、Fix 直接发送且失败退回追加。桩扩展：`__stub.activeTextEditor`、`__stub.diagnostics`、`__stub.codeActionProviders`、`window.activeTextEditor` getter、可注入 `update` | ✅ |
+| T48 | 依赖与文档体检：`npm audit`、i18n 未引用 key、README 命令表与 `package.json` 同步 | ① 生产依赖无高危；② 未引用的 i18n key 有清单且能解释；③ README×2 命令条数与清单一致（不一致就修） | 生产依赖 `npm audit --omit=dev` → **0 vulnerabilities**（`dependencies` 为空，运行时全部打包进产物）；dev 链 6 条（vitest/vite/esbuild 传递依赖，含 2 critical）——尝试升级被 peer 冲突挡住（vitest 5 需要更高 @types/node），记录为后续专项 F04，不在本批强行升级；i18n 清掉 16 个未引用 key（`header.*`/`transcript.empty.*`/`notice.shellBlocked` 等），剩余 276 个 key 全部有引用；README×2 命令表与 14 条命令一致（最后一行合并了 3 条只读命令） | ✅ |
 
 ### 需人工完成（我无法代替）
 
