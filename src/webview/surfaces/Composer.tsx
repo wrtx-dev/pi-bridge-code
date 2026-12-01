@@ -20,6 +20,7 @@ import { postToHost } from "../bridge";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import { cx } from "../styles/classnames";
+import { WorkingIndicator } from "./WorkingIndicator";
 import styles from "../styles/app.module.css";
 
 const MAX_TEXTAREA_HEIGHT_PX = 160;
@@ -411,9 +412,12 @@ export function Composer(): ReactNode {
       ) : null}
 
       <div className={styles.composerHint} title={disabledHint}>
-        {historyIndex === null
-          ? disabledHint
-          : t("composer.history", { index: historyIndex + 1, total: history.length })}
+        <WorkingIndicator />
+        <span className={styles.composerHintText}>
+          {historyIndex === null
+            ? disabledHint
+            : t("composer.history", { index: historyIndex + 1, total: history.length })}
+        </span>
       </div>
 
       <div className={styles.composerBox}>

@@ -15,6 +15,17 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 /** 运行态：`waiting-user` 由对话框队列派生，不能显示成"运行中"（rpc-adapter.md §6）。 */
 export type RunState = "idle" | "running" | "waiting-user" | "aborted";
 
+/**
+ * 运行中的子阶段（T30）：TUI 的 working 文案在 RPC 下拿不到（`setWorkingMessage` 是 no-op），
+ * 所以这里由我们按事件合成，只用于输入框上方的 working 行。
+ */
+export type RunPhase =
+  | { kind: "thinking" }
+  | { kind: "tool"; tool: string }
+  | { kind: "compacting" }
+  | { kind: "retrying"; attempt: number; maxAttempts: number }
+  | { kind: "waiting" };
+
 /** 与 pi 进程的连接状态；`missing` 走引导页。 */
 export type ConnectionState = "starting" | "ready" | "crashed" | "missing";
 
@@ -294,6 +305,10 @@ export interface ChatState {
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
+  /** 本轮开始时间（epoch ms）；空闲为 null。用于 working 行的计时（T30）。 */
+  runStartedAt: number | null;
+  /** 运行中的子阶段；空闲为 null。 */
+  phase: RunPhase | null;
   queue: { steering: string[]; followUp: string[] };
   stats: SessionStats | null;
   dialogs: DialogRequest[];
@@ -383,6 +398,8 @@ export function createInitialChatState(locale: Locale): ChatState {
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",
+    runStartedAt: null,
+    phase: null,
     queue: { steering: [], followUp: [] },
     stats: null,
     dialogs: [],

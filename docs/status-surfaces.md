@@ -22,7 +22,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 2 | 会话 id / 文件 | `get_state.sessionId` / `sessionFile` | 握手、切换、fork | 状态抽屉 | 不显示 |
 | 3 | 模型（`id` `name` `provider` `contextWindow` `maxTokens` `cost` `reasoning` `input`） | `get_state.model`、`get_available_models` | 握手、`set_model`、`cycle_model` | 输入区动作行的模型下拉（D20）；完整信息进 tooltip 与状态抽屉 | 无模型时下拉显示「未选择模型」；无可用模型时禁用 |
 | 4 | thinking 等级 | `get_state.thinkingLevel`、`thinking_level_changed`、`get_available_thinking_levels` | 事件驱动 | 输入区动作行的 thinking 下拉（D20） | 只支持 `off` 时下拉禁用并提示「该模型不支持推理等级」 |
-| 5 | 运行中 / 压缩中 | `get_state.isStreaming` / `isCompacting`、`agent_start`、`agent_settled`、`compaction_start/end` | 事件驱动 | 输入框下方状态行的状态点 + 发送按钮变「停止」 | 状态未知时按空闲处理 |
+| 5 | 运行态与子阶段（思考 / 调用工具 / 压缩 / 重试 / 等你回答） | `agent_start`、`tool_execution_*`、`compaction_*`、`auto_retry_*`、对话框队列 | 事件驱动；运行中 1s tick 只用于计时 | **输入框上方 working 行**（spinner + 阶段 + 已运行时长，权威位置，T30）+ 输入框下方状态行的状态点 + 发送按钮变「停止」 | 空闲时不渲染、无定时器；TUI 的 working 文案在 RPC 下拿不到（`setWorkingMessage` 是 no-op），阶段由我们合成 |
 | 6 | 队列（steering / followUp） | `queue_update`、`get_state.pendingMessageCount` | 事件驱动 | 队列条（首条摘要 + 计数），运行结束后消失 | 为空时不渲染队列条 |
 | 7 | 消息数 / 待处理数 | `get_state.messageCount` / `pendingMessageCount` | 握手、`agent_settled` | 状态抽屉；历史列表行 | 显示 `—` |
 | 8 | token 汇总（`input` `output` `cacheRead` `cacheWrite` `total`） | `get_session_stats.tokens` | `agent_settled` + 2s 节流 | 状态行 tooltip、状态抽屉明细 | 未产生用量时不显示 |

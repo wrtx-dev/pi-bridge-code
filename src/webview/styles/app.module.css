@@ -1372,12 +1372,73 @@
 }
 
 .composerHint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 10.5px;
   color: var(--vscode-descriptionForeground);
   padding: 0 2px;
+  min-width: 0;
+}
+
+/* 运行中：左侧 working（spinner + 阶段 + 时长），右侧键位提示；窄宽时提示先让位 */
+.working {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--vscode-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.workingWaiting {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+.workingDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  animation: working-spin 0.9s linear infinite;
+}
+
+/* 等回答时不该"转"：视觉上停下来 */
+.workingWaiting .workingDot {
+  animation: none;
+  border-top-color: currentColor;
+  background: currentColor;
+}
+
+.workingLabel {
+  font-weight: 500;
+}
+
+.workingElapsed {
+  color: var(--vscode-descriptionForeground);
+}
+
+.composerHintText {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@keyframes working-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 尊重系统"减少动态效果"：只留静态点 */
+@media (prefers-reduced-motion: reduce) {
+  .workingDot {
+    animation: none;
+    border-top-color: currentColor;
+  }
 }
 
 .textarea {

@@ -93,3 +93,56 @@ describe("一次性通知", () => {
     expect(vm.getState().notices[0]).toMatchObject({ level: "warn", transient: true });
   });
 });
+
+describe("运行阶段（T30）", () => {
+
+  it("agent_start 开始计时并进入思考；工具/压缩/重试切换阶段；settled 清空", () => {
+    const vm = new SessionViewModel("zh-CN");
+    expect(vm.getState().runStartedAt).toBeNull();
+    expect(vm.getState().phase).toBeNull();
+
+    vm.applyEvent({ type: "agent_start" });
+    expect(vm.getState().run).toBe("running");
+    expect(vm.getState().runStartedAt).toBeTypeOf("number");
+    expect(vm.getState().phase).toEqual({ kind: "thinking" });
+
+    vm.applyEvent({
+      type: "tool_execution_start",
+      toolCallId: "tc-1",
+      toolName: "bash",
+      args: { command: "ls" },
+    });
+    expect(vm.getState().phase).toEqual({ kind: "tool", tool: "bash" });
+
+    vm.applyEvent({
+      type: "tool_execution_end",
+      toolCallId: "tc-1",
+      toolName: "bash",
+      text: "ok",
+      isError: false,
+    });
+    expect(vm.getState().phase).toEqual({ kind: "thinking" });
+
+    vm.applyEvent({ type: "compaction_start", reason: "manual" });
+    expect(vm.getState().phase).toEqual({ kind: "compacting" });
+
+    vm.applyEvent({ type: "auto_retry_start", attempt: 2, maxAttempts: 3, delayMs: 1000, errorMessage: "x" });
+    expect(vm.getState().phase).toEqual({ kind: "retrying", attempt: 2, maxAttempts: 3 });
+
+    vm.applyEvent({ type: "agent_settled", aborted: false } as never);
+    expect(vm.getState().run).toBe("idle");
+    expect(vm.getState().runStartedAt).toBeNull();
+    expect(vm.getState().phase).toBeNull();
+  });
+
+  it("等待用户回答时阶段固定为 waiting，且不再显示计时", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.applyEvent({ type: "agent_start" });
+    vm.setDialogs([
+      { id: "d1", method: "confirm", title: "Sure?" },
+    ]);
+    expect(vm.getState().run).toBe("waiting-user");
+    expect(vm.getState().phase).toEqual({ kind: "waiting" });
+    expect(vm.getState().runStartedAt).toBeNull();
+  });
+});

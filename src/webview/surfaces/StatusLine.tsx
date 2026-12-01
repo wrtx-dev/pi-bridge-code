@@ -18,7 +18,8 @@ export function StatusLine(): ReactNode {
   const chips = useAppStore((store) => store.state.chips);
   const toggleStatus = useAppStore((store) => store.toggleStatus);
   const t = useT();
-  if (!stats && !statusOpen && git.revertableFiles === 0) return null;
+  // 运行中也要渲染：状态点是运行态的一部分，不能等 stats 到达才出现（T30）。
+  if (!stats && !statusOpen && git.revertableFiles === 0 && run === "idle") return null;
 
   const percent = stats?.context?.percent ?? null;
   const percentClass =

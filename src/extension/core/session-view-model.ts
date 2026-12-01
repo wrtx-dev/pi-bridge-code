@@ -14,6 +14,7 @@ import type {
   SlashCommandInfo,
   Notice,
   ProcessInfo,
+  RunPhase,
   RunState,
   SessionStats,
   ThinkingLevel,
@@ -49,6 +50,9 @@ export class SessionViewModel {
   private chat: ChatState;
   private transcript: TranscriptState = createTranscriptState();
   private agentState: AgentState = "idle";
+  /** 本轮开始时间与子阶段（T30）：随 `state` 投影，webview 只负责显示。 */
+  private runStartedAt: number | null = null;
+  private phase: RunPhase | null = null;
   private readonly listeners = new Set<Listener>();
 
   constructor(locale: Locale) {
@@ -57,8 +61,14 @@ export class SessionViewModel {
 
   /** 当前界面状态（运行态已按对话框队列派生）。 */
   getState(): ChatState {
-    const run: RunState = this.chat.dialogs.length > 0 ? "waiting-user" : this.agentState;
-    return { ...this.chat, run };
+    const waiting = this.chat.dialogs.length > 0;
+    const run: RunState = waiting ? "waiting-user" : this.agentState;
+    return {
+      ...this.chat,
+      run,
+      runStartedAt: run === "running" ? this.runStartedAt : null,
+      phase: waiting ? { kind: "waiting" } : run === "running" ? this.phase : null,
+    };
   }
 
   /** 当前消息树快照，用于重建 webview。 */
@@ -83,6 +93,23 @@ export class SessionViewModel {
     if (event.type === "agent_start") {
       this.transcript = resetAbortMarker(this.transcript);
       this.agentState = "running";
+      this.runStartedAt = Date.now();
+      this.phase = { kind: "thinking" };
+    }
+
+    // 运行中的子阶段（T30）：工具、压缩、重试各自更新一次，结束就回到"思考中"。
+    if (event.type === "tool_execution_start" && this.agentState === "running") {
+      this.phase = { kind: "tool", tool: event.toolName };
+    } else if (event.type === "tool_execution_end" && this.agentState === "running") {
+      this.phase = { kind: "thinking" };
+    } else if (event.type === "compaction_start") {
+      this.phase = { kind: "compacting" };
+    } else if (event.type === "compaction_end" && this.agentState === "running") {
+      this.phase = { kind: "thinking" };
+    } else if (event.type === "auto_retry_start") {
+      this.phase = { kind: "retrying", attempt: event.attempt, maxAttempts: event.maxAttempts };
+    } else if (event.type === "auto_retry_end" && this.agentState === "running") {
+      this.phase = { kind: "thinking" };
     }
 
     this.transcript = reduceTranscript(this.transcript, event);
@@ -94,6 +121,8 @@ export class SessionViewModel {
     switch (event.type) {
       case "agent_settled":
         this.agentState = event.aborted ? "aborted" : "idle";
+        this.runStartedAt = null;
+        this.phase = null;
         break;
       case "queue_update":
         this.chat = { ...this.chat, queue: { steering: event.steering, followUp: event.followUp } };

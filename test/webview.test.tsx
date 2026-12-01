@@ -831,6 +831,43 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "link/open", url: "https://example.com/x" });
   });
 
+  it("运行中显示 working 行：阶段 + 时长；空闲时不显示", async () => {
+    const base = readyState();
+    await mountWith({
+      ...base,
+      run: "running",
+      runStartedAt: Date.now() - 3000,
+      phase: { kind: "tool", tool: "bash" },
+    });
+
+    expect(screen.getByText("调用 bash")).toBeTruthy();
+    expect(screen.getByText(/\d+(\.\d+)?s/)).toBeTruthy();
+
+    // 空闲：working 行消失
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "state", state: { ...base, run: "idle", runStartedAt: null, phase: null } },
+        }),
+      );
+    });
+    expect(screen.queryByText("调用 bash")).toBeNull();
+  });
+
+  it("等待回答时 working 行显示「等你回答」", async () => {
+    const base = readyState();
+    await mountWith({ ...base, run: "waiting-user", phase: { kind: "waiting" }, dialogs: [] });
+    expect(screen.getByText("等你回答")).toBeTruthy();
+  });
+
+  it("运行中即使还没有 stats，状态行也显示运行态", async () => {
+    const base = readyState();
+    await mountWith({ ...base, run: "running", stats: null });
+    // 状态行自身要有运行态（不能只靠屏幕外的播报区）
+    const statusLine = document.querySelector('[class*="statusLine"]');
+    expect(statusLine?.textContent).toContain("运行中");
+  });
+
   it("输入框上方有自动批复快捷开关，点击只切换对应档位", async () => {
     await mountWith(readyState());
     const write = screen.getByRole("button", { name: /写入/ });

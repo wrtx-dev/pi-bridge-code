@@ -159,6 +159,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T29 | 运行中「排队后续」的快捷键可配：`⌥/Alt+Enter`（默认）或 `⌘/Ctrl+Enter`；`sendKey=mod+enter` 时自动退回 Alt（避免与发送冲突） | 输入体验（C 层设置） | ① 新设置 `piBridge.queueModifier`（`alt` / `mod`）；② 设置面板可改，改完立即生效；③ 提示行按当前设置显示对应修饰键；④ 发送键本身是 ⌘/Ctrl+Enter 时不冲突；⑤ 不改 `streamingDefault` 语义（Enter 仍是默认动作） | `piBridge.queueModifier`（C 层枚举 alt/mod）+ nls 三条；`ClientSettings.queueModifier`；Composer 运行中键位重写：发送键=默认动作、另一个修饰键=相反动作，`sendKey=mod+enter` 时排队固定 Alt；提示行按设置渲染修饰键与默认动作。设置面板「交互与上下文」加一项。用例：`settings-values` 1 条解析、`webview` 2 条（mod 排队 / alt 兜底）；319 passed | ✅ |
 
+
+## 1.19 批次二十：working 指示
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T30 | 运行中在输入框上方显示 working 行（spinner + 阶段 + 时长），并修状态行"冷启动时不渲染"的问题 | UI（TUI 对齐） | ① 阶段：思考 / 调用 `<tool>` / 压缩上下文 / 重试 N/M / 等你回答；② 时长从 `agent_start` 起算，只在运行中每 1s tick；③ 空闲不渲染、无定时器；④ `waiting-user` 用静止点 + 警示色，不再转圈；⑤ 尊重 `prefers-reduced-motion`；⑥ 状态行在无 `stats` 时也能显示运行态 | `ChatState.runStartedAt/phase`（RunPhase 联合）+ VM 按事件合成（agent_start / tool_execution_* / compaction_* / auto_retry_* / 对话框 → waiting）；`WorkingIndicator` 组件只在运行中 1s tick；Composer 提示行左侧接入；状态行 early-return 修好；CSS spinner + `prefers-reduced-motion`。用例：`view-model` 2 条阶段迁移、`webview` 3 条（阶段+时长 / 等你回答 / 无 stats 也显示）；324 passed | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -251,3 +258,5 @@
 | 2026-12-01 | T28 完成：read/edit/write 缩略 + 图片缩略图（按需读盘）；316 passed |
 | 2026-12-01 | 登记 T29：排队快捷键可配（Alt / Cmd-Ctrl） |
 | 2026-12-01 | T29 完成：queueModifier 设置 + 键位重写 + 提示行跟随；319 passed |
+| 2026-12-01 | 登记 T30：working 指示（阶段 + 时长） |
+| 2026-12-01 | T30 完成：working 行 + 状态行冷启动修复；324 passed |
