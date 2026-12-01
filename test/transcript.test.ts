@@ -115,6 +115,35 @@ describe("transcript reducer（边界）", () => {
     expect(node.blocks[0]).toEqual({ kind: "text", text: "hello", done: true });
   });
 
+  it("连发两条内容相同的无时间戳消息不会合并", () => {
+    let state = createTranscriptState();
+    for (let index = 0; index < 2; index += 1) {
+      const message: PiMessage = { role: "user", content: "继续" };
+      state = reduceTranscript(state, { type: "message_start", message });
+      state = reduceTranscript(state, { type: "message_end", message });
+    }
+    const users = state.messages.filter((node) => node.kind === "user");
+    expect(users).toHaveLength(2);
+  });
+
+  it("同一时间戳的两条不同助手消息不会互相覆盖", () => {
+    let state = createTranscriptState();
+    for (const text of ["第一段", "第二段"]) {
+      const message: PiMessage = {
+        role: "assistant",
+        content: [{ type: "text", text }],
+        timestamp: 42,
+      };
+      state = reduceTranscript(state, { type: "message_start", message });
+      state = reduceTranscript(state, { type: "message_end", message });
+    }
+    const texts = state.messages
+      .filter((node) => node.kind === "assistant")
+      .map((node) => (node.kind === "assistant" ? node.blocks[0] : null))
+      .map((block) => (block?.kind === "text" ? block.text : ""));
+    expect(texts).toEqual(["第一段", "第二段"]);
+  });
+
   it("seedTranscript 从 toolResult 重建只读工具卡片", () => {
     const state = seedTranscript([
       { role: "user", content: "跑一下", timestamp: 1 },

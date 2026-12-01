@@ -79,23 +79,65 @@ function getNode(draft: Draft, id: string): MessageNode | undefined {
   return index === undefined ? undefined : draft.messages[index];
 }
 
-/**
- * 消息 id：role + 时间戳；缺时间戳或同毫秒多条时追加序号，避免静默合并。
- *
- * `message_start` 与 `message_end` 必须对上同一条：助手消息结束时优先复用
- * `activeAssistantId`（流式开始时生成的 id），用户消息的 end 不参与建节点。
- */
-function messageId(state: TranscriptState, message: PiMessage): string {
-  const base = `${message.role === "user" ? "user" : "assistant"}-${message.timestamp ?? 0}`;
-  const index = state.indexes.get(base);
-  if (index === undefined) return base;
+/** 内容指纹：让"同一内容的重放"得到同一 id，不同内容永不撞车。 */
+function hashText(text: string): string {
+  let hash = 5381;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = ((hash << 5) + hash + text.charCodeAt(index)) | 0;
+  }
+  return (hash >>> 0).toString(36);
+}
 
-  // 已有同 id：用户消息内容相同视为重复 start（幂等）；否则追加序号。
-  const existing = state.messages[index];
-  if (existing?.kind === "user" && messageText(message) === existing.text) return base;
-  // 有 timestamp 的助手消息重放时复用 base（幂等）；无 timestamp 时用序号区分。
-  if (existing?.kind === "assistant" && message.timestamp !== undefined) return base;
-  return `${base}-${state.messages.length}`;
+/**
+ * 用户消息 id：内容指纹 + 时间戳。
+ *
+ * 缺少时间戳时追加当前序号：连发两条相同的"继续"不会合并。
+ * 有时间戳时同一内容的重放得到同一 id（幂等）。
+ */
+function userMessageId(state: TranscriptState, message: PiMessage): string {
+  const signature = hashText(messageText(message));
+  if (message.timestamp !== undefined) return `user-${message.timestamp}-${signature}`;
+  return `user-${state.seq + state.messages.length + 1}-${signature}`;
+}
+
+/** 流式助手消息的临时 id；message_end 时按最终内容重命名。 */
+function pendingAssistantId(state: TranscriptState): string {
+  return `assistant-pending-${state.seq + state.messages.length + 1}`;
+}
+
+/**
+ * 助手消息的最终 id：时间戳 + 内容块指纹。
+ *
+ * 同一时间戳的两条不同回复不会被覆盖；重放相同回复时 id 稳定。
+ */
+function assistantMessageId(state: TranscriptState, message: PiMessage, blocks: readonly Block[]): string {
+  const signature = hashText(
+    blocks
+      .map((block) =>
+        block.kind === "text"
+          ? `t:${block.text}`
+          : block.kind === "thinking"
+            ? `k:${block.text}`
+            : `c:${block.toolCallId}`,
+      )
+      .join("\u0000"),
+  );
+  if (message.timestamp !== undefined) return `assistant-${message.timestamp}-${signature}`;
+  return `assistant-no-ts-${signature}-${state.seq + state.messages.length + 1}`;
+}
+
+/** 从头重建 index（只在删除节点导致下标位移时使用）。 */
+function reindex(draft: Draft): void {
+  draft.indexes.clear();
+  draft.messages.forEach((node, index) => draft.indexes.set(node.id, index));
+}
+
+/** 删除一个节点并修正后续下标。 */
+function removeNode(draft: Draft, id: string): void {
+  const index = draft.indexes.get(id);
+  if (index === undefined) return;
+  draft.messages.splice(index, 1);
+  reindex(draft);
 }
 
 /** 内容块 → VM 的 block；文本/思考/工具调用之外的块（图片）在 M1 忽略。 */
@@ -204,7 +246,7 @@ export function reduceTranscript(state: TranscriptState, event: PiEvent): Transc
 /** `message_start`：只处理 user 与 assistant；system/toolResult 不进消息树。 */
 function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptState {
   if (message.role === "user") {
-    const id = messageId(state, message);
+    const id = userMessageId(state, message);
     if (state.indexes.has(id)) return state;
     const draft = draftOf(state);
     const images = imageCountOf(message);
@@ -219,13 +261,7 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
   }
 
   if (message.role === "assistant") {
-    const id = messageId(state, message);
-    if (state.indexes.has(id)) {
-      if (state.activeAssistantId === id) return state;
-      const draft = draftOf(state);
-      draft.activeAssistantId = id;
-      return commit(draft);
-    }
+    const id = pendingAssistantId(state);
     const draft = draftOf(state);
     setNode(draft, id, {
       kind: "assistant",
@@ -248,26 +284,47 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
 function onMessageEnd(state: TranscriptState, message: PiMessage): TranscriptState {
   if (message.role !== "assistant") return state;
 
-  // 流式消息优先复用 active id（timestamp 缺失时也能对上 start）。
-  const id = state.activeAssistantId ?? messageId(state, message);
+  const blocks = blocksFromMessage(message);
+  const finalId = assistantMessageId(state, message, blocks);
   const draft = draftOf(state);
-  const existing = getNode(draft, id);
-  const ts = existing && existing.kind === "assistant" ? existing.ts : (message.timestamp ?? 0);
+  const pendingId = state.activeAssistantId;
+  const pending = pendingId ? getNode(draft, pendingId) : undefined;
+  const usage = usageOf(message);
 
   const node: MessageNode = {
     kind: "assistant",
-    id,
-    blocks: blocksFromMessage(message),
+    id: finalId,
+    blocks,
     streaming: false,
-    ts,
+    ts: message.timestamp ?? (pending?.kind === "assistant" ? pending.ts : 0),
   };
   if (message.stopReason) node.stopReason = message.stopReason;
   if (message.errorMessage) node.errorMessage = message.errorMessage;
-  const usage = usageOf(message);
   if (usage) node.usage = usage;
 
-  setNode(draft, id, node);
-  if (draft.activeAssistantId === id) draft.activeAssistantId = null;
+  const existingFinal = getNode(draft, finalId);
+  // 同内容的重放：丢弃新起的 pending 节点，更新已有节点（幂等）。
+  if (existingFinal && existingFinal.kind === "assistant") {
+    if (pendingId && pendingId !== finalId) removeNode(draft, pendingId);
+    const index = draft.indexes.get(finalId);
+    if (index !== undefined) draft.messages[index] = node;
+    draft.activeAssistantId = null;
+    return commit(draft);
+  }
+
+  if (pendingId && pendingId !== finalId) {
+    const index = draft.indexes.get(pendingId);
+    if (index !== undefined) {
+      draft.indexes.delete(pendingId);
+      draft.messages[index] = node;
+      draft.indexes.set(finalId, index);
+    } else {
+      setNode(draft, finalId, node);
+    }
+  } else {
+    setNode(draft, finalId, node);
+  }
+  draft.activeAssistantId = null;
   return commit(draft);
 }
 
