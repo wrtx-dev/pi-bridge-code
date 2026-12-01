@@ -315,7 +315,7 @@
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T54 | 需求分析：`/loop`（Claude Code 定时重复）、`/goal`（完成条件跨轮续跑）、subagents（不装 pi 扩展） | ① 上游定义已核对（Claude Code CHANGELOG / opencode agents 文档）；② 逐个需求给出能力边界、数据模型、状态机、UI 落点、风险与验收；③ 给出分期与待拍板问题 | `docs/proposals/loop-goal-subagents.md`（含能力边界表、`/loop` 与 `/goal` 状态机、subagent 两种执行模式、分期估算、明确不做） | 🟨 待评审 |
+| T54 | 需求分析：`/goal`（完成条件跨轮续跑）与 subagents；要求两个命令**注入 pi 进程**并由 `get_commands` 提供（不装任何 pi 扩展） | ① 上游定义核对（Claude Code `/goal`、opencode `steps` 语义）；② 用真实 pi 1.7.0 探针验证注入通道；③ 给出能力边界/方案/红线核对/验收/分期 | `docs/proposals/loop-goal-subagents.md`：探针证明「用户级/项目级 prompt 模板会出现在 `get_commands`（source=prompt）」、「`--prompt-template` 在 RPC 下不生效」、「`--append-system-prompt` 可用」；方案=写 `pi-*.md` 模板 + 宿主按名字拦截执行；预算按 opencode `steps`（末步禁用工具要求总结）；红线核对表证明不装扩展 | 🟨 待评审 |
 
 ### 需人工完成（我无法代替）
 
