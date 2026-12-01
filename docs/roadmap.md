@@ -192,7 +192,7 @@
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
 > 已发布：Marketplace pre-release `0.0.1` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）。
-> 待做：可访问性人工巡检、`v0.0.1` tag 与 `release/0.0.1` 分支（`docs/todo.md` T02 / T07 / M02）。
+> 待做：可访问性人工巡检与干净环境验收（`docs/todo.md` M01 / M02），hotfix 演练。
 
 ### M5 收口计划（执行中）
 
@@ -204,7 +204,7 @@
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode` nightly、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销、nightly smoke、Windows gates） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（pre-release 与 stable 已发布；tag/`release/0.0.1` 见 `todo.md` T07，hotfix 演练未做） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（pre-release 与 stable 已发布；`v0.0.1` tag 与 `release/v0.0.1` 已建；hotfix 演练未做） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 

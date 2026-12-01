@@ -28,7 +28,7 @@
 | T04 | `CHANGELOG.md` 0.0.1 定稿：去掉「未发布」，补发布日期与市场链接 | 发布收口 | 顶条为 `## 0.0.1 — 2026-12-01` 且含安装/已知限制指向 | `CHANGELOG.md` 顶条为 `0.0.1 — 2026-12-01`，含市场链接与 pre-release 说明 | ✅ |
 | T05 | 审批 → 撤销的 webview UI 回环用例（宿主 `respondDialog` → 审批卡 → 撤销按钮 → 撤销计数） | 覆盖缺口（`review-0.0.1.md §10.6`） | 新增用例走真实 webview 渲染 + 假端口，断言三处状态一致；`npm test` 通过 | `test/approval-ui-loop.test.tsx` 5 用例（提案卡 → Apply/Reject 回包 → 已应用标记 → 撤销计数 → revert 意图 → 非 git 禁用） | ✅ |
 | T06 | 渲染基准数字入库：跑 `npm run bench:render` 并把 2000 条补丁耗时写进 `performance.md §1.5` | 覆盖缺口 | `performance.md` 有实测数字 + 运行命令 + 日期 | `npm run bench:render`：初始 121.5ms、upsert 平均 3.28ms；数字与命令写进 `performance.md §1.5` | ✅ |
-| T07 | 发版收口：`main` 打 `v0.0.1` tag 并创建 `release/v0.0.1` 分支（同一提交） | 发布收口（`git-workflow.md §6`） | `git tag --points-at <sha>` 与 `git rev-parse release/v0.0.1` 指向同一提交 | — | ⬜ |
+| T07 | 发版收口：`main` 打 `v0.0.1` tag 并创建 `release/v0.0.1` 分支（同一提交） | 发布收口（`git-workflow.md §6`） | `git tag --points-at <sha>` 与 `git rev-parse release/v0.0.1` 指向同一提交 | `git rev-parse v0.0.1^{commit} release/v0.0.1` 均为 `df1f9ce`（0.0.1 上架提交）；tag 附注含版本摘要 | ✅ |
 
 ### 需人工完成（我无法代替）
 
@@ -48,7 +48,7 @@
 | M2 | 无代码项 | — |
 | M3 | 无代码项（`editApproval` 卡片联动 / 并排 diff / auto 撤销 / 信任黄条均已落地） | `roadmap.md §M3` |
 | M4 | 无代码项 | — |
-| M5 | T01–T07 + M02 + M03 | `roadmap.md §M5 收口计划` |
+| M5 | 代码项 0（T01–T07 全部完成）；剩人工 M02 与外部 M03 | `roadmap.md §M5 收口计划` |
 
 ## 3. 明确不做（v0.0.1，留理由）
 
@@ -68,3 +68,4 @@
 | --- | --- |
 | 2026-12-01 | 建立本文件；登记 v0.0.1 收口批次 T01–T07 与三条人工项 M01–M03 |
 | 2026-12-01 | T01–T06 完成（贡献点双语、性能口径收敛、roadmap/CHANGELOG 校正、审批回环用例、渲染数字入库）；剩 T07 发版分支 |
+| 2026-12-01 | T07 完成：`v0.0.1` tag 与 `release/v0.0.1` 均指向 `df1f9ce`；本地完成，待推 origin。剩下只有人工项 M01–M03 |
