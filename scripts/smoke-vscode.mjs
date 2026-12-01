@@ -77,7 +77,8 @@ if (!result) {
 
 if (result.ok) {
   const timing = typeof result.activationMs === "number" ? `，activate ${result.activationMs}ms` : "";
-  console.log(`✓ VS Code 冒烟通过：扩展注册、6 条命令、activate() 正常${timing}`);
+  const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  console.log(`✓ VS Code 冒烟通过：扩展注册、${pkg.contributes.commands.length} 条命令、activate() 正常${timing}`);
   process.exit(0);
 }
 

@@ -329,6 +329,8 @@ export type HostToWebview =
   | { kind: "state"; state: ChatState }
   | { kind: "transcript"; ops: TranscriptOp[] }
   | { kind: "composer/text"; text: string }
+  /** 宿主把文本追加到输入框（编辑器「Add to Pi Bridge」，D25）。 */
+  | { kind: "composer/append"; text: string }
   /** 宿主插入 `@path`（附件按钮/文件选择器）。 */
   | { kind: "composer/mention"; path: string }
   /** 命令「引用选区」等来源把 pill 推进输入框。 */

@@ -7,15 +7,6 @@
 const vscode = require("vscode");
 const fs = require("fs");
 
-const COMMANDS = [
-  "piBridge.openChat",
-  "piBridge.newSession",
-  "piBridge.restartPi",
-  "piBridge.detectPi",
-  "piBridge.showOutput",
-  "piBridge.openSettings",
-];
-
 exports.run = async () => {
   const problems = [];
   let activationMs = null;
@@ -34,9 +25,11 @@ exports.run = async () => {
     if (!extension.isActive) problems.push("activate() 未完成");
   }
 
-  const commands = await vscode.commands.getCommands(true);
-  for (const command of COMMANDS) {
-    if (!commands.includes(command)) problems.push(`缺少命令 ${command}`);
+  // 以扩展自己的 package.json 为唯一清单：新增命令忘了注册会在这里变红。
+  const registered = await vscode.commands.getCommands(true);
+  const declared = (extension?.packageJSON?.contributes?.commands ?? []).map((entry) => entry.command);
+  for (const command of declared) {
+    if (!registered.includes(command)) problems.push(`缺少命令 ${command}`);
   }
   if (problems.length === 0) {
     try {

@@ -33,6 +33,8 @@ interface AppStore {
   setCompletion: (requestId: string, items: CompletionItem[]) => void;
   /** 缩略图回包落缓存（T28）。 */
   setThumbnail: (path: string, dataUrl: string | null) => void;
+  /** 编辑器「Add to Pi Bridge」：追加到输入框，不发送（D25）。 */
+  appendComposerText: (text: string) => void;
   toggleStatus: () => void;
   /** 收到 `set_editor_text`：空输入框直接写入，有草稿时进入待确认。 */
   receiveHostText: (text: string) => void;
@@ -96,6 +98,12 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   setCompletion: (requestId, items) => set({ completion: { requestId, items } }),
   setThumbnail: (path, dataUrl) => set((store) => ({ thumbnails: { ...store.thumbnails, [path]: dataUrl } })),
+  appendComposerText: (text) =>
+    set((store) => {
+      const current = store.composerText;
+      const joined = current.trim().length === 0 ? text : `${current.replace(/\s+$/, "")}\n\n${text}`;
+      return { composerText: joined, composerSource: "extension" };
+    }),
 
   toggleStatus: () => set({ statusOpen: !get().statusOpen }),
 

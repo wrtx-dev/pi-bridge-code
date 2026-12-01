@@ -174,6 +174,13 @@
 | T31 | 发布前多轮回归中修复的三个问题：自动批复误接管危险命令、编辑后命令未复检、崩溃后运行态未回收 | bug（发布阻断） | `core/auto-approve.ts`：带 `reason` 的提案直接拒绝自动批复（选项没有 Apply）；`host.runCheckedShell`：编辑后的命令再走一遍 `decideShellCommand`（危险则再问，最多 3 轮），`!` 直通与审批卡「编辑后运行」都走它；`session-view-model.clearRunClock` + `setStreaming`，`session.handleClose` 调 `setStreaming(false)`。用例：`auto-approve` 1 条、`view-model` 3 条；328 passed | ✅ |
 | T32 | 0.0.3 发布准备：多轮自动化回归、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.3` | 发布收口 | ① 每轮回归全绿（typecheck / lint / test / build / bench / 真实 pi / 冒烟 / 打包）；② main 上 tag 与 release 分支同一提交；③ 市场发布走 `publish.yml`（stable） | 五轮回归全绿：typecheck / lint / test（328 passed）/ build（gzip 74.7KB）/ bench / 真实 pi 6/6 / bench:render（122.9ms、3.27ms）/ package（0.0.3，15 文件 213KB）/ check:package / smoke:vscode（activate 67ms）；版本 0.0.3，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.3` tag 与 `release/v0.0.3` 同提交；市场发布走 publish.yml（stable） | ✅ |
 
+
+## 1.21 批次二十二：编辑器快捷修复（Add to / Fix with）
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T33 | 参考 Cline 在编辑器里加两个入口：右键「Add to Pi Bridge」（选中代码送进输入框）与快速修复子菜单「Fix with Pi Bridge」（带诊断生成修复请求） | 功能（编辑器集成） | ① `editor/context` 里有 Add（`editorHasSelection`）；② 快速修复（Ctrl+.）里始终有 Add、有诊断时多一条 Fix（`isPreferred`）；③ Add 追加到输入框不自动发送；④ Fix 直接发送（未就绪时退回追加并提示）；⑤ 代码围栏能容纳内含 ``` 的片段；⑥ 诊断带文件行号与严重级别 | `core/editor-actions.ts`（围栏/诊断/Add/Fix 载荷，纯函数）+ `extension/editor-actions.ts`（CodeActionProvider + 两个命令，动作不带参数，上下文由处理器重建）；协议 `composer/append`（追加不发送）；package.json 命令 + `editor/context` 菜单 + nls 双语；README×2 命令表与说明。用例：`editor-actions.test.ts` 6 条、`webview` 追加 1 条、`activate` 的命令清单断言自动覆盖 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -271,3 +278,5 @@
 | 2026-12-01 | 发布前回归发现并修复三处：① 自动批复误接管危险命令提案；② 编辑后的命令没复检；③ 崩溃后运行态（working 行/停止按钮）没回收 |
 | 2026-12-01 | 登记 T31（三处修复）与 T32（0.0.3 发布） |
 | 2026-12-01 | T31 / T32 完成：五轮回归全绿，0.0.3 合入 main 并打 tag |
+| 2026-12-01 | 分支 `feature/editor-quick-fix`：登记 T33（编辑器 Add to / Fix with） |
+| 2026-12-01 | T33 完成：Add（追加不发送）/ Fix（诊断存在时发送）；334 passed |

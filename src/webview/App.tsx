@@ -31,6 +31,9 @@ function applyHostMessage(message: HostToWebview): void {
     case "tool/thumbnail":
       store.setThumbnail(message.requestId, message.dataUrl);
       return;
+    case "composer/append":
+      store.appendComposerText(message.text);
+      return;
     case "composer/mention":
       store.insertMention(message.path);
       return;
