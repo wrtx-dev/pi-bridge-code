@@ -234,7 +234,7 @@
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T40.1 | 自动批复快捷开关点了没反应 | ① 宿主白名单放行 `auto-approve/set`；② 新增 `test/webview-messages.test.ts`：用映射类型强制"每个 WebviewToHost 种类都要有样例并能被解析"，新增消息忘了放行会**编译失败**；③ 顺带补上被丢掉的 `tool/thumbnail/request` 与 `tool/open-diff` | — | ⬜ | `views/sidebar.ts` 白名单补 `auto-approve/set` / `tool/thumbnail/request` / `tool/open-diff`；`parseWebviewMessage` 导出；新增 `test/webview-messages.test.ts`（映射类型强制样例齐全 + 非法形状拒绝），2 条用例 | ✅ |
+| T40.1 | 自动批复快捷开关点了没反应 | ① 宿主白名单放行 `auto-approve/set`；② 新增 `test/webview-messages.test.ts`：用映射类型强制"每个 WebviewToHost 种类都要有样例并能被解析"，新增消息忘了放行会**编译失败**；③ 顺带补上被丢掉的 `tool/thumbnail/request` 与 `tool/open-diff` | — | ⬜ | `views/sidebar.ts` 白名单补 `auto-approve/set` / `tool/thumbnail/request` / `tool/open-diff`；`parseWebviewMessage` 导出；新增 `test/webview-messages.test.ts`（映射类型强制样例齐全 + 非法形状拒绝），2 条用例；`host.integration` 增加端到端断言（发 `auto-approve/set` → 配置写入 → 状态回包） | ✅ |
 | T40.2 | 重试条的「停止重试」被挤成竖排 | ① 按钮独立类名 `.retryStop`：`flex: 0 0 auto` + `nowrap`；② 重试条本身 `flex-wrap: wrap`，窄宽时整块换行而不是压扁按钮 | — | ⬜ | `RetryBar` 改用 `.retryStop`（`flex:0 0 auto` + `nowrap`），`.retryBar` 改 `flex-wrap: wrap`；窄宽时整条换行，按钮不再竖排 | ✅ |
 
 ### 需人工完成（我无法代替）

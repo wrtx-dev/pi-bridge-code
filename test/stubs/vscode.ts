@@ -67,6 +67,9 @@ export class Range {
   }
 }
 
+/** 设置写入目标；桩里只记录到内存表，不区分层级。 */
+export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3 } as const;
+
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
 
 export const CodeActionKind = { QuickFix: "quickfix" } as const;
@@ -155,6 +158,10 @@ export const workspace = {
       get<T>(key: string, fallback: T): T {
         const value = __stub.config.get(key);
         return (value === undefined ? fallback : value) as T;
+      },
+      /** 写入落到同一个内存表里，读回保持一致（设置面板 / 快捷开关都走这里）。 */
+      async update(key: string, value: unknown): Promise<void> {
+        __stub.config.set(key, value);
       },
     };
   },
