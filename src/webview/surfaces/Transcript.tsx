@@ -97,7 +97,13 @@ export function Transcript(): ReactNode {
   const isEmpty = messages.length === 0 && notices.length === 0;
 
   return (
-    <div className={styles.transcript} ref={containerRef} role="log" aria-live="polite" aria-label="Transcript">
+    <div
+      className={styles.transcript}
+      ref={containerRef}
+      role="log"
+      aria-live="polite"
+      aria-label={t("transcript.aria")}
+    >
       {isEmpty ? (
         <EmptyState />
       ) : (

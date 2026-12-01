@@ -271,8 +271,11 @@ type Block =
 ## 6. 可访问性与 i18n
 
 - 所有图标按钮 `aria-label` + `title`（悬停显示快捷键）。
-- 消息流 `aria-live="polite"`；运行状态变化用 `aria-live="assertive"` 的隐藏区域播报（`StatusAnnouncer`）。
+- 消息流 `aria-live="polite"` + i18n 无障碍名；运行状态变化用 `aria-live="assertive"` 的隐藏区域播报（`StatusAnnouncer`）。
 - 焦点顺序：banner → 消息流 → 交互层 → 队列/抽屉 → 输入框；`F6` 在面板间切换（VS Code 惯例）。
+- 视图标题栏动作由 VS Code 渲染，不在 webview 的 Tab 顺序内；聊天视图聚焦时提供快捷键：
+  `Alt+Ctrl/Cmd+H` 历史、`Alt+Ctrl/Cmd+N` 新建、`Alt+Ctrl/Cmd+Shift+R` 重启、
+  `Alt+Ctrl/Cmd+G` 设置。命令面板始终可用。
 - i18n：`package.nls.json`（en）/ `package.nls.zh-cn.json`（zh-CN）覆盖扩展命令与配置描述；webview 用 `src/webview/i18n/{en,zh-CN}.ts`。新增语言 = 加一个资源文件 + 在 `settings-mapping.md` 的语言枚举里加一项，不改代码逻辑。
 
 ### 6.1 可访问性巡检（M5）

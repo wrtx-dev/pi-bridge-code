@@ -113,6 +113,23 @@ npx vsce publish --no-dependencies   # 读取 VSCE_PAT
 - [ ] 干净环境（无 pi）安装后显示引导页而非报错
 - [ ] `LICENSE`、`README.md`、`CHANGELOG.md` 都在包内
 
+## 7.1 GitHub Actions 发布（OIDC，无 PAT）
+
+首选：Marketplace 的 trusted publishing + GitHub Actions OIDC。
+
+1. 在 Marketplace publisher 页面配置 trusted publishing：
+   - Repository：`wrtx-dev/pi-bridge-code`
+   - Workflow：`publish.yml`
+   - 按 Marketplace 要求选择分支/环境
+2. 工作流 `.github/workflows/publish.yml` 使用 `permissions: id-token: write`，
+   通过 `npx vsce publish --oidc` 换取 15 分钟会话令牌。
+3. 在 Actions 页面手动 Run workflow：
+   - `pre_release=true` → beta / pre-release
+   - `pre_release=false` → stable
+4. 发布前仍跑 typecheck / lint / test / build / package / check:package。
+
+本地 PAT 发布只作为应急路径，不再是默认流程。
+
 ## 8. 信息卫生
 
 > 例外：扩展的**公开产品仓库地址**（`package.json` 的 `repository` / `homepage` / `bugs`）是发布所需元数据，可以入库；

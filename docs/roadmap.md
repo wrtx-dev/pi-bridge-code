@@ -196,13 +196,13 @@
 | 阶段 | 内容 | 验收 | 状态 |
 | --- | --- | --- | --- |
 | A1 | 单会话消息窗口：超过 2000 条按批丢弃最旧并提示 | 归约器单测；补丁退化为 reset 后能继续增量 | ✅ 完成 |
-| A2 | 长列表渲染：content-visibility + memo；必要时再自研 ±20 虚拟列表 | 2000 条滚动实测记录；不出现空白/跳位 | 进行中（渲染补丁达标，真实滚动待 DevTools） |
+| A2 | 长列表渲染：全量 + memo + 2000 窗口；必要时再自研 ±20 虚拟列表 | 2000 条滚动实测记录；不出现空白/跳位 | ✅ 视觉通过（回退 content-visibility 后无空白/抖动；FPS 参考前次 59fps） |
 | A3 | 性能基准：启动计时、2000 条渲染/滚动、补进 `bench` 或独立脚本 | 数据写进 PR/`performance.md` | 进行中（`bench:render` + smoke 激活计时已加） |
-| B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（aria/播报已补，真实键盘与对比度待人工） |
+| B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（aria/播报已补，键盘/对比度待人工） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode` nightly、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | 进行中（宿主 启动→prompt→工具 已覆盖；审批撤销/切换链路待合） |
 | E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（文档校正完成；tag/分支待全绿后执行） |
-| F | Marketplace：publisher/PAT、干净环境安装、上架检查 | 市场页可安装、激活无错误 | 阻塞（需 publisher 凭据） |
+| F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 阻塞（需在 Marketplace 绑定仓库/workflow） |
 
 
 ### 交付物
