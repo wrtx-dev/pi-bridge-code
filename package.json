@@ -438,6 +438,30 @@
         "key": "alt+ctrl+t",
         "mac": "alt+cmd+t",
         "when": "focusedView == piBridge.chat"
+      },
+      {
+        "command": "piBridge.openHistory",
+        "key": "alt+ctrl+h",
+        "mac": "alt+cmd+h",
+        "when": "focusedView == piBridge.chat"
+      },
+      {
+        "command": "piBridge.newSession",
+        "key": "alt+ctrl+n",
+        "mac": "alt+cmd+n",
+        "when": "focusedView == piBridge.chat"
+      },
+      {
+        "command": "piBridge.restartPi",
+        "key": "alt+ctrl+shift+r",
+        "mac": "alt+cmd+shift+r",
+        "when": "focusedView == piBridge.chat"
+      },
+      {
+        "command": "piBridge.openSettingsPanel",
+        "key": "alt+ctrl+g",
+        "mac": "alt+cmd+g",
+        "when": "focusedView == piBridge.chat"
       }
     ]
   },
