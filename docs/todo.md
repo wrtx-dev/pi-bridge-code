@@ -195,6 +195,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T35 | 0.0.4 发布收口：删除未发布的 0.0.3 tag/branch、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.4` | 发布收口 | ① 市场无 0.0.3（已确认，最新 0.0.2）；② 本地与远端都不再有 `v0.0.3` / `release/v0.0.3`；③ 四道门 + 冒烟 + 打包全绿；④ main 上 tag 与 release 分支同一提交 | — | ⬜ |
 
+
+## 1.24 批次二十五：pre-release 打包标记
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T36 | `publish.yml` 发布 pre-release 失败：`--packagePath` 要求 vsix 自带 pre-release 标记，而我们打的是稳定包 | CI / 发布阻断 | ① 按 `inputs.pre_release` 分别打包（`vsce package --pre-release`）；② 发布前断言 vsix 条目数 ≤ 40；③ 本地验证 pre-release vsix 的 manifest 带 `PreRelease=true` | `publish.yml`：`inputs.pre_release` 时用 `npx vsce package --no-dependencies --pre-release`，否则 `npm run package`；发布前断言 vsix 条目 ≤ 40。本地验证：`--pre-release` 打出的 vsix manifest 含 `Microsoft.VisualStudio.Code.PreRelease=true`，17 个条目 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -298,3 +305,5 @@
 | 2026-12-01 | T34 完成：冒烟解压到 RUNNER_TEMP、发布走 --packagePath、check:package 加文件数上限 |
 | 2026-12-01 | 0.0.3 未发布成功（流水线把 VS Code 打进包），按约定改为 0.0.4 重发，登记 T35 |
 | 2026-12-01 | T35 完成：0.0.3 tag/branch 已删，0.0.4 就绪；按用户要求以 pre-release 发布（下一稳定版 0.0.5） |
+| 2026-12-01 | 首次 pre-release 发布失败（vsix 缺 pre-release 标记），登记 T36 |
+| 2026-12-01 | T36 完成：按输入分别打包 + 条目数断言；待重新触发发布 |
