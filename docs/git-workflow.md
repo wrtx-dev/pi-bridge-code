@@ -105,7 +105,7 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 | 清单 | `name` `displayName` `description` `version` `publisher` `engines.vscode` `icon` `categories` `repository` `license` 全部填写 |
 | 图标 | `assets/icon-128.png`（≥128×128，PNG） |
 | 许可证 | 见 `LICENSE`（MIT，与 pi 一致） |
-| README | 市场页正文用英文 `README.md`（安装 / 环境要求 / 已知限制三节齐备），中文版在 `README.zh-CN.md`，两版互相链接 |
+| README | 市场页正文用英文 `README.md`（安装 / 环境要求 / 已知限制三节齐备），中文版在 `README.zh-CN.md`，两版互相链接；**不贴原型图**，界面截图只用真实截图（`docs/todo.md §3`） |
 
 ### 7.2 发布步骤
 
