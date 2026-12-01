@@ -102,7 +102,9 @@ export const DEFAULT_PROTECTED_GLOBS = [
  * 无论 `bashApproval` 是哪一档都拦的命令（`allowUnsafe` 例外）。
  * 只针对根目录：`rm /`、`rm -rf /`、`rm -rvf /`、`rm -rf /*`。
  */
-export const ALWAYS_DENY_PATTERNS = ["\\brm\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"];
+export const ALWAYS_DENY_PATTERNS = [
+  "\\brm\\s+(?:-\\S+\\s+)*/+(?:\\./?)?(?:\\s|$|\\*)",
+];
 
 /**
  * `deny-dangerous` / `confirm` 下额外拦的命令。

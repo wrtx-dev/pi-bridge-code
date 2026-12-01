@@ -304,6 +304,8 @@ describe("handleToolCall", () => {
     expect(decideShellCommand("rm -rf /tmp/x", config)).toEqual({ kind: "allow" });
     expect(decideShellCommand("rm -rf /", config)).toMatchObject({ kind: "block" });
     expect(decideShellCommand("rm -rvf /", config)).toMatchObject({ kind: "block" });
+    expect(decideShellCommand("rm -rf //", config)).toMatchObject({ kind: "block" });
+    expect(decideShellCommand("rm -rf /.", config)).toMatchObject({ kind: "block" });
     expect(decideShellCommand("sudo ls", config)).toEqual({ kind: "allow" });
   });
 
