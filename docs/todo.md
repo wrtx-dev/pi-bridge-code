@@ -316,6 +316,8 @@
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
 | T54 | 需求分析：`/goal`（完成条件跨轮续跑）与 subagents；要求两个命令**注入 pi 进程**并由 `get_commands` 提供（不装任何 pi 扩展） | ① 上游定义核对（Claude Code `/goal`、opencode `steps` 语义）；② 用真实 pi 1.7.0 探针验证注入通道；③ 给出能力边界/方案/红线核对/验收/分期 | `docs/proposals/loop-goal-subagents.md`：探针证明「用户级/项目级 prompt 模板会出现在 `get_commands`（source=prompt）」、「`--prompt-template` 在 RPC 下不生效」、「`--append-system-prompt` 可用」；方案=写 `pi-*.md` 模板 + 宿主按名字拦截执行；预算按 opencode `steps`（末步禁用工具要求总结）；红线核对表证明不装扩展 | 🟨 待评审 |
+| T58 | `/pi-agent`（P2，计划中）：只读子代理 | ① `/pi-agent <任务>` 由宿主 spawn 一次性 `pi --print --no-session --tools read,grep,find,ls --model <m>`；② 输出以工具卡片形态回注（只读、不进主会话上下文）；③ 命令沿用 `-e` shim 注册（`source:"extension"`，零写入）；④ 并发/超时/中止与主进程隔离；⑤ 写盘子代理不做（阻塞交互无法路由，需单独立项） | 方案见 `docs/proposals/loop-goal-subagents.md §5`；**本轮不实现**，等 `/pi-goal` 打磨完成后从 `develop` 切 `feature/pi-agent` | ⬜ 未开始 |
+
 
 ### 需人工完成（我无法代替）
 
