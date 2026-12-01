@@ -20,9 +20,9 @@ exports.run = async () => {
   const problems = [];
   let activationMs = null;
 
-  const extension = vscode.extensions.getExtension("pi-bridge.pi-bridge");
+  const extension = vscode.extensions.getExtension("khChen.pi-bridge");
   if (!extension) {
-    problems.push("扩展未注册：pi-bridge.pi-bridge");
+    problems.push("扩展未注册：khChen.pi-bridge");
   } else {
     const containers = extension.packageJSON.contributes?.viewsContainers?.activitybar ?? [];
     if (!containers.some((container) => container.id === "piBridge")) {
