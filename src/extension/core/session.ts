@@ -218,12 +218,11 @@ export class PiSession {
   }
 
   /**
-   * 发送消息。
+   * 发送 prompt；返回是否成功交给 pi（失败时由宿主把文本还给输入框）。
    *
    * @param text 已组装好的 prompt 文本（含选区代码块）
    * @param options `mode` 决定走 `prompt` / `steer` / `follow_up`；images 单独传
    */
-  /** 发送 prompt；返回是否成功交给 pi（失败时由宿主把文本还给输入框）。 */
   async prompt(
     text: string,
     options: { images?: readonly ImagePayload[]; mode?: PromptMode } = {},
