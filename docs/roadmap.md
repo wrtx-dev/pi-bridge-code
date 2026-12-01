@@ -183,7 +183,7 @@
 
 **目标**：可上架。
 
-> 状态：进行中。已完成：`.vscodeignore` + `npm run package`（vsix 308KB / 17 文件）、
+> 状态：进行中。已完成：`.vscodeignore` + `npm run package`（当前 vsix ~188KB / 12 文件）、
 > `npm run bench`（framing / 回放 / diff / 体积）、CHANGELOG 0.0.1 草稿、
 > package.json 发布元数据（repository/homepage/bugs）。
 > - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
@@ -201,7 +201,7 @@
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（aria/播报已补，真实键盘与对比度待人工） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode` nightly、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | 进行中（Windows gates 已加；宿主完整链路/nightly 待） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 待开始 |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（文档校正完成；tag/分支待全绿后执行） |
 | F | Marketplace：publisher/PAT、干净环境安装、上架检查 | 市场页可安装、激活无错误 | 阻塞（需 publisher 凭据） |
 
 
