@@ -3,8 +3,7 @@
 Pi Bridge — SVG 原型生成器
 
 用法:
-    python3 docs/prototypes/generate.py                 # 原型（含标注）
-    python3 docs/prototypes/generate.py --panels <目录>  # 只出本体，供市场截图
+    python3 docs/prototypes/generate.py
 
 产出 12 个文件（6 个界面 × 明暗两套）到本目录。
 视觉以本脚本为唯一真源，不要手改 SVG。
@@ -16,7 +15,6 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -995,51 +993,7 @@ def compose(screen, p, dark: bool) -> str:
     return "\n".join(o)
 
 
-def panel_svg(screen, p, dark: bool, scale: int = 2):
-    """只输出面板本体（无图例与标注），供市场截图。
-
-    画布是正方形：qlmanage 按宽度缩放并把结果裁成方形，非方形画布会丢内容。
-    返回 SVG 与裁剪几何（供脚本按 1:1 反向裁回面板）。
-    """
-    fw, fh, els, *_ = screen(p, dark)
-    margin = 20
-    side = max(fw, fh) + margin * 2
-    x = (side - fw) / 2
-    y = (side - fh) / 2
-    CW = CH = side * scale
-    o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{CW}" height="{CH}" '
-         f'viewBox="0 0 {side} {side}" font-family="{SANS}">']
-    o.append(R(0, 0, side, side, p["page"]))
-    o.append(R(x + 2, y + 2, fw, fh, p["shadow"], None, rx=10, opacity=0.45))
-    o.append(R(x, y, fw, fh, p["frame"], p["border"], rx=10, sw=1))
-    o.append(f'<g transform="translate({x},{y})">')
-    o += els
-    o.append("</g>")
-    o.append("</svg>")
-    geometry = {"side": side, "scale": scale, "frameW": fw, "frameH": fh, "x": x, "y": y}
-    return "\n".join(o), geometry
-
-
-def write_panels(target: str) -> None:
-    """把三个市场截图用的面板写成 SVG，并附裁剪几何 JSON。"""
-    import json
-
-    os.makedirs(target, exist_ok=True)
-    for screen, slug in [(screen_chat, "chat-main"), (screen_extension_ui, "extension-ui"),
-                         (screen_diff, "diff-review")]:
-        svg, geometry = panel_svg(screen, DARK, True)
-        with open(os.path.join(target, f"{slug}.svg"), "w", encoding="utf-8") as f:
-            f.write(svg)
-        with open(os.path.join(target, f"{slug}.json"), "w", encoding="utf-8") as f:
-            json.dump(geometry, f)
-
-
-
 def main():
-    if "--panels" in sys.argv:
-        write_panels(sys.argv[sys.argv.index("--panels") + 1])
-        return
-
     screens = [(screen_chat, "chat-main"), (screen_chat_empty, "chat-empty"),
                (screen_extension_ui, "extension-ui"),
                (screen_diff, "diff-review"), (screen_history, "history-fork"),

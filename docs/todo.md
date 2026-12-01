@@ -94,7 +94,7 @@
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T20 | README 面向 VS Code 市场重写：英文 `README.md` + 中文 `README.zh-CN.md`，配由原型派生的截图；`package.json` 描述/关键词/banner 英文化 | 发布物料 | ① 英文版含安装 / 环境要求 / 已知限制三节；② 两版互链且事实一致；③ 截图与原型同源（脚本可重生成）；④ 打包体积不因截图变大 | `README.md`（英文，市场正文）/ `README.zh-CN.md`（中文，互链）；`scripts/render-screenshots.sh` + `generate.py --panels` 派生 3 张 PNG（chat-main / diff-review / extension-ui）；`assets/README.md §7` 记生成方式；`.vscodeignore` 排除 `assets/screenshots/**`（vsix 15 文件 / 202KB，未因截图变大）；`package.json` description 英文化 + keywords 11 个 + galleryBanner | ✅ |
+| T20 | README 面向 VS Code 市场重写：英文 `README.md` + 中文 `README.zh-CN.md`，配由原型派生的截图；`package.json` 描述/关键词/banner 英文化 | 发布物料 | ① 英文版含安装 / 环境要求 / 已知限制三节；② 两版互链且事实一致；③ 截图与原型同源（脚本可重生成）；④ 打包体积不因截图变大 | `README.md`（英文，市场正文）/ `README.zh-CN.md`（中文，互链）；`package.json` description 英文化 + keywords 11 个 + galleryBanner。截图后续在 T27 里移除（不用原型图充数） | ✅ |
 
 
 ## 1.10 批次十一：0.0.2 pre-release
@@ -137,6 +137,13 @@
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | T26 | 输入框上方加自动批复快捷开关（参考 Cline 的 auto-approve bar）：写入 / shell / 其它三档，点击立即生效 | UI（D23 补强） | ① 三档各自独立，点击只翻转对应档；② 与设置面板/状态抽屉读同一份 `state.settings.autoApprove`（D16）；③ 写配置失败有错误提示；④ 引导页（未连上）不显示；⑤ 原型与文档同步 | `AutoApproveBar`（新 surface，注册表加 `autoApprove` 槽位，位于队列条与输入框之间）；协议 `auto-approve/set`，宿主 `setAutoApprove` 写三个 C 层布尔后刷新 VM；i18n 6 个 key；CSS `.autoApproveBar/.autoApproveChip(.on)`；原型 chat-main 加一行并同步下移状态行。用例：`webview.test.tsx`「快捷开关只切换对应档位」；309 passed | ✅ |
+
+
+## 1.16 批次十七：市场页物料校正
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T27 | README 不再用原型图充截图（改为等真实截图，未拍就空着）；补「反馈 / 提 issue」入口 | 发布物料 | ① 两版 README 无图片引用，`assets/screenshots/` 与生成脚本删除；② 有 Feedback / 反馈与提问 小节（issue 链接、需要附什么、脱敏要求、安全问题走私密通道）；③ 原型工具链回到只出原型 | 两版 README 删除三张图与图注；删除 `assets/screenshots/`、`scripts/render-screenshots.sh`，`generate.py` 去掉 `--panels` 模式（回到只出原型）、`.vscodeignore` 去掉截图规则、`assets/README.md §7` 删除；新增「Feedback and issues」/「反馈与提问」（issue 链接、需附版本与输出通道、脱敏要求、安全问题走私密 advisory） | ✅ |
 
 ### 需人工完成（我无法代替）
 
@@ -222,3 +229,5 @@
 | 2026-12-01 | T25 完成：三选项审批 + 编辑后运行 + 二次确认；307 passed |
 | 2026-12-01 | 登记 T26：输入区上方的自动批复快捷开关 |
 | 2026-12-01 | T26 完成：输入框上方三档快捷开关；309 passed，冒烟通过 |
+| 2026-12-01 | 登记 T27：移除原型图截图、补反馈/issue 入口 |
+| 2026-12-01 | T27 完成：README 无图、删生成脚本、补反馈入口 |

@@ -10,15 +10,6 @@ Works locally and in remote workspaces (SSH, devcontainer, Codespaces): the exte
 
 Every tool call becomes an auditable card. Every file write is shown as a real diff before it lands. You can stop a run, steer it mid-flight, or queue the next instruction while it works.
 
-![Pi Bridge sidebar: tool cards, an inline approval card, and the composer](./assets/screenshots/chat-main.png)
-
-Diff review in the editor area — real baseline on the left, guard proposal on the right, inline comments become the rejection reason:
-
-![Side-by-side diff review with Apply / Reject](./assets/screenshots/diff-review.png)
-
-Extension UI (pi extensions talking to you through nine methods), rendered as an inline card, a drawer, and status widgets:
-
-![Extension UI cards, drawer and status chips](./assets/screenshots/extension-ui.png)
 
 中文说明见 [README.zh-CN.md](./README.zh-CN.md)。
 
@@ -238,6 +229,13 @@ The guard is waiting for your answer — check the inline card or the diff panel
 That is the protocol boundary, not a missing feature. See *Known limitations*.
 
 ---
+
+## Feedback and issues
+
+- **Bug reports / feature requests:** <https://github.com/wrtx-dev/pi-bridge-code/issues>
+- Please include: extension version (Extensions view → Pi Bridge), `pi --version`, your OS, whether the workspace is remote, what you expected, what happened, and the relevant lines from the **Pi Bridge** output channel (`View → Output → Pi Bridge`). For protocol-level problems, `Pi Bridge (pi)` has pi's stderr.
+- Redact secrets: no API keys, no `.env` contents, no full session files. Paths and repository names are fine to anonymise.
+- **Security issues:** please use a private [security advisory](https://github.com/wrtx-dev/pi-bridge-code/security/advisories/new) instead of a public issue.
 
 ## Development
 

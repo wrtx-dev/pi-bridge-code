@@ -10,15 +10,6 @@
 
 每一次工具调用都变成可审计的卡片；每一次写文件，落盘之前先给你看真实基线的 diff。它跑得再快，你也能随时停、能插入引导、能排队下一条指令。
 
-![Pi Bridge 侧边栏：工具卡片、内联审批卡与输入区](./assets/screenshots/chat-main.png)
-
-编辑器区的 diff 审批——左边是真实基线，右边是 guard 计算的提案，行内评论会变成驳回原因：
-
-![并排 diff 审批与 Apply / Reject](./assets/screenshots/diff-review.png)
-
-扩展交互层（pi 扩展通过九种方法与用户对话），按信息量分成内联卡、抽屉与状态行：
-
-![扩展交互卡、抽屉与状态 chips](./assets/screenshots/extension-ui.png)
 
 English README → [README.md](./README.md).
 
@@ -238,6 +229,14 @@ guard 在等你的回答，看内联卡或 diff 面板。超过超时时间（�
 这是协议边界，不是漏做。见「已知限制」。
 
 ---
+
+## 反馈与提问
+
+- **Bug / 功能建议：** <https://github.com/wrtx-dev/pi-bridge-code/issues>
+- 请附上：扩展版本（扩展视图 → Pi Bridge）、`pi --version`、操作系统、是否远程工作区，以及期望行为与实际行为；
+  涉及运行时错误时，请贴 **Pi Bridge** 输出通道里的相关几行（`视图 → 输出 → Pi Bridge`），协议层问题看 `Pi Bridge (pi)`。
+- 请脱敏：不要贴 API Key、`.env` 内容或完整会话文件；路径与仓库名可以打码。
+- **安全问题**：请用私密的 [security advisory](https://github.com/wrtx-dev/pi-bridge-code/security/advisories/new)，不要开公开 issue。
 
 ## 开发
 

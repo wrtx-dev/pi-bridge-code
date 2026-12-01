@@ -34,7 +34,7 @@
 ### 文档
 
 - 重写市场页 README（英文），新增中文版 `README.zh-CN.md`：安装、环境要求、配置、命令与快捷键、
-  安全与隐私、已知限制、排障；配 3 张由原型派生的界面截图（`scripts/render-screenshots.sh`）
+  安全与隐私、已知限制、排障；附反馈 / 提 issue 入口（含需要提供的信息与脱敏要求）
 - `package.json` 描述改为英文，补充关键词与 gallery banner
 
 ### 工程
