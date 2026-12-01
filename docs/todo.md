@@ -280,7 +280,7 @@
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T49 | hotfix 演练：`release/v0.0.5` → `hotfix/*` → 回 release → develop → main → `v0.0.6` | ① 分支按 `git-workflow.md §6` 走完整条链路；② 内容是一个真实小修复（不是空提交）；③ 四道门 + 冒烟全绿；④ `main` 打 patch tag，release 分支跟进同一提交 | — | ⬜ |
+| T49 | hotfix 演练：`release/v0.0.5` → `hotfix/*` → 回 release → develop → main → `v0.0.6` | ① 分支按 `git-workflow.md §6` 走完整条链路；② 内容是一个真实小修复（不是空提交）；③ 四道门 + 冒烟全绿；④ `main` 打 patch tag，release 分支跟进同一提交 | — | ⬜ | 走完 `release/v0.0.5` → `hotfix/retry-bar-zero` → 回 release → develop → main → `v0.0.6`；内容为真实小修（重试条 0s 文案 + 1 条界面用例）；四道门 + bench + 两种冒烟 + 真实 pi 6/6 全绿；`v0.0.6` tag 打在 main，release/v0.0.5 已快进到同一提交；CI（main / release）全绿 | ✅ |
 
 ### 需人工完成（我无法代替）
 
@@ -412,3 +412,4 @@
 | 2026-12-01 | T47 完成：编辑器入口宿主路径 6 条用例；T48 完成：生产依赖 0 漏洞、i18n 清 16 个死 key、README 命令表对齐 |
 | 2026-12-01 | 登记 F04：dev 依赖升级（vitest 5 / vite 7 / @types/node）——peer 冲突，需专项处理 |
 | 2026-12-01 | 登记 T49：hotfix 演练（重试条 0s 文案 → 0.0.6） |
+| 2026-12-01 | T49 完成：hotfix 演练走通，`v0.0.6` 已打 tag，CI 全绿（未发布到市场） |
