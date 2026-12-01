@@ -608,3 +608,51 @@ R2-6 引入 `Promise<boolean>` 时新增了一段注释，旧的"发送消息。
 | R3-6 RSS 采样开销未记账 | ✅ | `performance.md §1.3/§1.4` 记录采样方式、1s 超时、触发点与空闲零轮询 |
 
 **未覆盖（环境限制，继续留在 §10.4）**：Windows CI 分支、`smoke:vscode` nightly、审批→撤销的 webview UI 回环。
+
+---
+
+# 第四轮审查（2026-12-01，基线 `4f05cb6` / 0.0.5）
+
+> 触发：0.0.5 收口后的一轮自查，覆盖 0.0.2 之后新增的模块（F03 审批链、F01 回看 diff、
+> 编辑器快捷入口、消息白名单、队列条与重试条）。重点不是"能不能用"，而是**新功能的边界条件**。
+
+## 11.1 门禁
+
+| 检查项 | 结果 |
+| --- | --- |
+| `typecheck` / `lint` | ✅ |
+| `npm test` | ✅ 356 passed / 7 skipped |
+| `npm run build` | ✅ guard 39.4KB / webview gzip 75.3KB |
+| `npm run smoke:vscode` | ✅ 14 条命令、activate 55ms |
+| `npm run smoke:installed` | ✅ 安装 0.0.5 到临时 profile、无 pi 环境激活 77ms（M03 自动化） |
+| `PI_BRIDGE_LIVE=1` | ✅ 6/6 |
+| CI（main / release/v0.0.5） | ✅ 两个 job 全绿 |
+
+## 11.2 发现与修复
+
+| ID | 级别 | 问题 | 处置 |
+| --- | --- | --- | --- |
+| R4-1 | P1 | **非文件提案也会弹 diff 面板**：`otherApproval=confirm` 时 MCP 提案没有文件，但 `autoOpenDiffPanel` 仍会打开面板，"审阅 diff"按钮也存在，用户看到的是空面板 | `onProposalAttached` 只在 `proposal.files.length > 0` 时打开；审批卡同条件隐藏入口 |
+| R4-2 | P2 | **只读面板可能被迟到的 decision 回包**：面板 HTML 已隐藏动作行，但宿主侧仍接受 `decision` 消息 | `DiffPanel` 记录 `readOnly`，只读时忽略 decision |
+| R4-3 | P2 | **快速修复的 Fix 入口依赖选区**：`provideCodeActions` 用 `editor.selection` 判断有没有诊断，而快速修复通常是空选区（光标所在行），导致 Fix 时有时无 | 改用 VS Code 传入的 `context.diagnostics` |
+| R4-4 | P3 | **等待回答时 working 行每秒空转**：`runStartedAt` 为 null 时仍起 1s 定时器 | 只在"运行中且有起点"时 tick |
+| R4-5 | P3 | **新建文件的 diff 被误判成「已截断」**（收口第二轮发现） | 抽 `diffFileFromProposal`，`before=null` 按空基线计算（已随 0.0.5 修） |
+
+## 11.3 复核通过（记录以免重复审）
+
+| 项 | 结论 |
+| --- | --- |
+| 消息白名单 vs 协议 | `test/webview-messages.test.ts` 用映射类型强制"每个 kind 都要有样例且能解析"，新增消息忘放行会编译失败 |
+| 自动批复与危险命令 | 带 `reason` 的提案不进自动批复（`shouldAutoApprove` 显式排除），并有单测 |
+| guard 的 shell/other 分支 | `allowUnsafe` 最优先；`Edit & run` 后的命令会重新过策略（最多 3 轮） |
+| 审批后回看 | 按 `toolCallId` 读 spool，不依赖 dialog 队列；过期有明确提示 |
+| 缩略图 | 只读工作区内 ≤400KB 图片，失败静默；不进入 transcript 补丁 |
+| 队列条 / 重试条 | 队列逐条列出；重试条在 `agent_start`/`auto_retry_end`/`agent_settled`/`message_start` 任一到达即清 |
+
+## 11.4 覆盖缺口（继续留档）
+
+| 缺口 | 说明 |
+| --- | --- |
+| 远端实机（M04） | 需要 devcontainer / SSH 主机；本机无法自动化 |
+| 审批 → 撤销的 webview UI 回环 | 已有端口级集成，仍缺"面板 → 撤销按钮 → 计数"的界面级用例 |
+| 编辑器快捷入口的宿主路径 | `collectEditorContext` / CodeActionProvider 只有类型检查，没有真机用例（VS Code API 难以在 jsdom 里桩到完整） |

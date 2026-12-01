@@ -155,7 +155,7 @@ export function diffFileFromProposal(file: ProposalDiffInput): ProposalDiffFile 
   if (file.truncated || file.after === null) {
     return { path: file.path, hunks: [], truncated: true };
   }
-  const before = file.before ?? (file.existed ? "" : "");
+  const before = file.before ?? "";
   const diff = computeDiff(before, file.after);
   return { path: file.path, hunks: diff.hunks, ...(diff.tooLarge ? { tooLarge: true } : {}) };
 }

@@ -22,6 +22,9 @@ jobs:
 
       - run: npm ci
 
+      # 运行时依赖必须零漏洞（dev 链的问题单独记录在 todo F04，不在这里阻断）。
+      - run: npm audit --omit=dev
+
       # 四道门：类型、lint、测试（含假 pi 集成）、构建与体积预算
       - run: npm run typecheck
       - run: npm run lint

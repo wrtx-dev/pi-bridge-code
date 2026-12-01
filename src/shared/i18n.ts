@@ -20,17 +20,7 @@ export const MESSAGES = {
   "header.session.untitled": { en: "Untitled session", "zh-CN": "未命名会话" },
   "header.model.none": { en: "No model", "zh-CN": "未选择模型" },
   "header.thinking": { en: "think · {level}", "zh-CN": "推理 · {level}" },
-  "header.context": { en: "context {value}", "zh-CN": "上下文 {value}" },
-  "header.action.newSession": { en: "New session", "zh-CN": "新建会话" },
-  "header.action.restart": { en: "Restart pi", "zh-CN": "重启 pi" },
-  "header.action.settings": { en: "Settings", "zh-CN": "设置" },
-  "header.action.output": { en: "Show log", "zh-CN": "显示日志" },
 
-  "transcript.empty.title": { en: "No messages yet", "zh-CN": "还没有消息" },
-  "transcript.empty.body": {
-    en: "Type below and press Enter. The transcript is the only scrolling surface.",
-    "zh-CN": "在下面输入并回车。消息流是这里唯一的滚动区域。",
-  },
   "transcript.aria": { en: "Conversation transcript", "zh-CN": "对话消息流" },
   "transcript.jumpToBottom": { en: "New messages ↓", "zh-CN": "有新消息 ↓" },
 
@@ -52,7 +42,6 @@ export const MESSAGES = {
   "working.compacting": { en: "Compacting context", "zh-CN": "压缩上下文" },
   "working.retrying": { en: "Retrying {attempt}/{max}", "zh-CN": "重试 {attempt}/{max}" },
   "working.waiting": { en: "Waiting for you", "zh-CN": "等你回答" },
-  "working.elapsed": { en: "{duration}", "zh-CN": "{duration}" },
   "composer.mode.steer": { en: "steer", "zh-CN": "插入引导" },
   "composer.mode.followUp": { en: "queue a follow-up", "zh-CN": "排队后续" },
   "composer.runningHint": {
@@ -110,7 +99,6 @@ export const MESSAGES = {
     en: "Select some code in the editor first",
     "zh-CN": "先在编辑器里选中一段代码",
   },
-  "composer.limitsNoticed": { en: "Some context was dropped", "zh-CN": "部分上下文未发送" },
   "composer.disabled.missing": { en: "Install pi to start", "zh-CN": "安装 pi 后即可开始" },
   "composer.disabled.connecting": { en: "Connecting to pi…", "zh-CN": "正在连接 pi…" },
   "composer.disabled.crashed": { en: "pi is not running", "zh-CN": "pi 未运行" },
@@ -180,20 +168,14 @@ export const MESSAGES = {
   "trust.action": { en: "Trust workspace", "zh-CN": "信任并继续" },
   "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
-  "tool.preview": { en: "Preview", "zh-CN": "缩略" },
   "tool.reviewDiff": { en: "View diff ↗", "zh-CN": "查看 diff ↗" },
   "tool.previewMore": { en: "{count} more lines", "zh-CN": "还有 {count} 行" },
   "tool.expand": { en: "Show {count} more lines", "zh-CN": "展开 {count} 行" },
   "tool.collapse": { en: "Collapse", "zh-CN": "收起" },
 
-  "notice.shellBlocked": { en: "Shell command blocked: {reason}", "zh-CN": "shell 命令被拦截：{reason}" },
   "shell.confirmTitle": { en: "Run this shell command?", "zh-CN": "运行这条 shell 命令？" },
   "shell.run": { en: "Run", "zh-CN": "运行" },
   "shell.cancelled": { en: "Shell command cancelled", "zh-CN": "已取消 shell 命令" },
-  "notice.guardMissing": {
-    en: "guard is not built — writes are NOT intercepted (run npm run build)",
-    "zh-CN": "guard 未构建，写入不受拦截（运行 npm run build）",
-  },
   "notice.allowUnsafe": {
     en: "allowUnsafe is on: all write and shell guards are disabled",
     "zh-CN": "allowUnsafe 已开启：写入与 shell 的全部硬拦截已关闭",
@@ -213,10 +195,6 @@ export const MESSAGES = {
   },
   "guard.dangerous.confirmRun": { en: "Yes, run it", "zh-CN": "确认运行" },
   "guard.dangerous.cancel": { en: "Cancel", "zh-CN": "取消" },
-  "guard.block.dangerous": {
-    en: "Blocked by dangerous command rule \"{rule}\"",
-    "zh-CN": "命中危险命令规则「{rule}」",
-  },
   "guard.block.noProposal": { en: "Could not build an approval proposal", "zh-CN": "无法生成审批提案" },
   "guard.block.noShellProposal": { en: "Could not build a shell proposal", "zh-CN": "无法生成 shell 提案" },
   "guard.reject.other": { en: "User rejected the {tool} call", "zh-CN": "用户拒绝了 {tool} 的调用" },
@@ -426,7 +404,6 @@ export const MESSAGES = {
     en: "Fork and clone switch the pi process to a new session; the sidebar replays the new transcript.",
     "zh-CN": "分叉与克隆会让 pi 在进程内切到新会话，侧边栏会重放新会话的消息。",
   },
-  "history.opened": { en: "Session history opened", "zh-CN": "已打开会话历史" },
   "history.forked": { en: "Forked into a new session", "zh-CN": "已分叉到新会话" },
   "history.exportedRemote": {
     en: "Exported on the remote: {path} (shown in Explorer; remote files cannot be opened by the local browser)",
@@ -439,10 +416,8 @@ export const MESSAGES = {
   "status.showDetails": { en: "details", "zh-CN": "详情" },
   "status.hideDetails": { en: "hide", "zh-CN": "收起" },
   "status.context": { en: "context {value}", "zh-CN": "上下文 {value}" },
-  "status.cost": { en: "{value}", "zh-CN": "{value}" },
   "status.tokens": { en: "{value} tok", "zh-CN": "{value} tok" },
 
-  "error.banner": { en: "Pi Bridge error", "zh-CN": "Pi Bridge 错误" },
   "link.blocked": { en: "Only http(s) links can be opened", "zh-CN": "只允许打开 http(s) 链接" },
   "error.restart": { en: "Restart pi", "zh-CN": "重启 pi" },
   "error.output": { en: "Show log", "zh-CN": "显示日志" },

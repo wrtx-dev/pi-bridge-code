@@ -575,6 +575,23 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "tool/open-diff", toolCallId: "tc-edit-done" });
   });
 
+  it("没有文件的提案（MCP）不显示「审阅 diff」入口", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-mcp-2",
+            method: "select",
+            title: "pi-bridge:proposal:tc-mcp-2",
+            options: ["Apply", "Reject"],
+            proposal: { toolName: "mcp__x__y", command: null, files: [], argsPreview: "{}" },
+          },
+        ],
+      }),
+    );
+    expect(screen.queryByRole("button", { name: /审阅/ })).toBeNull();
+  });
+
   it("MCP 工具审批卡显示工具名与参数摘要（F03）", async () => {
     await mountWith(
       readyState({
