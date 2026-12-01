@@ -94,7 +94,7 @@ field.readOnly
   .control { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; align-items: center; }
   .control input[type=text], .control input[type=number], .control select, .control textarea { flex: 1 1 auto; min-width: 0; padding: 3px 6px; border-radius: 3px; border: 1px solid var(--vscode-input-border, transparent); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font-size: 12px; font-family: var(--vscode-editor-font-family); }
   .control textarea { resize: vertical; }
-  button { padding: 3px 10px; border: none; border-radius: 2px; cursor: pointer; font-size: 11px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+  button { padding: 3px 10px; border: none; border-radius: 2px; cursor: pointer; font-size: 11px; user-select: none; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
   .layer { flex: 0 0 auto; font-size: 10px; color: var(--vscode-descriptionForeground); }
   .muted { color: var(--vscode-descriptionForeground); font-size: 11px; }
   .value { flex: 1 1 auto; min-width: 0; }

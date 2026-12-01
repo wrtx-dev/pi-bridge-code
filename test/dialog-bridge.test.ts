@@ -66,6 +66,24 @@ describe("DialogBridge", () => {
     expect(sent).toEqual([{ id: "ui-1", response: { value: "b" } }]);
   });
 
+  it("请求到达与处理都不往消息流里写记录（回归：曾每来一个就追加一行）", () => {
+    const { vm, bridge } = setup();
+
+    // 三种形态各来一个，再逐个处理：消息流里不应留下任何痕。
+    bridge.handleRequest(request({ id: "ui-1", method: "confirm", title: "A" }));
+    bridge.handleRequest(request({ id: "ui-2", method: "select", options: ["x", "y"] }));
+    bridge.handleRequest(request({ id: "ui-3", method: "input", title: "名字" }));
+    expect(vm.getState().notices).toEqual([]);
+
+    bridge.respond("ui-1", { confirmed: true });
+    bridge.respond("ui-2", { value: "x" });
+    bridge.respond("ui-3", { value: "n" });
+
+    // 待决状态由卡片 / 头部「还有 N 个」/ 标题栏 badge 表达，不靠流水账（rpc-adapter §5.4）。
+    expect(vm.getState().notices).toEqual([]);
+    expect(vm.getState().dialogs).toEqual([]);
+  });
+
   it("请求自带 timeout：在 timeout-500ms 主动取消并提示", () => {
     const { vm, bridge, sent, fake } = setup();
     bridge.handleRequest(request({ id: "ui-1", method: "confirm", timeout: 10_000 }));

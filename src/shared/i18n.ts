@@ -141,7 +141,6 @@ export const MESSAGES = {
   },
   "dialog.cancelled": { en: "Request cancelled", "zh-CN": "请求已取消" },
   "dialog.timedOut": { en: "Request timed out and was cancelled", "zh-CN": "请求已超时并自动取消" },
-  "dialog.queueNotice": { en: "Extension request arrived", "zh-CN": "收到扩展请求" },
 
   "message.thinking": { en: "Thinking", "zh-CN": "思考" },
   "message.aborted": { en: "aborted", "zh-CN": "已中止" },

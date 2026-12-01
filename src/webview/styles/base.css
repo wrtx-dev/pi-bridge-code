@@ -13,12 +13,37 @@ body {
   font-family: var(--vscode-font-family);
   font-size: var(--vscode-font-size, 13px);
   overflow: hidden;
+  cursor: default;
+  /* 显式打开选择：宿主或主题在 body 上关掉 user-select 时，继承下来会让整块文字都选不中。
+     具体哪些区域不可选见 app.module.css 末尾「选择与指针」段（ui-and-state.md §6.2）。 */
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 * {
   box-sizing: border-box;
 }
 
+/* 按钮：统一指针语义与不可选，避免每个组件各写一遍。 */
 button {
   font-family: inherit;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+  /* 不用 default：否则看不出为什么点不动（ui-and-state.md §6.2）。 */
+  cursor: not-allowed;
+}
+
+a,
+summary {
+  cursor: pointer;
+}
+
+input,
+textarea {
+  cursor: text;
 }

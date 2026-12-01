@@ -191,8 +191,9 @@ export class DialogBridge {
       void this.attachProposal(item);
     }
     this.syncQueue();
-    // 静默到达：用一条流内记录提示，避免用户以为卡住（不抢焦点）。
-    this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.queueNotice"));
+    // 到达不写流：待决状态已由卡片/抽屉、头部「还有 N 个」与视图标题栏 badge 表达。
+    // 早先在这里 appendNotice("dialog.queueNotice") ，每处理一个请求就永久多一行，
+    // 长会话里会堆成噪声（rpc-adapter.md §5.4）。
   }
 
   /** 读提案并附加到对应队列项；请求可能已被回答，需重新定位。 */

@@ -101,7 +101,7 @@ export class EditorDialogPanel implements vscode.Disposable {
   textarea { flex: 1 1 auto; width: 100%; box-sizing: border-box; resize: none; padding: 8px; border-radius: 4px; border: 1px solid var(--vscode-input-border, transparent); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size, 13px); }
   textarea:focus { outline: 1px solid var(--vscode-focusBorder); }
   footer { display: flex; justify-content: flex-end; gap: 8px; }
-  button { padding: 3px 12px; border: none; border-radius: 2px; cursor: pointer; font-size: 12px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+  button { padding: 3px 12px; border: none; border-radius: 2px; cursor: pointer; font-size: 12px; user-select: none; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
   button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
 </style>
 </head>

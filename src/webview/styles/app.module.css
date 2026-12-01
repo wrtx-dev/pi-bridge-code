@@ -82,7 +82,7 @@
 
 .iconButton:disabled {
   opacity: 0.4;
-  cursor: default;
+  cursor: not-allowed;
 }
 
 .chips {
@@ -732,7 +732,7 @@
 
 .button:disabled {
   opacity: 0.5;
-  cursor: default;
+  cursor: not-allowed;
 }
 
 /* ---- 交互抽屉（长列表 select） ---- */
@@ -1074,6 +1074,7 @@
 
 .select:disabled {
   opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .select:focus-visible {
@@ -1365,4 +1366,88 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ---- 选择与指针（ui-and-state.md §6.2）----
+ * 两条规则：用户会想复制的文字可选，按钮/标签/计数/标题等 chrome 不可选
+ * （否则双击按钮会选中半行文字，复制出去也没意义）；指针只标"真的能点"的地方。
+ */
+
+/* 可复制内容：显式声明，不依赖宿主 body 的默认值 */
+.user,
+.markdownText,
+.mdHeading,
+.thoughtSignature,
+.codeBody,
+.inlineCode,
+.toolOutput,
+.toolRaw,
+.systemNotice,
+.errorBlock,
+.dialogMessage,
+.proposalFile,
+.statusValue,
+.guideBody,
+.guideDetail,
+.installRow,
+.widget,
+.retryError,
+.bannerText,
+.imageError {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+/* chrome：不可选中 */
+.sessionName,
+.chips,
+.chip,
+.dot,
+.userMeta,
+.assistantMeta,
+.codeHeader,
+.toolHeader,
+.toolStatus,
+.toolDetails,
+.divider,
+.dialogHeader,
+.dialogTitle,
+.dialogOption,
+.drawer,
+.drawerHeader,
+.drawerHandle,
+.drawerOption,
+.statusLine,
+.statusLabel,
+.statusSection,
+.queueBar,
+.queueTag,
+.queueText,
+.pill,
+.pillText,
+.completion,
+.completionItem,
+.completionLabel,
+.completionDetail,
+.recentCard,
+.emptyTitle,
+.emptySub,
+.emptyTip,
+.composerHint,
+.hint,
+.toast {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 可点元素的指针（<button> 由 base.css 统一；这里只补非按钮的可点元素） */
+.mdLink,
+.dialogOption,
+.drawerOption,
+.toolDetails summary,
+.toast,
+.completionItem,
+.select {
+  cursor: pointer;
 }

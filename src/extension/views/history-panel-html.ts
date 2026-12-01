@@ -100,7 +100,7 @@ export function renderHistoryPanelHtml(options: HistoryPanelHtmlOptions): string
   .row { display: flex; gap: 6px; align-items: center; }
   input { flex: 1 1 auto; min-width: 0; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--vscode-input-border, transparent); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font-size: 12px; }
   input:focus { outline: 1px solid var(--vscode-focusBorder); }
-  button { padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer; font-size: 12px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+  button { padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer; font-size: 12px; user-select: none; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
   button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
   .forks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 320px; overflow-y: auto; }
   .fork { display: flex; gap: 8px; align-items: center; padding: 3px 6px; border-radius: 4px; }

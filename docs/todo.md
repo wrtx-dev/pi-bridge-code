@@ -30,6 +30,14 @@
 | T06 | 渲染基准数字入库：跑 `npm run bench:render` 并把 2000 条补丁耗时写进 `performance.md §1.5` | 覆盖缺口 | `performance.md` 有实测数字 + 运行命令 + 日期 | `npm run bench:render`：初始 121.5ms、upsert 平均 3.28ms；数字与命令写进 `performance.md §1.5` | ✅ |
 | T07 | 发版收口：`main` 打 `v0.0.1` tag 并创建 `release/v0.0.1` 分支（同一提交） | 发布收口（`git-workflow.md §6`） | `git tag --points-at <sha>` 与 `git rev-parse release/v0.0.1` 指向同一提交 | `git rev-parse v0.0.1^{commit} release/v0.0.1` 均为 `df1f9ce`（0.0.1 上架提交）；tag 附注含版本摘要 | ✅ |
 
+## 1.1 批次二：交互细节修复（0.0.1 上架后反馈）
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T08 | 扩展请求到达时每次往消息流追加一行「收到扩展请求」，处理完也不消失 → 累积成噪声 | bug（回归） | 连续处理 N 个请求后消息流不多出任何行；`dialog-bridge.test.ts` 有断言（请求入队、回包、超时、取消四种路径都不写 notices） | 删除 `dialog-bridge` 的 `dialog.queueNotice` 播报与对应 i18n key；新增用例「请求到达与处理都不往消息流里写记录」；契约写入 `rpc-adapter.md §5.4`（已实测 268 passed） | ✅ |
+| T09 | 文字可选性没有规则：正文/代码/输出应可选中复制，按钮/标签/计数等 chrome 不应被选中 | UI 细节 | `ui-and-state.md §6.2` 列出的两块各自成立；`base.css` 保证正文在宿主默认样式下仍可选 | `ui-and-state.md §6.2` 新增规则表；`base.css` 显式 `user-select: text`；`app.module.css` 末尾「选择与指针」段列可复制内容与 chrome 两组；四个编辑器面板按钮同步 `user-select: none` | ✅ |
+| T10 | 鼠标指针样式不统一：可点元素 pointer、禁用 not-allowed、可复制文本 text、抽屉手柄 ns-resize | UI 细节 | 逐个查标题栏动作、发送/停止、补全项、工具卡展开、抽屉手柄、状态行按钮 | `base.css` 统一 `button: pointer`、`:disabled → not-allowed`；模块内补 `.mdLink/.dialogOption/.drawerOption/summary/.toast/.completionItem/.select`；`.iconButton:disabled`、`.button:disabled`、`.select:disabled` 从 `default` 改 `not-allowed` | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -69,3 +77,5 @@
 | 2026-12-01 | 建立本文件；登记 v0.0.1 收口批次 T01–T07 与三条人工项 M01–M03 |
 | 2026-12-01 | T01–T06 完成（贡献点双语、性能口径收敛、roadmap/CHANGELOG 校正、审批回环用例、渲染数字入库）；剩 T07 发版分支 |
 | 2026-12-01 | T07 完成：`v0.0.1` tag 与 `release/v0.0.1` 均指向 `df1f9ce`；本地完成，待推 origin。剩下只有人工项 M01–M03 |
+| 2026-12-01 | 上架后反馈批次：登记 T08（扩展请求累积噪声）、T09（文字可选性）、T10（指针样式） |
+| 2026-12-01 | T08–T10 完成；四道门绿（268 passed / 7 skipped，webview gzip 70.0KB）；视觉确认仍需人工看一次真机 |
