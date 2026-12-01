@@ -95,42 +95,60 @@
 
 ## 3. 命令注入方案（本轮核心）
 
-### 3.1 先摆结论：这条需求与"零侵入"互斥
+### 3.1 实测：`-e` 是零写入的命令注入通道（推荐）
 
-> **2026-12-02 更新**：用户明确"不接受任何侵入方式"（不写 pi 目录、不改 settings.json、不装扩展）。
-> 在这个前提下，**"命令注入 pi 进程、由 `get_commands` 返回"无法成立**——已逐条验证：
+用临时文件跑了一次真实 pi 1.7.0：
 
-| 通道 | 是否进 `get_commands` | 侵入性 | 结论 |
+```ts
+// probe.ts
+export default function (pi) {
+  pi.registerCommand("pi-goal", { description: "…", handler: async (args, ctx) => ctx.ui.notify(args, "info") });
+}
+```
+
+```bash
+pi --mode rpc --no-session -e ./probe.ts
+# get_commands →
+{"name":"pi-goal","description":"…","source":"extension"}   ← 命中
+{"name":"pi-agent","description":"…","source":"extension"}  ← 命中
+```
+
+**关键点：`-e` 是"每个进程加载一次"，不是"安装"**——不跑 `pi install`，不写 `~/.pi/agent`、不写仓库、
+不改 `settings.json`；文件来自我们扩展自己的 `dist/`，进程退出即消失。这正是我们注入 `pi-guard` 用的同一条通道。
+
+### 3.2 通道对比（更新后）
+
+| 通道 | 进 `get_commands` | 是否写用户环境 | 结论 |
 | --- | --- | --- | --- |
-| 用户级 `<agentDir>/prompts/*.md` | ✅ 实测 | 写用户 pi 配置目录 | ❌ 用户不接受 |
-| 项目级 `<repo>/.pi/prompts/*.md`（`-a`） | ✅ 实测 | 改用户仓库 | ❌ 用户不接受 |
-| `settings.json` 的 `prompts: string[]` | ✅（需重启） | 改用户 settings.json | ❌ 用户不接受 |
-| `--prompt-template <path>` 启动参数 | ❌ **RPC 模式下实测不进 `get_commands`** | 零侵入 | ❌ 通道不存在 |
-| pi 扩展注册命令（`source: "extension"`） | ✅ | 装扩展 | ❌ 红线 |
-| pi package（含 prompts） | ✅ | `pi install` | ❌ 侵入 |
+| **`-e <dist/我们的shim.js>`** | ✅ 实测（`source: "extension"`） | **零写入**（仅启动参数） | **推荐** |
+| 用户级/项目级 prompt 模板 | ✅ 实测 | 写 pi 配置 / 改仓库 | 用户否决 |
+| `settings.json` 的 `prompts` | ✅ | 改用户配置 | 用户否决 |
+| `--prompt-template` | ❌ RPC 下不生效 | 零写入 | 通道不存在 |
+| `pi install` 扩展 / package | ✅ | 安装 | 红线 |
 
-`get_commands` 的拼装逻辑（pi 源码 `rpc-mode.js`）只有三类来源：**extension runner / prompt 模板 / skills**。
-没有扩展、也不写资源文件，pi 进程里就**不存在** `/pi-goal` 这个命令，`get_commands` 自然无从返回。
+> 补充：`-e` 让我们额外拿到两个能力（是否用见下）：
+> `before_agent_start`（往系统提示里追加**静态协议约定**，不必每轮用可见 prompt 重复）、
+> `registerTool`（真的给模型一个 subagent 工具——但那样执行在 pi 进程内，UI 卡片与状态由工具结果呈现，
+> v1 不用，保持"宿主编排"的简单模型）。
 
-### 3.2 替代方案：命令由 Pi Bridge 自己声明（零侵入）
+### 3.3 shim 的职责边界（保持最小）
 
-| 项 | 做法 |
+新增一个**只做声明**的扩展文件（`src/pi-bridge-agent/` → `dist/pi-bridge-agent.js`，esbuild 单文件，与 guard 同风格）：
+
+| 它做什么 | 它**不**做什么 |
 | --- | --- |
-| 命令清单来源 | 宿主自己的命令注册表（与 `get_commands` **合并展示**，各自带来源徽标：`pi` / `Pi Bridge`） |
-| 执行 | 用户输入 `/pi-goal` / `/pi-agent` → 宿主直接分派到状态机，不发给 pi |
-| 与 `get_commands` 的关系 | 启动/切换会话时仍照旧拉取 `get_commands`；遇到同名命令时**以 pi 的为准**并提示冲突（避免我们盖掉用户已有命令） |
-| 对其它客户端的可见性 | ❌ 看不见（pi TUI / 别的 RPC 客户端没有这两个命令） |
-| 协议/契约影响 | 需要在 `docs/ui-and-state.md §4.1`（输入）与 `status-surfaces` 里记录：**这两个是 Pi Bridge 本地命令，不是 pi 命令**（诚实优先；RPC 铁律不变） |
-| 未来升级 | 若 pi 后续提供"非侵入式命令注册"（或 `--prompt-template` 在 RPC 下生效），再切回真正的 pi 命令，宿主逻辑不变 |
+| `registerCommand("pi-goal")` / `("pi-agent")`，description 写清"由 Pi Bridge 面板处理" | ❌ 不跑状态机、不读文件、不发网络请求 |
+| handler 只做 `ctx.ui.notify("请在 Pi Bridge 面板里使用 /pi-goal")`（供 TUI / 其它客户端误触时兜底） | ❌ 不注册工具（v1） |
+| （可选，默认关）`before_agent_start` 追加静态协议说明 | ❌ 不改用户配置、不落盘 |
 
-**代价**：命令只在本扩展内可用，不进入 pi 生态（`get_commands`/TUI 都看不到）。**收益**：零侵入、零副作用、卸载即消失。
+宿主侧仍然：`get_commands` 拿到这两个命令（`source: "extension"`）→ `/` 补全展示 → 用户输入时**宿主拦截**并执行状态机，
+模板/handler 都不会被触发。其它客户端执行时只会得到一条"请用 Pi Bridge"的通知，不会误操作。
 
-### 3.3 如果你要"pi 也能看到"，那就必须在下面二者中选一个
+配套约束：
 
-1. 放宽"零侵入"：允许写**两个带 marker 的 Markdown** 到 `<agentDir>/prompts/`（可开关、可清理，最容易）；
-2. 装一个只注册命令、不做任何拦截的 pi 扩展（与红线冲突，不推荐）。
-
-两样都不接受 → 只能接受"命令在 Pi Bridge 内"。
+- 以**第二个 `-e`** 注入（与 guard 并列，互不依赖）：guard 可以单独存在，命令 shim 可以单独关闭；
+- shim 任何异常都必须被 pi 兜住（`registerCommand` 是声明式的，不抛即安全）；我们在 live 测试里加一条"shim 加载后 get_commands 含两条命令"；
+- 若 pi 升级导致扩展 API 变化：只有 shim 需要跟进（宿主状态机不变），失败时命令从补全里消失而不是报错。
 
 ### 3.2 写入规则（必须写进实现约束）
 
@@ -294,12 +312,14 @@ pi --print --no-session --tools read,grep,find,ls --model <m> "<system prompt>\n
 | 检查项 | 本方案做了什么 | 是否红线 |
 | --- | --- | --- |
 | `pi install` / `pi update --extensions` | ❌ 不做 | ✅ 合规 |
-| `-e`/`--extension` 加载 JS | ❌ 不新增（只有既有的 `pi-guard` 注入，与本次无关） | ✅ 合规 |
-| 往 pi 目录写文件 | ✅ 只写 **Markdown prompt 模板**（带 marker，可开关、可清理） | ⚠️ 需你确认（这是唯一侵入点） |
+| `-e`/`--extension` 加载 JS | ✅ **新增一个只注册命令的 shim**（每进程加载、零写入，与既有 `pi-guard` 同机制） | ⚠️ 需你确认：这是"加载"不是"安装"，但确有我们的 JS 进入 pi 进程 |
+| 往 pi 目录写文件 | ❌ 不写（已否决） | ✅ 合规 |
 | 运行 pi 子进程 | ✅ `pi --print`（subagent），与现有会话进程同源 | ✅ 合规（D1 已有进程模型） |
 | `settings.json` 修改 | ❌ 不改（方案 A） | ✅ 合规 |
 
-> **结论：可以做到"不为 pi 安装任何 extension"**。唯一副作用是"写两个 Markdown 到 pi 的 prompts 目录"，它不是扩展、不含代码、可被 `piBridge.injectPiCommands=false` 删除。若你连这个也不想接受，那"命令由 `get_commands` 提供"就无法实现（因为 `--prompt-template` 在 RPC 下不生效，已探针验证）——需要你在两者之间选一个。
+> **结论：可以做到"不为 pi 安装任何 extension"，并且零写入**：用 `-e` 在每次 spawn 时加载一个只注册命令的 shim。
+> 它不是安装（不落盘、不进 pi 的配置），但确实是**我们的 JS 进入 pi 进程**——这一点与既有的 `pi-guard` 注入完全相同。
+> 若连这个偏移也不接受，那就只能退回"命令只存在于 Pi Bridge 面板里"（`get_commands` 看不到，见 §3.2 的对照）。
 
 ---
 
@@ -332,8 +352,8 @@ pi --print --no-session --tools read,grep,find,ls --model <m> "<system prompt>\n
 | --- | --- | --- |
 | 1 | 命令名 | ✅ 已定：**`/pi-goal`、`/pi-agent`** |
 | 2 | `/goal` 默认预算 | ✅ 已定：**默认不限**（`steps=0`），可用 `/pi-goal --steps N` 或 `piBridge.goalMaxSteps` 限定 |
-| 3 | 写入位置 | ❌ 已否决：用户**不接受任何侵入**（不写 prompts 目录、不改 settings.json） |
-| 4 | 命令注入方式 | ⚠️ 待确认：接受"命令由 Pi Bridge 自己声明（不进 pi、`get_commands` 看不到）"，还是放宽零侵入（§3.3） |
+| 3 | 写入位置 | ✅ 不需要写任何文件（`-e` 每进程加载，零写入） |
+| 4 | 命令注入方式 | ⚠️ 待确认：用 `-e` 加载我们的命令 shim（**不是安装**，与 guard 同机制）；若你连"JS 进 pi 进程"也拒绝，则退回宿主自声明 |
 | 5 | 发版节奏 | 待定：P1（注入 + goal）与 P2（subagents）各发一版（0.0.8 / 0.0.9）？ |
 
 > 无限步数下的安全网：连续 3 步无工具调用 → 暂停；用户 `/pi-goal stop`、`Esc`、断连、切会话都能停；
