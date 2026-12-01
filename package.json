@@ -3,7 +3,7 @@
   "displayName": "Pi Bridge",
   "description": "在 VS Code 侧边栏里使用 pi coding agent：看得见的工具调用、可中断的对话、不撒谎的能力边界。",
   "version": "0.0.1",
-  "publisher": "pi-bridge",
+  "publisher": "khChen",
   "license": "MIT",
   "engines": {
     "vscode": "^1.95.0"
