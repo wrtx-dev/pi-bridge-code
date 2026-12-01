@@ -593,3 +593,18 @@ R2-6 引入 `Promise<boolean>` 时新增了一段注释，旧的"发送消息。
 
 > 本轮探针（`test/review3-tmp/`）已删除，仓库 `npm test` 全绿。复现：R3-1 用两个 entry rekey 到同一 key 后看 `pool.all()`；R3-2 用 `@testing-library/react` mount N 组 assistant+tool 节点后连续发 `upsert` 补丁测单次耗时。
 > 未验证项（环境限制，不计入结论）：`smoke:vscode`（需下载 Electron）、Windows 行为、Marketplace 实际包装载。
+
+---
+
+## 10.6 第三轮修复状态
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| R3-1 并发打开同一会话泄漏进程 | ✅ | `rekey` 冲突返回已有 entry 不覆盖；`openSessionFile` 用 SingleFlight 合并；失败清理改 `remove(entry)` 按身份；补池/SingleFlight 用例 |
+| R3-2 每个 delta 重渲染整条流 | ✅ | `MessageRow` / `AssistantMessage` / `Markdown` 三层 memo；`toolCallIds` 由 Transcript 统一派生；新增"只解析变化消息"用例 |
+| R3-3 prompt 双 JSDoc | ✅ | 合并为一份，保留参数与返回值说明 |
+| R3-4 RSS 无操作入口 / Windows 恒 `—` | ✅ | 超阈值显示"重启会话"按钮；Windows 用 `tasklist` 采样；采样不可用隐藏整行；补解析与点击用例 |
+| R3-5 readHead 切断多字节字符 | ✅ | 优先切在 LF；无换行时用 StringDecoder；补跨 2MB 边界用例 |
+| R3-6 RSS 采样开销未记账 | ✅ | `performance.md §1.3/§1.4` 记录采样方式、1s 超时、触发点与空闲零轮询 |
+
+**未覆盖（环境限制，继续留在 §10.4）**：Windows CI 分支、`smoke:vscode` nightly、审批→撤销的 webview UI 回环。
