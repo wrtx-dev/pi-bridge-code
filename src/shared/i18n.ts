@@ -58,6 +58,7 @@ export const MESSAGES = {
   "time.daysAgo": { en: "{count}d ago", "zh-CN": "{count} 天前" },
   "empty.open": { en: "Open", "zh-CN": "打开" },
   "composer.bashMode": { en: "bash · shell passthrough", "zh-CN": "bash · shell 直通" },
+  "toast.dismiss": { en: "dismiss", "zh-CN": "关闭" },
   "completion.spacePath": {
     en: "path contains spaces; adjust it manually after inserting",
     "zh-CN": "含空格，插入后需手动处理",

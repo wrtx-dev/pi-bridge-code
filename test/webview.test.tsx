@@ -4,7 +4,7 @@
  *
  * 重点不是像素，而是：消息补丁能渲染、交互按钮能回意图、引导页可操作。
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
@@ -283,6 +283,18 @@ describe("webview App", () => {
       },
     ]);
     expect(screen.getAllByText("bash")).toHaveLength(1);
+  });
+
+  it("info toast 8 秒后自动消失，error 保留", async () => {
+    vi.useFakeTimers();
+    try {
+      await mountWith(readyState({ notices: [{ id: "n-info", level: "info", text: "已保存", ts: 1 }] }));
+      expect(screen.getByRole("status").textContent).toBe("已保存");
+      act(() => vi.advanceTimersByTime(8000));
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("挂载后向宿主报到一次", async () => {
