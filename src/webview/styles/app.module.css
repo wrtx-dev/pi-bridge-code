@@ -505,6 +505,11 @@
   font-family: var(--vscode-editor-font-family);
 }
 
+/* 没有摘要时（极少）占位，保证状态与耗时仍贴右边 */
+.toolSummarySpacer {
+  flex: 1 1 auto;
+}
+
 .toolStatus {
   flex: 0 0 auto;
   font-size: 11px;
@@ -515,9 +520,16 @@
   color: var(--vscode-errorForeground);
 }
 
+/* 失败的工具：错误文本要一眼看出来（与状态文字同色） */
+.toolOutputError {
+  border-left-color: var(--vscode-errorForeground);
+  color: var(--vscode-errorForeground);
+}
+
 .toolOutput {
   margin: 0;
   max-height: 160px;
+  border-left: 2px solid transparent;
   overflow: auto;
   padding: 4px 6px;
   border-radius: 4px;
@@ -531,6 +543,20 @@
 .toolDetails {
   font-size: 11px;
   color: var(--vscode-descriptionForeground);
+}
+
+/* 展开 / 收起：行内文本按钮，不抢输出区的注意力 */
+.toolExpand {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--vscode-textLink-foreground);
+  font-size: 11px;
+}
+
+.toolExpand:hover {
+  text-decoration: underline;
 }
 
 .toolDetails summary {
@@ -1382,6 +1408,7 @@
 .inlineCode,
 .toolOutput,
 .toolRaw,
+.toolSummary,
 .systemNotice,
 .errorBlock,
 .dialogMessage,

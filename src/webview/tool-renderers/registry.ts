@@ -13,6 +13,13 @@ export type ToolNode = Extract<MessageNode, { kind: "tool" }>;
 export interface ToolRenderer {
   /** 头部一行摘要：做了什么、对哪个目标。 */
   summary: (node: ToolNode) => string;
+  /**
+   * 卡片是否铺输出（`ui-and-state.md §4.4`）。
+   *
+   * `false` 用于"输出不是用户想看的东西"的工具（`read` 是喂给模型的文件内容，
+   * `write`/`edit` 的细节在 diff 面板）。失败时仍会展示错误文本，与这里无关。
+   */
+  output?: boolean;
   /** 卡片内的额外区域（M3 的 diff 预览入口会挂在这里）。 */
   extra?: (node: ToolNode, t: TFn) => ReactNode;
 }
@@ -45,10 +52,14 @@ export function getToolRenderer(name: string): ToolRenderer | undefined {
 
 registerToolRenderer(["read"], {
   summary: (node) => arg(node, "path", "file_path", "file"),
+  // 读文件的结果是给模型的上下文，用户要看内容会直接开文件或看 diff。
+  output: false,
 });
 
 registerToolRenderer(["write", "edit"], {
   summary: (node) => arg(node, "path", "file_path", "file"),
+  // 改动的细节属于 diff 面板，卡片里再铺一遍只会在 400px 宽度里堆两屏文本。
+  output: false,
 });
 
 registerToolRenderer(["bash"], {

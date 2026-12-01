@@ -161,10 +161,10 @@ export const MESSAGES = {
     "zh-CN": "写入仍会逐次请求批准；信任工作区可减少打断",
   },
   "trust.action": { en: "Trust workspace", "zh-CN": "信任并继续" },
-  "tool.raw": { en: "Raw arguments", "zh-CN": "原始参数" },
-  "tool.output": { en: "Output", "zh-CN": "输出" },
   "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
+  "tool.expand": { en: "Show {count} more lines", "zh-CN": "展开 {count} 行" },
+  "tool.collapse": { en: "Collapse", "zh-CN": "收起" },
 
   "notice.shellBlocked": { en: "Shell command blocked: {reason}", "zh-CN": "shell 命令被拦截：{reason}" },
   "shell.confirmTitle": { en: "Run this shell command?", "zh-CN": "运行这条 shell 命令？" },

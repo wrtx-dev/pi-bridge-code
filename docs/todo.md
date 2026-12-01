@@ -54,6 +54,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T14 | 审计所有 `addNotice` 调用：把"用户刚做的动作"的确认类提示改成 transient（只弹 toast），只保留状态变化/数据损失/异常类为流内记录 | bug 族（同 T11） | `ui-and-state.md §6.3` 有判定表；被改的 key 有列名清单；流内记录只剩错误、数据裁剪、对话框超时/取消、导出路径、安全告警 | `ui-and-state.md §6.3` 判定表；`SessionViewModel.flash()`；改 transient 的 key：`history.switched/forked`、`revert.done`、`settings.saved/restart/restartNotice/openPi`、`link.blocked`、`shell.cancelled`、`composer.bashEmpty/bashPillsIgnored/selectionOnly`、`notice.imageTooMany/imageTooLarge/selectionTooLong/singleModel/noThinking/compacted*`、`session.alreadyRunning`；用例 `view-model.test.ts`「flash() 就是 transient 的简写」 | ✅ |
 
+
+## 1.4 批次五：工具卡片信息密度
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T15 | 工具卡片去噪：删掉「原始参数」折叠区；`read`/`write`/`edit` 默认不铺输出（失败才显示错误）；折叠控件从裸 `+N` 改成「展开 N 行 / 收起」；摘要可选可复制；错误输出用错误色 | UI 优化 | `ui-and-state.md §4.4` 重写为新结构；卡片高度在 400px 侧边栏里不再被参数 JSON 撑开；`webview.test.tsx` 覆盖"无原始参数 / read 不铺输出 / bash 可展开 / 失败显示错误" | `ui-and-state.md §4.4` 重写（输出分档表 + 明确不做）；`registry.ts` 增加 `output` 策略（read/write/edit 关）；`ToolCard.tsx` 重写；i18n 删 `tool.raw`/`tool.output`，加 `tool.expand/collapse`；CSS 加 `.toolOutputError/.toolExpand/.toolSummarySpacer`，摘要改为可选；用例 4 条（原始参数消失、read 不铺内容、bash 展开收起、运行中不喊无输出）；275 passed | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -99,3 +106,5 @@
 | 2026-12-01 | T11–T13 完成；四道门绿（270 passed），并首次按 R12 推送到 origin |
 | 2026-12-01 | 登记 T14：审计同类「动作确认类提示留在流里」的 notice |
 | 2026-12-01 | T14 完成：17 个确认类提示改 transient（只弹 toast），四道门绿（271 passed） |
+| 2026-12-01 | 登记 T15：工具卡片去噪（原始参数、read 输出、折叠控件文案） |
+| 2026-12-01 | T15 完成：卡片改为三段式、删原始参数、输出按工具分档；四道门绿（275 passed） |

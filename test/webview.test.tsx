@@ -224,6 +224,98 @@ describe("webview App", () => {
     expect(disabled.disabled).toBe(true);
   });
 
+  it("工具卡片不再渲染原始参数（edit 的 args 含整段文件内容）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-raw",
+        toolCallId: "tc-raw",
+        toolName: "edit",
+        args: { path: "src/a.ts", oldText: "const a = 1;", "newText": "const a = 2;" },
+        status: "ok",
+        output: "ok",
+        approval: "applied",
+        ts: 1,
+      },
+    ]);
+    expect(screen.queryByText("原始参数")).toBeNull();
+    expect(screen.queryByText("Raw arguments")).toBeNull();
+    // 摘要还在：路径必须可见。
+    expect(screen.getByText("src/a.ts")).toBeTruthy();
+  });
+
+  it("read 不铺文件内容，失败时才显示错误文本", async () => {
+    const content = Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n");
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-read",
+        toolCallId: "tc-read",
+        toolName: "read",
+        args: { path: "src/big.ts" },
+        status: "ok",
+        output: content,
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "tool-read-err",
+        toolCallId: "tc-read-err",
+        toolName: "read",
+        args: { path: "src/missing.ts" },
+        status: "error",
+        output: "ENOENT: no such file",
+        isError: true,
+        ts: 2,
+      },
+    ]);
+    // 成功读文件 → 不把内容铺进侧边栏。
+    expect(screen.queryByText("line 0")).toBeNull();
+    // 失败 → 错误文本必须当场可见。
+    expect(screen.getByText("ENOENT: no such file")).toBeTruthy();
+  });
+
+  it("bash 输出折叠到配置行数，可展开与收起", async () => {
+    const output = Array.from({ length: 12 }, (_, index) => `out-${index}`).join("\n");
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-bash",
+        toolCallId: "tc-bash",
+        toolName: "bash",
+        args: { command: "ls" },
+        status: "ok",
+        output,
+        durationMs: 1800,
+        ts: 1,
+      },
+    ]);
+
+    expect(screen.getByText("展开 4 行")).toBeTruthy();
+    expect(screen.queryByText(/out-11/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "展开 4 行" }));
+    expect(screen.getByText(/out-11/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(screen.queryByText(/out-11/)).toBeNull();
+  });
+
+  it("运行中的工具不喊「无输出」", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-running",
+        toolCallId: "tc-running",
+        toolName: "bash",
+        args: { command: "npm test" },
+        status: "running",
+        ts: 1,
+      },
+    ]);
+    expect(screen.queryByText("无输出")).toBeNull();
+    expect(screen.getByText("运行中")).toBeTruthy();
+  });
+
   it("工具卡片显示审批结果徽标", async () => {
     await mountWith(readyState(), [
       {
