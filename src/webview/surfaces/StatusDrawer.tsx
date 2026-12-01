@@ -50,6 +50,10 @@ export function StatusDrawer(): ReactNode {
       <Row label={t("drawer.session")} value={state.identity.sessionId ?? "—"} />
       <Row label={t("drawer.file")} value={state.identity.sessionFile ?? "—"} />
       <Row label={t("drawer.autoApprove")} value={autoValue} />
+      <Row
+        label={t("drawer.environment")}
+        value={state.remoteName === null ? t("drawer.environment.local") : state.remoteName}
+      />
       <Row label={t("drawer.messages")} value={`${counts.messages} · pending ${counts.pending}`} />
 
       <div className={styles.statusSection}>

@@ -197,6 +197,13 @@ export class SessionViewModel {
   }
 
   /** 工作区信任状态（未信任时展示黄条）。 */
+  /** 远程工作区名；本地传 null（status-surfaces #27）。 */
+  setRemoteName(remoteName: string | null): void {
+    if (this.chat.remoteName === remoteName) return;
+    this.chat = { ...this.chat, remoteName };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   setTrusted(trusted: boolean): void {
     if (this.chat.trusted === trusted) return;
     this.chat = { ...this.chat, trusted };

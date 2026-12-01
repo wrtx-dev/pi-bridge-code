@@ -277,6 +277,8 @@ export interface ChatState {
   git: { isRepo: boolean | null; revertableFiles: number };
   /** 工作区是否已信任（未信任时展示黄条）。 */
   trusted: boolean;
+  /** 远程工作区名（`vscode.env.remoteName`）；本地为 null（status-surfaces #27）。 */
+  remoteName: string | null;
   /** 自动重试中；null 表示没有重试。 */
   retry: RetryState | null;
   /** L1 队列模式（get_state / set_*_mode）。 */
@@ -363,6 +365,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     counts: { messages: 0, pending: 0 },
     git: { isRepo: null, revertableFiles: 0 },
     trusted: true,
+    remoteName: null,
     retry: null,
     modes: { steering: "one-at-a-time", followUp: "one-at-a-time" },
     automation: { autoCompaction: null, autoRetry: true },

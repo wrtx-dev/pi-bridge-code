@@ -64,11 +64,11 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 
 ### 3.1 目标（v1 必须做到）
 
-对话闭环（启动/发送/流式/中止） · 全部 RPC 事件有 UI · **扩展 UI 9 种方法全量**（内联卡/抽屉/面板三形态） · `@` `/` 选区 截图四类输入 · 写入审批与 git 撤销 · 会话/fork/历史 · 设置面板（L1/C/L2/L3） · 模型与 thinking 控制 · **可观测状态全量呈现**（`docs/status-surfaces.md`） · 图标与品牌资源。
+对话闭环（启动/发送/流式/中止；本地与远程工作区） · 全部 RPC 事件有 UI · **扩展 UI 9 种方法全量**（内联卡/抽屉/面板三形态） · `@` `/` 选区 截图四类输入 · 写入审批与 git 撤销 · 会话/fork/历史 · 设置面板（L1/C/L2/L3） · 模型与 thinking 控制 · **可观测状态全量呈现**（`docs/status-surfaces.md`） · 图标与品牌资源。
 
 ### 3.2 非目标（不要顺手加）
 
-复刻 pi TUI 内置命令（`/login` `/mcp` `/share` `/settings` 等） · 浏览器自动化 · provider/API key 管理 UI · 快照式 checkpoint 回滚 · 远程开发与多根工作区 · 进程内 SDK 模式 · 复刻 pi 在 RPC 下已降级为 no-op 的 UI 能力。
+复刻 pi TUI 内置命令（`/login` `/mcp` `/share` `/settings` 等） · 浏览器自动化 · provider/API key 管理 UI · 快照式 checkpoint 回滚 · 多根工作区 · 进程内 SDK 模式 · 复刻 pi 在 RPC 下已降级为 no-op 的 UI 能力。
 
 > 完整的理由表与"为什么不做"见 `docs/roadmap.md § 明确不做`。删需求时不要只删条目，留下理由。
 
@@ -88,7 +88,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D6 | 斜杠命令只透传 `get_commands` | 内置命令不走 RPC，硬造会分叉 | `docs/rpc-adapter.md §3.5` |
 | D7 | 选区 → fenced code block；图片 → `prompt.images` | 模型看得到、用户可审计、无需新协议 | `docs/architecture.md §6` |
 | D8 | pi 设置分 L1/L2/L3 三层，扩展自身设置另记 C | RPC 不能推送任意配置，必须承认边界 | `docs/settings-mapping.md` |
-| D9 | 仅支持本地单根工作区 | 远程与多根会放大进程管理复杂度 | `docs/architecture.md §3` |
+| D9 | **单根工作区**；远程工作区（SSH / devcontainer / Codespaces）在 **workspace 侧**运行（`extensionKind: workspace`），`pi` 装在远端 | 多根会放大进程管理复杂度；远程只是“同一套逻辑换个 HOME 跑”，不需要第二套架构 | `docs/architecture.md §3.4` |
 | D10 | TS + React + Vite + esbuild + Zustand + Vitest | 流式列表与 diff 需要组件化 | `docs/engineering.md §5` |
 | D11 | 扩展 UI 协议全量实现，9 种方法一个不少 | 它是 pi 扩展在 RPC 下唯一的交互通道 | `docs/rpc-adapter.md §5` |
 | D12 | `assets/icon.svg` 是图标唯一真源，其余格式派生；产物必须满足 VS Code 平台规范（活动栏 mask、市场 PNG） | 多份图标必然漂移；不合规的图标在活动栏会变成一块黑或不可见 | `assets/README.md §3` |

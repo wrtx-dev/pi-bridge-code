@@ -120,4 +120,4 @@ export const workspace = {
   asRelativePath: (uri: unknown) => String(uri),
 };
 
-export const env = { language: "zh-cn" };
+export const env: { language: string; remoteName?: string } = { language: "zh-cn" };

@@ -540,6 +540,19 @@ describe("webview App", () => {
     expect(textarea.value).toBe("多行草稿");
   });
 
+  it("状态抽屉显示环境行：本地显示「本地」，远端显示 remoteName", async () => {
+    await mountWith(readyState());
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    expect(screen.getByText("本地")).toBeTruthy();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", { data: { kind: "state", state: readyState({ remoteName: "SSH: build-host" }) } }),
+      );
+    });
+    expect(screen.getByText("SSH: build-host")).toBeTruthy();
+  });
+
   it("状态抽屉显示自动批复策略（按档位显示有/—）", async () => {
     await mountWith(
       readyState({

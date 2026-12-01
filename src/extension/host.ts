@@ -34,6 +34,7 @@ import { buildPiArgs } from "./core/launch-args";
 import { buildPrompt } from "./core/prompt-builder";
 import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
 import { planAutoApproval } from "./core/auto-approve";
+import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
@@ -88,6 +89,7 @@ export class PiBridgeHost implements vscode.Disposable {
   ) {
     this.diagnostics = options.diagnostics ?? noopDiagnosticLogger;
     this.fallbackVm = new SessionViewModel(this.currentLocale());
+    this.fallbackVm.setRemoteName(remoteLabel(vscode.env.remoteName));
     this.outputs = createOutputs();
     this.statusBar = new StatusBar();
     this.editorPanel = new EditorDialogPanel({
@@ -687,8 +689,14 @@ export class PiBridgeHost implements vscode.Disposable {
       case "export": {
         const path = await session.exportSession();
         if (path) {
-          this.vm.addNotice("info", t(locale, "history.exported", { path }));
-          void vscode.env.openExternal(vscode.Uri.file(path));
+          // 远端工作区里文件在服务器上，客户端应用打不开：定位 + 提示路径可复制。
+          if (exportOpenBehavior(vscode.env.remoteName) === "open") {
+            this.vm.addNotice("info", t(locale, "history.exported", { path }));
+            void vscode.env.openExternal(vscode.Uri.file(path));
+          } else {
+            this.vm.addNotice("info", t(locale, "history.exportedRemote", { path }));
+            void vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(path));
+          }
         } else {
           this.vm.addNotice("info", t(locale, "history.exported", { path: "—" }));
         }
@@ -943,6 +951,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const vm = new SessionViewModel(this.currentLocale());
     vm.setSettings(this.readClientSettings());
     vm.setTrusted(vscode.workspace.isTrusted);
+    vm.setRemoteName(remoteLabel(vscode.env.remoteName));
 
     const session: PiSession = new PiSession({
       vm,

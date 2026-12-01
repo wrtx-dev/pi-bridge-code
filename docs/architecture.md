@@ -100,6 +100,34 @@ WorkspaceFolder (单根)
 
 **guard 扩展注入**：始终使用 `-e <extensionPath>/dist/pi-guard.js`（显式路径，不受 `--no-extensions` 影响），并且**不**加 `-ne`，以保证用户自己的扩展/skills/prompts 仍被发现——那些正是 `get_commands` 要列出来的东西。guard 的行为配置走环境变量 `PI_BRIDGE_GUARD_CONFIG`（见 `rpc-adapter.md §4.2`），不改 argv。
 
+### 3.4 远程工作区（SSH / devcontainer / Codespaces）
+
+扩展声明 `extensionKind: ["workspace"]`：在远程工作区里**装在远端、跑在远端扩展宿主**。
+不需要第二套架构——所有路径本来就是“相对当前扩展宿主”的：
+
+| 能力 | 远程时的落点 |
+| --- | --- |
+| `spawn pi` | 远端 `cwd`，用远端的 `pi`（必须在远端安装并 `pi auth login`） |
+| `homedir()`（`~/.pi/agent/sessions`、guard 配置） | 远端 HOME |
+| `globalStorage`（guard spool、guard-config、诊断日志） | 远端存储 |
+| git 撤销、RSS 采样（`ps` / `tasklist`）、`!` shell 直通 | 远端执行 |
+| 侧边栏 webview、diff / 历史 / 设置面板 | 面板在客户端渲染，数据来自远端 |
+
+**唯一的差异是“把文件交给客户端应用打开”**：远端路径客户端访问不到，所以导出 HTML 后不再
+`openExternal(file:)`，改为在资源管理器里定位并提示路径可复制（由 `core/remote.ts` 决定这个分支）。
+外部 http(s) 链接仍然直接交给系统浏览器（`env.openExternal` 在远程也成立）。
+
+状态抽屉新增「环境」行（`本地` / `SSH: host` 等），一眼能确认 `pi` 到底跑在哪儿。
+
+**手动验收清单**（没有自动化覆盖的部分，发版前在 devcontainer 里走一遍）：
+
+1. 在容器里 `pi --version` 可用，扩展显示连接成功（不是引导页）
+2. 发一条消息 → 流式输出 + 工具卡片正常
+3. 让 pi 改一个文件 → 审批卡与 diff 面板正常，Apply 后远端文件真的变了
+4. 状态行「撤销 N」可用（远端仓库 `git restore` 生效）
+5. 导出 HTML → 资源管理器定位到文件、路径可复制；点外部 http 链接 → 本地浏览器打开
+6. 侧边栏拖窄到 ~250px 不塌
+
 ### 3.3 生命周期与崩溃恢复
 
 ```

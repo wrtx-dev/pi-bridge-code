@@ -31,6 +31,9 @@
     "mcp"
   ],
   "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
   "icon": "assets/icon-128.png",
   "activationEvents": [],
   "contributes": {

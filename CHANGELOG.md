@@ -1,5 +1,14 @@
 # Changelog
 
+## 未发布
+
+### 新增
+
+- 远程工作区（SSH / devcontainer / Codespaces）正式支持：声明 `extensionKind: ["workspace"]`，
+  扩展装在远端、跑在远端扩展宿主；`pi` 需装在远端（`docs/architecture.md §3.4`）
+- 状态抽屉新增「环境」行（`本地` / `SSH: host`），确认 `pi` 跑在哪
+- 远端导出会话后不再尝试用客户端打开远端文件：改为资源管理器定位 + 提示路径可复制
+
 ## 0.0.2 — 2026-12-01
 
 以 **pre-release** 形式发布（同一版本号不会再作为稳定版发布；下一个稳定版是 0.0.3）。

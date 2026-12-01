@@ -6,6 +6,8 @@
 
 **Run the [`pi`](https://github.com/earendil-works/pi) coding agent in your VS Code sidebar — and watch what it does.**
 
+Works locally and in remote workspaces (SSH, devcontainer, Codespaces): the extension runs on the workspace side, so `pi` drives the code where it actually lives.
+
 Every tool call becomes an auditable card. Every file write is shown as a real diff before it lands. You can stop a run, steer it mid-flight, or queue the next instruction while it works.
 
 ![Pi Bridge sidebar: tool cards, an inline approval card, and the composer](./assets/screenshots/chat-main.png)
@@ -102,7 +104,7 @@ Requests are serialized FIFO, never lost when the sidebar is hidden, and timeout
 | --- | --- |
 | VS Code **1.95+** | The sidebar webview and the APIs used here need it |
 | Node.js not required | The extension bundles everything it needs |
-| **`pi` CLI 1.7+** | Tested with 1.7.0. Not bundled — Pi Bridge drives **your** `pi` binary over its RPC protocol |
+| **`pi` CLI 1.7+** | Tested with 1.7.0. Not bundled — Pi Bridge drives **your** `pi` binary over its RPC protocol. Must be installed on the machine where the workspace lives (the remote host in a remote workspace) |
 | A configured model | Run `pi auth login` once in a terminal |
 
 If `pi` is missing, the panel shows a setup guide with the install command and a re-detect button. It never throws a red stack trace at you.
@@ -120,6 +122,16 @@ Or from a terminal:
 ```bash
 code --install-extension khChen.pi-bridge
 ```
+
+### Remote workspaces (SSH · devcontainer · Codespaces)
+
+The extension declares `extensionKind: ["workspace"]`, so in a remote workspace it runs **on the remote host**:
+
+1. Open the remote window, then in the Extensions view choose **Install in SSH: <host>** (or the devcontainer / Codespaces equivalent)
+2. Install `pi` **on that host** and run `pi auth login` there — the extension spawns the remote `pi`, reads the remote `~/.pi`, and runs git/approval/undo against the remote checkout
+3. Everything else is the same: diffs, approvals, sessions, status
+
+The only intentional difference: exported artifacts (e.g. session HTML) live on the remote filesystem, so instead of handing them to your local browser the extension reveals them in the Explorer and lets you copy the path. The status drawer shows an **Environment** row (`Local` / `SSH: host`) so you always know where `pi` is running.
 
 ---
 
@@ -200,7 +212,7 @@ Keybindings apply while the Pi Bridge view is focused; every command is also ava
 | Limitation | Why |
 | --- | --- |
 | pi's TUI-only commands (`/login`, `/mcp`, `/share`, `/settings`) are unavailable | They are handled inside pi's terminal UI and are not part of the RPC channel |
-| Single local workspace root only | Remote/multi-root would make "where does pi run, where do files change" ambiguous |
+| Single workspace root | Multi-root workspaces are not supported. Remote workspaces (SSH / devcontainer / Codespaces) are supported — install on the remote host |
 | Undo requires a git repository | No shadow-copy snapshots in this version |
 | `autoApproveOther` has no effect yet | `pi` does not route MCP/non-file tools through the guard, so there is no proposal to auto-approve |
 | Input history recalls text only | Selection/image pills are not replayed; re-reference them if you need the context |

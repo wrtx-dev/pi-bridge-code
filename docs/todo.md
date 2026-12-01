@@ -103,6 +103,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T21 | 发布前回归 + 版本准备：全套自动化测试、版本号 0.0.2、CHANGELOG 定稿、`develop → main`、tag 与 `release/v0.0.2` | 发布收口 | ① typecheck / lint / test / build / bench / smoke:vscode 全绿；② 真实 pi 冒烟 6/6；③ vsix 白名单通过且体积不超预算；④ main 上 tag 与 release 分支指向同一提交 | 回归：typecheck / lint / **300 passed / 7 skipped** / build（extension 152.0KB、gzip 71.8KB）/ bench（与基线通过）/ `smoke:vscode`（activate **48ms**）/ `PI_BRIDGE_LIVE=1` 真实 pi **6/6**；打包 `pi-bridge-0.0.2.vsix` 15 文件 203KB 且白名单通过；版本 0.0.2、CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.2` tag 与 `release/v0.0.2` 均指向同一提交 | ✅ |
 
+
+## 1.11 批次十二：远程工作区正式支持
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T22 | 远程工作区（SSH / devcontainer / Codespaces）从“非目标”改为正式支持：扩展在 workspace 侧运行，`pi` 装在远端 | 能力（D9 修订） | ① `extensionKind: ["workspace"]`；② 远端不再尝试用客户端打开远端文件（导出改为定位 + 路径可复制）；③ 状态抽屉显示「环境」行；④ 文档（AGENTS D9 / architecture §3.4 / README×2 / 已知限制）口径一致；⑤ 远端手动清单写进 architecture §3.4 | `package.json` `extensionKind:["workspace"]`；`core/remote.ts`（`isRemoteWorkspace` / `exportOpenBehavior` / `remoteLabel`）+ `test/remote.test.ts` 3 条；`host` 导出分支（远端 reveal + `history.exportedRemote`）、每个 VM 注入 `remoteName`；`ChatState.remoteName` + 抽屉「环境」行（status-surfaces #27）；AGENTS D9 / architecture §3.4 / README×2 / CHANGELOG。回归：304 passed、package 15 文件 205KB、`smoke:vscode` activate 48ms。**远端实机仍需按 architecture §3.4 清单手测**（本机无 devcontainer） | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -177,3 +184,5 @@
 | 2026-12-01 | T20 完成：README 英文重写 + 中文版 + 3 张原型派生截图；四道门绿，vsix 15 文件 202KB |
 | 2026-12-01 | 登记 T21：0.0.2 pre-release 回归与版本准备 |
 | 2026-12-01 | T21 完成：全套回归绿，0.0.2 已合入 main 并打 tag；pre-release 由 `publish.yml` 手动触发 |
+| 2026-12-01 | 登记 T22：远程工作区正式支持（D9 修订） |
+| 2026-12-01 | T22 完成：extensionKind + 远端导出分支 + 环境行 + 文档口径；304 passed，待远端实机手测 |

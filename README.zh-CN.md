@@ -6,6 +6,8 @@
 
 **在 VS Code 侧边栏里使用 [`pi`](https://github.com/earendil-works/pi) coding agent，并且看得见它在做什么。**
 
+本地与远程工作区都支持（SSH、devcontainer、Codespaces）：扩展跑在 workspace 侧，`pi` 操作的就是代码真正所在的那台机器。
+
 每一次工具调用都变成可审计的卡片；每一次写文件，落盘之前先给你看真实基线的 diff。它跑得再快，你也能随时停、能插入引导、能排队下一条指令。
 
 ![Pi Bridge 侧边栏：工具卡片、内联审批卡与输入区](./assets/screenshots/chat-main.png)
@@ -102,7 +104,7 @@ pi 扩展通过 `ctx.ui` 与用户交互。Pi Bridge 实现了**全部九种方�
 | --- | --- |
 | VS Code **1.95+** | 侧边栏 webview 与本扩展使用的 API |
 | 无需 Node.js | 扩展自带全部依赖 |
-| **`pi` CLI 1.7+** | 用 1.7.0 验证。**不打包** pi——Pi Bridge 通过 RPC 协议驱动**你自己的** `pi` |
+| **`pi` CLI 1.7+** | 用 1.7.0 验证。**不打包** pi——Pi Bridge 通过 RPC 协议驱动**你自己的** `pi`；它必须装在**代码所在的那台机器**（远程工作区时就是远端） |
 | 已配置的模型 | 终端里跑一次 `pi auth login` |
 
 找不到 `pi` 时面板会显示引导页（安装命令 + 重新检测），不会甩一段红色异常栈。
@@ -120,6 +122,16 @@ pi 扩展通过 `ctx.ui` 与用户交互。Pi Bridge 实现了**全部九种方�
 ```bash
 code --install-extension khChen.pi-bridge
 ```
+
+### 远程工作区（SSH · devcontainer · Codespaces）
+
+扩展声明了 `extensionKind: ["workspace"]`，所以在远程工作区里它**跑在远端主机**：
+
+1. 打开远程窗口，在扩展视图里选 **在 SSH: <host> 中安装**（devcontainer / Codespaces 同理）
+2. 在**那台主机**上安装 `pi` 并执行 `pi auth login`——扩展 spawn 的是远端 `pi`，读远端 `~/.pi`，git / 审批 / 撤销都在远端检出上生效
+3. 其余体验一致：diff、审批、会话、状态
+
+唯一有意的差异：导出物（如会话 HTML）落在远端文件系统上，扩展不会把它塞给本地浏览器，而是在资源管理器里定位并让你复制路径。状态抽屉有「环境」行（`本地` / `SSH: host`），一眼能确认 `pi` 跑在哪。
 
 ---
 
@@ -200,7 +212,7 @@ code --install-extension khChen.pi-bridge
 | 限制 | 原因 |
 | --- | --- |
 | pi 的终端内置命令（`/login`、`/mcp`、`/share`、`/settings`）不可用 | 它们由 pi 的终端界面处理，不在 RPC 通道里 |
-| 仅支持本地单根工作区 | 远程/多根会让"pi 在哪跑、文件改在哪"变得含糊 |
+| 仅支持单个工作区根 | 多根工作区不支持；远程工作区（SSH / devcontainer / Codespaces）已支持——装在远端主机即可 |
 | 撤销需要 git 仓库 | 本版本没有影子副本快照 |
 | `autoApproveOther` 目前不起作用 | `pi` 不把 MCP/非文件工具送进 guard，没有可批复的提案 |
 | 输入历史只回填文本 | 选区与图片 pill 不会跟着回来，需要上下文时重新引用 |
