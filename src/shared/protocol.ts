@@ -328,6 +328,8 @@ export type WebviewToHost =
   | { kind: "set-model"; provider: string; modelId: string }
   | { kind: "set-thinking"; level: ThinkingLevel }
   /** 清空排队消息，把文本还回输入框（保留运行状态）。 */
+  /** 输入区上方的自动批复快捷开关（写 C 层三个布尔）。 */
+  | { kind: "auto-approve/set"; write: boolean; bash: boolean; other: boolean }
   | { kind: "queue/clear" }
   /** 停止自动重试（保留本次失败结果）。 */
   | { kind: "retry/abort" }

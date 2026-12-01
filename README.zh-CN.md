@@ -161,7 +161,7 @@ code --install-extension khChen.pi-bridge
 | `piBridge.executablePath` | 自动探测 | `pi` 可执行文件路径；留空时探测 `PI_BIN`、`PATH`、`~/.pi/agent/bin/pi` |
 | `piBridge.editApproval` | `preview` | `preview` 先看 diff 再写 · `perTool` 逐次确认不看 diff · `auto` 直接写（只读 diff + git 撤销） |
 | `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` 拦危险命令 · `confirm` 每条都问 · `auto` 全放行 |
-| `piBridge.autoApproveWrite` | `false` | 自动批复写入提案（guard 仍生成提案） |
+| `piBridge.autoApproveWrite` | `false` | 自动批复写入提案（guard 仍生成提案）；输入框上方的快捷开关可一键切换 |
 | `piBridge.autoApproveBash` | `false` | 自动批复 shell 提案 |
 | `piBridge.autoApproveOther` | `false` | 自动批复其它工具的提案 |
 | `piBridge.allowUnsafe` | `false` | 关闭全部硬拦截。危险；UI 会常驻告警 |

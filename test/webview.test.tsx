@@ -747,6 +747,40 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "link/open", url: "https://example.com/x" });
   });
 
+  it("输入框上方有自动批复快捷开关，点击只切换对应档位", async () => {
+    await mountWith(readyState());
+    const write = screen.getByRole("button", { name: /写入/ });
+    const bash = screen.getByRole("button", { name: /shell/ });
+
+    // 默认全关
+    expect(write.getAttribute("aria-pressed")).toBe("false");
+    expect(bash.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(write);
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "auto-approve/set",
+      write: true,
+      bash: false,
+      other: false,
+    });
+
+    // 宿主回写状态后按钮变成选中态
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "state",
+            state: readyState({
+              settings: { ...readyState().settings, autoApprove: { write: true, bash: false, other: false } },
+            }),
+          },
+        }),
+      );
+    });
+    expect(screen.getByRole("button", { name: /写入/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /写入/ }).textContent).toContain("✓");
+  });
+
   it("输入提示在输入框上方", async () => {
     await mountWith(readyState());
     const hint = screen.getByText("Enter 发送 · Shift+Enter 换行 · ↑ 历史");

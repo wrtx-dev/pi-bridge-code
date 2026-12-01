@@ -253,7 +253,7 @@ def composer_block(p, e, W, y_top, placeholder="问点什么…"):
 
 # ----------------------------------------------------------------------------- screen 1
 def screen_chat(p, dark):
-    W, H = 400, 856
+    W, H = 400, 870
     e = [R(0, 0, W, H, p["frame"])]
     e += titlebar(p, W)
 
@@ -339,28 +339,40 @@ def screen_chat(p, dark):
     e.append(T(22, 668, "排队 1 · steer：顺便补一条过期用例", 10, p["warn"]))
     e.append(T(372, 668, "清空", 9.5, p["warn"], "end"))
 
+    # 自动批复快捷开关（T26）：输入框上方一行，点一下只切对应档位
+    e.append(R(0, 676, W, 22, p["panel"]))
+    e.append(T(16, 692, "自动批复", 9.6, p["fg"], weight="600"))
+    ax = 76
+    for label, on in [("写入", True), ("shell", False), ("其它", False)]:
+        w = tw(label, 9) + (28 if on else 14)
+        e.append(R(ax, 681, w, 15, p["accent"] if on else "none",
+                   None if on else p["border"], rx=7.5))
+        e.append(T(ax + w / 2, 692, ("✓ " if on else "") + label, 9, p["btn_fg"] if on else p["dim"], "middle"))
+        ax += w + 5
+
     # 提示行在输入框上方（D21）
-    e.append(T(16, 694, "Enter 发送 · ⇧Enter 换行 · ↑ 历史 · Esc 停止", 9.3, p["dim"]))
+    e.append(T(16, 708, "Enter 发送 · ⇧Enter 换行 · ↑ 历史 · Esc 停止", 9.3, p["dim"]))
 
     # composer（单容器，D21）
-    composer_block(p, e, W, 700, "问点什么…")
+    composer_block(p, e, W, 714, "问点什么…")
 
     # 输入框下方状态行：上下文图标 + used/window、费用、token
-    e.append(R(0, 834, W, 22, p["panel"]))
-    e.append(C(24, 845, 5.5, "none", p["muted"], 2))
-    e.append(f'<path d="M24 839.5 a5.5 5.5 0 0 1 0 11" fill="none" stroke="{p["accent"]}" '
+    e.append(R(0, 848, W, 22, p["panel"]))
+    e.append(C(24, 859, 5.5, "none", p["muted"], 2))
+    e.append(f'<path d="M24 853.5 a5.5 5.5 0 0 1 0 11" fill="none" stroke="{p["accent"]}" '
              f'stroke-width="2" stroke-linecap="round"/>')
-    e.append(T(36, 849, "205k/1M · $0.07 · 3.1k tok", 9.5, p["dim"]))
-    e.append(T(372, 849, "详情", 9.3, p["accent"], "end"))
+    e.append(T(36, 863, "205k/1M · $0.07 · 3.1k tok", 9.5, p["dim"]))
+    e.append(T(372, 863, "详情", 9.3, p["accent"], "end"))
 
     pins = [(1, "l", 28), (2, "l", 220), (3, "l", 308), (4, "l", 516),
-            (5, "l", 677), (6, "l", 845), (7, "l", 740), (8, "l", 800)]
+            (5, "l", 667), (6, "l", 859), (7, "l", 754), (8, "l", 814)]
     legend = [
         (1, "VS Code 视图标题栏（chrome）：容器标题 Pi Bridge（与辅助栏 tab 共用）+ 动作图标；会话名在状态抽屉"),
         (2, "工具卡片：read 显示折叠摘要，bash 带输出与耗时，全部来自 tool_execution_* 事件"),
         (3, "写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 tool_call 驱动"),
         (4, "@ / 补全弹层：只插入路径，文件内容交给 pi 展开"),
         (5, "队列条：steer / follow-up 分组显示，可单条清空"),
+        (9, "自动批复快捷开关：写入 / shell / 其它三档，点一下立即生效（与设置面板同一份配置）"),
         (6, "输入框下方状态行：上下文图标 + used/window（如 205k/1M）、费用与 token，来自 get_session_stats"),
         (7, "上下文 pill：文件引用、编辑器选区、剪贴板截图"),
         (8, "动作行：模型与 thinking 下拉（唯一出现位置）、停止、发送"),

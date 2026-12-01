@@ -271,6 +271,9 @@ export class PiBridgeHost implements vscode.Disposable {
       case "set-thinking":
         void this.session?.setThinking(message.level);
         return;
+      case "auto-approve/set":
+        void this.setAutoApprove(message);
+        return;
       case "queue/clear":
         void this.session?.clearQueueToComposer();
         return;
@@ -759,7 +762,33 @@ export class PiBridgeHost implements vscode.Disposable {
     this.session?.respondDialog(id, response);
   }
 
-  /**
+    /**
+   * 输入区快捷开关写自动批复三连（T26）。
+   *
+   * 走 `workspace.getConfiguration().update`，与设置面板同一条路径；
+   * 写完立刻刷新 VM，界面上的开关与状态抽屉读的是同一份状态（D16）。
+   */
+  private async setAutoApprove(policy: { write: boolean; bash: boolean; other: boolean }): Promise<void> {
+    const config = vscode.workspace.getConfiguration("piBridge");
+    try {
+      await Promise.all([
+        config.update("autoApproveWrite", policy.write === true, vscode.ConfigurationTarget.Global),
+        config.update("autoApproveBash", policy.bash === true, vscode.ConfigurationTarget.Global),
+        config.update("autoApproveOther", policy.other === true, vscode.ConfigurationTarget.Global),
+      ]);
+      this.vm.setSettings(this.readClientSettings());
+      const locale = this.vm.getState().locale;
+      this.vm.flash(
+        "info",
+        t(locale, policy.write || policy.bash || policy.other ? "autoApprove.on" : "autoApprove.off"),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.vm.addNotice("error", message);
+    }
+  }
+
+/**
    * 危险 shell 的模态确认（T25）：返回用户的选择。
    *
    * `always`（不可逆）要多问一次；`Edit & run` 交给调用方去拿修改后的命令。

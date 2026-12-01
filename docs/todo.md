@@ -131,6 +131,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T25 | 危险 shell 命令不再直接拒绝：命中 `bashDenyPatterns` 或写入受保护路径时弹审批卡，可选「运行 / 编辑后运行 / 拒绝」；`rm -rf /` 类不可逆命令仍可执行但需**二次确认**；编辑后由宿主直接执行修改版（输出进上下文） | 功能（D3 修订） | ① 危险匹配 → 审批卡显示命令 + 命中规则，选项含「编辑后运行」；② 编辑后原调用被 block（模型看到理由），修改版走 `bash` RPC 执行并插卡片；③ 不可逆命令需两次确认，取消则 block；④ `bashApproval=auto` / `allowUnsafe` / 相对路径 `rm -rf ./dist` 行为不变；⑤ `edit`/`write` 的路径拦截仍硬拦（没有命令可改） | `guard-core.ts`：`ShellDecision` 增 `dangerous{level:always|pattern|protected}`、`matchProtectedShellTarget`、`decideDangerousShell`（二次确认）与 `DANGER_OPTIONS/DANGER_ALWAYS_OPTIONS`；`host`：`!` 直通的三选项 modal + `editShellCommand` + 审批卡「编辑后运行」→ `runBash`；提案/协议增 `reason`，卡片显示命中规则；i18n 新增 8 个 key。用例：`guard-core.test.ts` 5 条改写/新增，`webview.test.tsx` 1 条；307 passed。文档：rpc-adapter §4.4、settings-mapping、ui-and-state §4.5、README×2、CHANGELOG | ✅ |
 
+
+## 1.15 批次十六：自动批复快捷开关
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T26 | 输入框上方加自动批复快捷开关（参考 Cline 的 auto-approve bar）：写入 / shell / 其它三档，点击立即生效 | UI（D23 补强） | ① 三档各自独立，点击只翻转对应档；② 与设置面板/状态抽屉读同一份 `state.settings.autoApprove`（D16）；③ 写配置失败有错误提示；④ 引导页（未连上）不显示；⑤ 原型与文档同步 | `AutoApproveBar`（新 surface，注册表加 `autoApprove` 槽位，位于队列条与输入框之间）；协议 `auto-approve/set`，宿主 `setAutoApprove` 写三个 C 层布尔后刷新 VM；i18n 6 个 key；CSS `.autoApproveBar/.autoApproveChip(.on)`；原型 chat-main 加一行并同步下移状态行。用例：`webview.test.tsx`「快捷开关只切换对应档位」；309 passed | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -213,3 +220,5 @@
 | 2026-12-01 | T24 完成：publish.yml 加 run_smoke 与三步冒烟；待首次 Actions 运行验证 |
 | 2026-12-01 | 登记 T25：危险 shell 命令改为审批 + 可编辑（不可逆命令需二次确认） |
 | 2026-12-01 | T25 完成：三选项审批 + 编辑后运行 + 二次确认；307 passed |
+| 2026-12-01 | 登记 T26：输入区上方的自动批复快捷开关 |
+| 2026-12-01 | T26 完成：输入框上方三档快捷开关；309 passed，冒烟通过 |

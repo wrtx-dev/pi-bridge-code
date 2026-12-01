@@ -161,7 +161,7 @@ All settings live under `piBridge.*` and are documented in the Settings UI. The 
 | `piBridge.executablePath` | auto-detect | Path to `pi`; when empty, probes `PI_BIN`, then `PATH`, then `~/.pi/agent/bin/pi` |
 | `piBridge.editApproval` | `preview` | `preview` = review the diff before writing · `perTool` = confirm each write without the diff · `auto` = write directly (read-only diff + git undo) |
 | `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` blocks risky commands · `confirm` asks for every command · `auto` allows everything |
-| `piBridge.autoApproveWrite` | `false` | Auto-approve write proposals (the guard still creates the proposal) |
+| `piBridge.autoApproveWrite` | `false` | Auto-approve write proposals (the guard still creates the proposal). Also toggled from the bar above the composer |
 | `piBridge.autoApproveBash` | `false` | Auto-approve shell proposals |
 | `piBridge.autoApproveOther` | `false` | Auto-approve proposals from other tools |
 | `piBridge.allowUnsafe` | `false` | Disables all hard blocks. Dangerous; shows a persistent warning |

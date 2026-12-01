@@ -1037,6 +1037,56 @@
   color: var(--vscode-errorForeground);
 }
 
+/* ---- 自动批复快捷开关（T26，输入框上方一行） ---- */
+.autoApproveBar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px 0;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+
+.autoApproveActive {
+  color: var(--vscode-foreground);
+}
+
+.autoApproveLabel {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.autoApproveChip {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 9px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-descriptionForeground));
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.autoApproveChip:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.autoApproveChip:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* 打开的那一档：用强调色实心，一眼看出"哪类会被自动批" */
+.autoApproveChip.on {
+  background: var(--vscode-button-background);
+  border-color: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
 /* ---- 输入区：pill / 补全 ---- */
 .pills {
   display: flex;

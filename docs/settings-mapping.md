@@ -95,6 +95,9 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.extensionUiLayout` | `"auto" \| "inline" \| "drawer"` / `"auto"` | 扩展交互的形态策略；`auto` 按 `docs/rpc-adapter.md §5.2` 的规则自动选择，强制 `inline` 会让长列表变成滚动内联卡 |
 | `piBridge.drawerHeight` | `number` / `45` | 抽屉默认高度（百分比 30–80），可拖拽覆盖 |
 
+> 自动批复三项（`autoApproveWrite` / `autoApproveBash` / `autoApproveOther`）另有一个更快的入口：输入框上方的快捷开关（T26），
+> 与这里写的是同一份配置。
+>
 > 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、自动批复三开关、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度）只在 `settings.json` 中配置，面板不重复搬一遍。
 
 ---
