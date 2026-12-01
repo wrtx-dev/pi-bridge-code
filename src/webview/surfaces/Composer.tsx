@@ -398,11 +398,9 @@ export function Composer(): ReactNode {
         />
 
         <div className={styles.composerToolbar}>
-          <span className={styles.composerSpacer} />
-
           {state.models.length > 0 ? (
             <select
-              className={styles.select}
+              className={`${styles.select} ${styles.composerModel}`}
               aria-label="model"
               title={model ? `${model.provider}/${model.id}` : t("header.model.none")}
               value={model ? `${model.provider}/${model.id}` : ""}
@@ -424,7 +422,7 @@ export function Composer(): ReactNode {
 
           {state.thinking.available.length > 0 ? (
             <select
-              className={styles.select}
+              className={`${styles.select} ${styles.composerThinking}`}
               aria-label="thinking"
               title={
                 state.thinking.available.length <= 1
@@ -446,6 +444,8 @@ export function Composer(): ReactNode {
           ) : state.thinking.current ? (
             <span className={styles.chip}>{t("header.thinking", { level: state.thinking.current })}</span>
           ) : null}
+
+          <span className={styles.composerSpacer} />
 
           {running ? (
             <button

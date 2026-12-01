@@ -1126,6 +1126,15 @@
   max-width: 104px;
 }
 
+/* 模型名允许更长（左下角有空间），thinking 保持紧凑。 */
+.composerToolbar .composerModel {
+  max-width: 172px;
+}
+
+.composerToolbar .composerThinking {
+  max-width: 104px;
+}
+
 .composerIconButton {
   width: 22px;
   height: 22px;

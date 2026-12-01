@@ -37,7 +37,7 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 | ⑤ | 队列条：steer / follow-up 分组显示，可单条清空 |
 | ⑥ | 状态行：上下文占用、费用与 token，来自 `get_session_stats` |
 | ⑦ | 上下文 pill：文件引用、编辑器选区、剪贴板截图 |
-| ⑧ | 输入区：左上角 + 添加文件；底部工具条只有模型/thinking、停止/发送（D20/D21） |
+| ⑧ | 输入区：左上角 + 添加文件；左下角模型/thinking、右下角停止/发送（D20/D21） |
 
 补充说明：
 

@@ -238,9 +238,10 @@ def composer_block(p, e, W, y_top, placeholder="问点什么…"):
     e.append(T(24, box_y + 52, placeholder, 12, p["dim"]))
     e.append(T(24, box_y + 70, "@ 文件   / 命令   ⇧⌘V 粘贴截图", 9.2, p["dim"]))
 
-    mc, mw = chip(238, box_y + 93, "sonnet-4.5 ▾", p, h=20, size=9.5, mono=True)
+    # 左下角：模型（名称可更长）/ thinking；右下角发送
+    mc, mw = chip(24, box_y + 93, "claude-sonnet-4.5 ▾", p, h=20, size=9.5, mono=True)
     e += mc
-    tc, _ = chip(238 + mw + 5, box_y + 93, "thinking ▾", p, h=20, size=9.5)
+    tc, _ = chip(24 + mw + 5, box_y + 93, "thinking ▾", p, h=20, size=9.5)
     e += tc
 
     e.append(C(W - 36, box_y + 103, 13, p["accent"]))

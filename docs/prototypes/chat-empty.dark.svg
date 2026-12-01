@@ -45,10 +45,10 @@
 <text x="264.0" y="729.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.2" fill="#cccccc" font-weight="400">🖼 shot.png</text>
 <text x="24.0" y="760.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#6f6f6f" font-weight="400">描述任务，或 @ 引用文件…</text>
 <text x="24.0" y="778.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.2" fill="#6f6f6f" font-weight="400">@ 文件   / 命令   ⇧⌘V 粘贴截图</text>
-<rect x="238.0" y="801.0" width="78.7" height="20.0" rx="10.0" fill="#37373d"/>
-<text x="277.4" y="814.4" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#cccccc" font-weight="400" text-anchor="middle">sonnet-4.5 ▾</text>
-<rect x="321.7" y="801.0" width="68.2" height="20.0" rx="10.0" fill="#37373d"/>
-<text x="355.8" y="814.4" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#cccccc" font-weight="400" text-anchor="middle">thinking ▾</text>
+<rect x="24.0" y="801.0" width="115.3" height="20.0" rx="10.0" fill="#37373d"/>
+<text x="81.6" y="814.4" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#cccccc" font-weight="400" text-anchor="middle">claude-sonnet-4.5 ▾</text>
+<rect x="144.3" y="801.0" width="68.2" height="20.0" rx="10.0" fill="#37373d"/>
+<text x="178.4" y="814.4" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#cccccc" font-weight="400" text-anchor="middle">thinking ▾</text>
 <circle cx="364.0" cy="811.0" r="13" fill="#0a84ff"/>
 <text x="364.0" y="815.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10" fill="#ffffff" font-weight="700" text-anchor="middle">➤</text>
 <rect x="0.0" y="834.0" width="400.0" height="22.0" rx="0" fill="#1e1e1e"/>
