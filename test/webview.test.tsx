@@ -320,6 +320,21 @@ describe("webview App", () => {
     }
   });
 
+  it("transient 通知只弹 toast，不往消息流里留永久行", async () => {
+    await mountWith(
+      readyState({
+        notices: [{ id: "n-switch", level: "info", text: "已切换会话", ts: 1, transient: true }],
+      }),
+    );
+
+    // toast 有（role=status），但 transcript 里不能出现同名行。
+    expect(screen.getByRole("status").textContent).toBe("已切换会话");
+    expect(screen.getAllByText("已切换会话")).toHaveLength(1);
+
+    // 无消息时还要能回到空态：transient 通知不得把 EmptyState 挤掉。
+    expect(screen.getByText("开始新对话")).toBeTruthy();
+  });
+
   it("RSS 超过阈值时提供重启入口", async () => {
     await mountWith(
       readyState({

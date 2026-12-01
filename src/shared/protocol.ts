@@ -171,6 +171,11 @@ export interface Notice {
   level: "info" | "warn" | "error";
   text: string;
   ts: number;
+  /**
+   * 一次性确认（如「已切换会话」）：只弹 toast（自动消失），不写进消息流。
+   * 消息流里的记录是永久的，一次性反馈堆在那里只会变成噪声。
+   */
+  transient?: boolean;
 }
 
 /** 自动重试状态（status-surfaces.md #15）。 */

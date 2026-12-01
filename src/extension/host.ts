@@ -653,7 +653,8 @@ export class PiBridgeHost implements vscode.Disposable {
     } else {
       await this.createSession(file);
     }
-    this.vm.addNotice("info", t(this.vm.getState().locale, "history.switched"));
+    // 一次性确认：只弹 toast（8s 自动消失），不往消息流里写永久行。
+    this.vm.addNotice("info", t(this.vm.getState().locale, "history.switched"), { transient: true });
   }
 
   /** 历史面板动作：改完数据后刷新面板与侧边栏。 */

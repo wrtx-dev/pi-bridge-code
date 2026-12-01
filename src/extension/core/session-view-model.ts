@@ -279,9 +279,19 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
-  /** 追加一条系统通知（流内消息 + toast 共用）。 */
-  addNotice(level: Notice["level"], text: string): void {
-    const notice: Notice = { id: `notice-${Date.now()}-${this.chat.notices.length}`, level, text, ts: Date.now() };
+  /**
+   * 追加一条系统通知（流内消息 + toast 共用）。
+   *
+   * @param options.transient 一次性确认：只弹 toast，不进消息流（如「已切换会话」）
+   */
+  addNotice(level: Notice["level"], text: string, options: { transient?: boolean } = {}): void {
+    const notice: Notice = {
+      id: `notice-${Date.now()}-${this.chat.notices.length}`,
+      level,
+      text,
+      ts: Date.now(),
+      ...(options.transient ? { transient: true } : {}),
+    };
     const notices = [...this.chat.notices, notice].slice(-MAX_NOTICES);
     this.chat = { ...this.chat, notices };
     this.emit({ ops: [], stateChanged: true });

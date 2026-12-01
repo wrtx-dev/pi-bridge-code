@@ -73,3 +73,15 @@ describe("SessionViewModel 工具审批状态", () => {
     expect(stateChanges).toBe(1);
   });
 });
+
+describe("一次性通知", () => {
+  it("transient 标记会落到 state，普通通知不带这个字段", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.addNotice("info", "已切换会话", { transient: true });
+    vm.addNotice("info", "已保存");
+
+    const [switched, saved] = vm.getState().notices;
+    expect(switched).toMatchObject({ text: "已切换会话", transient: true });
+    expect(saved?.transient).toBeUndefined();
+  });
+});
