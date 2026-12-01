@@ -5,26 +5,19 @@
       <stop offset="0" stop-color="#6F5BF7"/>
       <stop offset="1" stop-color="#0A84FF"/>
     </linearGradient>
-    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.20"/>
-      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
-    </linearGradient>
   </defs>
 
-  <!-- 底板：圆角方形徽标 -->
+  <!-- 底板：圆角方形徽标（必须有实底，市场页在白底上也要看得见） -->
   <rect x="0" y="0" width="128" height="128" rx="28" fill="url(#badge)"/>
-  <rect x="0" y="0" width="128" height="128" rx="28" fill="url(#gloss)"/>
 
-  <!-- 桥拱：呼应 “Bridge” -->
-  <path d="M32 58 Q64 22 96 58" fill="none" stroke="#ffffff" stroke-width="8.5"
-        stroke-linecap="round" stroke-opacity="0.55"/>
-
-  <!-- π：横梁 = 桥面，两根立柱 = 桥墩 -->
-  <path d="M32 58 H96" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
-  <path d="M48 58 V100" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
-  <path d="M80 58 V100" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+  <!--
+    π：像素块拼成，无桥拱。
+    - 8px 单元网格，13 列 × 11 行，四周留 12px 安全区
+    - 横梁两行：顶行两端各内缩一格，形成一级台阶（像素感来自台阶，而不是描边）
+    - 腿各 3 格宽，腿间距 1 格，字形整体 104×88，等比居中
+  -->
+  <path fill="#ffffff" d="M20 20h88v8h-88z M12 28h104v8h-104z M36 36h24v8h-24z M68 36h24v8h-24z M36 44h24v8h-24z M68 44h24v8h-24z M36 52h24v8h-24z M68 52h24v8h-24z M36 60h24v8h-24z M68 60h24v8h-24z M36 68h24v8h-24z M68 68h24v8h-24z M36 76h24v8h-24z M68 76h24v8h-24z M36 84h24v8h-24z M68 84h24v8h-24z M36 92h24v8h-24z M68 92h24v8h-24z M36 100h24v8h-24z M68 100h24v8h-24z"/>
 
   <!-- 内描边：让图标在浅色背景上仍有边界 -->
-  <rect x="3" y="3" width="122" height="122" rx="25.5" fill="none"
-        stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
+  <rect x="2.5" y="2.5" width="123" height="123" rx="25.5" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/>
 </svg>
