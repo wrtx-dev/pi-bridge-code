@@ -417,6 +417,23 @@ describe("webview App", () => {
     expect(screen.getByText("已应用")).toBeTruthy();
   });
 
+  it("重试倒计时归零后显示「正在重试」，不再显示 0s", async () => {
+    const base = readyState();
+    await mountWith({
+      ...base,
+      retry: {
+        attempt: 2,
+        maxAttempts: 3,
+        delayMs: 2000,
+        errorMessage: "529",
+        // 起点在很久以前 → 倒计时已经归零，但重试还没结束
+        startedAt: Date.now() - 60_000,
+      },
+    });
+    expect(screen.getByText(/正在重试/)).toBeTruthy();
+    expect(screen.queryByText(/0s 后重试/)).toBeNull();
+  });
+
   it("自动重试条显示次数/原因并可停止", async () => {
     await mountWith(
       readyState({

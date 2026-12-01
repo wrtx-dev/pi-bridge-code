@@ -275,6 +275,13 @@
 | T47 | 编辑器快捷入口的宿主路径用例（`collectEditorContext` / CodeActionProvider / 两个命令） | ① 有选区时取选区、空选区时展开到光标行；② 诊断按范围过滤并带行号级别；③ Provider 始终给 Add、仅 `context.diagnostics` 非空时给 Fix；④ 两个命令分别走「追加」与「发送，失败退回追加」 | `test/editor-actions-host.test.ts` 6 条：有选区取选区 / 空选区展开到光标行 / 无编辑器返回 null / 诊断按范围过滤 / Provider 始终给 Add 且诊断非空才给 Fix（`isPreferred`）/ Add 追加不发送、Fix 直接发送且失败退回追加。桩扩展：`__stub.activeTextEditor`、`__stub.diagnostics`、`__stub.codeActionProviders`、`window.activeTextEditor` getter、可注入 `update` | ✅ |
 | T48 | 依赖与文档体检：`npm audit`、i18n 未引用 key、README 命令表与 `package.json` 同步 | ① 生产依赖无高危；② 未引用的 i18n key 有清单且能解释；③ README×2 命令条数与清单一致（不一致就修） | 生产依赖 `npm audit --omit=dev` → **0 vulnerabilities**（`dependencies` 为空，运行时全部打包进产物）；dev 链 6 条（vitest/vite/esbuild 传递依赖，含 2 critical）——尝试升级被 peer 冲突挡住（vitest 5 需要更高 @types/node），记录为后续专项 F04，不在本批强行升级；i18n 清掉 16 个未引用 key（`header.*`/`transcript.empty.*`/`notice.shellBlocked` 等），剩余 276 个 key 全部有引用；README×2 命令表与 14 条命令一致（最后一行合并了 3 条只读命令） | ✅ |
 
+
+## 1.34 批次三十五：hotfix 演练（0.0.5 → 0.0.6）
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T49 | hotfix 演练：`release/v0.0.5` → `hotfix/*` → 回 release → develop → main → `v0.0.6` | ① 分支按 `git-workflow.md §6` 走完整条链路；② 内容是一个真实小修复（不是空提交）；③ 四道门 + 冒烟全绿；④ `main` 打 patch tag，release 分支跟进同一提交 | — | ⬜ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -404,3 +411,4 @@
 | 2026-12-01 | M01/M04 暂缓验收（用户决定）；继续其他任务：登记 T47/T48 |
 | 2026-12-01 | T47 完成：编辑器入口宿主路径 6 条用例；T48 完成：生产依赖 0 漏洞、i18n 清 16 个死 key、README 命令表对齐 |
 | 2026-12-01 | 登记 F04：dev 依赖升级（vitest 5 / vite 7 / @types/node）——peer 冲突，需专项处理 |
+| 2026-12-01 | 登记 T49：hotfix 演练（重试条 0s 文案 → 0.0.6） |
