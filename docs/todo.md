@@ -124,6 +124,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T24 | 把 `smoke:vscode` 放到 `publish.yml` 里（发布前跑，失败不发布），替代已取消的 nightly | CI | ① 工作流含 xvfb/Electron 依赖安装 + 下载 VS Code + 跑冒烟三步，均受 `run_smoke` 入参控制（默认 true）；② 冒烟在 publish 之前，失败即中止；③ 文档（AGENTS §7 / git-workflow §7.1 §7.3 / roadmap）同步 | `publish.yml`：新增 `run_smoke` 入参 + 3 个步骤（apt 依赖 / 下载 linux-x64 VS Code / `xvfb-run npm run smoke:vscode`），都在 publish 之前；`AGENTS §7`、`git-workflow §7.1 §7.3`、`roadmap M5-D`、CHANGELOG 同步。**首次真实运行需在 Actions 上观察**（本机无法验证 runner 环境） | ✅ |
 
+
+## 1.14 批次十五：危险命令改为审批 + 可编辑
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T25 | 危险 shell 命令不再直接拒绝：命中 `bashDenyPatterns` 或写入受保护路径时弹审批卡，可选「运行 / 编辑后运行 / 拒绝」；`rm -rf /` 类不可逆命令仍可执行但需**二次确认**；编辑后由宿主直接执行修改版（输出进上下文） | 功能（D3 修订） | ① 危险匹配 → 审批卡显示命令 + 命中规则，选项含「编辑后运行」；② 编辑后原调用被 block（模型看到理由），修改版走 `bash` RPC 执行并插卡片；③ 不可逆命令需两次确认，取消则 block；④ `bashApproval=auto` / `allowUnsafe` / 相对路径 `rm -rf ./dist` 行为不变；⑤ `edit`/`write` 的路径拦截仍硬拦（没有命令可改） | `guard-core.ts`：`ShellDecision` 增 `dangerous{level:always|pattern|protected}`、`matchProtectedShellTarget`、`decideDangerousShell`（二次确认）与 `DANGER_OPTIONS/DANGER_ALWAYS_OPTIONS`；`host`：`!` 直通的三选项 modal + `editShellCommand` + 审批卡「编辑后运行」→ `runBash`；提案/协议增 `reason`，卡片显示命中规则；i18n 新增 8 个 key。用例：`guard-core.test.ts` 5 条改写/新增，`webview.test.tsx` 1 条；307 passed。文档：rpc-adapter §4.4、settings-mapping、ui-and-state §4.5、README×2、CHANGELOG | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -204,3 +211,5 @@
 | 2026-12-01 | T23 完成：nightly.yml 删除，文档口径同步，本地冒烟复跑通过 |
 | 2026-12-01 | 登记 T24：冒烟进 `publish.yml`（发布前自动跑） |
 | 2026-12-01 | T24 完成：publish.yml 加 run_smoke 与三步冒烟；待首次 Actions 运行验证 |
+| 2026-12-01 | 登记 T25：危险 shell 命令改为审批 + 可编辑（不可逆命令需二次确认） |
+| 2026-12-01 | T25 完成：三选项审批 + 编辑后运行 + 二次确认；307 passed |

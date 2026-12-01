@@ -95,6 +95,8 @@ export interface ProposalSummary {
   toolName: string;
   command: string | null;
   files: ProposalFileSummary[];
+  /** 危险命令的命中规则（审批卡上展示，T25）。 */
+  reason?: string;
 }
 
 /** 多选表单的一个选项（label 必填，description 来自扩展的 `label — description`）。 */

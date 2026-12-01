@@ -427,6 +427,39 @@ describe("webview App", () => {
     expect(screen.getByText("开始新对话")).toBeTruthy();
   });
 
+  it("危险命令审批卡：显示命中规则，选项本地化为「运行 / 编辑后运行」", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-danger",
+            method: "select",
+            title: "pi-bridge:proposal:tc-danger",
+            options: ["Run", "Edit & run", "Reject"],
+            proposal: {
+              toolName: "bash",
+              command: "rm -rf /tmp/build",
+              files: [],
+              reason: "命中规则：\\\\brm\\\\s+",
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText(/命中规则/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "运行" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "编辑后运行" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "驳回" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "编辑后运行" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-danger",
+      response: { value: "Edit & run" },
+    });
+  });
+
   it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
     await mountWith(
       readyState({

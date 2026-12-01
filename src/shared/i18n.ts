@@ -192,6 +192,16 @@ export const MESSAGES = {
     en: "Blocked by protected path rule \"{rule}\"",
     "zh-CN": "命中受保护路径规则「{rule}」",
   },
+  "guard.dangerous.reason": {
+    en: "Matched rule: {rule}",
+    "zh-CN": "命中规则：{rule}",
+  },
+  "guard.dangerous.edit": {
+    en: "User chose to edit the command; the original call was not executed",
+    "zh-CN": "用户选择改写命令，原命令未执行",
+  },
+  "guard.dangerous.confirmRun": { en: "Yes, run it", "zh-CN": "确认运行" },
+  "guard.dangerous.cancel": { en: "Cancel", "zh-CN": "取消" },
   "guard.block.dangerous": {
     en: "Blocked by dangerous command rule \"{rule}\"",
     "zh-CN": "命中危险命令规则「{rule}」",
@@ -225,6 +235,20 @@ export const MESSAGES = {
   "approval.title": { en: "Write approval", "zh-CN": "写入审批" },
   "approval.files": { en: "{count} file(s)", "zh-CN": "{count} 个文件" },
   "approval.command": { en: "Command", "zh-CN": "命令" },
+  "approval.run": { en: "Run", "zh-CN": "运行" },
+  "approval.runAnyway": { en: "Run anyway", "zh-CN": "仍然运行" },
+  "approval.editRun": { en: "Edit & run", "zh-CN": "编辑后运行" },
+  "approval.dangerTitle": { en: "Dangerous command", "zh-CN": "危险命令" },
+  "approval.irreversibleTitle": {
+    en: "This cannot be undone. Run it anyway?",
+    "zh-CN": "这条命令无法撤销，确认执行？",
+  },
+  "approval.editTitle": { en: "Edit the command", "zh-CN": "修改命令" },
+  "approval.editPrompt": {
+    en: "The original call is blocked; the edited command runs right away",
+    "zh-CN": "原命令不会执行；修改后的命令会立刻运行",
+  },
+  "approval.reason": { en: "Matched rule", "zh-CN": "命中规则" },
   "approval.apply": { en: "Apply", "zh-CN": "应用" },
   "approval.reject": { en: "Reject", "zh-CN": "驳回" },
   "approval.applyAll": { en: "Apply all", "zh-CN": "全部应用" },

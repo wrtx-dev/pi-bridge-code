@@ -52,7 +52,7 @@ This is not "yet another chat window". The value is turning an agent's execution
 - **Default is review-first:** `edit` / `write` are blocked by a guard extension inside the pi process until you click **Apply**. The diff is computed from the on-disk baseline, not from the model's claims
 - **Side-by-side diff panel** in the editor area: file rail, hunk folding, unified/split toggle, inline comments that get sent back to the model as the rejection reason
 - **Auto-approve** (Cline-style): separate toggles for writes, shell commands, and other tools. The guard still builds the proposal, the extension answers `Apply` for you — so the diff, the audit trail and `git` undo are all preserved
-- **Hard blocks that cannot be clicked away:** path escapes, `.git/`, `.env*`, `**/*.pem`, `**/.ssh/**`, `rm -rf /`, `sudo`, `curl | sh`, and friends
+- **Dangerous shell commands ask instead of refusing:** you get the command, the rule it matched, and three choices — run it, edit it and run the edited version, or reject. Irreversible commands need a second confirmation. Writes outside the workspace or into `.git/`, `.env*`, `*.pem`, `.ssh/` are still blocked outright
 - **Undo with git:** applied files are tracked and restored with `git restore` (created files with `git clean`); non-git workspaces are told why undo is unavailable
 
 ### Interrupt, steer, queue

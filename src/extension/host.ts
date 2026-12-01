@@ -359,13 +359,30 @@ export class PiBridgeHost implements vscode.Disposable {
         this.vm.flash("warn", t(locale, "composer.bashPillsIgnored"));
       }
 
-      const decision = decideShellCommand(command, this.readGuardConfig());
-      if (decision.kind === "block") {
-        this.vm.addNotice("error", t(locale, "notice.shellBlocked", { reason: decision.reason }));
-        this.restoreComposer(text);
-        return;
-      }
-      if (decision.kind === "confirm") {
+      const decision = decideShellCommand(command, {
+        ...this.readGuardConfig(),
+        cwd: this.workspaceCwd ?? undefined,
+      });
+
+      // 危险命令：交给用户决定，且允许改一版再跑（T25）。
+      if (decision.kind === "dangerous") {
+        const choice = await this.confirmDangerousShell(command, decision, locale);
+        if (choice === "cancel") {
+          this.vm.flash("info", t(locale, "shell.cancelled"));
+          this.restoreComposer(text);
+          return;
+        }
+        if (choice === "edit") {
+          const edited = await this.editShellCommand(command, locale);
+          if (!edited) {
+            this.vm.flash("info", t(locale, "shell.cancelled"));
+            this.restoreComposer(text);
+            return;
+          }
+          await session.runBash(edited);
+          return;
+        }
+      } else if (decision.kind === "confirm") {
         const run = t(locale, "shell.run");
         const choice = await vscode.window.showWarningMessage(
           t(locale, "shell.confirmTitle"),
@@ -714,6 +731,15 @@ export class PiBridgeHost implements vscode.Disposable {
   /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
   private respondDialog(id: string, response: DialogResponse): void {
     const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
+
+    // 危险命令里选「编辑后运行」：先把选择的语义回给 guard（原调用按 block 结算），
+    // 再拿修改后的命令走 `bash` RPC 执行（T25）。
+    const shellProposal = dialog?.method === "select" ? dialog.proposal : undefined;
+    if (shellProposal && "value" in response && response.value === "Edit & run") {
+      this.session?.respondDialog(id, response);
+      void this.editAndRunShell(shellProposal.command, this.vm.getState().locale);
+      return;
+    }
     const applied =
       dialog?.method === "select" &&
       dialog.proposal !== undefined &&
@@ -731,6 +757,64 @@ export class PiBridgeHost implements vscode.Disposable {
       if (toolCallId) void this.ledger.rememberProposal(toolCallId);
     }
     this.session?.respondDialog(id, response);
+  }
+
+  /**
+   * 危险 shell 的模态确认（T25）：返回用户的选择。
+   *
+   * `always`（不可逆）要多问一次；`Edit & run` 交给调用方去拿修改后的命令。
+   */
+  private async confirmDangerousShell(
+    command: string,
+    decision: Extract<ReturnType<typeof decideShellCommand>, { kind: "dangerous" }>,
+    locale: Locale,
+  ): Promise<"run" | "edit" | "cancel"> {
+    const runLabel = decision.level === "always" ? t(locale, "approval.runAnyway") : t(locale, "approval.run");
+    const editLabel = t(locale, "approval.editRun");
+    const cancelLabel = t(locale, "dialog.select.cancel");
+    const [primary, secondary, cancel] = [runLabel, editLabel, cancelLabel];
+
+    const detail = `${command}\n\n${t(locale, "guard.dangerous.reason", { rule: decision.rule })}`;
+    const choice = await vscode.window.showWarningMessage(
+      t(locale, "approval.dangerTitle"),
+      { modal: true, detail },
+      primary,
+      secondary,
+      cancel,
+    );
+    if (choice === cancel || choice === undefined) return "cancel";
+    if (choice === secondary) return "edit";
+
+    if (decision.level === "always") {
+      const confirm = await vscode.window.showWarningMessage(
+        t(locale, "approval.irreversibleTitle"),
+        { modal: true, detail: command },
+        t(locale, "guard.dangerous.confirmRun"),
+      );
+      if (confirm !== t(locale, "guard.dangerous.confirmRun")) return "cancel";
+    }
+    return "run";
+  }
+
+  /** 让用户改一版命令；取消返回 null。 */
+  private async editShellCommand(command: string, locale: Locale): Promise<string | null> {
+    const edited = await vscode.window.showInputBox({
+      title: t(locale, "approval.editTitle"),
+      prompt: t(locale, "approval.editPrompt"),
+      value: command,
+      ignoreFocusOut: true,
+    });
+    const trimmed = edited?.trim();
+    return trimmed && trimmed.length > 0 ? trimmed : null;
+  }
+
+  /** 审批卡里选「编辑后运行」：编辑 → 直接执行修改版。 */
+  private async editAndRunShell(command: string | null, locale: Locale): Promise<void> {
+    const session = this.session;
+    if (!session || !command) return;
+    const edited = await this.editShellCommand(command, locale);
+    if (!edited) return;
+    await session.runBash(edited);
   }
 
   /**

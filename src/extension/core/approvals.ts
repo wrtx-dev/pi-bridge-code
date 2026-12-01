@@ -21,6 +21,7 @@ export async function readProposal(spoolDir: string, toolCallId: string): Promis
   return {
     toolName: detail.toolName,
     command: detail.command,
+    ...(detail.reason ? { reason: detail.reason } : {}),
     files: detail.files.map((file) => ({
       path: file.path,
       existed: file.existed,
@@ -46,6 +47,8 @@ export interface ProposalDetail {
   toolName: string;
   command: string | null;
   files: ProposalDetailFile[];
+  /** 危险命令的命中规则（T25）。 */
+  reason?: string;
 }
 
 /** 读取完整提案（含 before/after），供编辑器区 diff 面板使用。 */
@@ -103,6 +106,7 @@ function toDetail(value: unknown): ProposalDetail | null {
     toolCallId: typeof obj.toolCallId === "string" ? obj.toolCallId : "",
     toolName: obj.toolName,
     command: typeof obj.command === "string" ? obj.command : null,
+    ...(typeof obj.reason === "string" ? { reason: obj.reason } : {}),
     files,
   };
 }

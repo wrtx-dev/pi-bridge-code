@@ -82,7 +82,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | --- | --- | --- | --- |
 | D1 | 每个会话一个 `pi` 子进程；切换会话必然换进程，fork/clone 由 pi 在进程内完成 | 崩溃隔离 + 不与 pi 的 session 持久化打架 | `docs/architecture.md §3` |
 | D2 | 侧边栏只有一条聊天流，工具调用内联成卡片，diff 在编辑器区 | 侧边栏 400px，多 tab 反而增加认知负担 | `docs/ui-and-state.md §1` |
-| D3 | 写盘默认"预览 + 批准"：guard 扩展在 `tool_call` 阻塞，用户点 Apply 才放行 | RPC 下唯一能做到先审后写的机制 | `docs/rpc-adapter.md §4` |
+| D3 | 写盘默认"预览 + 批准"：guard 在 `tool_call` 阻塞，用户点 Apply 才放行；**危险 shell 命令不再直接拒绝**——命中危险模式或写入受保护路径时弹审批卡，可「运行 / 编辑后运行 / 拒绝」，`rm -rf /` 类不可逆命令需二次确认（T25） | RPC 下唯一能做到先审后写的机制；直接拒绝会逼用户去终端绕过同一套规则 | `docs/rpc-adapter.md §4.4` |
 | D4 | 撤销只用 git，v1 不做文件快照 | 成本收益比最优；非 git 仓库显式告知 | `docs/architecture.md §5` |
 | D5 | `@` 引用原样交给 pi 展开 | 不复制 pi 的文件解析规则 | `docs/architecture.md §6` |
 | D6 | 斜杠命令只透传 `get_commands` | 内置命令不走 RPC，硬造会分叉 | `docs/rpc-adapter.md §3.5` |

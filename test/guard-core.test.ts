@@ -201,13 +201,15 @@ describe("handleToolCall", () => {
     );
     expect(protectedResult).toMatchObject({ block: true, reason: expect.stringContaining("protected path") });
 
+    // 危险命令不再直接拒绝：拒绝一次，看拒因是否用英文。
+    harness.setAnswer("Reject");
     const commandResult = await handleToolCall(
       { toolName: "bash", toolCallId: "tc-9", input: { command: "rm -rf /" } },
       english,
       harness.host,
       new Set(),
     );
-    expect(commandResult).toMatchObject({ block: true, reason: expect.stringContaining("dangerous command") });
+    expect(commandResult).toMatchObject({ block: true, reason: expect.stringMatching(/reject|declined/i) });
   });
 
   it("受保护路径与越界路径直接硬拦截", async () => {
@@ -288,39 +290,111 @@ describe("handleToolCall", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("bash：deny-dangerous 拦任意绝对路径的 rm -rf，放行普通命令", async () => {
-    const harness = makeHarness();
+  it("bash：危险命令弹审批（含编辑后运行），普通命令不打扰", async () => {
+    const harness = makeHarness({ answer: "Reject" });
     const config = makeConfig();
-    await expect(
-      handleToolCall({ toolName: "bash", toolCallId: "tc-1", input: { command: "rm -rf /" } }, config, harness.host, new Set()),
-    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("危险命令") });
+
     await expect(
       handleToolCall({ toolName: "bash", toolCallId: "tc-2", input: { command: "rm -rf /tmp/tttttt" } }, config, harness.host, new Set()),
-    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("危险命令") });
-    await expect(
-      handleToolCall({ toolName: "bash", toolCallId: "tc-4", input: { command: "rm -rvf /tmp/tttttt" } }, config, harness.host, new Set()),
-    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("危险命令") });
-    await expect(
-      handleToolCall({ toolName: "bash", toolCallId: "tc-5", input: { command: "rm /tmp/txxx" } }, config, harness.host, new Set()),
-    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("危险命令") });
+    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("拒绝") });
+    expect(harness.asks[0]?.options).toEqual(["Run", "Edit & run", "Reject"]);
+    // 提案里带命中规则，卡片上要能看见为什么被拦。
+    expect(JSON.parse(harness.proposals[0]?.contents ?? "{}").reason).toContain("rm");
+
     await expect(
       handleToolCall({ toolName: "bash", toolCallId: "tc-3", input: { command: "ls -la" } }, config, harness.host, new Set()),
     ).resolves.toBeUndefined();
-    expect(harness.asks).toHaveLength(0);
+    expect(harness.asks).toHaveLength(1);
   });
 
-  it("auto 全放行普通命令，但根目录 rm 仍然硬拦", () => {
+  it("bash：选「编辑后运行」→ 原调用 block，理由说明命令未执行", async () => {
+    const harness = makeHarness({ answer: "Edit & run" });
+    await expect(
+      handleToolCall(
+        { toolName: "bash", toolCallId: "tc-e", input: { command: "git reset --hard" } },
+        makeConfig(),
+        harness.host,
+        new Set(),
+      ),
+    ).resolves.toMatchObject({ block: true, reason: expect.stringContaining("改写命令") });
+  });
+
+  it("bash：选「运行」→ 放行；不可逆命令要二次确认", async () => {
+    const pattern = makeHarness({ answer: "Run" });
+    await expect(
+      handleToolCall(
+        { toolName: "bash", toolCallId: "tc-r", input: { command: "git reset --hard" } },
+        makeConfig(),
+        pattern.host,
+        new Set(),
+      ),
+    ).resolves.toBeUndefined();
+    expect(pattern.asks).toHaveLength(1);
+
+    // 根目录删除：第一次选项措辞更重，且必须再确认一次（第二次回答确认运行）。
+    const alwaysYes = makeHarness();
+    const yesQueue = ["Run anyway", "确认运行"];
+    let yesIndex = 0;
+    const yesHost: GuardHost = {
+      ...alwaysYes.host,
+      askSelect: async (title, options) => {
+        alwaysYes.asks.push({ title, options });
+        return yesQueue[yesIndex++];
+      },
+    };
+    await expect(
+      handleToolCall(
+        { toolName: "bash", toolCallId: "tc-a", input: { command: "rm -rf /" } },
+        makeConfig(),
+        yesHost,
+        new Set(),
+      ),
+    ).resolves.toBeUndefined();
+    expect(alwaysYes.asks).toHaveLength(2);
+    expect(alwaysYes.asks[0]?.options).toEqual(["Run anyway", "Edit & run", "Reject"]);
+
+    // 第二次取消 → 不执行。
+    const alwaysNo = makeHarness();
+    const queue = ["Run anyway", "取消"];
+    let index = 0;
+    const host: GuardHost = {
+      ...alwaysNo.host,
+      askSelect: async (title, options) => {
+        alwaysNo.asks.push({ title, options });
+        return queue[index++];
+      },
+    };
+    await expect(
+      handleToolCall({ toolName: "bash", toolCallId: "tc-b", input: { command: "rm -rf /" } }, makeConfig(), host, new Set()),
+    ).resolves.toMatchObject({ block: true });
+  });
+
+  it("bash：写入受保护路径也算危险（`>` / `tee`）", () => {
+    const config = makeConfig();
+    expect(decideShellCommand("echo x > .env", { ...config, cwd: CWD })).toMatchObject({
+      kind: "dangerous",
+      level: "protected",
+    });
+    expect(decideShellCommand("echo x | tee -a .ssh/authorized_keys", { ...config, cwd: CWD })).toMatchObject({
+      kind: "dangerous",
+      level: "protected",
+    });
+    // 读不拦，相对路径删除不误伤。
+    expect(decideShellCommand("cat .env", { ...config, cwd: CWD })).toEqual({ kind: "allow" });
+    expect(decideShellCommand("rm -rf ./dist", { ...config, cwd: CWD })).toEqual({ kind: "allow" });
+  });
+
+  it("auto 全放行普通命令，但根目录删除仍要审批（不可逆）", () => {
     const config = makeConfig({ bashApproval: "auto" });
     expect(decideShellCommand("rm -rf /tmp/x", config)).toEqual({ kind: "allow" });
-    expect(decideShellCommand("rm -rf /", config)).toMatchObject({ kind: "block" });
-    expect(decideShellCommand("rm -rvf /", config)).toMatchObject({ kind: "block" });
-    expect(decideShellCommand("rm -rf //", config)).toMatchObject({ kind: "block" });
-    expect(decideShellCommand("rm -rf /.", config)).toMatchObject({ kind: "block" });
+    for (const command of ["rm -rf /", "rm -rvf /", "rm -rf //", "rm -rf /."]) {
+      expect(decideShellCommand(command, config)).toMatchObject({ kind: "dangerous", level: "always" });
+    }
     expect(decideShellCommand("sudo ls", config)).toEqual({ kind: "allow" });
   });
 
   it("shell 策略：dangerous / confirm / allowUnsafe 三种组合", () => {
-    expect(decideShellCommand("rm -rf /tmp/x", makeConfig())).toMatchObject({ kind: "block" });
+    expect(decideShellCommand("rm -rf /tmp/x", makeConfig())).toMatchObject({ kind: "dangerous", level: "pattern" });
     expect(decideShellCommand("ls", makeConfig())).toEqual({ kind: "allow" });
     expect(decideShellCommand("ls", makeConfig({ bashApproval: "confirm" }))).toEqual({ kind: "confirm" });
     expect(decideShellCommand("rm -rf /", makeConfig({ allowUnsafe: true }))).toEqual({ kind: "allow" });

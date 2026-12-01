@@ -198,16 +198,36 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 | 关闭/超时 | `{ cancelled: true }` | `{ block: true, reason: "用户取消了写入" }` | 同上 |
 | guard 内部异常 | — | `{ block: true, reason: "pi-bridge-guard: <err>" }` | fail-safe，绝不静默放行 |
 
-### 4.4 硬拦截（不询问直接拒绝）
+### 4.4 拦截分级：写入硬拦，危险命令改为审批（T25）
 
-guard 在询问前先做静态检查，命中即 `block` 并把原因作为 tool result 返回：
+**写入（`edit` / `write`）仍硬拦**——这类没有“命令”可改，越界就是越界：
 
 - 写入 `cwd` 之外的路径（`..` 逃逸、绝对路径越界）
 - `.git/`、`node_modules/`、`.env*`、`**/*.pem`、`**/*.key`、`**/.ssh/**`
-- `bash` 中的破坏性模式（`rm -rf /`、`sudo`、`git reset --hard`、`git clean -fdx`、`curl|sh`、`chmod -R 777`、写 `~/.ssh`、`>` 重定向到保护路径）
-- 注意：RPC 的 `bash` 命令**不触发** `tool_call`，所以输入框 `!` 直通由宿主在发送前调用同一套 `decideShellCommand` 策略；
-  `bashApproval=confirm` 时用宿主侧的 modal 确认，而不是 guard 的审批卡
-- 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**（关闭需显式设置 `piBridge.allowUnsafe = true`，UI 红色告警）
+
+**危险 shell 命令不再直接拒绝**：命中后生成提案（带命中规则）并弹审批卡，由用户决定。
+
+| 命中 | 级别 | 选项 | 说明 |
+| --- | --- | --- | --- |
+| `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS`） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block |
+| `bashDenyPatterns`（`sudo`、`git reset --hard`、`git clean -fdx`、`chmod -R 777`、`curl piped into sh` 等） | `pattern` | 运行 / 编辑后运行 / 拒绝 | 一次确认即可 |
+| shell 写入受保护路径（`>` / `>>` / `tee` 命中 `protectedGlobs`） | `protected` | 运行 / 编辑后运行 / 拒绝 | 读（`cat .env`）不拦 |
+
+- **编辑后运行**：guard 立即 `block` 原调用（模型收到的理由是「用户选择改写命令，原命令未执行」），
+  宿主随后用修改后的命令走 `bash` RPC 执行——输出进入上下文，并插一张 bash 卡片。
+  这样“改一版再跑”不会多一轮模型往返，也不会让修改版悄悄绕过审批。
+- 审批卡显示**命中规则**（提案里的 `reason`），用户能看到“为什么被拦”而不是一句“危险”。
+- 选项值是稳定的线上字符串（`Run` / `Run anyway` / `Edit & run` / `Reject`），界面负责本地化。
+
+边界：
+
+- `bashApproval=auto` 仍然放行普通命令，但**不可逆命令照样要审批**（`always` 级别不受档位影响）。
+- `allowUnsafe=true` 是唯一跳过所有拦截的开关；UI 必须常驻红色告警。
+- 相对路径删除（`rm -rf ./dist`）不误伤。
+- RPC 的 `bash` 命令**不触发** `tool_call`，所以输入框 `!` 直通由宿主调用同一套 `decideShellCommand`，
+  用宿主侧 modal 走同样三选项（仍然运行 / 编辑后运行 / 取消），不可逆命令同样二次确认。
+- 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**
+  （关闭需显式设置 `piBridge.allowUnsafe = true`）。
 
 ### 4.5 自动批复（D23）
 

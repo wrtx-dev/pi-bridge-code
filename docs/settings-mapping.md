@@ -76,7 +76,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | 键 | 类型 / 默认 | 说明 |
 | --- | --- | --- |
 | `piBridge.editApproval` | `"preview" \| "auto" \| "perTool"` / `"preview"` | 写入审批策略；`preview` = guard 阻塞 + diff 审批；`auto` = 直接写 + 只读 diff + git 撤销；`perTool` = 逐次 confirm 不看 diff |
-| `piBridge.bashApproval` | `"deny-dangerous" \| "confirm" \| "auto"` / `"deny-dangerous"` | 危险命令硬拦截 / 全部确认 / 全放行 |
+| `piBridge.bashApproval` | `"deny-dangerous" \| "confirm" \| "auto"` / `"deny-dangerous"` | `deny-dangerous`：危险命令弹审批（运行 / 编辑后运行 / 拒绝，T25）· `confirm`：每条都确认 · `auto`：普通命令全放行（不可逆命令仍要审批） |
 | `piBridge.protectedGlobs` | `string[]` / 见下 | 默认 `[".git/**","**/.git/**","node_modules/**","**/node_modules/**",".env*","**/.env*","**/*.pem","**/*.key","**/.ssh/**"]` |
 | `piBridge.bashDenyPatterns` | `string[]` / 见下 | 正则片段，默认 `["\\brm\\s+(?:-\\S+\\s+)*/","sudo\\s","git reset --hard","git clean -fdx","curl[^|]*\\|\\s*sh","chmod -R 777"]`；`deny-dangerous` 下**任意 flag 顺序**（`-rf`/`-rvf`/`-r -f`）且目标是绝对路径的 `rm` 都拦（含 `/tmp/x`），根目录 `rm … /` 在任何策略下都拦（`allowUnsafe` 除外），相对路径（`rm -rf ./dist`）不拦 |
 | `piBridge.allowUnsafe` | `boolean` / `false` | 关闭全部硬拦截；开启时 UI 常驻红色告警 |
