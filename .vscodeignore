@@ -23,6 +23,8 @@ bench-baseline.json
 assets/icon-512.png
 assets/icon.svg
 assets/README.md
+# 市场截图只给 README 用，运行时不需要
+assets/screenshots/**
 .gitignore
 .vscodeignore
 AGENTS.md

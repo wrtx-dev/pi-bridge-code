@@ -101,3 +101,16 @@ grep -oE "#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)" assets/icon-activity.svg | sort -u
 - [ ] `icon.svg`（128 画布）图形距四边 ≥ 10px，无文字
 - [ ] `package.json` 的 `icon` 指向 `assets/icon-128.png`，`viewsContainers.<container>.icon` 指向 `assets/icon-activity.svg`
 - [ ] 24px 下能认出“π”，128px 下能认出“拱”
+
+## 7. 市场截图（`screenshots/`）
+
+README 里的三张图由原型派生，不是手截：
+
+```bash
+sh scripts/render-screenshots.sh        # 需要 macOS 的 qlmanage + sips
+```
+
+- 中间 SVG 由 `docs/prototypes/generate.py --panels <tmp>` 生成（正方形画布 + 面板居中），
+  脚本按几何 1:1 裁出面板后写入 `assets/screenshots/*.png`
+- 产物随 README 一起提交；`.vscodeignore` 已排除，不进 vsix（市场页是从仓库读图，不是从包内）
+- 改了原型（位置/文案）要重跑一次，避免 README 里的图与实现脱节

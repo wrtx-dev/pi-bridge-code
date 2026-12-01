@@ -89,6 +89,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T19 | 输入框 `↑↓` 浏览本会话已发送的消息（shell 式历史） | 输入体验（D24） | ① 光标在开头时 `↑` 调出上一条，连续 `↑` 往前、`↓` 往回；② 翻过最新一条再 `↓` 恢复进入前的草稿；③ 浏览中 `Esc` 退出并恢复草稿，不触发中止/清空；④ 补全弹层打开时 `↑↓` 仍归补全；⑤ 多行文本中光标不在开头时 `↑↓` 正常移动光标；⑥ 历史取自 transcript 的用户消息（去重、最多 100 条），不新增存储 | `AGENTS.md D24`；`ui-and-state.md §4.1`（键盘表 + 历史规则）；`Composer.tsx` 从 `messages` 派生 history（`MAX_HISTORY=100`、连续去重）、`applyHistory` 管理草稿还原与光标、提示行切换成「历史 i/n · Esc 退出」；i18n `composer.history` 与提示文案补 `↑ 历史`；原型 `chat-main` / `chat-empty` 提示行同步。用例：`webview.test.tsx` 3 条（↑↓ 与草稿恢复、Esc 退出不中止、光标不在开头不抢）；四道门绿（300 passed，gzip 71.8KB） | ✅ |
 
+
+## 1.9 批次十：市场页 README
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T20 | README 面向 VS Code 市场重写：英文 `README.md` + 中文 `README.zh-CN.md`，配由原型派生的截图；`package.json` 描述/关键词/banner 英文化 | 发布物料 | ① 英文版含安装 / 环境要求 / 已知限制三节；② 两版互链且事实一致；③ 截图与原型同源（脚本可重生成）；④ 打包体积不因截图变大 | `README.md`（英文，市场正文）/ `README.zh-CN.md`（中文，互链）；`scripts/render-screenshots.sh` + `generate.py --panels` 派生 3 张 PNG（chat-main / diff-review / extension-ui）；`assets/README.md §7` 记生成方式；`.vscodeignore` 排除 `assets/screenshots/**`（vsix 15 文件 / 202KB，未因截图变大）；`package.json` description 英文化 + keywords 11 个 + galleryBanner | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -159,3 +166,5 @@
 | 2026-12-01 | T18 完成：两档媒体查询 + 与宽度无关的防错位规则；待真机拖窄目测 |
 | 2026-12-01 | 登记 T19：输入历史（↑↓ 浏览本会话已发送消息） |
 | 2026-12-01 | T19 完成：↑↓ 历史浏览 + 草稿还原；四道门绿（300 passed） |
+| 2026-12-01 | 登记 T20：市场页 README（英文正文 + 中文版 + 派生截图） |
+| 2026-12-01 | T20 完成：README 英文重写 + 中文版 + 3 张原型派生截图；四道门绿，vsix 15 文件 202KB |

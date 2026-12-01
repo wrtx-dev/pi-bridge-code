@@ -1,7 +1,7 @@
 {
   "name": "pi-bridge",
   "displayName": "Pi Bridge",
-  "description": "在 VS Code 侧边栏里使用 pi coding agent：看得见的工具调用、可中断的对话、不撒谎的能力边界。",
+  "description": "Run the pi coding agent in your VS Code sidebar: auditable tool calls, review-before-write diffs, interruptible sessions.",
   "version": "0.0.1",
   "publisher": "khChen",
   "license": "MIT",
@@ -13,11 +13,22 @@
     "Chat",
     "Programming Languages"
   ],
+  "galleryBanner": {
+    "color": "#1f2430",
+    "theme": "dark"
+  },
   "keywords": [
     "pi",
     "agent",
+    "ai",
     "chat",
-    "ai"
+    "coding agent",
+    "autonomous",
+    "claude",
+    "gpt",
+    "diff",
+    "approval",
+    "mcp"
   ],
   "main": "./dist/extension.js",
   "icon": "assets/icon-128.png",
