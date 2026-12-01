@@ -229,6 +229,14 @@
 | T39.3 | `DiffPanel` 只读模式：隐藏动作行、行内评论、快捷键应用；Esc 关闭 | 只读时看不到 Apply/Reject/Apply all，也不能提交评论 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
 | T39.4 | 提案过期与测试 | ① spool 里没有该 `toolCallId` 时提示「提案已过期（24 小时后清理）」而不是报错；② 用例覆盖 html 只读渲染 + webview 入口；③ 文档（ui-and-state §4.4/§4.5）同步 | `tool/open-diff`（webview→宿主）→ `host.openProposalDiff` 按 toolCallId 读 spool 并用 `readOnly` 打开；`DiffPanel`/`diff-panel-html` 支持只读（无 Apply/Reject/评论，只有关闭 + Esc）；`ToolCard` 在 edit/write 结束后显示「查看 diff ↗」；过期提示 `approval.expired`。用例：`diff-panel-html` 2 条、`webview` 1 条；文档 ui-and-state §4.4/§4.5 | ✅ |
 
+
+## 1.28 批次二十九：两个交互 bug（0.0.4 反馈）
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T40.1 | 自动批复快捷开关点了没反应 | ① 宿主白名单放行 `auto-approve/set`；② 新增 `test/webview-messages.test.ts`：用映射类型强制"每个 WebviewToHost 种类都要有样例并能被解析"，新增消息忘了放行会**编译失败**；③ 顺带补上被丢掉的 `tool/thumbnail/request` 与 `tool/open-diff` | — | ⬜ | `views/sidebar.ts` 白名单补 `auto-approve/set` / `tool/thumbnail/request` / `tool/open-diff`；`parseWebviewMessage` 导出；新增 `test/webview-messages.test.ts`（映射类型强制样例齐全 + 非法形状拒绝），2 条用例 | ✅ |
+| T40.2 | 重试条的「停止重试」被挤成竖排 | ① 按钮独立类名 `.retryStop`：`flex: 0 0 auto` + `nowrap`；② 重试条本身 `flex-wrap: wrap`，窄宽时整块换行而不是压扁按钮 | — | ⬜ | `RetryBar` 改用 `.retryStop`（`flex:0 0 auto` + `nowrap`），`.retryBar` 改 `flex-wrap: wrap`；窄宽时整条换行，按钮不再竖排 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -342,3 +350,5 @@
 | 2026-12-01 | T38.1–T38.4 完成：otherApproval 设置 + 审批分支 + 参数摘要 + 自动批复打通；全部用例绿 |
 | 2026-12-01 | F01 拆成 T39.1–T39.4（审批后回看 diff） |
 | 2026-12-01 | T39.1–T39.4 完成：卡片入口 + tool/open-diff + 只读面板 + 过期提示 |
+| 2026-12-01 | 0.0.4 反馈：自动批复开关失效（消息被白名单丢弃）、重试条按钮竖排；登记 T40.1/T40.2 |
+| 2026-12-01 | T40.1/T40.2 完成：白名单补齐 + 消息守卫用例；重试条按钮独立样式 |

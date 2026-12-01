@@ -2,6 +2,14 @@
 
 ## 未发布
 
+### 修复
+
+- 输入框上方的自动批复开关点了没反应：宿主消息白名单漏了 `auto-approve/set`
+  （顺带漏了 `tool/thumbnail/request` 与 `tool/open-diff`，导致缩略图与"查看 diff"也不生效）。
+  新增 `test/webview-messages.test.ts`，用映射类型强制每个 `WebviewToHost` 种类都要有样例
+  ——新增消息忘了放行会编译失败
+- 重试条的「停止重试」在窄宽度下被挤成竖排：按钮改用独立样式（不收缩、不换行），重试条整体允许换行
+
 ### 新增
 
 - 审批后回看 diff：`edit`/`write` 卡片结束后有「查看 diff ↗」，按 `toolCallId` 读 spool 并用只读面板打开

@@ -206,7 +206,8 @@ function loadingHtml(webview: vscode.Webview): string {
 }
 
 /** 校验来自 webview 的消息；只接受协议里的 kind，其余丢弃并记日志。 */
-function parseWebviewMessage(message: unknown): WebviewToHost | null {
+/** 导出给测试：新增 WebviewToHost 种类时，白名单必须同步（否则宿主静默丢消息）。 */
+export function parseWebviewMessage(message: unknown): WebviewToHost | null {
   if (typeof message !== "object" || message === null) return null;
   const obj = message as Record<string, unknown>;
   switch (obj.kind) {
@@ -233,6 +234,15 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
       if (typeof obj.provider !== "string" || typeof obj.modelId !== "string") return null;
       return { kind: "set-model", provider: obj.provider, modelId: obj.modelId };
     }
+    case "auto-approve/set":
+      if (typeof obj.write !== "boolean" || typeof obj.bash !== "boolean" || typeof obj.other !== "boolean") return null;
+      return { kind: "auto-approve/set", write: obj.write, bash: obj.bash, other: obj.other };
+    case "tool/thumbnail/request":
+      return typeof obj.requestId === "string" && typeof obj.path === "string"
+        ? { kind: "tool/thumbnail/request", requestId: obj.requestId, path: obj.path }
+        : null;
+    case "tool/open-diff":
+      return typeof obj.toolCallId === "string" ? { kind: "tool/open-diff", toolCallId: obj.toolCallId } : null;
     case "queue/clear":
       return { kind: "queue/clear" };
     case "retry/abort":
