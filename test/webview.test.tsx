@@ -313,19 +313,13 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "new-session" });
   });
 
-  it("📎 按钮请求宿主打开文件选择器；@ 与 / 插入到输入框", async () => {
+  it("输入框左上角的 + 请求宿主打开文件选择器", async () => {
     await mountWith(readyState());
-    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    const attach = screen.getByRole("button", { name: "添加文件" });
+    expect(attach.textContent).toBe("+");
 
-    fireEvent.click(screen.getByRole("button", { name: "添加文件" }));
+    fireEvent.click(attach);
     expect(postMessage).toHaveBeenCalledWith({ kind: "composer/attach" });
-
-    fireEvent.click(screen.getByRole("button", { name: "引用文件" }));
-    expect(textarea.value).toBe("@");
-
-    fireEvent.change(textarea, { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "插入命令" }));
-    expect(textarea.value).toBe("/");
   });
 
   it("宿主插入 @path 时追加到输入框", async () => {

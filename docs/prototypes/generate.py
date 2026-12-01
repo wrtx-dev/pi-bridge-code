@@ -227,7 +227,9 @@ def composer_block(p, e, W, y_top, placeholder="问点什么…"):
     box_y = y_top + 8
     e.append(R(12, box_y, W - 24, 124, p["input"], p["border"], rx=10))
 
-    px = 24
+    # 左上角 + 添加文件，pill 紧随其后
+    e.append(T(24, box_y + 21, "+", 14, p["muted"], "middle"))
+    px = 42
     for label, w in [("@src/auth.test.ts", 132), ("⧉ 12–28", 70), ("🖼 shot.png", 92)]:
         e.append(R(px, box_y + 8, w, 18, p["chip"], None, rx=9))
         e.append(T(px + 8, box_y + 21, label, 9.2, p["fg"]))
@@ -235,9 +237,6 @@ def composer_block(p, e, W, y_top, placeholder="问点什么…"):
 
     e.append(T(24, box_y + 52, placeholder, 12, p["dim"]))
     e.append(T(24, box_y + 70, "@ 文件   / 命令   ⇧⌘V 粘贴截图", 9.2, p["dim"]))
-
-    for i, icon in enumerate(["📎", "@", "/"]):
-        e.append(T(24 + i * 22, box_y + 103, icon, 12, p["muted"]))
 
     mc, mw = chip(238, box_y + 93, "sonnet-4.5 ▾", p, h=20, size=9.5, mono=True)
     e += mc

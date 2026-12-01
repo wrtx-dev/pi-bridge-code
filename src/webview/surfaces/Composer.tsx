@@ -288,20 +288,6 @@ export function Composer(): ReactNode {
               ? t("composer.enabledHintMod")
               : t("composer.enabledHint");
 
-  /** 在当前光标处插入 token（@ / / / 附件路径）。 */
-  const insertToken = (token: string): void => {
-    const element = textareaRef.current;
-    const start = element?.selectionStart ?? value.length;
-    const end = element?.selectionEnd ?? start;
-    const next = value.slice(0, start) + token + value.slice(end);
-    setValue(next);
-    requestAnimationFrame(() => {
-      if (!element) return;
-      element.focus();
-      element.setSelectionRange(start + token.length, start + token.length);
-    });
-  };
-
   return (
     <div className={styles.composer}>
       {pendingHostText !== null ? (
@@ -330,19 +316,20 @@ export function Composer(): ReactNode {
       </div>
 
       <div className={styles.composerBox}>
-        {bashMode ? (
-          <div className={styles.pills}>
-            <span className={styles.chip}>{t("composer.bashMode")}</span>
-          </div>
-        ) : null}
+        <div className={styles.composerTopRow}>
+          <button
+            type="button"
+            className={styles.composerIconButton}
+            title={t("composer.attach")}
+            aria-label={t("composer.attach")}
+            onClick={() => postToHost({ kind: "composer/attach" })}
+          >
+            +
+          </button>
 
-        {composerSource === "extension" ? (
-          <div className={styles.composerSource}>{t("composer.fromExtension")}</div>
-        ) : null}
+          {bashMode ? <span className={styles.chip}>{t("composer.bashMode")}</span> : null}
 
-        {pills.length > 0 ? (
-          <div className={styles.pills}>
-            {pills.map((pill) => (
+          {pills.map((pill) => (
               <span
                 key={pill.id}
                 className={styles.pill}
@@ -364,8 +351,11 @@ export function Composer(): ReactNode {
                   ×
                 </button>
               </span>
-            ))}
-          </div>
+          ))}
+        </div>
+
+        {composerSource === "extension" ? (
+          <div className={styles.composerSource}>{t("composer.fromExtension")}</div>
         ) : null}
 
         {popupOpen ? (
@@ -408,34 +398,6 @@ export function Composer(): ReactNode {
         />
 
         <div className={styles.composerToolbar}>
-          <button
-            type="button"
-            className={styles.composerIconButton}
-            title={t("composer.attach")}
-            aria-label={t("composer.attach")}
-            onClick={() => postToHost({ kind: "composer/attach" })}
-          >
-            📎
-          </button>
-          <button
-            type="button"
-            className={styles.composerIconButton}
-            title={t("composer.insertAt")}
-            aria-label={t("composer.insertAt")}
-            onClick={() => insertToken("@")}
-          >
-            @
-          </button>
-          <button
-            type="button"
-            className={styles.composerIconButton}
-            title={t("composer.insertSlash")}
-            aria-label={t("composer.insertSlash")}
-            onClick={() => insertToken("/")}
-          >
-            /
-          </button>
-
           <span className={styles.composerSpacer} />
 
           {state.models.length > 0 ? (

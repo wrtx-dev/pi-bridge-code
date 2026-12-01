@@ -46,8 +46,6 @@ export const MESSAGES = {
   "composer.removePill": { en: "Remove context", "zh-CN": "移除上下文" },
   "composer.attach": { en: "Attach file", "zh-CN": "添加文件" },
   "composer.attachLabel": { en: "Reference", "zh-CN": "引用文件" },
-  "composer.insertAt": { en: "Mention a file", "zh-CN": "引用文件" },
-  "composer.insertSlash": { en: "Insert a command", "zh-CN": "插入命令" },
   "empty.title": { en: "Start a new conversation", "zh-CN": "开始新对话" },
   "empty.subtitle": { en: "Continue a session from this folder, or start fresh", "zh-CN": "从当前目录的会话继续，或新建一个" },
   "empty.recent": { en: "Recent sessions in this folder", "zh-CN": "当前目录的最近会话" },

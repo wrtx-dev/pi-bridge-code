@@ -1085,6 +1085,13 @@
   border-color: var(--vscode-focusBorder);
 }
 
+.composerTopRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
 .composerTextarea {
   width: 100%;
   min-height: 42px;
