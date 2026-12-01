@@ -381,12 +381,10 @@ export class PiBridgeHost implements vscode.Disposable {
         }
         if (choice === "edit") {
           const edited = await this.editShellCommand(command, locale);
-          if (!edited) {
+          if (!edited || !(await this.runCheckedShell(edited, locale))) {
             this.vm.flash("info", t(locale, "shell.cancelled"));
             this.restoreComposer(text);
-            return;
           }
-          await session.runBash(edited);
           return;
         }
       } else if (decision.kind === "confirm") {
@@ -851,6 +849,42 @@ export class PiBridgeHost implements vscode.Disposable {
     return "run";
   }
 
+  /**
+   * 执行前复检并运行：编辑后的命令同样要过 `decideShellCommand`。
+   *
+   * 没有这一步，"把危险命令改一版再跑"就成了绕过策略的后门（T25 的安全边界）。
+   * 改出来的命令若仍然危险，就再问一次；最多回环 3 次，之后按取消处理。
+   */
+  private async runCheckedShell(command: string, locale: Locale, depth = 0): Promise<boolean> {
+    const session = this.session;
+    if (!session) return false;
+
+    const decision = decideShellCommand(command, {
+      ...this.readGuardConfig(),
+      cwd: this.workspaceCwd ?? undefined,
+    });
+
+    if (decision.kind === "dangerous") {
+      if (depth >= 3) return false;
+      const choice = await this.confirmDangerousShell(command, decision, locale);
+      if (choice === "edit") {
+        const edited = await this.editShellCommand(command, locale);
+        return edited ? this.runCheckedShell(edited, locale, depth + 1) : false;
+      }
+      if (choice !== "run") return false;
+    } else if (decision.kind === "confirm") {
+      const run = await vscode.window.showWarningMessage(
+        t(locale, "shell.confirmTitle"),
+        { modal: true, detail: command },
+        t(locale, "shell.run"),
+      );
+      if (run !== t(locale, "shell.run")) return false;
+    }
+
+    await session.runBash(command);
+    return true;
+  }
+
   /** 让用户改一版命令；取消返回 null。 */
   private async editShellCommand(command: string, locale: Locale): Promise<string | null> {
     const edited = await vscode.window.showInputBox({
@@ -863,13 +897,14 @@ export class PiBridgeHost implements vscode.Disposable {
     return trimmed && trimmed.length > 0 ? trimmed : null;
   }
 
-  /** 审批卡里选「编辑后运行」：编辑 → 直接执行修改版。 */
+  /** 审批卡里选「编辑后运行」：编辑 → 复检 → 执行修改版。 */
   private async editAndRunShell(command: string | null, locale: Locale): Promise<void> {
-    const session = this.session;
-    if (!session || !command) return;
+    if (!command) return;
     const edited = await this.editShellCommand(command, locale);
     if (!edited) return;
-    await session.runBash(edited);
+    if (!(await this.runCheckedShell(edited, locale))) {
+      this.vm.flash("info", t(locale, "shell.cancelled"));
+    }
   }
 
   /**

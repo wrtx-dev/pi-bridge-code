@@ -146,3 +146,36 @@ describe("运行阶段（T30）", () => {
     expect(vm.getState().runStartedAt).toBeNull();
   });
 });
+
+describe("运行计时回收（T31）", () => {
+  it("setStreaming(false) 清掉计时与阶段（进程崩溃/握手判定空闲）", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.applyEvent({ type: "agent_start" });
+    expect(vm.getState().runStartedAt).toBeTypeOf("number");
+
+    vm.setStreaming(false);
+    expect(vm.getState().run).toBe("idle");
+    expect(vm.getState().runStartedAt).toBeNull();
+    expect(vm.getState().phase).toBeNull();
+  });
+
+  it("接管一个已在运行的会话时补上起点，避免 working 行没有时长", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.setStreaming(true);
+    expect(vm.getState().run).toBe("running");
+    expect(vm.getState().runStartedAt).toBeTypeOf("number");
+    expect(vm.getState().phase).toEqual({ kind: "thinking" });
+  });
+
+  it("重置与恢复消息时也清掉运行态", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.applyEvent({ type: "agent_start" });
+    vm.resetTranscript();
+    expect(vm.getState().runStartedAt).toBeNull();
+    expect(vm.getState().phase).toBeNull();
+
+    vm.applyEvent({ type: "agent_start" });
+    vm.seedMessages([]);
+    expect(vm.getState().runStartedAt).toBeNull();
+  });
+});

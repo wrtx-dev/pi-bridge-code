@@ -155,7 +155,7 @@ All settings live under `piBridge.*` and are documented in the Settings UI. The 
 | `piBridge.autoApproveWrite` | `false` | Auto-approve write proposals (the guard still creates the proposal). Also toggled from the bar above the composer |
 | `piBridge.autoApproveBash` | `false` | Auto-approve shell proposals |
 | `piBridge.autoApproveOther` | `false` | Auto-approve proposals from other tools |
-| `piBridge.allowUnsafe` | `false` | Disables all hard blocks. Dangerous; shows a persistent warning |
+| `piBridge.allowUnsafe` | `false` | Disables every block and approval. Dangerous; shows a persistent warning |
 | `piBridge.protectedGlobs` | `.git`, `node_modules`, `.env*`, `*.pem`, `*.key`, `.ssh` | Paths that are always blocked on write |
 | `piBridge.bashDenyPatterns` | `rm -rf /`, `sudo`, `git reset --hard`, … | Regex fragments blocked for shell commands |
 | `piBridge.sessionDir` | pi default | Where sessions are read from / written to |

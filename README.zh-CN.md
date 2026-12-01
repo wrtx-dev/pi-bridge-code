@@ -155,7 +155,7 @@ code --install-extension khChen.pi-bridge
 | `piBridge.autoApproveWrite` | `false` | 自动批复写入提案（guard 仍生成提案）；输入框上方的快捷开关可一键切换 |
 | `piBridge.autoApproveBash` | `false` | 自动批复 shell 提案 |
 | `piBridge.autoApproveOther` | `false` | 自动批复其它工具的提案 |
-| `piBridge.allowUnsafe` | `false` | 关闭全部硬拦截。危险；UI 会常驻告警 |
+| `piBridge.allowUnsafe` | `false` | 关闭全部拦截与审批。危险；UI 会常驻告警 |
 | `piBridge.protectedGlobs` | `.git`、`node_modules`、`.env*`、`*.pem`、`*.key`、`.ssh` | 写入时一律硬拦截的路径 |
 | `piBridge.bashDenyPatterns` | `rm -rf /`、`sudo`、`git reset --hard` 等 | shell 危险模式（正则片段） |
 | `piBridge.sessionDir` | pi 默认 | 会话读写目录 |

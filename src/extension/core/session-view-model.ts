@@ -347,12 +347,24 @@ export class SessionViewModel {
   seedMessages(messages: readonly PiMessage[]): void {
     this.transcript = seedTranscript(messages);
     this.agentState = "idle";
+    this.clearRunClock();
     this.emit({ ops: [{ kind: "reset", nodes: [...this.transcript.messages] }], stateChanged: true });
   }
 
-  /** 根据 `get_state.isStreaming` 修正运行态（握手后可能接管一个正在跑的会话）。 */
+  /**
+   * 根据 `get_state.isStreaming` 修正运行态（握手后可能接管一个正在跑的会话）。
+   *
+   * 进程崩溃时也走这里把运行态收回 idle——否则 working 行会一直转、发送按钮停在"停止"（T31）。
+   */
   setStreaming(streaming: boolean): void {
     const next = streaming ? "running" : "idle";
+    if (next === "running") {
+      // 接管一个已经在跑的会话时没有起点，从现在开始计时。
+      this.runStartedAt ??= Date.now();
+      this.phase ??= { kind: "thinking" };
+    } else {
+      this.clearRunClock();
+    }
     if (this.agentState === next) return;
     this.agentState = next;
     this.emit({ ops: [], stateChanged: true });
@@ -363,7 +375,14 @@ export class SessionViewModel {
     const before = this.transcript.messages;
     this.transcript = createTranscriptState();
     this.agentState = "idle";
+    this.clearRunClock();
     this.emit({ ops: diffMessages(before, []), stateChanged: true });
+  }
+
+  /** 清掉计时与阶段（空闲 / 崩溃 / 重置时都要做，避免 working 行残留）。 */
+  private clearRunClock(): void {
+    this.runStartedAt = null;
+    this.phase = null;
   }
 
   private emit(change: VmChange): void {

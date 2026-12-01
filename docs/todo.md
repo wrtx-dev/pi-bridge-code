@@ -166,6 +166,14 @@
 | --- | --- | --- | --- | --- | --- |
 | T30 | 运行中在输入框上方显示 working 行（spinner + 阶段 + 时长），并修状态行"冷启动时不渲染"的问题 | UI（TUI 对齐） | ① 阶段：思考 / 调用 `<tool>` / 压缩上下文 / 重试 N/M / 等你回答；② 时长从 `agent_start` 起算，只在运行中每 1s tick；③ 空闲不渲染、无定时器；④ `waiting-user` 用静止点 + 警示色，不再转圈；⑤ 尊重 `prefers-reduced-motion`；⑥ 状态行在无 `stats` 时也能显示运行态 | `ChatState.runStartedAt/phase`（RunPhase 联合）+ VM 按事件合成（agent_start / tool_execution_* / compaction_* / auto_retry_* / 对话框 → waiting）；`WorkingIndicator` 组件只在运行中 1s tick；Composer 提示行左侧接入；状态行 early-return 修好；CSS spinner + `prefers-reduced-motion`。用例：`view-model` 2 条阶段迁移、`webview` 3 条（阶段+时长 / 等你回答 / 无 stats 也显示）；324 passed | ✅ |
 
+
+## 1.20 批次二十一：0.0.3 发布
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T31 | 发布前多轮回归中修复的三个问题：自动批复误接管危险命令、编辑后命令未复检、崩溃后运行态未回收 | bug（发布阻断） | `core/auto-approve.ts`：带 `reason` 的提案直接拒绝自动批复（选项没有 Apply）；`host.runCheckedShell`：编辑后的命令再走一遍 `decideShellCommand`（危险则再问，最多 3 轮），`!` 直通与审批卡「编辑后运行」都走它；`session-view-model.clearRunClock` + `setStreaming`，`session.handleClose` 调 `setStreaming(false)`。用例：`auto-approve` 1 条、`view-model` 3 条；328 passed | ✅ |
+| T32 | 0.0.3 发布准备：多轮自动化回归、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.3` | 发布收口 | ① 每轮回归全绿（typecheck / lint / test / build / bench / 真实 pi / 冒烟 / 打包）；② main 上 tag 与 release 分支同一提交；③ 市场发布走 `publish.yml`（stable） | 五轮回归全绿：typecheck / lint / test（328 passed）/ build（gzip 74.7KB）/ bench / 真实 pi 6/6 / bench:render（122.9ms、3.27ms）/ package（0.0.3，15 文件 213KB）/ check:package / smoke:vscode（activate 67ms）；版本 0.0.3，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.3` tag 与 `release/v0.0.3` 同提交；市场发布走 publish.yml（stable） | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -260,3 +268,6 @@
 | 2026-12-01 | T29 完成：queueModifier 设置 + 键位重写 + 提示行跟随；319 passed |
 | 2026-12-01 | 登记 T30：working 指示（阶段 + 时长） |
 | 2026-12-01 | T30 完成：working 行 + 状态行冷启动修复；324 passed |
+| 2026-12-01 | 发布前回归发现并修复三处：① 自动批复误接管危险命令提案；② 编辑后的命令没复检；③ 崩溃后运行态（working 行/停止按钮）没回收 |
+| 2026-12-01 | 登记 T31（三处修复）与 T32（0.0.3 发布） |
+| 2026-12-01 | T31 / T32 完成：五轮回归全绿，0.0.3 合入 main 并打 tag |

@@ -59,6 +59,19 @@ describe("自动批复策略", () => {
     expect(planAutoApproval(broken, policy)).toBeNull();
   });
 
+  it("危险命令提案（带命中规则）永不被自动批复：选项里没有 Apply", () => {
+    const policy: AutoApprovePolicy = { write: true, bash: true, other: true };
+    const dangerous: DialogRequest = {
+      id: "d-danger",
+      method: "select",
+      title: `${PROPOSAL_TITLE_PREFIX}tc-9`,
+      options: ["Run", "Edit & run", "Reject"],
+      proposal: { toolName: "bash", command: "rm -rf /tmp/x", files: [], reason: "命中规则：rm" },
+    };
+    expect(shouldAutoApprove(dangerous, policy)).toBe(false);
+    expect(planAutoApproval(dangerous, policy)).toBeNull();
+  });
+
   it("扩展的普通提问永不被自动批复（哪怕开了 other）", () => {
     const policy: AutoApprovePolicy = { write: true, bash: true, other: true };
     const confirm: DialogRequest = { id: "d-2", method: "confirm", title: "Delete all?", message: "真的？" };

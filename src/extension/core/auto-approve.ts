@@ -31,6 +31,9 @@ export function autoApproveCategory(toolName: string): AutoApproveCategory {
 export function shouldAutoApprove(request: DialogRequest, policy: AutoApprovePolicy): boolean {
   // 只有"写盘/命令提案"可以被自动批复；扩展随手问的问题必须有真人回答。
   if (request.method !== "select" || !request.proposal) return false;
+  // 危险命令的审批选项是「运行 / 编辑后运行 / 拒绝」，没有 Apply；
+  // 自动批复也不能替用户按下不可逆操作，所以带命中规则的提案一律等真人（T25）。
+  if (request.proposal.reason) return false;
   const category = autoApproveCategory(request.proposal.toolName);
   return policy[category] === true;
 }
