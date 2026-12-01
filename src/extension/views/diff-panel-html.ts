@@ -40,6 +40,63 @@ function renderLine(line: DiffHunk["lines"][number]): string {
   }</span><span class="sign">${sign}</span><span class="text">${escapeHtml(line.text)}</span></div>`;
 }
 
+/** 把 hunk 的 del/add 按顺序配对成并排行；context 两侧共享。 */
+function pairLines(lines: DiffHunk["lines"]): Array<{ left: DiffHunk["lines"][number] | null; right: DiffHunk["lines"][number] | null }> {
+  const rows: Array<{ left: DiffHunk["lines"][number] | null; right: DiffHunk["lines"][number] | null }> = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line) break;
+    if (line.kind === "context") {
+      rows.push({ left: line, right: line });
+      index += 1;
+      continue;
+    }
+
+    const dels: DiffHunk["lines"] = [];
+    const adds: DiffHunk["lines"] = [];
+    while (index < lines.length && lines[index]?.kind !== "context") {
+      const current = lines[index];
+      if (!current) break;
+      if (current.kind === "del") dels.push(current);
+      else if (current.kind === "add") adds.push(current);
+      index += 1;
+    }
+    const count = Math.max(dels.length, adds.length);
+    for (let offset = 0; offset < count; offset += 1) {
+      rows.push({ left: dels[offset] ?? null, right: adds[offset] ?? null });
+    }
+  }
+  return rows;
+}
+
+/** 渲染并排视图的一侧。 */
+function renderSplitSide(line: DiffHunk["lines"][number] | null, side: "old" | "new"): string {
+  if (!line) return `<div class="side empty"><span class="ln"></span><span class="sign"></span><span class="text"></span></div>`;
+  const lineNumber = side === "old" ? line.oldLine : line.newLine;
+  const sign = line.kind === "add" ? "+" : line.kind === "del" ? "−" : " ";
+  return `<div class="side ${line.kind}"><span class="ln">${lineNumber ?? ""}</span><span class="sign">${sign}</span><span class="text">${escapeHtml(
+    line.text,
+  )}</span></div>`;
+}
+
+/** 渲染一个文件的并排 hunk。 */
+function renderSplitHunks(file: DiffFileView): string {
+  return file.hunks
+    .map(
+      (hunk) =>
+        `<div class="hunk"><div class="hunkHeader">@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@</div>${pairLines(
+          hunk.lines,
+        )
+          .map(
+            (row) =>
+              `<div class="splitRow">${renderSplitSide(row.left, "old")}${renderSplitSide(row.right, "new")}</div>`,
+          )
+          .join("")}</div>`,
+    )
+    .join("");
+}
+
 /** 渲染一个文件（hunk 头 + 行）。 */
 function renderFile(file: DiffFileView, locale: Locale): string {
   if (file.truncated) {
@@ -55,7 +112,7 @@ function renderFile(file: DiffFileView, locale: Locale): string {
       <p class="muted">${escapeHtml(t(locale, "approval.noChanges"))}</p></section>`;
   }
 
-  const hunks = file.hunks
+  const unified = file.hunks
     .map(
       (hunk) =>
         `<div class="hunk"><div class="hunkHeader">@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@</div>${hunk.lines
@@ -63,8 +120,9 @@ function renderFile(file: DiffFileView, locale: Locale): string {
           .join("")}</div>`,
     )
     .join("");
+  const split = renderSplitHunks(file);
 
-  return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>${hunks}</section>`;
+  return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3><div class="unifiedView">${unified}</div><div class="splitView">${split}</div></section>`;
 }
 
 /** 渲染完整面板页面。 */
@@ -101,6 +159,19 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
   .line .ln { flex: 0 0 36px; text-align: right; color: var(--vscode-descriptionForeground); user-select: none; }
   .line .sign { flex: 0 0 10px; user-select: none; }
   .line .text { flex: 1 1 auto; }
+  .splitView { display: none; }
+  .content.split .unifiedView { display: none; }
+  .content.split .splitView { display: block; }
+  .splitRow { display: grid; grid-template-columns: 1fr 1fr; }
+  .side { display: flex; gap: 6px; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size, 12px); line-height: 1.45; white-space: pre; overflow: hidden; }
+  .side .ln { flex: 0 0 36px; text-align: right; color: var(--vscode-descriptionForeground); user-select: none; }
+  .side .sign { flex: 0 0 10px; user-select: none; }
+  .side .text { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  .side.add { background: var(--vscode-diffEditor-insertedLineBackground, rgba(70, 149, 74, 0.15)); }
+  .side.del { background: var(--vscode-diffEditor-removedLineBackground, rgba(229, 83, 75, 0.15)); }
+  .side.add .sign { color: var(--vscode-charts-green); }
+  .side.del .sign { color: var(--vscode-charts-red); }
+  .side.empty { background: var(--vscode-editor-background); }
   .line.add { background: var(--vscode-diffEditor-insertedLineBackground, rgba(70, 149, 74, 0.15)); }
   .line.del { background: var(--vscode-diffEditor-removedLineBackground, rgba(229, 83, 75, 0.15)); }
   .line.add .sign { color: var(--vscode-charts-green); }
@@ -119,6 +190,9 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
 <header>
   <h1>${escapeHtml(t(locale, "approval.title"))} · ${escapeHtml(options.toolName)}</h1>
   <span class="muted">${escapeHtml(t(locale, "approval.files", { count: files.length }))}</span>
+  <button id="view-toggle" type="button" aria-label="${escapeHtml(t(locale, "diff.viewToggle"))}" aria-pressed="false" data-split="${escapeHtml(
+    t(locale, "diff.split"),
+  )}" data-unified="${escapeHtml(t(locale, "diff.unified"))}">${escapeHtml(t(locale, "diff.split"))}</button>
 </header>
 <main>
   <nav>${rail}</nav>

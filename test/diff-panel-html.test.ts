@@ -25,6 +25,8 @@ describe("renderDiffPanelHtml", () => {
     expect(html).toContain("src/a.ts");
     expect(html).toContain("class=\"line add\"");
     expect(html).toContain("class=\"line del\"");
+    expect(html).toContain("class=\"splitRow\"");
+    expect(html).toContain("id=\"view-toggle\"");
     expect(html).toContain("写入审批");
     expect(html).toContain("id=\"apply\"");
     expect(html).toContain("id=\"reject\"");
