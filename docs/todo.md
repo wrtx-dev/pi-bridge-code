@@ -81,6 +81,18 @@
 | M4 | 无代码项 | — |
 | M5 | 代码项 0（T01–T07 全部完成）；剩人工 M02 与外部 M03 | `roadmap.md §M5 收口计划` |
 
+## 2.1 后续专项（未排期，等排期后拆子任务）
+
+> 这些不是 0.0.1 的欠账，是"值得单独做一轮"的能力。排期时把它们拆成带 ID 的批次，
+> 不要混进小修小补里。
+
+| ID | 专项 | 现状 / 缺口 | 范围与验收 | 前置条件 |
+| --- | --- | --- | --- | --- |
+| F01 | 工具卡片「查看 diff ↗」+ 按 `toolCallId` 重开 `DiffPanel` | 现在只有审批**待决**时能打开 diff：入口是 `dialog/open-diff`，靠队列里那条 dialog 的 id 路由；审批结束（`respond` 之后）dialog 出队，`edit`/`write` 卡片上就再没有回头看改动的入口，只能去 git 或编辑器翻 | **验收**：① 已应用/自动应用/已拒绝的 `edit`/`write` 卡片显示「查看 diff ↗」；② 点击后在编辑器区打开同一份提案的 diff（文件 rail + hunk 折叠），`readOnly` 模式不出现 Apply/Reject；③ 提案已被清理（spool 24h）或本来就是 auto 无提案时，入口显示为「提案已过期」的禁用态而不是报错；④ 不改变待决审批的现有路径（回归 `approval-ui-loop.test.tsx`） | ① webview → 宿主新消息 `{kind:"tool/open-diff", toolCallId}`（`shared/protocol.ts`）；② 宿主按 `toolCallId` 读 spool（`readProposalDetail`）拼 `DiffPanel` 数据，不依赖 dialog 队列；③ `DiffPanel` 增加 `readOnly` 模式（只读时隐藏动作行与行内评论，Esc 关闭）；④ `ApprovalLedger` 记录 toolCallId → 文件清单，供提案过期后降级成"仅文件列表 + 为什么看不到 diff" |
+| F02 | 工具输出"打开完整输出"（可选，看 F01 后再定） | 单条工具输出 > 200KB 直接截断，全文丢弃（`performance.md §3` 已按"不做"收敛） | 若做：全文落 `<globalStorage>/outputs/<toolCallId>.txt`，卡片显示「已截断 · 打开完整输出」，提供清理策略（随会话删除） | 需要先确认用户是否真的需要（当前无反馈），并接受临时文件的生命周期与隐私成本 |
+
+---
+
 ## 3. 明确不做（v0.0.1，留理由）
 
 | 项 | 理由 | 处置 |
@@ -90,6 +102,7 @@
 | 日志文件轮转（3 份 × 5MB） | 日志只进 OutputChannel、不落盘（`review-0.0.1.md §9.5`） | 移除该行承诺，见 T02 |
 | 首屏只渲染可视区 / 虚拟列表 | 2000 条窗口 + 行级 memo 实测达标（`performance.md §1.5`） | 不再承诺虚拟列表，见 T02 |
 | `host.ts` 继续拆 `SettingsWriter` | 无回归驱动；拆分本身不产生用户价值（技术债已记档） | 触发条件写下，见 `roadmap.md § 技术债` |
+| 工具卡片内联 diff | 400px 宽度放不下 hunk，且与 `DiffPanel` 职责重复 | 改为按需重开面板，见 `F01` |
 
 ---
 
@@ -108,3 +121,4 @@
 | 2026-12-01 | T14 完成：17 个确认类提示改 transient（只弹 toast），四道门绿（271 passed） |
 | 2026-12-01 | 登记 T15：工具卡片去噪（原始参数、read 输出、折叠控件文案） |
 | 2026-12-01 | T15 完成：卡片改为三段式、删原始参数、输出按工具分档；四道门绿（275 passed） |
+| 2026-12-01 | 新增「后续专项」区：F01（卡片重开 diff）、F02（完整输出，待验证需求） |
