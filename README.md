@@ -182,10 +182,14 @@ Model and thinking level are not settings — they are live controls in the comp
 | Pi Bridge: Cycle Model | `⌥⌘M` / `Alt+Ctrl+M` |
 | Pi Bridge: Cycle Thinking Level | `⌥⌘T` / `Alt+Ctrl+T` |
 | Pi Bridge: Reference Selection | — |
+| Pi Bridge: Add to Pi Bridge | editor context menu (selection) / quick fix |
+| Pi Bridge: Fix with Pi Bridge | quick fix (only when diagnostics exist) |
 | Pi Bridge: Revert Last Applied Write | — |
 | Pi Bridge: Re-detect pi · Show Logs · Open Settings | — |
 
 Keybindings apply while the Pi Bridge view is focused; every command is also available in the Command Palette.
+
+Two editor entry points mirror Cline: **Add to Pi Bridge** appears in the editor context menu (with a selection) and in the quick-fix menu, and appends the selection plus nearby diagnostics to the composer — it does **not** send. **Fix with Pi Bridge** only appears in the quick-fix menu when the range actually has diagnostics, and sends a fix request right away.
 
 ---
 

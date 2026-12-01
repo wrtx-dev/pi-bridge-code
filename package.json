@@ -95,6 +95,16 @@
         "category": "Pi Bridge"
       },
       {
+        "command": "piBridge.addToPiBridge",
+        "title": "%command.addToPiBridge.title%",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.fixWithPiBridge",
+        "title": "%command.fixWithPiBridge.title%",
+        "category": "Pi Bridge"
+      },
+      {
         "command": "piBridge.cycleModel",
         "title": "%command.cycleModel.title%",
         "category": "Pi Bridge"
@@ -430,9 +440,9 @@
     "menus": {
       "editor/context": [
         {
-          "command": "piBridge.referenceSelection",
-          "when": "editorHasSelection",
-          "group": "piBridge@1"
+          "command": "piBridge.addToPiBridge",
+          "group": "navigation@3",
+          "when": "editorHasSelection"
         }
       ],
       "commandPalette": [

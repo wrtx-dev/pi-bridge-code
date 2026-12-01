@@ -34,6 +34,7 @@ function isHostMessage(value: unknown): value is HostToWebview {
     kind === "composer/pill" ||
     kind === "composer/mention" ||
     kind === "completion/result" ||
-    kind === "tool/thumbnail"
+    kind === "tool/thumbnail" ||
+    kind === "composer/append"
   );
 }
