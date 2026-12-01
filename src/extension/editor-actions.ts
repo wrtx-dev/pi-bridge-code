@@ -81,19 +81,14 @@ export function collectEditorContext(editor: vscode.TextEditor | undefined): Edi
  */
 export function registerEditorActions(ports: EditorActionPorts): vscode.Disposable[] {
   const provider: vscode.CodeActionProvider = {
-    provideCodeActions(): vscode.CodeAction[] {
+    // `context.diagnostics` 是编辑器按**请求范围**挑好的诊断，比自己拿选区去猜更准
+    // （快速修复常常是"光标所在行"，此时选区是空的）。
+    provideCodeActions(_document, _range, context): vscode.CodeAction[] {
       const add = new vscode.CodeAction("Add to Pi Bridge", vscode.CodeActionKind.QuickFix);
       add.command = { command: "piBridge.addToPiBridge", title: "Add to Pi Bridge" };
 
       const actions = [add];
-      // 只有当前范围真的有诊断时才提供"修复"：否则用户点进去会看到空问题列表。
-      const editor = vscode.window.activeTextEditor;
-      const hasDiagnostics = editor
-        ? vscode.languages
-            .getDiagnostics(editor.document.uri)
-            .some((item) => item.range.intersection(editor.selection) !== undefined)
-        : false;
-      if (hasDiagnostics) {
+      if (context.diagnostics.length > 0) {
         const fix = new vscode.CodeAction("Fix with Pi Bridge", vscode.CodeActionKind.QuickFix);
         fix.isPreferred = true;
         fix.command = { command: "piBridge.fixWithPiBridge", title: "Fix with Pi Bridge" };

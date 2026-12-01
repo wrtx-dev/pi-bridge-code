@@ -19,13 +19,13 @@ export function WorkingIndicator(): ReactNode {
   const running = run === "running" || run === "waiting-user";
   const [now, setNow] = useState(() => Date.now());
 
-  // 只在运行中每秒 tick 一次；停下就清掉定时器。
+  // 只在"运行中且有起点"时每秒 tick 一次；等待回答（runStartedAt 为 null）不需要计时。
   useEffect(() => {
-    if (!running) return;
+    if (!running || startedAt === null) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [running]);
+  }, [running, startedAt]);
 
   if (!running) return null;
 

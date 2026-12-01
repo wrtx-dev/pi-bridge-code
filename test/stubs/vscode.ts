@@ -34,6 +34,11 @@ export class ThemeColor {
 }
 
 export const __stub = {
+  /** 编辑器入口用例使用：注入假编辑器与假诊断。 */
+  activeTextEditor: undefined as unknown,
+  diagnostics: [] as unknown[],
+  /** 编辑器入口用例：记录注册过的 code action provider。 */
+  codeActionProviders: [] as unknown[],
   commands: new Map<string, (...args: unknown[]) => unknown>(),
   webviewProviders: new Map<string, unknown>(),
   statusBarItems: [] as Array<{ text: string; tooltip?: string; command?: string; show(): void; dispose(): void }>,
@@ -87,12 +92,12 @@ export const languages = {
   /** 记录注册过的 provider，测试可以断言"确实挂上了"。 */
   registerCodeActionsProvider(selector: unknown, provider: unknown): { dispose(): void } {
     void selector;
-    void provider;
+    __stub.codeActionProviders.push(provider);
     return disposable();
   },
   getDiagnostics(uri?: unknown): unknown[] {
     void uri;
-    return [];
+    return __stub.diagnostics;
   },
 };
 
@@ -126,8 +131,13 @@ function createOutputChannel(name: string) {
 }
 
 export const window = {
-  /** 编辑器入口（D25）用；测试里没有真实编辑器。 */
-  activeTextEditor: undefined as unknown,
+  /** 编辑器入口（D25）用；测试里通过 __stub.activeTextEditor 注入。 */
+  get activeTextEditor(): unknown {
+    return __stub.activeTextEditor;
+  },
+  set activeTextEditor(value: unknown) {
+    __stub.activeTextEditor = value;
+  },
   createOutputChannel,
   createStatusBarItem() {
     const item = {
@@ -173,7 +183,11 @@ export const workspace = {
   onDidDeleteFiles: () => disposable(),
   onDidRenameFiles: () => disposable(),
   findFiles: async () => [],
-  asRelativePath: (uri: unknown) => String(uri),
+  asRelativePath: (uri: unknown) => {
+    const path = typeof uri === "object" && uri !== null && "fsPath" in uri ? String((uri as { fsPath: string }).fsPath) : String(uri);
+    const root = `${process.cwd()}/`;
+    return path.startsWith(root) ? path.slice(root.length) : path;
+  },
 };
 
 export const env: { language: string; remoteName?: string } = { language: "zh-cn" };

@@ -151,13 +151,16 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
               {t("approval.reason")}: {request.proposal.reason}
             </div>
           ) : null}
-          <button
-            type="button"
-            className={styles.bannerLink}
-            onClick={() => postToHost({ kind: "dialog/open-diff", id: request.id })}
-          >
-            {t("approval.reviewDiff")}
-          </button>
+          {/* 只有文件提案才有 diff；MCP / 未知工具的提案只展示参数摘要。 */}
+          {request.proposal.files.length > 0 ? (
+            <button
+              type="button"
+              className={styles.bannerLink}
+              onClick={() => postToHost({ kind: "dialog/open-diff", id: request.id })}
+            >
+              {t("approval.reviewDiff")}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
