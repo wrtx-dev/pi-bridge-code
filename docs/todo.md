@@ -47,6 +47,13 @@
 | T12 | 提交即推送：`AGENTS.md` 增加 R12，`git-workflow.md §4` 补执行细则 | 契约（R6 扩展） | 两份文件表述一致；红线表述含"commit 后立即 push 对应分支"与例外（冲突/无权限时明确说明） | `AGENTS.md §2 R12` + `docs/git-workflow.md §4.1`（含 tag 单推、rebase 后再推、不强推主干） | ✅ |
 | T13 | CI 触发范围收敛：自动 CI 只跑 `main` 与 `release/**` | CI | `ci.yml` 的 `push` / `pull_request` 只含这两类分支；`develop` 本地四道门不变；保留 `workflow_dispatch` | `.github/workflows/ci.yml`：`push/pull_request` → `[main, "release/**"]`，加 `workflow_dispatch`；`AGENTS.md §7` 写明触发范围 | ✅ |
 
+
+## 1.3 批次四：一次性反馈审计
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T14 | 审计所有 `addNotice` 调用：把"用户刚做的动作"的确认类提示改成 transient（只弹 toast），只保留状态变化/数据损失/异常类为流内记录 | bug 族（同 T11） | `ui-and-state.md §6.3` 有判定表；被改的 key 有列名清单；流内记录只剩错误、数据裁剪、对话框超时/取消、导出路径、安全告警 | `ui-and-state.md §6.3` 判定表；`SessionViewModel.flash()`；改 transient 的 key：`history.switched/forked`、`revert.done`、`settings.saved/restart/restartNotice/openPi`、`link.blocked`、`shell.cancelled`、`composer.bashEmpty/bashPillsIgnored/selectionOnly`、`notice.imageTooMany/imageTooLarge/selectionTooLong/singleModel/noThinking/compacted*`、`session.alreadyRunning`；用例 `view-model.test.ts`「flash() 就是 transient 的简写」 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -90,3 +97,5 @@
 | 2026-12-01 | T08–T10 完成；四道门绿（268 passed / 7 skipped，webview gzip 70.0KB）；视觉确认仍需人工看一次真机 |
 | 2026-12-01 | 登记批次三：T11（切换会话提示不消失）、T12（提交即推送红线）、T13（CI 只跑 main/release） |
 | 2026-12-01 | T11–T13 完成；四道门绿（270 passed），并首次按 R12 推送到 origin |
+| 2026-12-01 | 登记 T14：审计同类「动作确认类提示留在流里」的 notice |
+| 2026-12-01 | T14 完成：17 个确认类提示改 transient（只弹 toast），四道门绿（271 passed） |

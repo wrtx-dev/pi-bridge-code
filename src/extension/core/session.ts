@@ -264,7 +264,8 @@ export class PiSession {
       const before = typeof result.tokensBefore === "number" ? result.tokensBefore : null;
       const after = typeof result.estimatedTokensAfter === "number" ? result.estimatedTokensAfter : null;
       const locale = this.deps.getLocale();
-      this.deps.vm.addNotice(
+      // 压缩结果已由流内分隔条永久记录（status-surfaces #14），这里只做一次性提示。
+      this.deps.vm.flash(
         "info",
         before !== null && after !== null
           ? t(locale, "notice.compactedTokens", { before: formatTokens(before), after: formatTokens(after) })
@@ -310,7 +311,7 @@ export class PiSession {
     try {
       const data = await client.cycleModel();
       if (!data) {
-        this.deps.vm.addNotice("info", t(this.deps.getLocale(), "notice.singleModel"));
+        this.deps.vm.flash("info", t(this.deps.getLocale(), "notice.singleModel"));
         return;
       }
       const model = toModelInfo(data.model);
@@ -330,7 +331,7 @@ export class PiSession {
       const data = await client.cycleThinking();
       const level = data ? toStateThinkingLevel(data.level) : null;
       if (!level) {
-        this.deps.vm.addNotice("info", t(this.deps.getLocale(), "notice.noThinking"));
+        this.deps.vm.flash("info", t(this.deps.getLocale(), "notice.noThinking"));
         return;
       }
       this.deps.vm.setThinking(level, this.deps.vm.getState().thinking.available);

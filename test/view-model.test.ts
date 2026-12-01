@@ -84,4 +84,12 @@ describe("一次性通知", () => {
     expect(switched).toMatchObject({ text: "已切换会话", transient: true });
     expect(saved?.transient).toBeUndefined();
   });
+
+  it("flash() 就是 transient 的简写，不写进流内记录", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.flash("warn", "设置已更新，重启 pi 后生效");
+
+    expect(vm.getState().notices).toHaveLength(1);
+    expect(vm.getState().notices[0]).toMatchObject({ level: "warn", transient: true });
+  });
 });

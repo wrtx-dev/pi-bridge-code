@@ -297,6 +297,16 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
+  /**
+   * 一次性反馈：只弹 toast（8s 自动消失），不往消息流里写字。
+   *
+   * 用在"用户刚做的动作、结果在界面自明"的场合（切换会话、撤销、设置保存…）；
+   * 判据见 `docs/ui-and-state.md §6.3`。
+   */
+  flash(level: Notice["level"], text: string): void {
+    this.addNotice(level, text, { transient: true });
+  }
+
   /** 用历史消息整份替换消息树（恢复会话 / webview 重建 / 进程重启后重放）。 */
   seedMessages(messages: readonly PiMessage[]): void {
     this.transcript = seedTranscript(messages);
