@@ -338,7 +338,7 @@ def screen_chat(p, dark):
     e.append(T(372, 668, "清空", 9.5, p["warn"], "end"))
 
     # 提示行在输入框上方（D21）
-    e.append(T(16, 694, "Enter 发送 · ⇧Enter 换行 · Esc 停止", 9.3, p["dim"]))
+    e.append(T(16, 694, "Enter 发送 · ⇧Enter 换行 · ↑ 历史 · Esc 停止", 9.3, p["dim"]))
 
     # composer（单容器，D21）
     composer_block(p, e, W, 700, "问点什么…")
@@ -400,7 +400,7 @@ def screen_chat_empty(p, dark):
     e.append("</g>")
 
     # 提示行 + 输入区与聊天界面同构
-    e.append(T(16, 686, "Enter 发送 · ⇧Enter 换行", 9.3, p["dim"]))
+    e.append(T(16, 686, "Enter 发送 · ⇧Enter 换行 · ↑ 历史", 9.3, p["dim"]))
     composer_block(p, e, W, 700, "描述任务，或 @ 引用文件…")
     e.append(R(0, 834, W, 22, p["panel"]))
     e.append(C(24, 845, 5.5, "none", p["muted"], 2))

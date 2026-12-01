@@ -4,6 +4,9 @@
 
 ### 新增
 
+- 输入框支持 `↑↓` 浏览历史：光标在开头时 `↑` 调出上一条已发送消息，`↓` 往回翻，翻过最新一条恢复原草稿；
+  浏览中 `Esc` 退出并还原草稿（不中止运行）。历史取自本会话 transcript（去重、最多 100 条），不额外落盘
+
 - 扩展交互新增多选 checkbox 形态：`ask_user_question` 在 RPC 下把多选题降级成 `input`（要用户手打 `1,3`），
   客户端识别该形态后渲染 checkbox 行 + 自定义答案框，勾选结果仍拼回 `"1,3"` 回包（扩展零改动）
 - 工具调用自动批复（参考 Cline）：`piBridge.autoApproveWrite` / `autoApproveBash` / `autoApproveOther`

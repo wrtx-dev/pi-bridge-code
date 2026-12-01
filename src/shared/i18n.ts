@@ -37,11 +37,15 @@ export const MESSAGES = {
   "composer.placeholder": { en: "Message pi…", "zh-CN": "给 pi 发消息…" },
   "composer.send": { en: "Send", "zh-CN": "发送" },
   "composer.stop": { en: "Stop", "zh-CN": "停止" },
-  "composer.enabledHint": { en: "Enter to send · Shift+Enter for a new line", "zh-CN": "Enter 发送 · Shift+Enter 换行" },
-  "composer.enabledHintMod": {
-    en: "⌘/Ctrl+Enter to send · Enter for a new line",
-    "zh-CN": "⌘/Ctrl+Enter 发送 · Enter 换行",
+  "composer.enabledHint": {
+    en: "Enter to send · Shift+Enter for a new line · ↑ for history",
+    "zh-CN": "Enter 发送 · Shift+Enter 换行 · ↑ 历史",
   },
+  "composer.enabledHintMod": {
+    en: "⌘/Ctrl+Enter to send · Enter for a new line · ↑ for history",
+    "zh-CN": "⌘/Ctrl+Enter 发送 · Enter 换行 · ↑ 历史",
+  },
+  "composer.history": { en: "History {index}/{total} · Esc to exit", "zh-CN": "历史 {index}/{total} · Esc 退出" },
   "notify.complete": { en: "pi finished — {name}", "zh-CN": "pi 已完成 · {name}" },
   "composer.runningHint": {
     en: "Running — Enter steers · ⌥/Alt+Enter queues a follow-up · Esc stops",

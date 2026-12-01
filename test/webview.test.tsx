@@ -487,6 +487,59 @@ describe("webview App", () => {
     });
   });
 
+  it("输入框 ↑ 调出历史消息，↓ 翻回后恢复草稿", async () => {
+    await mountWith(readyState(), [
+      { kind: "user", id: "u1", text: "第一条", ts: 1 },
+      { kind: "assistant", id: "a1", blocks: [], streaming: false, ts: 2 },
+      { kind: "user", id: "u2", text: "第二条", ts: 3 },
+    ]);
+
+    const textarea = screen.getByLabelText("给 pi 发消息…") as HTMLTextAreaElement;
+    // 先写一段草稿：翻历史要能回来。
+    fireEvent.change(textarea, { target: { value: "未发送的草稿" } });
+    textarea.setSelectionRange(0, 0);
+
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("第二条");
+    expect(screen.getByText("历史 2/2 · Esc 退出")).toBeTruthy();
+
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("第一条");
+    expect(screen.getByText("历史 1/2 · Esc 退出")).toBeTruthy();
+
+    fireEvent.keyDown(textarea, { key: "ArrowDown" });
+    expect(textarea.value).toBe("第二条");
+
+    // 翻过最新一条 → 回到进入前的草稿，并退出浏览。
+    fireEvent.keyDown(textarea, { key: "ArrowDown" });
+    expect(textarea.value).toBe("未发送的草稿");
+    expect(screen.queryByText(/历史 \d+\/\d+/)).toBeNull();
+  });
+
+  it("历史浏览中 Esc 退出并恢复草稿（不中止运行）", async () => {
+    await mountWith(readyState(), [{ kind: "user", id: "u1", text: "上一条", ts: 1 }]);
+    const textarea = screen.getByLabelText("给 pi 发消息…") as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "草稿" } });
+    textarea.setSelectionRange(0, 0);
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("上一条");
+
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(textarea.value).toBe("草稿");
+    expect(postMessage).not.toHaveBeenCalledWith({ kind: "abort" });
+  });
+
+  it("光标不在开头时 ↑ 不抢历史导航", async () => {
+    await mountWith(readyState(), [{ kind: "user", id: "u1", text: "上一条", ts: 1 }]);
+    const textarea = screen.getByLabelText("给 pi 发消息…") as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "多行草稿" } });
+    textarea.setSelectionRange(2, 2);
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("多行草稿");
+  });
+
   it("状态抽屉显示自动批复策略（按档位显示有/—）", async () => {
     await mountWith(
       readyState({
@@ -650,7 +703,7 @@ describe("webview App", () => {
 
   it("输入提示在输入框上方", async () => {
     await mountWith(readyState());
-    const hint = screen.getByText("Enter 发送 · Shift+Enter 换行");
+    const hint = screen.getByText("Enter 发送 · Shift+Enter 换行 · ↑ 历史");
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
     expect(hint.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
