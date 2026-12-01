@@ -105,6 +105,20 @@ TypeScript · React · Vite（webview）· esbuild（extension host）· Zustand
 
 ---
 
+## 安装
+
+Marketplace（当前为 **pre-release**）：
+
+1. VS Code → 扩展 → 搜索 **Pi Bridge**
+2. 在版本下拉里选择 **Install Pre-Release Version**
+3. 或者命令行：
+
+```bash
+code --install-extension khChen.pi-bridge --pre-release
+```
+
+安装前先确认 `pi` 已安装并完成认证（`pi auth login`）；扩展不打包 pi，也不会托管模型凭据。
+
 ## 本地开发
 
 ### 前置
