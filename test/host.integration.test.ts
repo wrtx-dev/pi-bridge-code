@@ -1,0 +1,115 @@
+/**
+ * 宿主链路集成：真实 PiBridgeHost + 假 pi 子进程 + 假 WebviewView。
+ *
+ * 覆盖 activate 之后的首个会话：启动 → 握手 → webview ready → prompt → 工具卡片 → 空闲。
+ * 不启动真实 VS Code，但走的是宿主真实的 SidebarViewProvider/VM/PiSession 路径。
+ */
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { ExtensionContext } from "vscode";
+import { afterEach, describe, expect, it } from "vitest";
+import type { HostToWebview, MessageNode, TranscriptOp } from "../src/shared/protocol";
+
+const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
+
+/** 轮询等待条件成立。 */
+async function waitFor(predicate: () => boolean, timeoutMs = 15_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("等待超时");
+}
+
+const dirs: string[] = [];
+
+afterEach(async () => {
+  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+});
+
+describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）", () => {
+  it("启动后能通过 webview 发 prompt 并收到工具卡片", async () => {
+    const { PiBridgeHost } = await import("../src/extension/host");
+    const vscode = await import("./stubs/vscode");
+
+    const temp = await mkdtemp(join(tmpdir(), "pi-bridge-host-"));
+    dirs.push(temp);
+    const wrapper = join(temp, "fake-pi.sh");
+    await writeFile(wrapper, `#!/bin/sh\nexec '${process.execPath}' '${FAKE_PI}' "$@"\n`);
+    await chmod(wrapper, 0o755);
+
+    vscode.__stub.config.clear();
+    vscode.__stub.config.set("executablePath", wrapper);
+    vscode.__stub.config.set("sessionDir", join(temp, "sessions"));
+
+    const context = {
+      subscriptions: [],
+      extensionUri: vscode.Uri.file(process.cwd()),
+      globalStorageUri: vscode.Uri.file(join(temp, "storage")),
+      extensionMode: vscode.ExtensionMode.Production,
+    } as unknown as ExtensionContext;
+
+    const host = new PiBridgeHost(context);
+    const nodes = new Map<string, MessageNode>();
+    const posted: HostToWebview[] = [];
+    let receive: ((message: unknown) => void) | null = null;
+    /** 测试里同步检查 receive 已由 resolveWebviewView 绑定。 */
+    const send = (message: unknown): void => {
+      if (!receive) throw new Error("webview 尚未绑定");
+      receive(message);
+    };
+
+    const disposable = { dispose: () => undefined };
+    const view = {
+      badge: undefined as unknown,
+      webview: {
+        options: {},
+        html: "",
+        cspSource: "vscode-webview://host-test",
+        asWebviewUri: (uri: { toString(): string }) => uri,
+        postMessage: async (message: HostToWebview) => {
+          posted.push(message);
+          if (message.kind === "transcript") {
+            for (const op of message.ops as TranscriptOp[]) {
+              if (op.kind === "reset") {
+                nodes.clear();
+                for (const node of op.nodes) nodes.set(node.id, node);
+              } else {
+                nodes.set(op.node.id, op.node);
+              }
+            }
+          }
+          return true;
+        },
+        onDidReceiveMessage: (callback: (message: unknown) => void) => {
+          receive = callback;
+          return disposable;
+        },
+      },
+      onDidChangeVisibility: () => disposable,
+      onDidDispose: () => disposable,
+    };
+
+    try {
+      host.initialize();
+      const provider = vscode.__stub.webviewProviders.get("piBridge.chat") as {
+        resolveWebviewView: (view: unknown) => Promise<void>;
+      };
+      await provider.resolveWebviewView(view);
+      send({ kind: "webview/ready" });
+
+      await waitFor(() => posted.some((message) => message.kind === "state" && message.state.connection === "ready"));
+      send({ kind: "prompt", text: "列出当前目录的文件", pills: [], mode: "send" });
+
+      await waitFor(() => [...nodes.values()].some((node) => node.kind === "tool" && node.toolName === "bash"));
+      const tool = [...nodes.values()].find((node) => node.kind === "tool");
+      expect(tool?.kind === "tool" ? tool.status : "").not.toBe("running");
+    } finally {
+      await host.dispose();
+      vscode.__stub.config.clear();
+    }
+  }, 30_000);
+});
