@@ -53,10 +53,14 @@ export function flattenForkTree(tree: unknown, leafId: string | null, maxRows = 
 
   // 找到 leaf 的路径（不依赖 parentId，测试/旧数据里可能缺失）。
   const active = new Set<string>();
+  // 树来自外部输入，children 可能是环；按对象身份去重，避免无限递归（R2-10）。
+  const seenActive = new Set<object>();
   const markActivePath = (nodes: unknown, path: string[]): boolean => {
     if (!Array.isArray(nodes)) return false;
     for (const node of nodes) {
       if (typeof node !== "object" || node === null) continue;
+      if (seenActive.has(node)) continue;
+      seenActive.add(node);
       const raw = node as RawNode;
       const id = typeof raw.entry?.id === "string" ? raw.entry.id : "";
       const nextPath = id ? [...path, id] : path;
@@ -70,6 +74,7 @@ export function flattenForkTree(tree: unknown, leafId: string | null, maxRows = 
   };
   if (leafId) markActivePath(tree, []);
 
+  const seen = new Set<object>();
   const walk = (nodes: unknown, depth: number): void => {
     if (!Array.isArray(nodes)) return;
     for (const node of nodes) {
@@ -78,6 +83,8 @@ export function flattenForkTree(tree: unknown, leafId: string | null, maxRows = 
         return;
       }
       if (typeof node !== "object" || node === null) continue;
+      if (seen.has(node)) continue;
+      seen.add(node);
       const raw = node as RawNode;
       const entry = raw.entry ?? {};
       const id = typeof entry.id === "string" ? entry.id : "";

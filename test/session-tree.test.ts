@@ -13,6 +13,20 @@ function node(id: string, role: string | null, text: string, children: unknown[]
 }
 
 describe("flattenForkTree", () => {
+  it("环形 children 不会栈溢出", () => {
+    interface CyclicNode {
+      entry: { id: string; message: { role: string; content: string } };
+      children: CyclicNode[];
+    }
+    const root: CyclicNode = {
+      entry: { id: "a", message: { role: "user", content: "循环" } },
+      children: [],
+    };
+    root.children = [root];
+    expect(() => flattenForkTree([root], null)).not.toThrow();
+    expect(flattenForkTree([root], null).rows).toHaveLength(1);
+  });
+
   it("只把 user 消息作为 fork 锚点，保留分支缩进并标记当前分支", () => {
     const tree = [
       node("u1", "user", "first", [
