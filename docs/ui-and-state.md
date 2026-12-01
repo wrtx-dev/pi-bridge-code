@@ -256,6 +256,10 @@ type Block =
 | 抽屉 | `↑↓` 选项 / `Enter` 确认 / `Esc` 取消 / `Tab` 进入底部动作 |
 | 面板 | `⌘/Ctrl+Enter` 提交，`Esc` 关闭并保留草稿 |
 
+多选（`ask_user_question` 的降级形态）也用内联卡：每行一个 checkbox（选项名 + `—` 后的说明），
+下方「自定义答案」输入框，底部「提交 / 取消」；勾选结果拼回 `"1,3"` 交给扩展，
+细节见 `rpc-adapter.md §5.9`。键盘：Tab 在选项间移动、Space 勾选、Enter 在输入框里提交、Esc 取消。
+
 - 三种形态都要 `role="dialog"` + `aria-modal="false"`（内联与抽屉不阻塞页面其余部分），`aria-labelledby` 指向标题。
 - 出现时用 `aria-live="assertive"` 播报一次，**不抢焦点**（用户可能正在读消息）；仅当用户按下 `Tab` 或点击时才把焦点移入。
 - 侧边栏被隐藏时队列保留，重新打开继续渲染队首；不得因视图不可见而丢包（`docs/rpc-adapter.md §11` 铁律 14）。

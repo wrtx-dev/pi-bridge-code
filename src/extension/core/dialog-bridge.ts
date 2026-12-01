@@ -18,6 +18,7 @@ import {
 import { t } from "../../shared/i18n";
 import type { ClockPort } from "../ports/clock";
 import { asObject, type ExtensionUiRequestRecord } from "../rpc/records";
+import { parseMultiSelectRequest } from "../../shared/multi-select";
 import type { SessionViewModel } from "./session-view-model";
 
 /** 交互桥依赖的宿主能力；用端口注入便于单测（不 import vscode）。 */
@@ -285,6 +286,19 @@ export function toDialogRequest(wire: ExtensionUiRequestRecord): DialogRequest |
     }
     case "input": {
       const placeholder = wire.placeholder;
+      // 多选降级（ask_user_question）：识别得到的升级成 checkbox 表单，回包仍是 `{value}`。
+      const multi = parseMultiSelectRequest(title, placeholder);
+      if (multi) {
+        return {
+          id: wire.id,
+          method: "multiSelect",
+          title: multi.question,
+          question: multi.question,
+          options: multi.options,
+          ...(multi.instructions ? { instructions: multi.instructions } : {}),
+          timeout,
+        };
+      }
       return placeholder
         ? { id: wire.id, method: "input", title, placeholder, timeout }
         : { id: wire.id, method: "input", title, timeout };
@@ -304,7 +318,10 @@ export function toDialogRequest(wire: ExtensionUiRequestRecord): DialogRequest |
 export function normalizeDialogResponse(method: string, response: DialogResponse): DialogResponse {
   if ("cancelled" in response) return { cancelled: true };
   if (method === "confirm" && "confirmed" in response) return { confirmed: response.confirmed };
-  if ((method === "select" || method === "input" || method === "editor") && "value" in response) {
+  if (
+    (method === "select" || method === "input" || method === "editor" || method === "multiSelect") &&
+    "value" in response
+  ) {
     return { value: response.value };
   }
   return { cancelled: true };

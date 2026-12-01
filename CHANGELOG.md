@@ -4,6 +4,8 @@
 
 ### 新增
 
+- 扩展交互新增多选 checkbox 形态：`ask_user_question` 在 RPC 下把多选题降级成 `input`（要用户手打 `1,3`），
+  客户端识别该形态后渲染 checkbox 行 + 自定义答案框，勾选结果仍拼回 `"1,3"` 回包（扩展零改动）
 - 工具调用自动批复（参考 Cline）：`piBridge.autoApproveWrite` / `autoApproveBash` / `autoApproveOther`
   三个开关（默认全关，不设次数上限）。开启后 guard 仍照常生成提案，宿主直接回 `Apply`，
   因此 diff、`git` 撤销与卡片审计全部保留；扩展自己的确认/输入/编辑器请求**永不**自动批复。

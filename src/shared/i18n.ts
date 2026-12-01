@@ -132,6 +132,11 @@ export const MESSAGES = {
   "dialog.confirm.no": { en: "No", "zh-CN": "否" },
   "dialog.select.cancel": { en: "Cancel", "zh-CN": "取消" },
   "dialog.input.submit": { en: "Submit", "zh-CN": "提交" },
+  "dialog.multiSelect.custom": { en: "Custom answer (optional)", "zh-CN": "自定义答案（可选）" },
+  "dialog.multiSelect.hint": {
+    en: "Check any that apply; a custom answer is also accepted",
+    "zh-CN": "勾选所有适用项；也可以直接填自定义答案",
+  },
   "dialog.input.emptyConfirm": { en: "Send empty text?", "zh-CN": "确认提交空文本？" },
   "dialog.editor.submit": { en: "Submit", "zh-CN": "提交" },
   "dialog.editor.open": { en: "Open in editor", "zh-CN": "在编辑器中打开" },

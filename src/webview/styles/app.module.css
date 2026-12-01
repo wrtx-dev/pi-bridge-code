@@ -684,6 +684,50 @@
   overflow: auto;
 }
 
+/* 多选：checkbox 行；说明折到第二行，与选项抽屉的行结构一致 */
+.dialogCheckboxes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.dialogCheckbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.dialogCheckbox:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.dialogCheckbox:focus-within {
+  border-color: var(--vscode-focusBorder);
+}
+
+.dialogCheckbox input {
+  margin: 2px 0 0;
+  cursor: pointer;
+}
+
+.dialogCheckboxText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dialogCheckboxDesc {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+}
+
 .dialogOption {
   text-align: left;
   padding: 4px 6px;
@@ -1441,6 +1485,8 @@
 .dialogHeader,
 .dialogTitle,
 .dialogOption,
+.dialogCheckbox,
+.dialogCheckboxText,
 .drawer,
 .drawerHeader,
 .drawerHandle,
@@ -1471,6 +1517,7 @@
 /* 可点元素的指针（<button> 由 base.css 统一；这里只补非按钮的可点元素） */
 .mdLink,
 .dialogOption,
+.dialogCheckbox,
 .drawerOption,
 .toolDetails summary,
 .toast,

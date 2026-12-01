@@ -302,6 +302,28 @@ describe("DialogBridge", () => {
 });
 
 describe("dialog 请求/响应形状", () => {
+  it("ask_user_question 的多选降级升级成 checkbox 表单，回包仍是 value 字符串", () => {
+    const title = [
+      "[Scope] 哪些平台需要发布？",
+      "1. macOS — 桌面端",
+      "2. Windows — 桌面端",
+      "3. Linux — 服务器",
+      'Enter the numbers of all that apply, comma-separated (e.g. "1,3").',
+    ].join("\n\n");
+    const dialog = toDialogRequest(
+      request({ id: "ui-multi", method: "input", title, placeholder: "1,3; custom answer" }),
+    );
+
+    expect(dialog?.method).toBe("multiSelect");
+    if (dialog?.method !== "multiSelect") return;
+    expect(dialog.question).toBe("[Scope] 哪些平台需要发布？");
+    expect(dialog.options.map((option) => option.label)).toEqual(["macOS", "Windows", "Linux"]);
+    expect(dialog.options[0]?.description).toBe("桌面端");
+    // 回包形状与 input 一致，扩展侧不需要改。
+    expect(normalizeDialogResponse("multiSelect", { value: "1,3" })).toEqual({ value: "1,3" });
+    expect(normalizeDialogResponse("multiSelect", { confirmed: true })).toEqual({ cancelled: true });
+  });
+
   it("线上请求窄化成四种对话框", () => {
     expect(toDialogRequest(request({ id: "1", method: "confirm", message: "m" }))).toMatchObject({ method: "confirm" });
     expect(toDialogRequest(request({ id: "2", method: "select", options: ["a"] }))).toMatchObject({

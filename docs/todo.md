@@ -68,6 +68,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T16 | 自动批复：`piBridge.autoApprove{write,bash,other}`，对**会弹确认**的提案直接回 `Apply`；`auto` 档保持"无提案直写"；不设次数上限；卡片标「自动应用」；设置面板三开关；状态抽屉显示策略 | 功能（D23） | ① 三开关默认全关，开启后对应提案不再阻塞；② 非提案的扩展对话框（`confirm`/`input`/`editor`）永不被自动批复；③ 自动批复仍生成提案、仍可 `git` 撤销、卡片显示「自动应用」；④ 硬拦截（越界/危险 shell）优先于自动批复；⑤ 关掉开关立刻恢复人工确认（无需重启） | `AGENTS.md D23`；`rpc-adapter.md §4.5`；`settings-mapping.md §3`（三条扁平设置）；`status-surfaces.md #26`；原型 `settings.*.svg` 已更新。代码：`core/auto-approve.ts`（分类 + `planAutoApproval`）、`dialog-bridge` 的 `autoDecide` 端口、`host.autoApproveRequest`（先记 `auto` 账再回包）、`settings-values.readAutoApprove`、设置面板三开关、状态抽屉策略行。用例：`auto-approve.test.ts`（5）、`dialog-bridge.test.ts`（自动回包 / 不越界）、`settings*.test.ts`、`webview.test.tsx`；285 passed | ✅ |
 
+
+## 1.6 批次七：多选扩展请求用 checkbox
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T17 | `ask_user_question` 的多选在 RPC 下降级成 `input`，用户要手打 `1,3` → 识别该形态并渲染 checkbox 表单 | UI 优化（客户端形态升级） | ① 精确识别（placeholder 常量 + ≥2 行连续编号选项），普通输入框不被误判；② 勾选后回包仍是 `value` 字符串（`"1,3"` / `"1,3; 自定义"`），扩展零改动；③ 取消回 `cancelled`；④ 键盘可用（Tab/Space/Enter/Esc） | `shared/multi-select.ts`（parse/serialize，允许选项间空行、跳号不升级）；`dialog-bridge` 把该 `input` 升级成内部 `multiSelect`（`normalizeDialogResponse` 同步）；`DialogLayer` 渲染 checkbox + 自定义答案；`rpc-adapter.md §5.9`、`ui-and-state.md §4.6`；原型 `extension-ui.*.svg` 重画内联卡。用例：`multi-select.test.ts`（8）、`dialog-bridge`（降级识别）、`webview.test.tsx`（勾选回包 / 自定义答案）；297 passed | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -132,3 +139,5 @@
 | 2026-12-01 | 新增「后续专项」区：F01（卡片重开 diff）、F02（完整输出，待验证需求） |
 | 2026-12-01 | 登记批次六 T16（自动批复）与 F03（MCP 纳入审批链路，`autoApprove.other` 生效前提） |
 | 2026-12-01 | T16 完成：自动批复（写入/shell/其它开关，不设上限，走 Apply 同一路径）；四道门绿（285 passed） |
+| 2026-12-01 | 登记 T17：多选扩展请求渲染成 checkbox（客户端形态升级，协议不变） |
+| 2026-12-01 | T17 完成：多选降级识别 + checkbox 表单；四道门绿（297 passed，gzip 71.1KB） |

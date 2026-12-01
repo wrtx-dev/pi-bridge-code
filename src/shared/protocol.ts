@@ -97,6 +97,12 @@ export interface ProposalSummary {
   files: ProposalFileSummary[];
 }
 
+/** 多选表单的一个选项（label 必填，description 来自扩展的 `label — description`）。 */
+export interface MultiSelectOption {
+  label: string;
+  description?: string;
+}
+
 /** 扩展交互（docs/rpc-adapter.md §5.3）：M1 全部方法都有归属形态。 */
 export type DialogRequest =
   | { id: string; method: "confirm"; title: string; message?: string; timeout?: number }
@@ -110,7 +116,20 @@ export type DialogRequest =
       proposal?: ProposalSummary;
     }
   | { id: string; method: "input"; title: string; placeholder?: string; timeout?: number }
-  | { id: string; method: "editor"; title: string; prefill?: string; timeout?: number };
+  | { id: string; method: "editor"; title: string; prefill?: string; timeout?: number }
+  /**
+   * 多选表单：**不是** pi 的线上方法，而是客户端把 `ask_user_question` 的多选降级
+   * （`input` + 编号选项）升级后的内部形态，回包仍是 `{ value }`（§5.9）。
+   */
+  | {
+      id: string;
+      method: "multiSelect";
+      title: string;
+      question: string;
+      options: MultiSelectOption[];
+      instructions?: string;
+      timeout?: number;
+    };
 
 /** 对阻塞式交互的回应；`cancelled` 不能与 `confirmed:false` 混用（§5.6）。 */
 export type DialogResponse = { value: string } | { confirmed: boolean } | { cancelled: true };

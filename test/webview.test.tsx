@@ -427,6 +427,66 @@ describe("webview App", () => {
     expect(screen.getByText("开始新对话")).toBeTruthy();
   });
 
+  it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-multi",
+            method: "multiSelect",
+            title: "哪些平台需要发布？",
+            question: "哪些平台需要发布？",
+            options: [
+              { label: "macOS", description: "桌面端" },
+              { label: "Windows", description: "桌面端" },
+              { label: "Linux", description: "服务器" },
+            ],
+            instructions: 'Enter the numbers of all that apply (e.g. "1,3").',
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText("哪些平台需要发布？")).toBeTruthy();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+
+    fireEvent.click(screen.getAllByRole("checkbox")[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("checkbox")[2] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-multi",
+      response: { value: "1,3" },
+    });
+  });
+
+  it("多选支持自定义答案：勾选与文本一起回包", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-multi2",
+            method: "multiSelect",
+            title: "哪些平台需要发布？",
+            question: "哪些平台需要发布？",
+            options: [{ label: "macOS" }, { label: "Linux" }],
+          },
+        ],
+      }),
+    );
+
+    fireEvent.click(screen.getAllByRole("checkbox")[1] as HTMLElement);
+    fireEvent.change(screen.getByLabelText("自定义答案（可选）"), { target: { value: "顺便发到内网" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-multi2",
+      response: { value: "2; 顺便发到内网" },
+    });
+  });
+
   it("状态抽屉显示自动批复策略（按档位显示有/—）", async () => {
     await mountWith(
       readyState({
