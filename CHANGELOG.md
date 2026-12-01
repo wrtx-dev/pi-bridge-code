@@ -35,6 +35,11 @@
 
 ### 工程
 
+- 修发布流水线产物不洁净：冒烟用的 VS Code 被解压到仓库目录（`.vscode-linux/`），
+  `vsce publish` 现场重打包时把它们打了进去（市场警告 3227 files / 696 JS）。
+  现在解压到 `$RUNNER_TEMP`、发布改用 `--packagePath` 发已审计的 vsix，
+  `check:package` 增加 40 个文件的硬上限
+
 - 取消 nightly 冒烟，改到 `publish.yml`：发布前自动下载 VS Code + xvfb 跑 `smoke:vscode`，
   失败即中止发布（入参 `run_smoke=false` 可跳过）；自动 CI 仍只覆盖 `main` 与 `release/**`
 - 修复 `npm run smoke:vscode` 在 macOS 上不可用（CLI 壳路径 + 参数形式 + 轮询结果文件）

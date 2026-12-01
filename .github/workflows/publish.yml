@@ -54,28 +54,43 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libsecret-1-0
 
+      # 解压到 runner 的临时目录，**不要**放进仓库：vsce 会把工作区里的文件打进包
+      # （之前放在 .vscode-linux/ 导致市场警告 3227 files / 696 JS）。
       - name: Download VS Code (linux-x64 stable)
         if: ${{ inputs.run_smoke }}
         run: |
-          mkdir -p .vscode-linux
+          mkdir -p "$RUNNER_TEMP/vscode-linux"
           curl -L --fail --retry 3 https://update.code.visualstudio.com/latest/linux-x64/stable \
             -o /tmp/vscode.tar.gz
-          tar -xzf /tmp/vscode.tar.gz -C .vscode-linux --strip-components=1
+          tar -xzf /tmp/vscode.tar.gz -C "$RUNNER_TEMP/vscode-linux" --strip-components=1
 
       - name: VS Code smoke
         if: ${{ inputs.run_smoke }}
-        run: xvfb-run -a env VSCODE_EXECUTABLE="$PWD/.vscode-linux/code" npm run smoke:vscode
+        run: xvfb-run -a env VSCODE_EXECUTABLE="$RUNNER_TEMP/vscode-linux/code" npm run smoke:vscode
+
+      # 发布「已经审计过的那一个 vsix」：不再让 vsce 现场重新打包。
+      # 现场重打包会绕过 check:package 的白名单，历史上就出现过把 node_modules
+      # 一起打进去（市场警告 3227 files / 696 JS）的情况。
+      - name: Resolve audited vsix
+        id: vsix
+        run: |
+          path=$(ls -t ./*.vsix | head -1)
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+          echo "publishing $path"
+          unzip -l "$path" | tail -3
 
       - name: Publish pre-release
         if: ${{ inputs.pre_release }}
         run: |
           npx vsce publish --oidc --pre-release --no-dependencies \
+            --packagePath "${{ steps.vsix.outputs.path }}" \
             ${{ inputs.skip_duplicate && '--skip-duplicate' || '' }}
 
       - name: Publish stable
         if: ${{ !inputs.pre_release }}
         run: |
           npx vsce publish --oidc --no-dependencies \
+            --packagePath "${{ steps.vsix.outputs.path }}" \
             ${{ inputs.skip_duplicate && '--skip-duplicate' || '' }}
 
       - name: Summary
