@@ -5,18 +5,50 @@
       <stop offset="0" stop-color="#6F5BF7"/>
       <stop offset="1" stop-color="#0A84FF"/>
     </linearGradient>
+    <!-- 每个像素块自己的渐变（objectBoundingBox）：拼起来有瓷片质感，块与块之间自然分界 -->
+    <linearGradient id="pixel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E2ECFF"/>
+    </linearGradient>
   </defs>
 
-  <!-- 底板：圆角方形徽标（必须有实底，市场页在白底上也要看得见） -->
+  <!-- 底板：圆角方形徽标（实底，市场页白底上也看得见） -->
   <rect x="0" y="0" width="128" height="128" rx="28" fill="url(#badge)"/>
 
   <!--
-    π：像素块拼成，无桥拱。
-    - 8px 单元网格，13 列 × 11 行，四周留 12px 安全区
-    - 横梁两行：顶行两端各内缩一格，形成一级台阶（像素感来自台阶，而不是描边）
-    - 腿各 3 格宽，腿间距 1 格，字形整体 104×88，等比居中
+    π：16px 像素块拼成，无桥拱。
+    - 6×6 网格，四周 16px 安全区；字形 96×96
+    - 横梁 2 行 = 32px 厚，腿各 2 列 = 32px 宽，腿间距 16px
+    - 每块用同一个 objectBoundingBox 渐变（白 → 淡蓝），所以块与块之间有细微分界，呈现像素质感
   -->
-  <path fill="#ffffff" d="M20 20h88v8h-88z M12 28h104v8h-104z M36 36h24v8h-24z M68 36h24v8h-24z M36 44h24v8h-24z M68 44h24v8h-24z M36 52h24v8h-24z M68 52h24v8h-24z M36 60h24v8h-24z M68 60h24v8h-24z M36 68h24v8h-24z M68 68h24v8h-24z M36 76h24v8h-24z M68 76h24v8h-24z M36 84h24v8h-24z M68 84h24v8h-24z M36 92h24v8h-24z M68 92h24v8h-24z M36 100h24v8h-24z M68 100h24v8h-24z"/>
+  <rect x="16" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="64" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="16" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="64" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="48" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="48" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="48" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="48" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="64" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="64" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="64" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="64" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="80" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="80" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="80" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="80" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="96" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="96" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="96" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="96" width="16" height="16" fill="url(#pixel)"/>
 
   <!-- 内描边：让图标在浅色背景上仍有边界 -->
   <rect x="2.5" y="2.5" width="123" height="123" rx="25.5" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/>

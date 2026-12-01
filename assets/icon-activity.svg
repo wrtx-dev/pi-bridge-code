@@ -2,9 +2,39 @@
   <title>Pi Bridge</title>
   <!--
     活动栏 / 视图容器图标（assets/README.md §3.2）：
-    - 24×24、无背景、纯单色 #000000（VS Code 按 mask 使用，只有 alpha 生效）
-    - 无渐变 / 半透明 / 多色 / 文字 / currentColor
-    - 与主图标同构的像素 π：2px 单元，10 列 × 10 行，四周 2px 安全区
+    - 24×24、无背景、纯单色 #000000（VS Code 按 mask 使用，颜色无效）
+    - 无渐变 / 半透明 / 多色 / 文字 / currentColor（主图标的像素渐变在这里不适用）
+    - 与主图标同构的粗像素 π：3px 单元、6×6 网格、四周 3px 安全区；
+      横梁 6px 厚并比腿各外伸 3px，腿 6px 宽、间距 3px
   -->
-  <path fill="#000000" d="M4 2h16v2h-16z M2 4h20v2h-20z M6 6h4v2h-4z M14 6h4v2h-4z M6 8h4v2h-4z M14 8h4v2h-4z M6 10h4v2h-4z M14 10h4v2h-4z M6 12h4v2h-4z M14 12h4v2h-4z M6 14h4v2h-4z M14 14h4v2h-4z M6 16h4v2h-4z M14 16h4v2h-4z M6 18h4v2h-4z M14 18h4v2h-4z M6 20h4v2h-4z M14 20h4v2h-4z"/>
+  <g fill="#000000">
+    <rect x="3" y="3" width="3" height="3"/>
+    <rect x="6" y="3" width="3" height="3"/>
+    <rect x="9" y="3" width="3" height="3"/>
+    <rect x="12" y="3" width="3" height="3"/>
+    <rect x="15" y="3" width="3" height="3"/>
+    <rect x="18" y="3" width="3" height="3"/>
+    <rect x="3" y="6" width="3" height="3"/>
+    <rect x="6" y="6" width="3" height="3"/>
+    <rect x="9" y="6" width="3" height="3"/>
+    <rect x="12" y="6" width="3" height="3"/>
+    <rect x="15" y="6" width="3" height="3"/>
+    <rect x="18" y="6" width="3" height="3"/>
+    <rect x="6" y="9" width="3" height="3"/>
+    <rect x="9" y="9" width="3" height="3"/>
+    <rect x="15" y="9" width="3" height="3"/>
+    <rect x="18" y="9" width="3" height="3"/>
+    <rect x="6" y="12" width="3" height="3"/>
+    <rect x="9" y="12" width="3" height="3"/>
+    <rect x="15" y="12" width="3" height="3"/>
+    <rect x="18" y="12" width="3" height="3"/>
+    <rect x="6" y="15" width="3" height="3"/>
+    <rect x="9" y="15" width="3" height="3"/>
+    <rect x="15" y="15" width="3" height="3"/>
+    <rect x="18" y="15" width="3" height="3"/>
+    <rect x="6" y="18" width="3" height="3"/>
+    <rect x="9" y="18" width="3" height="3"/>
+    <rect x="15" y="18" width="3" height="3"/>
+    <rect x="18" y="18" width="3" height="3"/>
+  </g>
 </svg>
