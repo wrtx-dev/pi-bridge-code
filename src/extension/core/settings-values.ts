@@ -19,6 +19,8 @@ export type ThinkingLevelValue = (typeof THINKING_LEVELS)[number];
 export interface GuardSettings {
   editApproval: "preview" | "auto" | "perTool";
   bashApproval: "deny-dangerous" | "confirm" | "auto";
+  /** MCP / 未知工具是否进审批链（F03，默认 off）。 */
+  otherApproval: "off" | "confirm";
   allowUnsafe: boolean;
   protectedGlobs: string[];
   bashDenyPatterns: string[];
@@ -80,6 +82,7 @@ export function readGuardSettings(config: ConfigReader, spoolDir: string, locale
   return {
     editApproval: edit === "auto" || edit === "perTool" ? edit : "preview",
     bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
+    otherApproval: config.get<string>("otherApproval", "off") === "confirm" ? "confirm" : "off",
     allowUnsafe: config.get<boolean>("allowUnsafe", false),
     protectedGlobs: config.get<string[]>("protectedGlobs", []),
     bashDenyPatterns: config.get<string[]>("bashDenyPatterns", []),

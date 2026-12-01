@@ -74,5 +74,8 @@
   "config.queueModifier.alt": "Alt+Enter (recommended when Enter sends)",
   "config.queueModifier.mod": "Cmd/Ctrl+Enter",
   "command.addToPiBridge.title": "Add to Pi Bridge",
-  "command.fixWithPiBridge.title": "Fix with Pi Bridge"
+  "command.fixWithPiBridge.title": "Fix with Pi Bridge",
+  "config.otherApproval.description": "Whether MCP and unknown tools need approval. `off` keeps the current direct pass-through; `confirm` creates a proposal (no file diff) and waits for Apply. With `piBridge.autoApproveOther` these can be auto-applied.",
+  "config.otherApproval.off": "off — pass through without asking (default)",
+  "config.otherApproval.confirm": "confirm — ask before running MCP / unknown tools"
 }

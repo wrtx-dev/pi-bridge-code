@@ -218,6 +218,8 @@ export const MESSAGES = {
   },
   "guard.block.noProposal": { en: "Could not build an approval proposal", "zh-CN": "无法生成审批提案" },
   "guard.block.noShellProposal": { en: "Could not build a shell proposal", "zh-CN": "无法生成 shell 提案" },
+  "guard.reject.other": { en: "User rejected the {tool} call", "zh-CN": "用户拒绝了 {tool} 的调用" },
+  "guard.cancel.other": { en: "User cancelled the {tool} call", "zh-CN": "用户取消了 {tool} 的调用" },
   "guard.reject.write": { en: "User rejected the write to {target}", "zh-CN": "用户拒绝了写入 {target}" },
   "guard.reject.writeComment": {
     en: "User rejected the write to {target}: {comment}",
@@ -322,6 +324,8 @@ export const MESSAGES = {
   "settings.bashApproval.deny": { en: "deny-dangerous (block dangerous)", "zh-CN": "deny-dangerous（危险命令硬拦）" },
   "settings.bashApproval.confirm": { en: "confirm (confirm all)", "zh-CN": "confirm（全部确认）" },
   "settings.bashApproval.auto": { en: "auto (allow all)", "zh-CN": "auto（全放行）" },
+  "settings.otherApproval.off": { en: "off (pass through)", "zh-CN": "off（直接放行）" },
+  "settings.otherApproval.confirm": { en: "confirm (ask first)", "zh-CN": "confirm（先询问）" },
   "settings.queueModifier.alt": { en: "Alt+Enter", "zh-CN": "Alt+Enter" },
   "settings.queueModifier.mod": { en: "Cmd/Ctrl+Enter", "zh-CN": "⌘/Ctrl+Enter" },
   "settings.queueModifier.hint": {

@@ -154,7 +154,8 @@ code --install-extension khChen.pi-bridge
 | `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` 拦危险命令 · `confirm` 每条都问 · `auto` 全放行 |
 | `piBridge.autoApproveWrite` | `false` | 自动批复写入提案（guard 仍生成提案）；输入框上方的快捷开关可一键切换 |
 | `piBridge.autoApproveBash` | `false` | 自动批复 shell 提案 |
-| `piBridge.autoApproveOther` | `false` | 自动批复其它工具的提案 |
+| `piBridge.otherApproval` | `off` | MCP / 未知工具是否需要审批；`confirm` 会生成无 diff 的提案（工具名 + 参数摘要） |
+| `piBridge.autoApproveOther` | `false` | 自动批复这类提案（需把 `otherApproval` 设为 `confirm`） |
 | `piBridge.allowUnsafe` | `false` | 关闭全部拦截与审批。危险；UI 会常驻告警 |
 | `piBridge.protectedGlobs` | `.git`、`node_modules`、`.env*`、`*.pem`、`*.key`、`.ssh` | 写入时一律硬拦截的路径 |
 | `piBridge.bashDenyPatterns` | `rm -rf /`、`sudo`、`git reset --hard` 等 | shell 危险模式（正则片段） |

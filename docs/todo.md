@@ -209,6 +209,16 @@
 | --- | --- | --- | --- | --- | --- |
 | T37 | 自动 CI 在 main/release 上长期失败：linux `bench` 时间门、windows `npm test` 路径断言 | CI（发布阻断） | ① bench 时间阈值改为 `max(3x, 5ms)`，微基准不再受共享 runner 噪声影响；② 平台相关的路径断言改用 `join`/`resolve`（guard-core / proposal-path / thumbnails）；③ push 到 main 后两个 job 全绿 | bench 时间阈值改为 `max(3x, 5ms)`；`guard-core` 的 CWD 与期望值统一用 `resolve`、harness 用 `relative` 取相对路径；`thumbnails` 期望值改 `resolve`；`approval-ledger.integration` 显式 `core.autocrlf false`；`ci.yml` 增加「失败用例打 annotation」步骤。CI main `19b8058` **两个 job 全绿** | ✅ |
 
+
+## 1.26 批次二十七：F03 落地（MCP / 未知工具进审批链）
+
+| ID | 子任务 | 验收标准 |
+| --- | --- | --- |
+| T38.1 | 新 C 层设置 `piBridge.otherApproval`（`off` / `confirm`，默认 `off`）+ 设置面板 + nls + README | 默认 `off` 时行为与现在完全一致（MCP 工具不弹任何东西） | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
+| T38.2 | guard：`otherApproval=confirm` 时对 `mcp__*` 与未知工具生成提案（无文件 diff）+ 审批 | ① 出现审批卡（工具名 + 参数摘要），选项 Apply / Reject；② Reject 时模型收到含工具名的拒绝原因；③ `allowUnsafe` 仍优先 | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
+| T38.3 | 提案带 `argsPreview`（截断的 JSON），审批卡展示；`autoApproveOther` 生效 | ① 卡片能看到参数摘要（≤ 400 字符）；② 打开自动批复后这类提案直接应用、卡片显示「自动应用」；③ 带命中规则的危险命令仍不进自动批复 | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
+| T38.4 | 测试与文档 | `guard-core`：off 不问 / confirm 问 / reject 理由 / argsPreview；`settings-values` 与 `schema`；`webview` 卡片渲染；`rpc-adapter §4.6`、`settings-mapping`、`ui-and-state §4.5` | `guard-core`：`OtherApproval` 类型 + `argsPreview()`（400 字符截断）+ 其它工具审批分支；`settings-values` / `settings-schema` / package.json + nls（`piBridge.otherApproval`）；协议与 approvals 透传 `argsPreview`；审批卡展示参数摘要。用例：guard-core 5 条（off/confirm/reject/cancel/allowUnsafe/截断）、settings-values 1 条、webview 1 条；文档：rpc-adapter §4.6、settings-mapping、ui-and-state §4.5、README×2 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -318,3 +328,5 @@
 | 2026-12-01 | 登记 T37：CI 在 main/release 上的 bench 与 windows 测试长期红 |
 | 2026-12-01 | T37 完成：bench 时间地板 + Windows 路径/换行断言；CI main 全绿；0.0.4 pre-release 已上架 |
 | 2026-12-01 | 登记 M04（远端实机验收）；M03 收敛为「干净环境安装验证」 |
+| 2026-12-01 | F03 拆成 T38.1–T38.4（MCP/未知工具进审批链） |
+| 2026-12-01 | T38.1–T38.4 完成：otherApproval 设置 + 审批分支 + 参数摘要 + 自动批复打通；全部用例绿 |

@@ -12,10 +12,13 @@ import { PROPOSAL_TITLE_PREFIX, type Locale } from "../shared/protocol";
 
 export type EditApproval = "preview" | "auto" | "perTool";
 export type BashApproval = "deny-dangerous" | "confirm" | "auto";
+/** MCP / 未知工具是否进审批链（默认 off = 保持直接放行，F03）。 */
+export type OtherApproval = "off" | "confirm";
 
 export interface GuardConfig {
   editApproval: EditApproval;
   bashApproval: BashApproval;
+  otherApproval: OtherApproval;
   allowUnsafe: boolean;
   protectedGlobs: string[];
   bashDenyPatterns: string[];
@@ -62,6 +65,8 @@ export interface ProposalDoc {
   command: string | null;
   /** 危险命令的命中规则（卡片上展示，T25）。 */
   reason?: string;
+  /** 非文件/非 shell 工具（MCP 等）的参数摘要，审批卡上展示（F03）。 */
+  argsPreview?: string;
 }
 
 /** 读文件的结果：缺失、可读、过大三种状态分开表达。 */
@@ -130,6 +135,7 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
   const defaults: GuardConfig = {
     editApproval: "preview",
     bashApproval: "deny-dangerous",
+    otherApproval: "off",
     allowUnsafe: false,
     protectedGlobs: [...DEFAULT_PROTECTED_GLOBS],
     bashDenyPatterns: [...DEFAULT_BASH_DENY_PATTERNS],
@@ -161,6 +167,7 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
   return {
     editApproval: edit === "auto" || edit === "perTool" ? edit : "preview",
     bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
+  otherApproval: obj.otherApproval === "confirm" ? "confirm" : "off",
     allowUnsafe: obj.allowUnsafe === true,
     protectedGlobs: globs,
     bashDenyPatterns: deny,
@@ -347,7 +354,10 @@ export async function buildProposal(
     return { ...base, command };
   }
 
-  if (event.toolName !== "edit" && event.toolName !== "write") return null;
+  // MCP / 未知工具：没有文件 diff，只带参数摘要供审批卡展示（F03）。
+  if (event.toolName !== "edit" && event.toolName !== "write") {
+    return { ...base, argsPreview: argsPreview(event.input) };
+  }
 
   const inside = resolveInsideCwd(host.cwd, pathOf(event.input));
   if (!inside) throw new Error("目标路径不在工作区内");
@@ -509,6 +519,20 @@ function rejectionFromAnswer(answer: string | undefined, locale: Locale, kind: "
   return { block: true, reason: t(locale, kind === "shell" ? "guard.cancel.shell" : "guard.cancel.write") };
 }
 
+/** 参数摘要上限：审批卡只用来判断"它要干什么"，不需要全文。 */
+const MAX_ARGS_PREVIEW = 400;
+
+/** 把工具参数压成一行摘要（截断到上限）。 */
+export function argsPreview(input: Record<string, unknown>): string {
+  let json: string;
+  try {
+    json = JSON.stringify(input) ?? "{}";
+  } catch {
+    json = "{}";
+  }
+  return json.length > MAX_ARGS_PREVIEW ? `${json.slice(0, MAX_ARGS_PREVIEW)}…` : json;
+}
+
 /** 把用户回答映射成决策；非 Apply 一律阻断并带上理由。 */
 function decisionFromAnswer(answer: string | undefined, target: string, locale: Locale): GuardDecision {
   if (answer === "Apply" || answer === "Apply all") return undefined;
@@ -603,7 +627,29 @@ async function decide(
     return rejectionFromAnswer(answer, config.locale, "shell");
   }
 
-  if (event.toolName !== "edit" && event.toolName !== "write") return undefined;
+  // MCP / 未知工具（F03）：默认不拦；`otherApproval=confirm` 时进审批链，但没有文件 diff。
+  if (event.toolName !== "edit" && event.toolName !== "write") {
+    if (config.otherApproval !== "confirm") return undefined;
+    if (allowlist.has(event.toolName)) return undefined;
+
+    const proposal = await buildProposal(event, config, host);
+    if (!proposal) return { block: true, reason: t(config.locale, "guard.block.noProposal") };
+    await writeProposal(proposal, host);
+
+    const answer = await askWithTimeout(
+      host.askSelect(`${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`, ["Apply", "Reject"]),
+      config.timeoutMs,
+    );
+    if (answer === TIMEOUT) return { block: true, reason: t(config.locale, "guard.timeout") };
+    if (answer === "Apply") return undefined;
+    return {
+      block: true,
+      reason:
+        typeof answer === "string" && answer.startsWith("Reject")
+          ? t(config.locale, "guard.reject.other", { tool: event.toolName })
+          : t(config.locale, "guard.cancel.other", { tool: event.toolName }),
+    };
+  }
 
   // 硬拦截：路径越界与受保护 glob
   const inside = resolveInsideCwd(host.cwd, pathOf(event.input));

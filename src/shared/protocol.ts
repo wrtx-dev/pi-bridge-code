@@ -108,6 +108,8 @@ export interface ProposalSummary {
   files: ProposalFileSummary[];
   /** 危险命令的命中规则（审批卡上展示，T25）。 */
   reason?: string;
+  /** MCP / 未知工具的参数摘要（F03）。 */
+  argsPreview?: string;
 }
 
 /** 多选表单的一个选项（label 必填，description 来自扩展的 `label — description`）。 */

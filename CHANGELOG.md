@@ -2,6 +2,11 @@
 
 ## 未发布
 
+### 新增
+
+- MCP / 未知工具可进审批链：新设置 `piBridge.otherApproval`（`off` 默认 / `confirm`）。`confirm` 时生成
+  无文件 diff 的提案，卡片显示工具名与参数摘要；配合 `autoApproveOther` 可自动批复（F03）
+
 ### 工程
 
 - 修复自动 CI 长期红：bench 时间阈值改为 `max(3x, 5ms)`（微基准不再受共享 runner 噪声影响）；

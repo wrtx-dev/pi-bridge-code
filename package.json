@@ -296,6 +296,19 @@
           ],
           "markdownDescription": "%config.bashApproval.description%"
         },
+        "piBridge.otherApproval": {
+          "type": "string",
+          "enum": [
+            "off",
+            "confirm"
+          ],
+          "enumDescriptions": [
+            "%config.otherApproval.off%",
+            "%config.otherApproval.confirm%"
+          ],
+          "default": "off",
+          "markdownDescription": "%config.otherApproval.description%"
+        },
         "piBridge.autoApproveWrite": {
           "type": "boolean",
           "default": false,

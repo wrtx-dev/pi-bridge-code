@@ -230,6 +230,20 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 - 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**
   （关闭需显式设置 `piBridge.allowUnsafe = true`）。
 
+### 4.6 MCP / 未知工具进审批链（F03）
+
+`piBridge.otherApproval` 决定 `mcp__*` 与未知工具是否也要经过审批（默认 `off`，行为与之前完全一致）：
+
+| 取值 | 行为 |
+| --- | --- |
+| `off`（默认） | 直接放行，与历史行为一致；不生成提案、不打扰用户 |
+| `confirm` | 生成**没有文件 diff** 的提案（`files: []`），卡片展示工具名 + 参数摘要（`argsPreview`，截断到 400 字符），选项 Apply / Reject；拒绝时模型收到「用户拒绝了 <tool> 的调用」 |
+
+- 与 `autoApproveOther` 的关系：`confirm` 产生的提案没有命中规则（`reason` 为空），所以可以被自动批复；
+  **带命中规则的危险命令提案永不自动批复**（§4.5）。
+- `allowUnsafe` 仍然优先：它一开，连 `confirm` 也不再询问。
+- 会话级「Apply all」对同一工具名生效（与写入类一致）。
+
 ### 4.5 自动批复（D23）
 
 参考 Cline 的 auto-approve，但**不另开一条写盘路径**：guard 照常阻塞、照常落提案，宿主在提案附着后

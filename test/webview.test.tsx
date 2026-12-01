@@ -544,6 +544,30 @@ describe("webview App", () => {
     });
   });
 
+  it("MCP 工具审批卡显示工具名与参数摘要（F03）", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-mcp",
+            method: "select",
+            title: "pi-bridge:proposal:tc-mcp",
+            options: ["Apply", "Reject"],
+            proposal: {
+              toolName: "mcp__github__create_issue",
+              command: null,
+              files: [],
+              argsPreview: '{"owner":"wrtx-dev","title":"bug"}',
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText(/mcp__github__create_issue/)).toBeTruthy();
+    expect(screen.getByText(/wrtx-dev/)).toBeTruthy();
+  });
+
   it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
     await mountWith(
       readyState({

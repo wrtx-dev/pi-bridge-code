@@ -143,6 +143,9 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
               {t("approval.command")}: {request.proposal.command}
             </pre>
           ) : null}
+          {request.proposal.argsPreview ? (
+            <pre className={styles.toolRaw}>{request.proposal.argsPreview}</pre>
+          ) : null}
           {request.proposal.reason ? (
             <div className={styles.statusWarn}>
               {t("approval.reason")}: {request.proposal.reason}
