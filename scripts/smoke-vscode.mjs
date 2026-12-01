@@ -67,7 +67,8 @@ try {
 }
 
 if (result.ok) {
-  console.log("✓ VS Code 冒烟通过：扩展注册、6 条命令、activate() 正常");
+  const timing = typeof result.activationMs === "number" ? `，activate ${result.activationMs}ms` : "";
+  console.log(`✓ VS Code 冒烟通过：扩展注册、6 条命令、activate() 正常${timing}`);
   process.exit(0);
 }
 

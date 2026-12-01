@@ -52,7 +52,7 @@
 | 流式刷新合并 | 最多 16ms 一帧（`requestAnimationFrame`） |
 | 流式帧率 | ≥ 50fps（单条消息 5000 字符时） |
 | 1000 条消息滚动 | ≥ 50fps（基准脚本） |
-| 长列表渲染 | `content-visibility: auto` + 行级 memo；2000 条实测不达标时再自研 ±20 虚拟列表 |
+| 长列表渲染 | `content-visibility: auto` + 行级 memo；2000 条参考值见 `npm run bench:render`，真实滚动用 VS Code DevTools 复测 |
 | 首屏渲染 | 只渲染可视区，不渲染全量历史 |
 
 ### 1.6 RPC 与带宽

@@ -461,7 +461,8 @@
     "package": "vsce package --no-dependencies",
     "start": "node scripts/dev-host.mjs",
     "check:package": "node scripts/check-package.mjs",
-    "bench:update": "node scripts/build-bench.mjs && node scripts/bench.mjs --update-baseline"
+    "bench:update": "node scripts/build-bench.mjs && node scripts/bench.mjs --update-baseline",
+    "bench:render": "node scripts/render-bench.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9",

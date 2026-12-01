@@ -176,6 +176,7 @@ npm run dev:host -- --inspect --break   # 扩展宿主停在启动处
 | `npm run package` | 打包 `.vsix`（需要 `@vscode/vsce`） |
 | `npm run check:package` | 校验 vsix 文件白名单（不含截图/源码/测试） |
 | `npm run bench` | 协议/归约/diff/体积基准 |
+| `npm run bench:render` | 2000 条长列表渲染/补丁基准（手动） |
 | `npm run smoke:vscode` | 真实 VS Code 冒烟（扩展注册/命令/activate） |
 
 资源生成（产物都是生成物，别手改）：

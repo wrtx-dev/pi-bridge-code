@@ -18,6 +18,7 @@ const COMMANDS = [
 
 exports.run = async () => {
   const problems = [];
+  let activationMs = null;
 
   const extension = vscode.extensions.getExtension("pi-bridge.pi-bridge");
   if (!extension) {
@@ -27,7 +28,9 @@ exports.run = async () => {
     if (!containers.some((container) => container.id === "piBridge")) {
       problems.push("清单缺少活动栏容器 piBridge");
     }
+    const started = Date.now();
     await extension.activate();
+    activationMs = Date.now() - started;
     if (!extension.isActive) problems.push("activate() 未完成");
   }
 
@@ -43,7 +46,7 @@ exports.run = async () => {
     }
   }
 
-  const result = { ok: problems.length === 0, problems };
+  const result = { ok: problems.length === 0, problems, activationMs };
   fs.writeFileSync(process.env.PI_BRIDGE_SMOKE_RESULT, JSON.stringify(result));
   if (!result.ok) throw new Error(problems.join("; "));
 };
