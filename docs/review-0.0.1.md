@@ -443,3 +443,25 @@ RangeError: Maximum call stack size exceeded （18ms）
 6. **R2-13**：随 i18n 收尾（M5）一起做。
 
 > 本轮探针（`test/review2-tmp/`）已删除，仓库 `npm test` 全绿。复现方式：R2-1 用 `seedTranscript` 喂两条同内容/同时间戳消息；R2-2 造一个 20MB `.jsonl` 后调 `listSessions`；R2-10 造环形 `children` + 不存在的 `leafId` 调 `flattenForkTree`。
+
+---
+
+## 9.5 第二轮修复状态（基于 d75988c）
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| R2-1 消息 id 碰撞 | ✅ | 用户 id 用内容指纹；助手 start/end 配对、end 按 ts+内容指纹重命名；补两类用例 |
+| R2-2 大文件整读 | ✅ | `open` + 2MB 定长 Buffer 只读头部；2.6MB 用例 |
+| R2-3 文档格式/口径 | ✅ | 已在审查轮修正；bench 口径保持 1.2x/3x |
+| R2-4 RSS 缺失 | ✅ | `ps -o rss=` 采样（握手 + settle），状态抽屉展示，>1.5GB 提示 |
+| R2-5 工具信息重复/退化 | ✅ | seed 索引 toolCall 参数；有卡片时不再渲染 toolCall 行；补用例 |
+| R2-6 发送失败丢失文本 | ✅ | prompt 返回成功与否、本地命令三态；失败回填 `composer/text` |
+| R2-7 含空格路径 | ✅ | 含空格候选排末尾 + i18n 提示 |
+| R2-8 toast 计时器/列表 | ✅ | useCallback 稳定引用；关闭列表上限 100；自动消失用例 |
+| R2-9 files.exclude | ✅ | 不传 exclude，走 VS Code 默认排除 |
+| R2-10 环形树 | ✅ | 两处递归按对象身份去重；环形用例 |
+| R2-11 键盘重复回包 | ✅ | input Esc stopPropagation；抽屉只处理自身焦点；两个用例 |
+| R2-12 guard 写入路径 | ✅ | shared/safe-id + proposal-path；穿越/非法字符用例 |
+| R2-13 零散一致性 | ✅（除文件轮转） | import/aria/QueueBar/tooltip 已改；bench 加 type:module；日志改为"只进 OutputChannel，不落盘"（文档收敛，不做文件轮转） |
+
+**仍留**：`host.ts` 拆分与多会话/审批/撤销集成测试（roadmap 技术债）；日志文件轮转明确不在本版范围。

@@ -2,6 +2,9 @@
  * 两个输出通道（architecture.md §8）：
  * - `Pi Bridge`：扩展自己的诊断
  * - `Pi Bridge (pi)`：pi 的 stderr，只做展示，绝不当作协议
+ *
+ * OutputChannel 的缓冲由 VS Code 管理，扩展不落盘、也没有文件轮转；
+ * performance.md §1.8 已按"诊断零 I/O"收敛口径（R2-13）。
  */
 import * as vscode from "vscode";
 
