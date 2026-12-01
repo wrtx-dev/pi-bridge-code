@@ -2,7 +2,7 @@
   "name": "pi-bridge",
   "displayName": "Pi Bridge",
   "description": "Run the pi coding agent in your VS Code sidebar: auditable tool calls, review-before-write diffs, interruptible sessions.",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "publisher": "khChen",
   "license": "MIT",
   "engines": {
@@ -31,6 +31,9 @@
     "mcp"
   ],
   "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
   "icon": "assets/icon-128.png",
   "activationEvents": [],
   "contributes": {
@@ -371,6 +374,19 @@
           ],
           "default": "enter",
           "markdownDescription": "%config.sendKey.description%"
+        },
+        "piBridge.queueModifier": {
+          "type": "string",
+          "enum": [
+            "alt",
+            "mod"
+          ],
+          "enumDescriptions": [
+            "%config.queueModifier.alt%",
+            "%config.queueModifier.mod%"
+          ],
+          "default": "alt",
+          "markdownDescription": "%config.queueModifier.description%"
         },
         "piBridge.notifyOnComplete": {
           "type": "string",

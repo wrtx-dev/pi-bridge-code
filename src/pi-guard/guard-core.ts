@@ -60,6 +60,8 @@ export interface ProposalDoc {
   createdAt: number;
   files: ProposalFile[];
   command: string | null;
+  /** 危险命令的命中规则（卡片上展示，T25）。 */
+  reason?: string;
 }
 
 /** 读文件的结果：缺失、可读、过大三种状态分开表达。 */
@@ -379,8 +381,14 @@ export async function buildProposal(
 /** shell 命令的策略结论：放行 / 硬拦 / 需要用户确认。 */
 export type ShellDecision =
   | { kind: "allow" }
-  | { kind: "block"; reason: string }
-  | { kind: "confirm" };
+  | { kind: "confirm" }
+  /**
+   * 危险命令：不再直接拒绝，交给用户决定（T25）。
+   *
+   * `level` 决定确认强度：`always`（根目录 rm 等不可逆）需要二次确认；
+   * `pattern`（配置里的危险模式）与 `protected`（写入受保护路径）一次确认即可。
+   */
+  | { kind: "dangerous"; level: "always" | "pattern" | "protected"; rule: string };
 
 /**
  * 统一的 shell 策略：guard（模型工具）与宿主（`!` 直通）共用同一套规则。
@@ -390,22 +398,115 @@ export type ShellDecision =
  */
 export function decideShellCommand(
   command: string,
-  config: Pick<GuardConfig, "bashApproval" | "bashDenyPatterns" | "allowUnsafe" | "locale">,
+  config: Pick<GuardConfig, "bashApproval" | "bashDenyPatterns" | "allowUnsafe" | "locale"> &
+    Partial<Pick<GuardConfig, "protectedGlobs">> & { cwd?: string },
 ): ShellDecision {
   if (config.allowUnsafe) return { kind: "allow" };
 
+  // 不可逆：任何档位都要问，且问两次（T25）。
   const always = matchDangerousCommand(command, ALWAYS_DENY_PATTERNS);
-  if (always) {
-    return { kind: "block", reason: t(config.locale, "guard.block.dangerous", { rule: always }) };
-  }
+  if (always) return { kind: "dangerous", level: "always", rule: always };
 
   if (config.bashApproval === "auto") return { kind: "allow" };
 
+  const protectedRule = matchProtectedShellTarget(command, config.cwd, config.protectedGlobs);
+  if (protectedRule) return { kind: "dangerous", level: "protected", rule: protectedRule };
+
   const hit = matchDangerousCommand(command, config.bashDenyPatterns);
-  if (hit) return { kind: "block", reason: t(config.locale, "guard.block.dangerous", { rule: hit }) };
+  if (hit) return { kind: "dangerous", level: "pattern", rule: hit };
 
   if (config.bashApproval === "confirm") return { kind: "confirm" };
   return { kind: "allow" };
+}
+
+/**
+ * shell 里“写文件”的目标是否落在受保护路径上（`>` / `>>` / `tee`）。
+ *
+ * 只看重定向与 tee：`cat .env` 这类读取不拦（读走工具卡片即可见），
+ * 真正危险的是把内容写进 `.ssh/`、`.env`、`.git/` 这些位置。
+ */
+export function matchProtectedShellTarget(
+  command: string,
+  cwd: string | undefined,
+  globs: readonly string[] | undefined,
+): string | null {
+  if (!globs || globs.length === 0) return null;
+  const targets = new Set<string>();
+
+  for (const match of command.matchAll(/(?:>>?|\btee(?:\s+-a)?)\s*([^\s|;&<>]+)/g)) {
+    const target = match[1];
+    if (target) targets.add(target.replace(/^["']|["']$/g, ""));
+  }
+
+  for (const target of targets) {
+    // 绝对路径：换算成相对 cwd 的路径再匹配，命中 glob 才算。
+    const rel = cwd && isAbsolute(target) ? relative(cwd, target).split(sep).join("/") : target.replace(/^\.\//, "");
+    if (rel.startsWith("..")) continue;
+    const rule = matchProtected(rel, globs);
+    if (rule) return rule;
+  }
+  return null;
+}
+
+
+/** 危险命令的审批选项（线上值，UI 负责本地化，§4.4）。 */
+export const DANGER_OPTIONS = ["Run", "Edit & run", "Reject"] as const;
+/** 不可逆命令的第一次选项：措辞更重，且必须再过一次确认。 */
+export const DANGER_ALWAYS_OPTIONS = ["Run anyway", "Edit & run", "Reject"] as const;
+
+/**
+ * 危险 shell 的完整审批流程（T25）。
+ *
+ * - `always`（根目录 rm 等不可逆）：先问“是否仍要运行”，选 `Run anyway` 后再确认一次
+ * - `Edit & run`：原调用 block，宿主随后用修改后的命令走 `bash` RPC 执行
+ * - 其余（含带评论的 Reject）按拒绝处理
+ */
+async function decideDangerousShell(
+  shell: Extract<ShellDecision, { kind: "dangerous" }>,
+  event: ToolCallEvent,
+  config: GuardConfig,
+  host: GuardHost,
+): Promise<GuardDecision> {
+  const title = `${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`;
+  const options = shell.level === "always" ? DANGER_ALWAYS_OPTIONS : DANGER_OPTIONS;
+
+  const answer = await askWithTimeout(host.askSelect(title, [...options]), config.timeoutMs);
+  if (answer === TIMEOUT) return { block: true, reason: t(config.locale, "guard.timeout") };
+
+  if (answer === "Edit & run") return { block: true, reason: t(config.locale, "guard.dangerous.edit") };
+
+  const runnable = answer === "Run" || answer === "Run anyway";
+  if (!runnable) return rejectionFromAnswer(answer, config.locale, "shell");
+
+  if (shell.level === "always") {
+    // 不可逆：第二次确认，默认不执行。
+    const confirm = await askWithTimeout(
+      host.askSelect(title, [t(config.locale, "guard.dangerous.confirmRun"), t(config.locale, "guard.dangerous.cancel")]),
+      config.timeoutMs,
+    );
+    if (confirm === TIMEOUT) return { block: true, reason: t(config.locale, "guard.timeout") };
+    if (confirm !== t(config.locale, "guard.dangerous.confirmRun")) {
+      return { block: true, reason: t(config.locale, "guard.cancel.shell") };
+    }
+  }
+  return undefined;
+}
+
+/** 把拒绝回答（可带 `Reject: <comment>`）映射成 block；shell 与写入各有一套文案。 */
+function rejectionFromAnswer(answer: string | undefined, locale: Locale, kind: "shell" | "write"): GuardDecision {
+  if (typeof answer === "string" && answer.startsWith("Reject")) {
+    const comment = answer.slice("Reject".length).replace(/^:\s*/, "").trim();
+    if (kind === "shell") {
+      return {
+        block: true,
+        reason: comment
+          ? t(locale, "guard.reject.shellComment", { comment })
+          : t(locale, "guard.reject.shell"),
+      };
+    }
+    return { block: true, reason: comment ? t(locale, "guard.reject.writeComment", { target: "", comment }) : t(locale, "guard.reject.write", { target: "" }) };
+  }
+  return { block: true, reason: t(locale, kind === "shell" ? "guard.cancel.shell" : "guard.cancel.write") };
 }
 
 /** 把用户回答映射成决策；非 Apply 一律阻断并带上理由。 */
@@ -472,14 +573,26 @@ async function decide(
 
   if (event.toolName === "bash") {
     const command = typeof event.input.command === "string" ? event.input.command : "";
-    const shell = decideShellCommand(command, config);
-    if (shell.kind === "block") return { block: true, reason: shell.reason };
+    const shell = decideShellCommand(command, { ...config, cwd: host.cwd });
     if (shell.kind === "allow") return undefined;
     if (allowlist.has("bash")) return undefined;
 
     const proposal = await buildProposal(event, config, host);
     if (!proposal) return { block: true, reason: t(config.locale, "guard.block.noShellProposal") };
+
+    // 危险命令：把命中规则写进提案，卡片上要能看见“为什么被拦”（T25）。
+    if (shell.kind === "dangerous") {
+      proposal.reason = t(config.locale, "guard.dangerous.reason", {
+        rule: shell.rule,
+        level: shell.level === "always" ? "always" : "normal",
+      });
+    }
     await writeProposal(proposal, host);
+
+    if (shell.kind === "dangerous") {
+      const decision = await decideDangerousShell(shell, event, config, host);
+      return decision;
+    }
 
     const answer = await askWithTimeout(
       host.askSelect(`${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`, ["Apply", "Reject"]),
@@ -487,16 +600,7 @@ async function decide(
     );
     if (answer === TIMEOUT) return { block: true, reason: t(config.locale, "guard.timeout") };
     if (answer === "Apply") return undefined;
-    if (typeof answer === "string" && answer.startsWith("Reject")) {
-      const comment = answer.slice("Reject".length).replace(/^:\s*/, "").trim();
-      return {
-        block: true,
-        reason: comment
-          ? t(config.locale, "guard.reject.shellComment", { comment })
-          : t(config.locale, "guard.reject.shell"),
-      };
-    }
-    return { block: true, reason: t(config.locale, "guard.cancel.shell") };
+    return rejectionFromAnswer(answer, config.locale, "shell");
   }
 
   if (event.toolName !== "edit" && event.toolName !== "write") return undefined;

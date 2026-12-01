@@ -94,7 +94,7 @@
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T20 | README 面向 VS Code 市场重写：英文 `README.md` + 中文 `README.zh-CN.md`，配由原型派生的截图；`package.json` 描述/关键词/banner 英文化 | 发布物料 | ① 英文版含安装 / 环境要求 / 已知限制三节；② 两版互链且事实一致；③ 截图与原型同源（脚本可重生成）；④ 打包体积不因截图变大 | `README.md`（英文，市场正文）/ `README.zh-CN.md`（中文，互链）；`scripts/render-screenshots.sh` + `generate.py --panels` 派生 3 张 PNG（chat-main / diff-review / extension-ui）；`assets/README.md §7` 记生成方式；`.vscodeignore` 排除 `assets/screenshots/**`（vsix 15 文件 / 202KB，未因截图变大）；`package.json` description 英文化 + keywords 11 个 + galleryBanner | ✅ |
+| T20 | README 面向 VS Code 市场重写：英文 `README.md` + 中文 `README.zh-CN.md`，配由原型派生的截图；`package.json` 描述/关键词/banner 英文化 | 发布物料 | ① 英文版含安装 / 环境要求 / 已知限制三节；② 两版互链且事实一致；③ 截图与原型同源（脚本可重生成）；④ 打包体积不因截图变大 | `README.md`（英文，市场正文）/ `README.zh-CN.md`（中文，互链）；`package.json` description 英文化 + keywords 11 个 + galleryBanner。截图后续在 T27 里移除（不用原型图充数） | ✅ |
 
 
 ## 1.10 批次十一：0.0.2 pre-release
@@ -102,6 +102,77 @@
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | T21 | 发布前回归 + 版本准备：全套自动化测试、版本号 0.0.2、CHANGELOG 定稿、`develop → main`、tag 与 `release/v0.0.2` | 发布收口 | ① typecheck / lint / test / build / bench / smoke:vscode 全绿；② 真实 pi 冒烟 6/6；③ vsix 白名单通过且体积不超预算；④ main 上 tag 与 release 分支指向同一提交 | 回归：typecheck / lint / **300 passed / 7 skipped** / build（extension 152.0KB、gzip 71.8KB）/ bench（与基线通过）/ `smoke:vscode`（activate **48ms**）/ `PI_BRIDGE_LIVE=1` 真实 pi **6/6**；打包 `pi-bridge-0.0.2.vsix` 15 文件 203KB 且白名单通过；版本 0.0.2、CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.2` tag 与 `release/v0.0.2` 均指向同一提交 | ✅ |
+
+
+## 1.11 批次十二：远程工作区正式支持
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T22 | 远程工作区（SSH / devcontainer / Codespaces）从“非目标”改为正式支持：扩展在 workspace 侧运行，`pi` 装在远端 | 能力（D9 修订） | ① `extensionKind: ["workspace"]`；② 远端不再尝试用客户端打开远端文件（导出改为定位 + 路径可复制）；③ 状态抽屉显示「环境」行；④ 文档（AGENTS D9 / architecture §3.4 / README×2 / 已知限制）口径一致；⑤ 远端手动清单写进 architecture §3.4 | `package.json` `extensionKind:["workspace"]`；`core/remote.ts`（`isRemoteWorkspace` / `exportOpenBehavior` / `remoteLabel`）+ `test/remote.test.ts` 3 条；`host` 导出分支（远端 reveal + `history.exportedRemote`）、每个 VM 注入 `remoteName`；`ChatState.remoteName` + 抽屉「环境」行（status-surfaces #27）；AGENTS D9 / architecture §3.4 / README×2 / CHANGELOG。回归：304 passed、package 15 文件 205KB、`smoke:vscode` activate 48ms。**远端实机仍需按 architecture §3.4 清单手测**（本机无 devcontainer） | ✅ |
+
+
+## 1.12 批次十三：CI 瘦身
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T23 | 取消 GitHub Actions 的 nightly 冒烟（每天定时跑 `smoke:vscode`） | CI | ① `.github/workflows/nightly.yml` 删除，仓库内不再有定时任务；② `smoke:vscode` 仍可在本地手动跑；③ AGENTS / roadmap 口径同步（不再声称 nightly 覆盖） | `.github/workflows/` 只剩 `ci.yml`（main + release/**）与 `publish.yml`（手动）；`AGENTS.md §5/§7`、`roadmap.md M5-D` 与 §技术债、`CHANGELOG` 已同步；本地 `npm run smoke:vscode` 复跑通过（activate 47ms） | ✅ |
+
+
+## 1.13 批次十四：冒烟进发布流水线
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T24 | 把 `smoke:vscode` 放到 `publish.yml` 里（发布前跑，失败不发布），替代已取消的 nightly | CI | ① 工作流含 xvfb/Electron 依赖安装 + 下载 VS Code + 跑冒烟三步，均受 `run_smoke` 入参控制（默认 true）；② 冒烟在 publish 之前，失败即中止；③ 文档（AGENTS §7 / git-workflow §7.1 §7.3 / roadmap）同步 | `publish.yml`：新增 `run_smoke` 入参 + 3 个步骤（apt 依赖 / 下载 linux-x64 VS Code / `xvfb-run npm run smoke:vscode`），都在 publish 之前；`AGENTS §7`、`git-workflow §7.1 §7.3`、`roadmap M5-D`、CHANGELOG 同步。**首次真实运行需在 Actions 上观察**（本机无法验证 runner 环境） | ✅ |
+
+
+## 1.14 批次十五：危险命令改为审批 + 可编辑
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T25 | 危险 shell 命令不再直接拒绝：命中 `bashDenyPatterns` 或写入受保护路径时弹审批卡，可选「运行 / 编辑后运行 / 拒绝」；`rm -rf /` 类不可逆命令仍可执行但需**二次确认**；编辑后由宿主直接执行修改版（输出进上下文） | 功能（D3 修订） | ① 危险匹配 → 审批卡显示命令 + 命中规则，选项含「编辑后运行」；② 编辑后原调用被 block（模型看到理由），修改版走 `bash` RPC 执行并插卡片；③ 不可逆命令需两次确认，取消则 block；④ `bashApproval=auto` / `allowUnsafe` / 相对路径 `rm -rf ./dist` 行为不变；⑤ `edit`/`write` 的路径拦截仍硬拦（没有命令可改） | `guard-core.ts`：`ShellDecision` 增 `dangerous{level:always|pattern|protected}`、`matchProtectedShellTarget`、`decideDangerousShell`（二次确认）与 `DANGER_OPTIONS/DANGER_ALWAYS_OPTIONS`；`host`：`!` 直通的三选项 modal + `editShellCommand` + 审批卡「编辑后运行」→ `runBash`；提案/协议增 `reason`，卡片显示命中规则；i18n 新增 8 个 key。用例：`guard-core.test.ts` 5 条改写/新增，`webview.test.tsx` 1 条；307 passed。文档：rpc-adapter §4.4、settings-mapping、ui-and-state §4.5、README×2、CHANGELOG | ✅ |
+
+
+## 1.15 批次十六：自动批复快捷开关
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T26 | 输入框上方加自动批复快捷开关（参考 Cline 的 auto-approve bar）：写入 / shell / 其它三档，点击立即生效 | UI（D23 补强） | ① 三档各自独立，点击只翻转对应档；② 与设置面板/状态抽屉读同一份 `state.settings.autoApprove`（D16）；③ 写配置失败有错误提示；④ 引导页（未连上）不显示；⑤ 原型与文档同步 | `AutoApproveBar`（新 surface，注册表加 `autoApprove` 槽位，位于队列条与输入框之间）；协议 `auto-approve/set`，宿主 `setAutoApprove` 写三个 C 层布尔后刷新 VM；i18n 6 个 key；CSS `.autoApproveBar/.autoApproveChip(.on)`；原型 chat-main 加一行并同步下移状态行。用例：`webview.test.tsx`「快捷开关只切换对应档位」；309 passed | ✅ |
+
+
+## 1.16 批次十七：市场页物料校正
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T27 | README 不再用原型图充截图（改为等真实截图，未拍就空着）；补「反馈 / 提 issue」入口 | 发布物料 | ① 两版 README 无图片引用，`assets/screenshots/` 与生成脚本删除；② 有 Feedback / 反馈与提问 小节（issue 链接、需要附什么、脱敏要求、安全问题走私密通道）；③ 原型工具链回到只出原型 | 两版 README 删除三张图与图注；删除 `assets/screenshots/`、`scripts/render-screenshots.sh`，`generate.py` 去掉 `--panels` 模式（回到只出原型）、`.vscodeignore` 去掉截图规则、`assets/README.md §7` 删除；新增「Feedback and issues」/「反馈与提问」（issue 链接、需附版本与输出通道、脱敏要求、安全问题走私密 advisory） | ✅ |
+
+
+## 1.17 批次十八：工具卡片缩略预览与图片缩略图
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T28 | `read` / `edit` / `write` 卡片显示缩略内容（3 行，带 −/+ 语义）；目标是图片时显示缩略图 | UI（D2/T15 调整） | ① `read` 显示前 3 行 + 「还有 N 行」；② `edit` 显示前几条 `-old` / `+new`，`write` 显示前 3 行 `+`；③ 图片（png/jpg/gif/webp/bmp/svg）显示 ≤ 240px 高的缩略图，按需由宿主读取；④ 只读工作区内、≤ 400KB 的文件，越界/超大/非图片不请求；⑤ 失败静默（不打扰），卡片结构保持三段式 | `core/thumbnails.ts`（扩展名/MIME、工作区边界、≤400KB、data URL）+ 5 条用例；协议 `tool/thumbnail/request` / `tool/thumbnail`（webview 按需请求、失败回落 null，不进 transcript 补丁）；`registry.preview` 给出 read/edit/write 缩略行；`ToolCard` 渲染缩略与 `<Thumbnail>`；`bridge` 白名单补 `tool/thumbnail`。用例：`thumbnails.test.ts` 5 条、`webview.test.tsx` 2 条；316 passed。文档：ui-and-state §4.4 输出分档表补「3 行缩略 + 图片缩略图」 | ✅ |
+
+
+## 1.18 批次十九：排队快捷键可配
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T29 | 运行中「排队后续」的快捷键可配：`⌥/Alt+Enter`（默认）或 `⌘/Ctrl+Enter`；`sendKey=mod+enter` 时自动退回 Alt（避免与发送冲突） | 输入体验（C 层设置） | ① 新设置 `piBridge.queueModifier`（`alt` / `mod`）；② 设置面板可改，改完立即生效；③ 提示行按当前设置显示对应修饰键；④ 发送键本身是 ⌘/Ctrl+Enter 时不冲突；⑤ 不改 `streamingDefault` 语义（Enter 仍是默认动作） | `piBridge.queueModifier`（C 层枚举 alt/mod）+ nls 三条；`ClientSettings.queueModifier`；Composer 运行中键位重写：发送键=默认动作、另一个修饰键=相反动作，`sendKey=mod+enter` 时排队固定 Alt；提示行按设置渲染修饰键与默认动作。设置面板「交互与上下文」加一项。用例：`settings-values` 1 条解析、`webview` 2 条（mod 排队 / alt 兜底）；319 passed | ✅ |
+
+
+## 1.19 批次二十：working 指示
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T30 | 运行中在输入框上方显示 working 行（spinner + 阶段 + 时长），并修状态行"冷启动时不渲染"的问题 | UI（TUI 对齐） | ① 阶段：思考 / 调用 `<tool>` / 压缩上下文 / 重试 N/M / 等你回答；② 时长从 `agent_start` 起算，只在运行中每 1s tick；③ 空闲不渲染、无定时器；④ `waiting-user` 用静止点 + 警示色，不再转圈；⑤ 尊重 `prefers-reduced-motion`；⑥ 状态行在无 `stats` 时也能显示运行态 | `ChatState.runStartedAt/phase`（RunPhase 联合）+ VM 按事件合成（agent_start / tool_execution_* / compaction_* / auto_retry_* / 对话框 → waiting）；`WorkingIndicator` 组件只在运行中 1s tick；Composer 提示行左侧接入；状态行 early-return 修好；CSS spinner + `prefers-reduced-motion`。用例：`view-model` 2 条阶段迁移、`webview` 3 条（阶段+时长 / 等你回答 / 无 stats 也显示）；324 passed | ✅ |
+
+
+## 1.20 批次二十一：0.0.3 发布
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T31 | 发布前多轮回归中修复的三个问题：自动批复误接管危险命令、编辑后命令未复检、崩溃后运行态未回收 | bug（发布阻断） | `core/auto-approve.ts`：带 `reason` 的提案直接拒绝自动批复（选项没有 Apply）；`host.runCheckedShell`：编辑后的命令再走一遍 `decideShellCommand`（危险则再问，最多 3 轮），`!` 直通与审批卡「编辑后运行」都走它；`session-view-model.clearRunClock` + `setStreaming`，`session.handleClose` 调 `setStreaming(false)`。用例：`auto-approve` 1 条、`view-model` 3 条；328 passed | ✅ |
+| T32 | 0.0.3 发布准备：多轮自动化回归、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.3` | 发布收口 | ① 每轮回归全绿（typecheck / lint / test / build / bench / 真实 pi / 冒烟 / 打包）；② main 上 tag 与 release 分支同一提交；③ 市场发布走 `publish.yml`（stable） | 五轮回归全绿：typecheck / lint / test（328 passed）/ build（gzip 74.7KB）/ bench / 真实 pi 6/6 / bench:render（122.9ms、3.27ms）/ package（0.0.3，15 文件 213KB）/ check:package / smoke:vscode（activate 67ms）；版本 0.0.3，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.3` tag 与 `release/v0.0.3` 同提交；市场发布走 publish.yml（stable） | ✅ |
 
 ### 需人工完成（我无法代替）
 
@@ -146,6 +217,7 @@
 | 首屏只渲染可视区 / 虚拟列表 | 2000 条窗口 + 行级 memo 实测达标（`performance.md §1.5`） | 不再承诺虚拟列表，见 T02 |
 | `host.ts` 继续拆 `SettingsWriter` | 无回归驱动；拆分本身不产生用户价值（技术债已记档） | 触发条件写下，见 `roadmap.md § 技术债` |
 | 工具卡片内联 diff | 400px 宽度放不下 hunk，且与 `DiffPanel` 职责重复 | 改为按需重开面板，见 `F01` |
+| 市场页界面截图 | 原型图不是产品截图，贴上去会误导；真实截图需要人开窗口拍，且每改一次 UI 就过期 | 两版 README 不贴图（T27）；将来若要加，按真实截图放，不回退到原型 |
 
 ---
 
@@ -177,3 +249,25 @@
 | 2026-12-01 | T20 完成：README 英文重写 + 中文版 + 3 张原型派生截图；四道门绿，vsix 15 文件 202KB |
 | 2026-12-01 | 登记 T21：0.0.2 pre-release 回归与版本准备 |
 | 2026-12-01 | T21 完成：全套回归绿，0.0.2 已合入 main 并打 tag；pre-release 由 `publish.yml` 手动触发 |
+| 2026-12-01 | 登记 T22：远程工作区正式支持（D9 修订） |
+| 2026-12-01 | T22 完成：extensionKind + 远端导出分支 + 环境行 + 文档口径；304 passed，待远端实机手测 |
+| 2026-12-01 | 登记 T23：取消 nightly 冒烟 |
+| 2026-12-01 | T23 完成：nightly.yml 删除，文档口径同步，本地冒烟复跑通过 |
+| 2026-12-01 | 登记 T24：冒烟进 `publish.yml`（发布前自动跑） |
+| 2026-12-01 | T24 完成：publish.yml 加 run_smoke 与三步冒烟；待首次 Actions 运行验证 |
+| 2026-12-01 | 登记 T25：危险 shell 命令改为审批 + 可编辑（不可逆命令需二次确认） |
+| 2026-12-01 | T25 完成：三选项审批 + 编辑后运行 + 二次确认；307 passed |
+| 2026-12-01 | 登记 T26：输入区上方的自动批复快捷开关 |
+| 2026-12-01 | T26 完成：输入框上方三档快捷开关；309 passed，冒烟通过 |
+| 2026-12-01 | 登记 T27：移除原型图截图、补反馈/issue 入口 |
+| 2026-12-01 | T27 完成：README 无图、删生成脚本、补反馈入口 |
+| 2026-12-01 | 回归一轮：309 passed、真实 pi 6/6、冒烟 activate 70ms；guard 体积因 T25 增长 22%，基线已更新 |
+| 2026-12-01 | 登记 T28：工具卡片缩略预览 + 图片缩略图 |
+| 2026-12-01 | T28 完成：read/edit/write 缩略 + 图片缩略图（按需读盘）；316 passed |
+| 2026-12-01 | 登记 T29：排队快捷键可配（Alt / Cmd-Ctrl） |
+| 2026-12-01 | T29 完成：queueModifier 设置 + 键位重写 + 提示行跟随；319 passed |
+| 2026-12-01 | 登记 T30：working 指示（阶段 + 时长） |
+| 2026-12-01 | T30 完成：working 行 + 状态行冷启动修复；324 passed |
+| 2026-12-01 | 发布前回归发现并修复三处：① 自动批复误接管危险命令提案；② 编辑后的命令没复检；③ 崩溃后运行态（working 行/停止按钮）没回收 |
+| 2026-12-01 | 登记 T31（三处修复）与 T32（0.0.3 发布） |
+| 2026-12-01 | T31 / T32 完成：五轮回归全绿，0.0.3 合入 main 并打 tag |

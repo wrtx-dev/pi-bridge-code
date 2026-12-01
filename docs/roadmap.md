@@ -84,7 +84,7 @@
 - [ ] 3 个短选项走内联卡、8 个带描述的选项自动升格为抽屉；两者连续到达时不重叠、`id` 不串台。
 - [ ] 侧边栏隐藏时到达的交互，重开后仍可回答，pi 未因超时退出。
 - [ ] 杀掉 pi 进程 → 所有 pending 交互变「已取消」，UI 可新建会话。
-- [ ] `status-surfaces.md §2` 表中 25 项状态，除标注"不显示"的外全部在对应用户在场景里可查；`contextUsage` 为 `null` 时显示 `—` 而不是 `0%`。
+- [ ] `status-surfaces.md §2` 表中 27 项状态，除标注"不显示"的外全部在对应用户在场景里可查；`contextUsage` 为 `null` 时显示 `—` 而不是 `0%`。
 - [ ] 状态刷新符合 §3 节流：运行中 `get_session_stats` 每 2s 最多一次，`message_update` 不触发任何 RPC 读取。
 - [ ] 流式渲染 ≥ 50fps（单条 5000 字符），RPC 调用计数埋点显示 `get_session_stats` ≤ 0.5 次/秒。
 
@@ -95,7 +95,7 @@
 **目标**：安全地让 agent 改代码。
 
 > 状态：进行中。已落地：
-> - `pi-guard` 扩展（`dist/pi-guard.js`）：路径越界 / 受保护 glob / 危险 shell 硬拦截；
+> - `pi-guard` 扩展（`dist/pi-guard.js`）：路径越界 / 受保护 glob 硬拦；危险 shell 改为审批（运行 / 编辑后运行 / 拒绝）；
 >   `preview` / `perTool` / `auto` 与 `bash` 三档；Apply all 会话 allowlist；120s 未响应 block；异常一律 fail-safe block
 > - 提案落盘（`<globalStorage>/spool/<sessionId>/<toolCallId>.json`）+ 宿主侧读取与窄化；
 >   `pi-bridge:proposal:` 路由到审批卡，显示文件、`+N −M`、命令
@@ -113,7 +113,7 @@
 
 ### 交付物
 
-- `pi-guard/extension.ts`：`tool_call` 阻塞、提案落盘、`ctx.ui.select` 请求决策、硬拦截规则、fail-safe。
+- `pi-guard/extension.ts`：`tool_call` 阻塞、提案落盘、`ctx.ui.select` 请求决策、危险命令分级审批、fail-safe。
 - `approvals/proposals.ts`（读 spool）、`approvals/diff.ts`（统一/并排 diff + 上下文折叠）、`approvals/revert.ts`（git restore）。
 - `DiffPanel`（编辑器区）：文件 rail、并排 diff、行内评论、全部应用/驳回、快捷键。
 - 工具卡片与审批状态联动；`editApproval` 三种模式 + `bashApproval` 三档。
@@ -124,7 +124,7 @@
 - [ ] `editApproval=preview`：让 pi 改一个文件 → **文件未被修改**，diff 面板自动打开并显示真实基线 diff；点 Apply 后文件才变化；点 Reject 后文件不变且模型收到包含拒绝原因的 error tool result。
 - [ ] 关闭审批面板（不回复）→ pi 不会挂死：guard 在本地超时后 `block` 并给出“用户未响应”，UI 显示对应提示。
 - [ ] `editApproval=auto`：直接写入；卡片显示只读 diff；`git restore` 撤销可用。
-- [ ] `bash` 执行 `rm -rf /tmp/x` 类命令按策略被拦；`rm -rf /` 类命令**无论策略**都被硬拦截（除 `allowUnsafe`）。
+- [ ] `bash` 执行 `rm -rf /tmp/x` 类命令按策略弹审批（可编辑后运行）；`rm -rf /` 类命令**无论策略**都要二次确认（除 `allowUnsafe`）。
 - [ ] 写入 `../outside.ts`、`.env`、`.git/config` → 硬拦截并给出命中规则名。
 - [ ] 非 git 仓库 → 撤销按钮禁用并提示“当前工作区不是 git 仓库，无法撤销”。
 - [ ] guard 内部抛异常 → 工具被 block（fail-safe），OutputChannel 记录堆栈。
@@ -204,8 +204,8 @@
 | A3 | 性能基准：启动计时、2000 条渲染/滚动、补进 `bench` 或独立脚本 | 数据写进 PR/`performance.md` | 进行中（脚本已就绪，数字入库见 `todo.md` T06） |
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
-| D | 集成与 CI：宿主完整链路、`smoke:vscode` nightly、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销、nightly smoke、Windows gates） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（pre-release 与 stable 已发布；`v0.0.1` tag 与 `release/v0.0.1` 已建；hotfix 演练未做） |
+| D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销、Windows gates；`smoke:vscode` 进 `publish.yml`（发布前自动跑，可 `run_smoke=false` 跳过），nightly 已取消） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（0.0.1 stable、0.0.2 pre-release、0.0.3 stable 均已发布；tag 与 release 分支齐备；hotfix 演练未做） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 
@@ -255,7 +255,7 @@ M3 的 guard 依赖 M1 的 client 能正确处理 `extension_ui_request`（M1 �
 | 审批依赖 guard 的 `tool_call` 可阻塞 | pi 升级导致行为变化 | 降级为 auto + 只读 diff + git 撤销，并在 UI 明示 |
 | 撤销仅 git | 用户反馈强烈且非 git 工作区占比高 | 引入影子副本（shadow copy）快照 |
 | 单一聊天流的信息密度 | 用户抱怨长任务难追踪 | 评估「任务分组」而非多 tab |
-| `host.ts` 仍含设置/命令/视图编排（review P2-5 的剩余部分） | 设置写入或命令分派出现回归 | 已拆出 `SessionPool` / `ApprovalLedger` 并补假 pi / 临时 git 集成测试；剩余 `SettingsWriter` 与 `smoke:vscode` nightly 按需再做 |
+| `host.ts` 仍含设置/命令/视图编排（review P2-5 的剩余部分） | 设置写入或命令分派出现回归 | 已拆出 `SessionPool` / `ApprovalLedger` 并补假 pi / 临时 git 集成测试；剩余 `SettingsWriter` 按需再做 |
 
 ## 明确不做（v1 与 M1–M5 均不含）
 

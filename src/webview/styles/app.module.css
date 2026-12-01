@@ -545,6 +545,51 @@
   color: var(--vscode-descriptionForeground);
 }
 
+/* 缩略内容（T28）：3~4 行等宽小字，+/- 用 diff 语义色 */
+.toolPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 11px;
+  overflow: hidden;
+}
+
+.toolPreviewLine {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.toolPreviewSign {
+  flex: 0 0 auto;
+  width: 8px;
+  text-align: center;
+  color: var(--vscode-descriptionForeground);
+}
+
+.toolPreviewText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* 图片缩略图：宽自适应、限高，点击不跳转（内容仍然在文件里看） */
+.toolThumbnail {
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  object-fit: contain;
+  align-self: flex-start;
+}
+
 /* 展开 / 收起：行内文本按钮，不抢输出区的注意力 */
 .toolExpand {
   align-self: flex-start;
@@ -1037,6 +1082,56 @@
   color: var(--vscode-errorForeground);
 }
 
+/* ---- 自动批复快捷开关（T26，输入框上方一行） ---- */
+.autoApproveBar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px 0;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+
+.autoApproveActive {
+  color: var(--vscode-foreground);
+}
+
+.autoApproveLabel {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+
+.autoApproveChip {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 9px;
+  border: 1px solid var(--vscode-panel-border, var(--vscode-descriptionForeground));
+  background: transparent;
+  color: var(--vscode-descriptionForeground);
+  font-size: 10.5px;
+  line-height: 1;
+}
+
+.autoApproveChip:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.autoApproveChip:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* 打开的那一档：用强调色实心，一眼看出"哪类会被自动批" */
+.autoApproveChip.on {
+  background: var(--vscode-button-background);
+  border-color: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
 /* ---- 输入区：pill / 补全 ---- */
 .pills {
   display: flex;
@@ -1277,12 +1372,73 @@
 }
 
 .composerHint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 10.5px;
   color: var(--vscode-descriptionForeground);
   padding: 0 2px;
+  min-width: 0;
+}
+
+/* 运行中：左侧 working（spinner + 阶段 + 时长），右侧键位提示；窄宽时提示先让位 */
+.working {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--vscode-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.workingWaiting {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+.workingDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  animation: working-spin 0.9s linear infinite;
+}
+
+/* 等回答时不该"转"：视觉上停下来 */
+.workingWaiting .workingDot {
+  animation: none;
+  border-top-color: currentColor;
+  background: currentColor;
+}
+
+.workingLabel {
+  font-weight: 500;
+}
+
+.workingElapsed {
+  color: var(--vscode-descriptionForeground);
+}
+
+.composerHintText {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@keyframes working-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 尊重系统"减少动态效果"：只留静态点 */
+@media (prefers-reduced-motion: reduce) {
+  .workingDot {
+    animation: none;
+    border-top-color: currentColor;
+  }
 }
 
 .textarea {
@@ -1452,6 +1608,7 @@
 .inlineCode,
 .toolOutput,
 .toolRaw,
+.toolPreview,
 .toolSummary,
 .systemNotice,
 .errorBlock,

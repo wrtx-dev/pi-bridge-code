@@ -224,6 +224,89 @@ describe("webview App", () => {
     expect(disabled.disabled).toBe(true);
   });
 
+  it("read / edit / write 卡片显示缩略内容（不铺全文）", async () => {
+    const fileContent = Array.from({ length: 20 }, (_, index) => `line ${index}`).join("\n");
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-read-2",
+        toolCallId: "tc-read2",
+        toolName: "read",
+        args: { path: "src/big.ts" },
+        status: "ok",
+        output: fileContent,
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "tool-edit-2",
+        toolCallId: "tc-edit2",
+        toolName: "edit",
+        args: { path: "src/a.ts", oldText: "const a = 1;", newText: "const a = 2;" },
+        status: "ok",
+        output: "ok",
+        ts: 2,
+      },
+      {
+        kind: "tool",
+        id: "tool-write-2",
+        toolCallId: "tc-write2",
+        toolName: "write",
+        args: { path: "src/new.ts", content: "export const x = 1;\nexport const y = 2;" },
+        status: "ok",
+        output: "ok",
+        ts: 3,
+      },
+    ]);
+
+    // read：前三行缩略，其余不铺
+    expect(screen.getByText("line 0")).toBeTruthy();
+    expect(screen.getByText("line 2")).toBeTruthy();
+    expect(screen.queryByText("line 3")).toBeNull();
+    expect(screen.getByText("还有 17 行")).toBeTruthy();
+
+    // edit：旧行标 −、新行标 +
+    expect(screen.getByText("const a = 1;")).toBeTruthy();
+    expect(screen.getByText("const a = 2;")).toBeTruthy();
+
+    // write：内容缩略为 +
+    expect(screen.getByText("export const x = 1;")).toBeTruthy();
+  });
+
+  it("图片工具卡片请求缩略图，回包后渲染 img", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-img",
+        toolCallId: "tc-img",
+        toolName: "read",
+        args: { path: "docs/shot.png" },
+        status: "ok",
+        output: "(binary)",
+        ts: 1,
+      },
+    ]);
+
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "tool/thumbnail/request",
+      requestId: "docs/shot.png",
+      path: "docs/shot.png",
+    });
+    // 图片不铺文本缩略
+    expect(screen.queryByText("(binary)")).toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "tool/thumbnail", requestId: "docs/shot.png", dataUrl: "data:image/png;base64,AAAA" },
+        }),
+      );
+    });
+
+    const img = document.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+  });
+
   it("工具卡片不再渲染原始参数（edit 的 args 含整段文件内容）", async () => {
     await mountWith(readyState(), [
       {
@@ -269,8 +352,9 @@ describe("webview App", () => {
         ts: 2,
       },
     ]);
-    // 成功读文件 → 不把内容铺进侧边栏。
-    expect(screen.queryByText("line 0")).toBeNull();
+    // 成功读文件 → 只给 3 行缩略，后面的行不铺。
+    expect(screen.getByText("line 0")).toBeTruthy();
+    expect(screen.queryByText("line 5")).toBeNull();
     // 失败 → 错误文本必须当场可见。
     expect(screen.getByText("ENOENT: no such file")).toBeTruthy();
   });
@@ -427,6 +511,39 @@ describe("webview App", () => {
     expect(screen.getByText("开始新对话")).toBeTruthy();
   });
 
+  it("危险命令审批卡：显示命中规则，选项本地化为「运行 / 编辑后运行」", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-danger",
+            method: "select",
+            title: "pi-bridge:proposal:tc-danger",
+            options: ["Run", "Edit & run", "Reject"],
+            proposal: {
+              toolName: "bash",
+              command: "rm -rf /tmp/build",
+              files: [],
+              reason: "命中规则：\\\\brm\\\\s+",
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText(/命中规则/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "运行" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "编辑后运行" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "驳回" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "编辑后运行" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-danger",
+      response: { value: "Edit & run" },
+    });
+  });
+
   it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
     await mountWith(
       readyState({
@@ -538,6 +655,19 @@ describe("webview App", () => {
     textarea.setSelectionRange(2, 2);
     fireEvent.keyDown(textarea, { key: "ArrowUp" });
     expect(textarea.value).toBe("多行草稿");
+  });
+
+  it("状态抽屉显示环境行：本地显示「本地」，远端显示 remoteName", async () => {
+    await mountWith(readyState());
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    expect(screen.getByText("本地")).toBeTruthy();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", { data: { kind: "state", state: readyState({ remoteName: "SSH: build-host" }) } }),
+      );
+    });
+    expect(screen.getByText("SSH: build-host")).toBeTruthy();
   });
 
   it("状态抽屉显示自动批复策略（按档位显示有/—）", async () => {
@@ -701,6 +831,77 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "link/open", url: "https://example.com/x" });
   });
 
+  it("运行中显示 working 行：阶段 + 时长；空闲时不显示", async () => {
+    const base = readyState();
+    await mountWith({
+      ...base,
+      run: "running",
+      runStartedAt: Date.now() - 3000,
+      phase: { kind: "tool", tool: "bash" },
+    });
+
+    expect(screen.getByText("调用 bash")).toBeTruthy();
+    expect(screen.getByText(/\d+(\.\d+)?s/)).toBeTruthy();
+
+    // 空闲：working 行消失
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "state", state: { ...base, run: "idle", runStartedAt: null, phase: null } },
+        }),
+      );
+    });
+    expect(screen.queryByText("调用 bash")).toBeNull();
+  });
+
+  it("等待回答时 working 行显示「等你回答」", async () => {
+    const base = readyState();
+    await mountWith({ ...base, run: "waiting-user", phase: { kind: "waiting" }, dialogs: [] });
+    expect(screen.getByText("等你回答")).toBeTruthy();
+  });
+
+  it("运行中即使还没有 stats，状态行也显示运行态", async () => {
+    const base = readyState();
+    await mountWith({ ...base, run: "running", stats: null });
+    // 状态行自身要有运行态（不能只靠屏幕外的播报区）
+    const statusLine = document.querySelector('[class*="statusLine"]');
+    expect(statusLine?.textContent).toContain("运行中");
+  });
+
+  it("输入框上方有自动批复快捷开关，点击只切换对应档位", async () => {
+    await mountWith(readyState());
+    const write = screen.getByRole("button", { name: /写入/ });
+    const bash = screen.getByRole("button", { name: /shell/ });
+
+    // 默认全关
+    expect(write.getAttribute("aria-pressed")).toBe("false");
+    expect(bash.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(write);
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "auto-approve/set",
+      write: true,
+      bash: false,
+      other: false,
+    });
+
+    // 宿主回写状态后按钮变成选中态
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "state",
+            state: readyState({
+              settings: { ...readyState().settings, autoApprove: { write: true, bash: false, other: false } },
+            }),
+          },
+        }),
+      );
+    });
+    expect(screen.getByRole("button", { name: /写入/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /写入/ }).textContent).toContain("✓");
+  });
+
   it("输入提示在输入框上方", async () => {
     await mountWith(readyState());
     const hint = screen.getByText("Enter 发送 · Shift+Enter 换行 · ↑ 历史");
@@ -769,6 +970,45 @@ describe("webview App", () => {
       pills: [],
       mode: "send",
     });
+  });
+
+  it("queueModifier=mod：运行中 ⌘/Ctrl+Enter 排队，Alt+Enter 走默认动作", async () => {
+    const base = readyState();
+    await mountWith({
+      ...base,
+      run: "running",
+      settings: { ...base.settings, sendKey: "enter", queueModifier: "mod", streamingDefault: "steer" },
+    });
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
+
+    fireEvent.change(textarea, { target: { value: "排一条" } });
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "prompt", text: "排一条", mode: "followUp" }),
+    );
+
+    postMessage.mockClear();
+    fireEvent.change(textarea, { target: { value: "插一句" } });
+    fireEvent.keyDown(textarea, { key: "Enter", altKey: true });
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "prompt", text: "插一句", mode: "steer" }),
+    );
+  });
+
+  it("sendKey=mod+enter 时排队固定用 Alt，⌘/Ctrl+Enter 仍然是发送", async () => {
+    const base = readyState();
+    await mountWith({
+      ...base,
+      run: "running",
+      settings: { ...base.settings, sendKey: "mod+enter", queueModifier: "mod", streamingDefault: "steer" },
+    });
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
+
+    fireEvent.change(textarea, { target: { value: "用 alt 排队" } });
+    fireEvent.keyDown(textarea, { key: "Enter", altKey: true });
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "prompt", text: "用 alt 排队", mode: "followUp" }),
+    );
   });
 
   it("运行中 Enter 走 steer，Alt+Enter 走 followUp", async () => {

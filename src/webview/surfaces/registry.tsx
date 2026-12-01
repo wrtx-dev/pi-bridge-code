@@ -5,6 +5,7 @@
  * 不改 App 的渲染逻辑。槽位顺序就是位置契约（原型 chat-main / extension-ui）。
  */
 import type { ComponentType } from "react";
+import { AutoApproveBar } from "./AutoApproveBar";
 import { Banner } from "./Banner";
 import { Composer } from "./Composer";
 import { DialogLayer } from "./DialogLayer";
@@ -25,6 +26,7 @@ export type SurfaceSlot =
   | "widgetAbove"
   | "queue"
   | "drawer"
+  | "autoApprove"
   | "composer"
   | "widgetBelow"
   | "statusline"
@@ -44,6 +46,7 @@ export const SIDEBAR_SURFACES: readonly SurfaceDefinition[] = [
   { slot: "widgetAbove", component: () => <WidgetLayer placement="aboveEditor" /> },
   { slot: "queue", component: QueueBar },
   { slot: "drawer", component: StatusDrawer },
+  { slot: "autoApprove", component: AutoApproveBar },
   { slot: "composer", component: Composer },
   { slot: "widgetBelow", component: () => <WidgetLayer placement="belowEditor" /> },
   { slot: "statusline", component: StatusLine },

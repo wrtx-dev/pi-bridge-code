@@ -15,6 +15,17 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 /** 运行态：`waiting-user` 由对话框队列派生，不能显示成"运行中"（rpc-adapter.md §6）。 */
 export type RunState = "idle" | "running" | "waiting-user" | "aborted";
 
+/**
+ * 运行中的子阶段（T30）：TUI 的 working 文案在 RPC 下拿不到（`setWorkingMessage` 是 no-op），
+ * 所以这里由我们按事件合成，只用于输入框上方的 working 行。
+ */
+export type RunPhase =
+  | { kind: "thinking" }
+  | { kind: "tool"; tool: string }
+  | { kind: "compacting" }
+  | { kind: "retrying"; attempt: number; maxAttempts: number }
+  | { kind: "waiting" };
+
 /** 与 pi 进程的连接状态；`missing` 走引导页。 */
 export type ConnectionState = "starting" | "ready" | "crashed" | "missing";
 
@@ -95,6 +106,8 @@ export interface ProposalSummary {
   toolName: string;
   command: string | null;
   files: ProposalFileSummary[];
+  /** 危险命令的命中规则（审批卡上展示，T25）。 */
+  reason?: string;
 }
 
 /** 多选表单的一个选项（label 必填，description 来自扩展的 `label — description`）。 */
@@ -245,6 +258,8 @@ export interface ClientSettings {
   maxPromptImages: number;
   /** 发送快捷键：enter 或 mod+enter。 */
   sendKey: "enter" | "mod+enter";
+  /** 运行中「排队后续」的修饰键：alt（默认）或 mod（⌘/Ctrl）。sendKey=mod+enter 时强制 alt。 */
+  queueModifier: "alt" | "mod";
   /** 完成通知策略。 */
   notifyOnComplete: "never" | "unfocused" | "always";
   /** 扩展交互形态：auto 按规则，inline/drawer 强制。 */
@@ -277,6 +292,8 @@ export interface ChatState {
   git: { isRepo: boolean | null; revertableFiles: number };
   /** 工作区是否已信任（未信任时展示黄条）。 */
   trusted: boolean;
+  /** 远程工作区名（`vscode.env.remoteName`）；本地为 null（status-surfaces #27）。 */
+  remoteName: string | null;
   /** 自动重试中；null 表示没有重试。 */
   retry: RetryState | null;
   /** L1 队列模式（get_state / set_*_mode）。 */
@@ -288,6 +305,10 @@ export interface ChatState {
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
+  /** 本轮开始时间（epoch ms）；空闲为 null。用于 working 行的计时（T30）。 */
+  runStartedAt: number | null;
+  /** 运行中的子阶段；空闲为 null。 */
+  phase: RunPhase | null;
   queue: { steering: string[]; followUp: string[] };
   stats: SessionStats | null;
   dialogs: DialogRequest[];
@@ -312,7 +333,9 @@ export type HostToWebview =
   | { kind: "composer/mention"; path: string }
   /** 命令「引用选区」等来源把 pill 推进输入框。 */
   | { kind: "composer/pill"; pill: ComposerPill }
-  | { kind: "completion/result"; requestId: string; items: CompletionItem[] };
+  | { kind: "completion/result"; requestId: string; items: CompletionItem[] }
+  /** 缩略图回包；`dataUrl` 为 null 表示不可用（越界/太大/非图片/读失败），卡片静默。 */
+  | { kind: "tool/thumbnail"; requestId: string; dataUrl: string | null };
 
 /** webview → 宿主。webview 只发意图，不自己改业务状态。 */
 export type WebviewToHost =
@@ -324,9 +347,13 @@ export type WebviewToHost =
   | { kind: "set-model"; provider: string; modelId: string }
   | { kind: "set-thinking"; level: ThinkingLevel }
   /** 清空排队消息，把文本还回输入框（保留运行状态）。 */
+  /** 输入区上方的自动批复快捷开关（写 C 层三个布尔）。 */
+  | { kind: "auto-approve/set"; write: boolean; bash: boolean; other: boolean }
   | { kind: "queue/clear" }
   /** 停止自动重试（保留本次失败结果）。 */
   | { kind: "retry/abort" }
+  /** 工具卡片请求图片缩略图（T28）；宿主按工作区边界读取后回 `tool/thumbnail`。 */
+  | { kind: "tool/thumbnail/request"; requestId: string; path: string }
   /** 空态点击最近会话。 */
   | { kind: "session/open"; file: string }
   /** 📎 添加文件：宿主打开文件选择器后回 `composer/mention`。 */
@@ -363,6 +390,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     counts: { messages: 0, pending: 0 },
     git: { isRepo: null, revertableFiles: 0 },
     trusted: true,
+    remoteName: null,
     retry: null,
     modes: { steering: "one-at-a-time", followUp: "one-at-a-time" },
     automation: { autoCompaction: null, autoRetry: true },
@@ -370,6 +398,8 @@ export function createInitialChatState(locale: Locale): ChatState {
     model: null,
     thinking: { current: null, available: [] },
     run: "idle",
+    runStartedAt: null,
+    phase: null,
     queue: { steering: [], followUp: [] },
     stats: null,
     dialogs: [],
@@ -384,6 +414,7 @@ export function createInitialChatState(locale: Locale): ChatState {
       streamingDefault: "steer",
       maxPromptImages: 4,
       sendKey: "enter",
+      queueModifier: "alt",
       notifyOnComplete: "unfocused",
       extensionUiLayout: "auto",
       drawerHeight: 45,

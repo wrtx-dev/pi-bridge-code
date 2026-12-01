@@ -20,6 +20,7 @@ import { postToHost } from "../bridge";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import { cx } from "../styles/classnames";
+import { WorkingIndicator } from "./WorkingIndicator";
 import styles from "../styles/app.module.css";
 
 const MAX_TEXTAREA_HEIGHT_PX = 160;
@@ -295,17 +296,24 @@ export function Composer(): ReactNode {
     const modSend = state.settings.sendKey === "mod+enter";
     const withMod = event.metaKey || event.ctrlKey;
 
-    // mod+enter 模式下 Enter 换行，⌘/Ctrl+Enter 才发送；默认模式相反。
-    if (modSend !== withMod) return;
-    event.preventDefault();
-
     if (!running) {
+      // mod+enter 模式下 Enter 换行，⌘/Ctrl+Enter 才发送；默认模式相反。
+      if (modSend !== withMod) return;
+      event.preventDefault();
       send("send");
       return;
     }
-    // 运行中：Enter 走默认行为，Alt+Enter 走另一种。
+
+    // 运行中：两个键位并存——「发送键」走默认动作，「另一个修饰键」走相反动作（T29）。
+    // 发送键已经是 ⌘/Ctrl+Enter 时 mod 被占用，排队固定用 Alt。
+    const queueModifier = modSend ? "alt" : state.settings.queueModifier;
+    const alternate = queueModifier === "alt" ? event.altKey : withMod && !modSend;
+    const isDefaultKey = modSend ? withMod : !withMod;
+    if (!alternate && !isDefaultKey) return;
+    event.preventDefault();
+
     const preferred = state.settings.streamingDefault;
-    const mode: PromptMode = event.altKey ? (preferred === "steer" ? "followUp" : "steer") : preferred;
+    const mode: PromptMode = alternate ? (preferred === "steer" ? "followUp" : "steer") : preferred;
     send(mode);
   };
 
@@ -369,7 +377,13 @@ export function Composer(): ReactNode {
         : state.connection === "starting"
           ? t("composer.disabled.connecting")
           : running
-            ? t("composer.runningHint")
+            ? t("composer.runningHint", {
+                mode: t(state.settings.streamingDefault === "steer" ? "composer.mode.steer" : "composer.mode.followUp"),
+                mod:
+                  state.settings.sendKey === "mod+enter" || state.settings.queueModifier === "alt"
+                    ? "⌥/Alt"
+                    : "⌘/Ctrl",
+              })
             : state.settings.sendKey === "mod+enter"
               ? t("composer.enabledHintMod")
               : t("composer.enabledHint");
@@ -398,9 +412,12 @@ export function Composer(): ReactNode {
       ) : null}
 
       <div className={styles.composerHint} title={disabledHint}>
-        {historyIndex === null
-          ? disabledHint
-          : t("composer.history", { index: historyIndex + 1, total: history.length })}
+        <WorkingIndicator />
+        <span className={styles.composerHintText}>
+          {historyIndex === null
+            ? disabledHint
+            : t("composer.history", { index: historyIndex + 1, total: history.length })}
+        </span>
       </div>
 
       <div className={styles.composerBox}>

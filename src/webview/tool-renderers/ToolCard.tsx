@@ -11,7 +11,8 @@ import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import styles from "../styles/app.module.css";
 import { cx } from "../styles/classnames";
-import { getToolRenderer, type ToolNode } from "../tool-renderers/registry";
+import { getToolRenderer, isImagePath, type PreviewLine, type ToolNode } from "../tool-renderers/registry";
+import { Thumbnail } from "./Thumbnail";
 
 /** 兜底摘要：压缩成一行，保证任何未知工具都还有信息可用。 */
 function fallbackSummary(node: ToolNode): string {
@@ -35,6 +36,14 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
   const visibleOutput = expanded ? (node.output ?? "") : outputLines.slice(0, maxLines).join("\n");
   const hiddenLines = Math.max(0, outputLines.length - maxLines);
   const canCollapse = hasOutput && hiddenLines > 0;
+
+  // 缩略内容（T28）：read 前几行、edit/write 的改动片段；图片只显示缩略图。
+  const image = isImagePath(String(node.args.path ?? node.args.file_path ?? node.args.file ?? ""));
+  const previewLines: PreviewLine[] = image ? [] : (renderer?.preview?.(node) ?? []);
+  // 输出区已经在显示同样内容时，缩略就是重复。
+  const hasVisibleOutput = showOutput && hasOutput;
+  const hiddenPreview =
+    node.toolName === "read" ? Math.max(0, (node.output ?? "").split("\n").filter((line) => line.trim().length > 0).length - previewLines.length) : 0;
   const failed = node.status === "error" || node.isError === true;
 
   return (
@@ -64,6 +73,29 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
           {node.durationMs !== undefined ? ` · ${formatDuration(node.durationMs)}` : ""}
         </span>
       </div>
+
+      <Thumbnail node={node} />
+
+      {!hasVisibleOutput && previewLines.length > 0 ? (
+        <div className={styles.toolPreview}>
+          {previewLines.map((line, index) => (
+            <div
+              key={`${line.kind}-${index}`}
+              className={cx(
+                styles.toolPreviewLine,
+                line.kind === "add" ? styles.add : "",
+                line.kind === "del" ? styles.del : "",
+              )}
+            >
+              <span className={styles.toolPreviewSign}>{line.kind === "add" ? "+" : line.kind === "del" ? "−" : " "}</span>
+              <span className={styles.toolPreviewText}>{line.text}</span>
+            </div>
+          ))}
+          {hiddenPreview > 0 ? (
+            <div className={styles.toolDetails}>{t("tool.previewMore", { count: hiddenPreview })}</div>
+          ) : null}
+        </div>
+      ) : null}
 
       {showOutput && hasOutput ? (
         <pre className={cx(styles.toolOutput, failed ? styles.toolOutputError : "")}>{visibleOutput}</pre>

@@ -794,6 +794,8 @@ export class PiSession {
     this.dialogs = null;
     this.client?.dispose(reason);
     this.client = null;
+    // 运行态必须收回：不然 working 行会一直转，发送按钮也停在"停止"。
+    this.deps.vm.setStreaming(false);
     this.deps.vm.setConnection("crashed");
     this.crashCount += 1;
     this.deps.vm.setProcess({ pid: null, restarts: this.crashCount, executable: null, rssBytes: null });

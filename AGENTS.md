@@ -64,11 +64,11 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 
 ### 3.1 目标（v1 必须做到）
 
-对话闭环（启动/发送/流式/中止） · 全部 RPC 事件有 UI · **扩展 UI 9 种方法全量**（内联卡/抽屉/面板三形态） · `@` `/` 选区 截图四类输入 · 写入审批与 git 撤销 · 会话/fork/历史 · 设置面板（L1/C/L2/L3） · 模型与 thinking 控制 · **可观测状态全量呈现**（`docs/status-surfaces.md`） · 图标与品牌资源。
+对话闭环（启动/发送/流式/中止；本地与远程工作区） · 全部 RPC 事件有 UI · **扩展 UI 9 种方法全量**（内联卡/抽屉/面板三形态） · `@` `/` 选区 截图四类输入 · 写入审批与 git 撤销 · 会话/fork/历史 · 设置面板（L1/C/L2/L3） · 模型与 thinking 控制 · **可观测状态全量呈现**（`docs/status-surfaces.md`） · 图标与品牌资源。
 
 ### 3.2 非目标（不要顺手加）
 
-复刻 pi TUI 内置命令（`/login` `/mcp` `/share` `/settings` 等） · 浏览器自动化 · provider/API key 管理 UI · 快照式 checkpoint 回滚 · 远程开发与多根工作区 · 进程内 SDK 模式 · 复刻 pi 在 RPC 下已降级为 no-op 的 UI 能力。
+复刻 pi TUI 内置命令（`/login` `/mcp` `/share` `/settings` 等） · 浏览器自动化 · provider/API key 管理 UI · 快照式 checkpoint 回滚 · 多根工作区 · 进程内 SDK 模式 · 复刻 pi 在 RPC 下已降级为 no-op 的 UI 能力。
 
 > 完整的理由表与"为什么不做"见 `docs/roadmap.md § 明确不做`。删需求时不要只删条目，留下理由。
 
@@ -82,13 +82,13 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | --- | --- | --- | --- |
 | D1 | 每个会话一个 `pi` 子进程；切换会话必然换进程，fork/clone 由 pi 在进程内完成 | 崩溃隔离 + 不与 pi 的 session 持久化打架 | `docs/architecture.md §3` |
 | D2 | 侧边栏只有一条聊天流，工具调用内联成卡片，diff 在编辑器区 | 侧边栏 400px，多 tab 反而增加认知负担 | `docs/ui-and-state.md §1` |
-| D3 | 写盘默认"预览 + 批准"：guard 扩展在 `tool_call` 阻塞，用户点 Apply 才放行 | RPC 下唯一能做到先审后写的机制 | `docs/rpc-adapter.md §4` |
+| D3 | 写盘默认"预览 + 批准"：guard 在 `tool_call` 阻塞，用户点 Apply 才放行；**危险 shell 命令不再直接拒绝**——命中危险模式或写入受保护路径时弹审批卡，可「运行 / 编辑后运行 / 拒绝」，`rm -rf /` 类不可逆命令需二次确认（T25） | RPC 下唯一能做到先审后写的机制；直接拒绝会逼用户去终端绕过同一套规则 | `docs/rpc-adapter.md §4.4` |
 | D4 | 撤销只用 git，v1 不做文件快照 | 成本收益比最优；非 git 仓库显式告知 | `docs/architecture.md §5` |
 | D5 | `@` 引用原样交给 pi 展开 | 不复制 pi 的文件解析规则 | `docs/architecture.md §6` |
 | D6 | 斜杠命令只透传 `get_commands` | 内置命令不走 RPC，硬造会分叉 | `docs/rpc-adapter.md §3.5` |
 | D7 | 选区 → fenced code block；图片 → `prompt.images` | 模型看得到、用户可审计、无需新协议 | `docs/architecture.md §6` |
 | D8 | pi 设置分 L1/L2/L3 三层，扩展自身设置另记 C | RPC 不能推送任意配置，必须承认边界 | `docs/settings-mapping.md` |
-| D9 | 仅支持本地单根工作区 | 远程与多根会放大进程管理复杂度 | `docs/architecture.md §3` |
+| D9 | **单根工作区**；远程工作区（SSH / devcontainer / Codespaces）在 **workspace 侧**运行（`extensionKind: workspace`），`pi` 装在远端 | 多根会放大进程管理复杂度；远程只是“同一套逻辑换个 HOME 跑”，不需要第二套架构 | `docs/architecture.md §3.4` |
 | D10 | TS + React + Vite + esbuild + Zustand + Vitest | 流式列表与 diff 需要组件化 | `docs/engineering.md §5` |
 | D11 | 扩展 UI 协议全量实现，9 种方法一个不少 | 它是 pi 扩展在 RPC 下唯一的交互通道 | `docs/rpc-adapter.md §5` |
 | D12 | `assets/icon.svg` 是图标唯一真源，其余格式派生；产物必须满足 VS Code 平台规范（活动栏 mask、市场 PNG） | 多份图标必然漂移；不合规的图标在活动栏会变成一块黑或不可见 | `assets/README.md §3` |
@@ -115,7 +115,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | Extension Host | Node 20+ / VS Code API `^1.9x`，产物单文件 CommonJS |
 | UI | React 18 + Zustand（无 SSR、无路由、单一根组件） |
 | 样式 | CSS Modules + `--vscode-*` 变量（除 diff 语义色外禁止硬编码颜色） |
-| 测试 | Vitest + `npm run smoke:vscode`（真实 VS Code 激活路径，nightly 跑） |
+| 测试 | Vitest + `npm run smoke:vscode`（真实 VS Code 激活路径；**本地手动跑，不进 CI**） |
 | 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（带基线对比）+ `npm run bench:render`（长列表渲染） |
 | 启动诊断 | **仅调试时启用**（Development / `PI_BRIDGE_DIAGNOSTICS=1` / `--trace`），生产不写盘；见 `docs/engineering.md §7.2` |
 | i18n | `vscode.l10n` + `package.nls.*.json` + webview 侧资源文件 |
@@ -192,7 +192,8 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 
 **CI 触发范围**：GitHub Actions 只跑 `main` 与 `release/**`（push 与 PR 都限定在这两类分支）；
 `develop` / `feature/*` 靠本地四道门把关，不占额度（`.github/workflows/ci.yml`）。
-`nightly.yml` 只跑 `smoke:vscode`，`publish.yml` 手动触发。
+`publish.yml` 手动触发，**发布前自动跑一次 `smoke:vscode`**（真实 VS Code：视图容器 + 6 条命令 + activate；
+入参 `run_smoke=false` 可跳过）。平时开发用 `npm run smoke:vscode` 本地跑。
 
 ---
 

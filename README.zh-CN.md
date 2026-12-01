@@ -6,17 +6,10 @@
 
 **在 VS Code 侧边栏里使用 [`pi`](https://github.com/earendil-works/pi) coding agent，并且看得见它在做什么。**
 
+本地与远程工作区都支持（SSH、devcontainer、Codespaces）：扩展跑在 workspace 侧，`pi` 操作的就是代码真正所在的那台机器。
+
 每一次工具调用都变成可审计的卡片；每一次写文件，落盘之前先给你看真实基线的 diff。它跑得再快，你也能随时停、能插入引导、能排队下一条指令。
 
-![Pi Bridge 侧边栏：工具卡片、内联审批卡与输入区](./assets/screenshots/chat-main.png)
-
-编辑器区的 diff 审批——左边是真实基线，右边是 guard 计算的提案，行内评论会变成驳回原因：
-
-![并排 diff 审批与 Apply / Reject](./assets/screenshots/diff-review.png)
-
-扩展交互层（pi 扩展通过九种方法与用户对话），按信息量分成内联卡、抽屉与状态行：
-
-![扩展交互卡、抽屉与状态 chips](./assets/screenshots/extension-ui.png)
 
 English README → [README.md](./README.md).
 
@@ -50,7 +43,7 @@ Pi Bridge 想做三件事：
 - **默认先审后写**：`edit` / `write` 会被 pi 进程里的 guard 扩展拦住，你不点 **Apply** 就一个字节都不会落盘；diff 由磁盘基线计算，不是模型的自述
 - **并排 diff 面板**（编辑器区）：文件 rail、hunk 折叠、并排/统一视图切换、行内评论会作为驳回原因回给模型
 - **自动批复**（参考 Cline）：写入 / shell / 其它工具三个独立开关。guard 照常生成提案，扩展替你点 Apply——所以 diff、审计与 `git` 撤销全都保留
-- **点不掉的硬拦截**：路径越界、`.git/`、`.env*`、`**/*.pem`、`**/.ssh/**`、`rm -rf /`、`sudo`、`curl | sh` 等
+- **危险 shell 命令不再直接拒绝**：卡片显示命令与命中规则，给你三个选择——运行、编辑后运行、拒绝；不可逆命令要再确认一次。越界写入与 `.git/`、`.env*`、`*.pem`、`.ssh/` 仍然直接拦
 - **用 git 撤销**：已应用的文件用 `git restore`（新建文件用 `git clean`）；非 git 仓库会明确告诉你为什么不能撤销
 
 ### 中断、引导、排队
@@ -102,7 +95,7 @@ pi 扩展通过 `ctx.ui` 与用户交互。Pi Bridge 实现了**全部九种方�
 | --- | --- |
 | VS Code **1.95+** | 侧边栏 webview 与本扩展使用的 API |
 | 无需 Node.js | 扩展自带全部依赖 |
-| **`pi` CLI 1.7+** | 用 1.7.0 验证。**不打包** pi——Pi Bridge 通过 RPC 协议驱动**你自己的** `pi` |
+| **`pi` CLI 1.7+** | 用 1.7.0 验证。**不打包** pi——Pi Bridge 通过 RPC 协议驱动**你自己的** `pi`；它必须装在**代码所在的那台机器**（远程工作区时就是远端） |
 | 已配置的模型 | 终端里跑一次 `pi auth login` |
 
 找不到 `pi` 时面板会显示引导页（安装命令 + 重新检测），不会甩一段红色异常栈。
@@ -120,6 +113,16 @@ pi 扩展通过 `ctx.ui` 与用户交互。Pi Bridge 实现了**全部九种方�
 ```bash
 code --install-extension khChen.pi-bridge
 ```
+
+### 远程工作区（SSH · devcontainer · Codespaces）
+
+扩展声明了 `extensionKind: ["workspace"]`，所以在远程工作区里它**跑在远端主机**：
+
+1. 打开远程窗口，在扩展视图里选 **在 SSH: <host> 中安装**（devcontainer / Codespaces 同理）
+2. 在**那台主机**上安装 `pi` 并执行 `pi auth login`——扩展 spawn 的是远端 `pi`，读远端 `~/.pi`，git / 审批 / 撤销都在远端检出上生效
+3. 其余体验一致：diff、审批、会话、状态
+
+唯一有意的差异：导出物（如会话 HTML）落在远端文件系统上，扩展不会把它塞给本地浏览器，而是在资源管理器里定位并让你复制路径。状态抽屉有「环境」行（`本地` / `SSH: host`），一眼能确认 `pi` 跑在哪。
 
 ---
 
@@ -149,16 +152,17 @@ code --install-extension khChen.pi-bridge
 | `piBridge.executablePath` | 自动探测 | `pi` 可执行文件路径；留空时探测 `PI_BIN`、`PATH`、`~/.pi/agent/bin/pi` |
 | `piBridge.editApproval` | `preview` | `preview` 先看 diff 再写 · `perTool` 逐次确认不看 diff · `auto` 直接写（只读 diff + git 撤销） |
 | `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` 拦危险命令 · `confirm` 每条都问 · `auto` 全放行 |
-| `piBridge.autoApproveWrite` | `false` | 自动批复写入提案（guard 仍生成提案） |
+| `piBridge.autoApproveWrite` | `false` | 自动批复写入提案（guard 仍生成提案）；输入框上方的快捷开关可一键切换 |
 | `piBridge.autoApproveBash` | `false` | 自动批复 shell 提案 |
 | `piBridge.autoApproveOther` | `false` | 自动批复其它工具的提案 |
-| `piBridge.allowUnsafe` | `false` | 关闭全部硬拦截。危险；UI 会常驻告警 |
+| `piBridge.allowUnsafe` | `false` | 关闭全部拦截与审批。危险；UI 会常驻告警 |
 | `piBridge.protectedGlobs` | `.git`、`node_modules`、`.env*`、`*.pem`、`*.key`、`.ssh` | 写入时一律硬拦截的路径 |
 | `piBridge.bashDenyPatterns` | `rm -rf /`、`sudo`、`git reset --hard` 等 | shell 危险模式（正则片段） |
 | `piBridge.sessionDir` | pi 默认 | 会话读写目录 |
 | `piBridge.maxIdleProcesses` | `2` | 后台保留的会话进程数（LRU） |
 | `piBridge.language` | `auto` | `auto` 跟随 VS Code 显示语言 |
 | `piBridge.sendKey` | `enter` | `Enter` 或 `⌘/Ctrl+Enter` 发送 |
+| `piBridge.queueModifier` | `alt` | 运行中排队后续用 `⌥/Alt+Enter`（默认）或 `⌘/Ctrl+Enter`；发送键是 `⌘/Ctrl+Enter` 时自动退回 Alt |
 | `piBridge.notifyOnComplete` | `unfocused` | 完成通知：从不 / VS Code 失焦时 / 总是 |
 | `piBridge.autoOpenDiffPanel` | `true` | 首个提案到达时自动打开 diff 面板 |
 
@@ -200,7 +204,7 @@ code --install-extension khChen.pi-bridge
 | 限制 | 原因 |
 | --- | --- |
 | pi 的终端内置命令（`/login`、`/mcp`、`/share`、`/settings`）不可用 | 它们由 pi 的终端界面处理，不在 RPC 通道里 |
-| 仅支持本地单根工作区 | 远程/多根会让"pi 在哪跑、文件改在哪"变得含糊 |
+| 仅支持单个工作区根 | 多根工作区不支持；远程工作区（SSH / devcontainer / Codespaces）已支持——装在远端主机即可 |
 | 撤销需要 git 仓库 | 本版本没有影子副本快照 |
 | `autoApproveOther` 目前不起作用 | `pi` 不把 MCP/非文件工具送进 guard，没有可批复的提案 |
 | 输入历史只回填文本 | 选区与图片 pill 不会跟着回来，需要上下文时重新引用 |
@@ -226,6 +230,14 @@ guard 在等你的回答，看内联卡或 diff 面板。超过超时时间（�
 这是协议边界，不是漏做。见「已知限制」。
 
 ---
+
+## 反馈与提问
+
+- **Bug / 功能建议：** <https://github.com/wrtx-dev/pi-bridge-code/issues>
+- 请附上：扩展版本（扩展视图 → Pi Bridge）、`pi --version`、操作系统、是否远程工作区，以及期望行为与实际行为；
+  涉及运行时错误时，请贴 **Pi Bridge** 输出通道里的相关几行（`视图 → 输出 → Pi Bridge`），协议层问题看 `Pi Bridge (pi)`。
+- 请脱敏：不要贴 API Key、`.env` 内容或完整会话文件；路径与仓库名可以打码。
+- **安全问题**：请用私密的 [security advisory](https://github.com/wrtx-dev/pi-bridge-code/security/advisories/new)，不要开公开 issue。
 
 ## 开发
 

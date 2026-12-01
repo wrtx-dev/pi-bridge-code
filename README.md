@@ -6,17 +6,10 @@
 
 **Run the [`pi`](https://github.com/earendil-works/pi) coding agent in your VS Code sidebar — and watch what it does.**
 
+Works locally and in remote workspaces (SSH, devcontainer, Codespaces): the extension runs on the workspace side, so `pi` drives the code where it actually lives.
+
 Every tool call becomes an auditable card. Every file write is shown as a real diff before it lands. You can stop a run, steer it mid-flight, or queue the next instruction while it works.
 
-![Pi Bridge sidebar: tool cards, an inline approval card, and the composer](./assets/screenshots/chat-main.png)
-
-Diff review in the editor area — real baseline on the left, guard proposal on the right, inline comments become the rejection reason:
-
-![Side-by-side diff review with Apply / Reject](./assets/screenshots/diff-review.png)
-
-Extension UI (pi extensions talking to you through nine methods), rendered as an inline card, a drawer, and status widgets:
-
-![Extension UI cards, drawer and status chips](./assets/screenshots/extension-ui.png)
 
 中文说明见 [README.zh-CN.md](./README.zh-CN.md)。
 
@@ -50,7 +43,7 @@ This is not "yet another chat window". The value is turning an agent's execution
 - **Default is review-first:** `edit` / `write` are blocked by a guard extension inside the pi process until you click **Apply**. The diff is computed from the on-disk baseline, not from the model's claims
 - **Side-by-side diff panel** in the editor area: file rail, hunk folding, unified/split toggle, inline comments that get sent back to the model as the rejection reason
 - **Auto-approve** (Cline-style): separate toggles for writes, shell commands, and other tools. The guard still builds the proposal, the extension answers `Apply` for you — so the diff, the audit trail and `git` undo are all preserved
-- **Hard blocks that cannot be clicked away:** path escapes, `.git/`, `.env*`, `**/*.pem`, `**/.ssh/**`, `rm -rf /`, `sudo`, `curl | sh`, and friends
+- **Dangerous shell commands ask instead of refusing:** you get the command, the rule it matched, and three choices — run it, edit it and run the edited version, or reject. Irreversible commands need a second confirmation. Writes outside the workspace or into `.git/`, `.env*`, `*.pem`, `.ssh/` are still blocked outright
 - **Undo with git:** applied files are tracked and restored with `git restore` (created files with `git clean`); non-git workspaces are told why undo is unavailable
 
 ### Interrupt, steer, queue
@@ -102,7 +95,7 @@ Requests are serialized FIFO, never lost when the sidebar is hidden, and timeout
 | --- | --- |
 | VS Code **1.95+** | The sidebar webview and the APIs used here need it |
 | Node.js not required | The extension bundles everything it needs |
-| **`pi` CLI 1.7+** | Tested with 1.7.0. Not bundled — Pi Bridge drives **your** `pi` binary over its RPC protocol |
+| **`pi` CLI 1.7+** | Tested with 1.7.0. Not bundled — Pi Bridge drives **your** `pi` binary over its RPC protocol. Must be installed on the machine where the workspace lives (the remote host in a remote workspace) |
 | A configured model | Run `pi auth login` once in a terminal |
 
 If `pi` is missing, the panel shows a setup guide with the install command and a re-detect button. It never throws a red stack trace at you.
@@ -120,6 +113,16 @@ Or from a terminal:
 ```bash
 code --install-extension khChen.pi-bridge
 ```
+
+### Remote workspaces (SSH · devcontainer · Codespaces)
+
+The extension declares `extensionKind: ["workspace"]`, so in a remote workspace it runs **on the remote host**:
+
+1. Open the remote window, then in the Extensions view choose **Install in SSH: <host>** (or the devcontainer / Codespaces equivalent)
+2. Install `pi` **on that host** and run `pi auth login` there — the extension spawns the remote `pi`, reads the remote `~/.pi`, and runs git/approval/undo against the remote checkout
+3. Everything else is the same: diffs, approvals, sessions, status
+
+The only intentional difference: exported artifacts (e.g. session HTML) live on the remote filesystem, so instead of handing them to your local browser the extension reveals them in the Explorer and lets you copy the path. The status drawer shows an **Environment** row (`Local` / `SSH: host`) so you always know where `pi` is running.
 
 ---
 
@@ -149,16 +152,17 @@ All settings live under `piBridge.*` and are documented in the Settings UI. The 
 | `piBridge.executablePath` | auto-detect | Path to `pi`; when empty, probes `PI_BIN`, then `PATH`, then `~/.pi/agent/bin/pi` |
 | `piBridge.editApproval` | `preview` | `preview` = review the diff before writing · `perTool` = confirm each write without the diff · `auto` = write directly (read-only diff + git undo) |
 | `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` blocks risky commands · `confirm` asks for every command · `auto` allows everything |
-| `piBridge.autoApproveWrite` | `false` | Auto-approve write proposals (the guard still creates the proposal) |
+| `piBridge.autoApproveWrite` | `false` | Auto-approve write proposals (the guard still creates the proposal). Also toggled from the bar above the composer |
 | `piBridge.autoApproveBash` | `false` | Auto-approve shell proposals |
 | `piBridge.autoApproveOther` | `false` | Auto-approve proposals from other tools |
-| `piBridge.allowUnsafe` | `false` | Disables all hard blocks. Dangerous; shows a persistent warning |
+| `piBridge.allowUnsafe` | `false` | Disables every block and approval. Dangerous; shows a persistent warning |
 | `piBridge.protectedGlobs` | `.git`, `node_modules`, `.env*`, `*.pem`, `*.key`, `.ssh` | Paths that are always blocked on write |
 | `piBridge.bashDenyPatterns` | `rm -rf /`, `sudo`, `git reset --hard`, … | Regex fragments blocked for shell commands |
 | `piBridge.sessionDir` | pi default | Where sessions are read from / written to |
 | `piBridge.maxIdleProcesses` | `2` | Background session processes kept alive (LRU) |
 | `piBridge.language` | `auto` | `auto` follows the VS Code display language |
 | `piBridge.sendKey` | `enter` | Send with `Enter` or with `⌘/Ctrl+Enter` |
+| `piBridge.queueModifier` | `alt` | While running, `⌥/Alt+Enter` (default) or `⌘/Ctrl+Enter` queues a follow-up; falls back to Alt when the send key is `⌘/Ctrl+Enter` |
 | `piBridge.notifyOnComplete` | `unfocused` | Notify when a run finishes: never / when VS Code is unfocused / always |
 | `piBridge.autoOpenDiffPanel` | `true` | Open the diff panel when the first proposal arrives |
 
@@ -200,7 +204,7 @@ Keybindings apply while the Pi Bridge view is focused; every command is also ava
 | Limitation | Why |
 | --- | --- |
 | pi's TUI-only commands (`/login`, `/mcp`, `/share`, `/settings`) are unavailable | They are handled inside pi's terminal UI and are not part of the RPC channel |
-| Single local workspace root only | Remote/multi-root would make "where does pi run, where do files change" ambiguous |
+| Single workspace root | Multi-root workspaces are not supported. Remote workspaces (SSH / devcontainer / Codespaces) are supported — install on the remote host |
 | Undo requires a git repository | No shadow-copy snapshots in this version |
 | `autoApproveOther` has no effect yet | `pi` does not route MCP/non-file tools through the guard, so there is no proposal to auto-approve |
 | Input history recalls text only | Selection/image pills are not replayed; re-reference them if you need the context |
@@ -226,6 +230,13 @@ The guard is waiting for your answer — check the inline card or the diff panel
 That is the protocol boundary, not a missing feature. See *Known limitations*.
 
 ---
+
+## Feedback and issues
+
+- **Bug reports / feature requests:** <https://github.com/wrtx-dev/pi-bridge-code/issues>
+- Please include: extension version (Extensions view → Pi Bridge), `pi --version`, your OS, whether the workspace is remote, what you expected, what happened, and the relevant lines from the **Pi Bridge** output channel (`View → Output → Pi Bridge`). For protocol-level problems, `Pi Bridge (pi)` has pi's stderr.
+- Redact secrets: no API keys, no `.env` contents, no full session files. Paths and repository names are fine to anonymise.
+- **Security issues:** please use a private [security advisory](https://github.com/wrtx-dev/pi-bridge-code/security/advisories/new) instead of a public issue.
 
 ## Development
 

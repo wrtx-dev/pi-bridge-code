@@ -198,16 +198,37 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 | 关闭/超时 | `{ cancelled: true }` | `{ block: true, reason: "用户取消了写入" }` | 同上 |
 | guard 内部异常 | — | `{ block: true, reason: "pi-bridge-guard: <err>" }` | fail-safe，绝不静默放行 |
 
-### 4.4 硬拦截（不询问直接拒绝）
+### 4.4 拦截分级：写入硬拦，危险命令改为审批（T25）
 
-guard 在询问前先做静态检查，命中即 `block` 并把原因作为 tool result 返回：
+**写入（`edit` / `write`）仍硬拦**——这类没有“命令”可改，越界就是越界：
 
 - 写入 `cwd` 之外的路径（`..` 逃逸、绝对路径越界）
 - `.git/`、`node_modules/`、`.env*`、`**/*.pem`、`**/*.key`、`**/.ssh/**`
-- `bash` 中的破坏性模式（`rm -rf /`、`sudo`、`git reset --hard`、`git clean -fdx`、`curl|sh`、`chmod -R 777`、写 `~/.ssh`、`>` 重定向到保护路径）
-- 注意：RPC 的 `bash` 命令**不触发** `tool_call`，所以输入框 `!` 直通由宿主在发送前调用同一套 `decideShellCommand` 策略；
-  `bashApproval=confirm` 时用宿主侧的 modal 确认，而不是 guard 的审批卡
-- 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**（关闭需显式设置 `piBridge.allowUnsafe = true`，UI 红色告警）
+
+**危险 shell 命令不再直接拒绝**：命中后生成提案（带命中规则）并弹审批卡，由用户决定。
+
+| 命中 | 级别 | 选项 | 说明 |
+| --- | --- | --- | --- |
+| `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS`） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block |
+| `bashDenyPatterns`（`sudo`、`git reset --hard`、`git clean -fdx`、`chmod -R 777`、`curl piped into sh` 等） | `pattern` | 运行 / 编辑后运行 / 拒绝 | 一次确认即可 |
+| shell 写入受保护路径（`>` / `>>` / `tee` 命中 `protectedGlobs`） | `protected` | 运行 / 编辑后运行 / 拒绝 | 读（`cat .env`）不拦 |
+
+- **编辑后运行**：guard 立即 `block` 原调用（模型收到的理由是「用户选择改写命令，原命令未执行」），
+  宿主拿修改后的命令**先按同一套策略复检**（仍然危险就再问一次，最多回环 3 次），通过后走 `bash` RPC
+  执行——输出进入上下文，并插一张 bash 卡片。没有复检的话，"改一版再跑"就成了绕过策略的后门。
+  这样“改一版再跑”不会多一轮模型往返，也不会让修改版悄悄绕过审批。
+- 审批卡显示**命中规则**（提案里的 `reason`），用户能看到“为什么被拦”而不是一句“危险”。
+- 选项值是稳定的线上字符串（`Run` / `Run anyway` / `Edit & run` / `Reject`），界面负责本地化。
+
+边界：
+
+- `bashApproval=auto` 仍然放行普通命令，但**不可逆命令照样要审批**（`always` 级别不受档位影响）。
+- `allowUnsafe=true` 是唯一跳过所有拦截的开关；UI 必须常驻红色告警。
+- 相对路径删除（`rm -rf ./dist`）不误伤。
+- RPC 的 `bash` 命令**不触发** `tool_call`，所以输入框 `!` 直通由宿主调用同一套 `decideShellCommand`，
+  用宿主侧 modal 走同样三选项（仍然运行 / 编辑后运行 / 取消），不可逆命令同样二次确认。
+- 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**
+  （关闭需显式设置 `piBridge.allowUnsafe = true`）。
 
 ### 4.5 自动批复（D23）
 
@@ -221,7 +242,7 @@ guard 在询问前先做静态检查，命中即 `block` 并把原因作为 tool
 | 配置 | `piBridge.autoApprove.write/bash/other`，默认全 `false`；改完立即生效（每次提案到达重读） |
 | 次数上限 | **不设**（用户决策）。要加需先改本节与 `settings-mapping.md §3` |
 | 与 `auto` 档的关系 | `editApproval=auto` / `bashApproval=auto` 是"不生成提案、直接放行"的快路径；自动批复只接管"会弹确认"的档位。两者不叠加、不互相降级 |
-| 优先级 | `allowUnsafe` 与硬拦截（§4.4）在 guard 里先执行，自动批复拿不到被拦的调用 |
+| 优先级 | `allowUnsafe` 在 guard 里最先执行；**带命中规则的危险命令提案不进自动批复**（它的选项是「运行 / 编辑后运行 / 拒绝」，没有 Apply），必须由真人按下 |
 | 审计 | 自动批复的 toolCall 在账本里标记 `auto`，工具卡片显示「自动应用」；状态抽屉显示当前策略 |
 
 **永不做的事**：自动回 `Reject`、自动回复扩展自定义询问、自动批复 `!` 直通（那条由宿主自己按

@@ -24,6 +24,10 @@ function optionLabel(option: string, t: TFn): string {
   if (option === "Apply") return t("approval.apply");
   if (option === "Reject") return t("approval.reject");
   if (option === "Apply all") return t("approval.applyAll");
+  // 危险命令（T25）：运行 / 仍然运行 / 编辑后运行。
+  if (option === "Run") return t("approval.run");
+  if (option === "Run anyway") return t("approval.runAnyway");
+  if (option === "Edit & run") return t("approval.editRun");
   return option;
 }
 
@@ -138,6 +142,11 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
             <pre className={styles.toolRaw}>
               {t("approval.command")}: {request.proposal.command}
             </pre>
+          ) : null}
+          {request.proposal.reason ? (
+            <div className={styles.statusWarn}>
+              {t("approval.reason")}: {request.proposal.reason}
+            </div>
           ) : null}
           <button
             type="button"

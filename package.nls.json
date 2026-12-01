@@ -69,5 +69,8 @@
   "config.drawerHeight.description": "Default drawer height in percent; dragging overrides it.",
   "config.autoApproveWrite.description": "Auto-approve `edit`/`write` proposals: the host replies Apply without asking (the proposal, diff and git revert are kept). Default off.",
   "config.autoApproveBash.description": "Auto-approve shell proposals: the host replies Apply without asking. Dangerous commands are still hard-blocked by guard. Default off.",
-  "config.autoApproveOther.description": "Auto-approve proposals from other tools. The guard only intercepts edit/write/bash today, so this takes effect once other tools enter the approval chain. Default off."
+  "config.autoApproveOther.description": "Auto-approve proposals from other tools. The guard only intercepts edit/write/bash today, so this takes effect once other tools enter the approval chain. Default off.",
+  "config.queueModifier.description": "Modifier used with Enter to queue a follow-up while a run is in progress. Falls back to Alt when the send key is already Cmd/Ctrl+Enter.",
+  "config.queueModifier.alt": "Alt+Enter (recommended when Enter sends)",
+  "config.queueModifier.mod": "Cmd/Ctrl+Enter"
 }

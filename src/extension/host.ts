@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
@@ -34,6 +34,8 @@ import { buildPiArgs } from "./core/launch-args";
 import { buildPrompt } from "./core/prompt-builder";
 import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
 import { planAutoApproval } from "./core/auto-approve";
+import { loadThumbnail } from "./core/thumbnails";
+import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
@@ -88,6 +90,7 @@ export class PiBridgeHost implements vscode.Disposable {
   ) {
     this.diagnostics = options.diagnostics ?? noopDiagnosticLogger;
     this.fallbackVm = new SessionViewModel(this.currentLocale());
+    this.fallbackVm.setRemoteName(remoteLabel(vscode.env.remoteName));
     this.outputs = createOutputs();
     this.statusBar = new StatusBar();
     this.editorPanel = new EditorDialogPanel({
@@ -269,6 +272,12 @@ export class PiBridgeHost implements vscode.Disposable {
       case "set-thinking":
         void this.session?.setThinking(message.level);
         return;
+      case "tool/thumbnail/request":
+        void this.sendThumbnail(message.requestId, message.path);
+        return;
+      case "auto-approve/set":
+        void this.setAutoApprove(message);
+        return;
       case "queue/clear":
         void this.session?.clearQueueToComposer();
         return;
@@ -357,13 +366,28 @@ export class PiBridgeHost implements vscode.Disposable {
         this.vm.flash("warn", t(locale, "composer.bashPillsIgnored"));
       }
 
-      const decision = decideShellCommand(command, this.readGuardConfig());
-      if (decision.kind === "block") {
-        this.vm.addNotice("error", t(locale, "notice.shellBlocked", { reason: decision.reason }));
-        this.restoreComposer(text);
-        return;
-      }
-      if (decision.kind === "confirm") {
+      const decision = decideShellCommand(command, {
+        ...this.readGuardConfig(),
+        cwd: this.workspaceCwd ?? undefined,
+      });
+
+      // 危险命令：交给用户决定，且允许改一版再跑（T25）。
+      if (decision.kind === "dangerous") {
+        const choice = await this.confirmDangerousShell(command, decision, locale);
+        if (choice === "cancel") {
+          this.vm.flash("info", t(locale, "shell.cancelled"));
+          this.restoreComposer(text);
+          return;
+        }
+        if (choice === "edit") {
+          const edited = await this.editShellCommand(command, locale);
+          if (!edited || !(await this.runCheckedShell(edited, locale))) {
+            this.vm.flash("info", t(locale, "shell.cancelled"));
+            this.restoreComposer(text);
+          }
+          return;
+        }
+      } else if (decision.kind === "confirm") {
         const run = t(locale, "shell.run");
         const choice = await vscode.window.showWarningMessage(
           t(locale, "shell.confirmTitle"),
@@ -687,8 +711,14 @@ export class PiBridgeHost implements vscode.Disposable {
       case "export": {
         const path = await session.exportSession();
         if (path) {
-          this.vm.addNotice("info", t(locale, "history.exported", { path }));
-          void vscode.env.openExternal(vscode.Uri.file(path));
+          // 远端工作区里文件在服务器上，客户端应用打不开：定位 + 提示路径可复制。
+          if (exportOpenBehavior(vscode.env.remoteName) === "open") {
+            this.vm.addNotice("info", t(locale, "history.exported", { path }));
+            void vscode.env.openExternal(vscode.Uri.file(path));
+          } else {
+            this.vm.addNotice("info", t(locale, "history.exportedRemote", { path }));
+            void vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(path));
+          }
         } else {
           this.vm.addNotice("info", t(locale, "history.exported", { path: "—" }));
         }
@@ -706,6 +736,15 @@ export class PiBridgeHost implements vscode.Disposable {
   /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
   private respondDialog(id: string, response: DialogResponse): void {
     const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
+
+    // 危险命令里选「编辑后运行」：先把选择的语义回给 guard（原调用按 block 结算），
+    // 再拿修改后的命令走 `bash` RPC 执行（T25）。
+    const shellProposal = dialog?.method === "select" ? dialog.proposal : undefined;
+    if (shellProposal && "value" in response && response.value === "Edit & run") {
+      this.session?.respondDialog(id, response);
+      void this.editAndRunShell(shellProposal.command, this.vm.getState().locale);
+      return;
+    }
     const applied =
       dialog?.method === "select" &&
       dialog.proposal !== undefined &&
@@ -723,6 +762,149 @@ export class PiBridgeHost implements vscode.Disposable {
       if (toolCallId) void this.ledger.rememberProposal(toolCallId);
     }
     this.session?.respondDialog(id, response);
+  }
+
+    /**
+   * 工具卡片的图片缩略图（T28）：按需读盘，失败静默回 null。
+   *
+   * 只读工作区内、≤ 400KB 的图片；边界与错误处理都在 `core/thumbnails.ts`。
+   */
+  private async sendThumbnail(requestId: string, path: string): Promise<void> {
+    const cwd = this.workspaceCwd;
+    if (!cwd) {
+      this.provider.post({ kind: "tool/thumbnail", requestId, dataUrl: null });
+      return;
+    }
+    const loaded = await loadThumbnail(path, {
+      cwd,
+      readFile,
+      stat: async (target) => {
+        const info = await stat(target);
+        return { size: info.size };
+      },
+    });
+    this.provider.post({ kind: "tool/thumbnail", requestId, dataUrl: loaded?.dataUrl ?? null });
+  }
+
+  /**
+   * 输入区快捷开关写自动批复三连（T26）。
+   *
+   * 走 `workspace.getConfiguration().update`，与设置面板同一条路径；
+   * 写完立刻刷新 VM，界面上的开关与状态抽屉读的是同一份状态（D16）。
+   */
+  private async setAutoApprove(policy: { write: boolean; bash: boolean; other: boolean }): Promise<void> {
+    const config = vscode.workspace.getConfiguration("piBridge");
+    try {
+      await Promise.all([
+        config.update("autoApproveWrite", policy.write === true, vscode.ConfigurationTarget.Global),
+        config.update("autoApproveBash", policy.bash === true, vscode.ConfigurationTarget.Global),
+        config.update("autoApproveOther", policy.other === true, vscode.ConfigurationTarget.Global),
+      ]);
+      this.vm.setSettings(this.readClientSettings());
+      const locale = this.vm.getState().locale;
+      this.vm.flash(
+        "info",
+        t(locale, policy.write || policy.bash || policy.other ? "autoApprove.on" : "autoApprove.off"),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.vm.addNotice("error", message);
+    }
+  }
+
+/**
+   * 危险 shell 的模态确认（T25）：返回用户的选择。
+   *
+   * `always`（不可逆）要多问一次；`Edit & run` 交给调用方去拿修改后的命令。
+   */
+  private async confirmDangerousShell(
+    command: string,
+    decision: Extract<ReturnType<typeof decideShellCommand>, { kind: "dangerous" }>,
+    locale: Locale,
+  ): Promise<"run" | "edit" | "cancel"> {
+    const runLabel = decision.level === "always" ? t(locale, "approval.runAnyway") : t(locale, "approval.run");
+    const editLabel = t(locale, "approval.editRun");
+    const cancelLabel = t(locale, "dialog.select.cancel");
+    const [primary, secondary, cancel] = [runLabel, editLabel, cancelLabel];
+
+    const detail = `${command}\n\n${t(locale, "guard.dangerous.reason", { rule: decision.rule })}`;
+    const choice = await vscode.window.showWarningMessage(
+      t(locale, "approval.dangerTitle"),
+      { modal: true, detail },
+      primary,
+      secondary,
+      cancel,
+    );
+    if (choice === cancel || choice === undefined) return "cancel";
+    if (choice === secondary) return "edit";
+
+    if (decision.level === "always") {
+      const confirm = await vscode.window.showWarningMessage(
+        t(locale, "approval.irreversibleTitle"),
+        { modal: true, detail: command },
+        t(locale, "guard.dangerous.confirmRun"),
+      );
+      if (confirm !== t(locale, "guard.dangerous.confirmRun")) return "cancel";
+    }
+    return "run";
+  }
+
+  /**
+   * 执行前复检并运行：编辑后的命令同样要过 `decideShellCommand`。
+   *
+   * 没有这一步，"把危险命令改一版再跑"就成了绕过策略的后门（T25 的安全边界）。
+   * 改出来的命令若仍然危险，就再问一次；最多回环 3 次，之后按取消处理。
+   */
+  private async runCheckedShell(command: string, locale: Locale, depth = 0): Promise<boolean> {
+    const session = this.session;
+    if (!session) return false;
+
+    const decision = decideShellCommand(command, {
+      ...this.readGuardConfig(),
+      cwd: this.workspaceCwd ?? undefined,
+    });
+
+    if (decision.kind === "dangerous") {
+      if (depth >= 3) return false;
+      const choice = await this.confirmDangerousShell(command, decision, locale);
+      if (choice === "edit") {
+        const edited = await this.editShellCommand(command, locale);
+        return edited ? this.runCheckedShell(edited, locale, depth + 1) : false;
+      }
+      if (choice !== "run") return false;
+    } else if (decision.kind === "confirm") {
+      const run = await vscode.window.showWarningMessage(
+        t(locale, "shell.confirmTitle"),
+        { modal: true, detail: command },
+        t(locale, "shell.run"),
+      );
+      if (run !== t(locale, "shell.run")) return false;
+    }
+
+    await session.runBash(command);
+    return true;
+  }
+
+  /** 让用户改一版命令；取消返回 null。 */
+  private async editShellCommand(command: string, locale: Locale): Promise<string | null> {
+    const edited = await vscode.window.showInputBox({
+      title: t(locale, "approval.editTitle"),
+      prompt: t(locale, "approval.editPrompt"),
+      value: command,
+      ignoreFocusOut: true,
+    });
+    const trimmed = edited?.trim();
+    return trimmed && trimmed.length > 0 ? trimmed : null;
+  }
+
+  /** 审批卡里选「编辑后运行」：编辑 → 复检 → 执行修改版。 */
+  private async editAndRunShell(command: string | null, locale: Locale): Promise<void> {
+    if (!command) return;
+    const edited = await this.editShellCommand(command, locale);
+    if (!edited) return;
+    if (!(await this.runCheckedShell(edited, locale))) {
+      this.vm.flash("info", t(locale, "shell.cancelled"));
+    }
   }
 
   /**
@@ -943,6 +1125,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const vm = new SessionViewModel(this.currentLocale());
     vm.setSettings(this.readClientSettings());
     vm.setTrusted(vscode.workspace.isTrusted);
+    vm.setRemoteName(remoteLabel(vscode.env.remoteName));
 
     const session: PiSession = new PiSession({
       vm,
