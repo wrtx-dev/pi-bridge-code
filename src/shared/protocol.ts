@@ -200,6 +200,8 @@ export interface ProcessInfo {
   pid: number | null;
   restarts: number;
   executable: string | null;
+  /** pi 子进程 RSS（字节）；采样失败/平台不支持时为 null。 */
+  rssBytes?: number | null;
 }
 
 /** pi 未安装 / 握手失败时的引导页数据。 */
@@ -339,7 +341,7 @@ export function createInitialChatState(locale: Locale): ChatState {
     widgets: [],
     notices: [],
     capabilities: { models: false, thinking: false, commands: 0 },
-    process: { pid: null, restarts: 0, executable: null },
+    process: { pid: null, restarts: 0, executable: null, rssBytes: null },
     settings: {
       showThinking: true,
       maxToolOutputLines: 8,

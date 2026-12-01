@@ -247,7 +247,7 @@ describe("webview App", () => {
   it("状态抽屉按需展开，显示 pid 与能力", async () => {
     await mountWith(
       readyState({
-        process: { pid: 4321, restarts: 2, executable: "/bin/pi" },
+        process: { pid: 4321, restarts: 2, executable: "/bin/pi", rssBytes: 200 * 1024 * 1024 },
         capabilities: { models: true, thinking: false, commands: 3 },
       }),
     );
@@ -255,6 +255,7 @@ describe("webview App", () => {
     fireEvent.click(screen.getByRole("button", { name: "详情" }));
     expect(await screen.findByText("4321")).toBeTruthy();
     expect(screen.getByText("2")).toBeTruthy();
+    expect(screen.getByText("200MB")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "收起" }));
     expect(screen.queryByText("4321")).toBeNull();

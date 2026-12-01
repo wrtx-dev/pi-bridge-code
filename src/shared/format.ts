@@ -40,6 +40,14 @@ export function formatPercent(value: number | null | undefined): string {
   return `${Math.round(value)}%`;
 }
 
+/** 字节：<1MB 用 KB，其余用 MB/GB，保留一位小数。 */
+export function formatBytes(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value) || value < 0) return "—";
+  if (value >= 1024 ** 3) return `${trimZero(value / 1024 ** 3)}GB`;
+  if (value >= 1024 ** 2) return `${trimZero(value / 1024 ** 2)}MB`;
+  return `${Math.round(value / 1024)}KB`;
+}
+
 /** 耗时：<1s 显示毫秒，否则一位小数秒。 */
 export function formatDuration(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) return "—";

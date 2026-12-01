@@ -4,7 +4,8 @@
  * 只读取 `ChatState`，不发起任何 RPC；数字格式化统一走 shared/format。
  */
 import type { ReactNode } from "react";
-import { formatCost, formatPercent, formatTokens } from "../../shared/format";
+import { formatBytes, formatCost, formatPercent, formatTokens } from "../../shared/format";
+import { RSS_WARN_BYTES } from "../../shared/constants";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import styles from "../styles/app.module.css";
@@ -69,6 +70,12 @@ export function StatusDrawer(): ReactNode {
       <div className={styles.statusSection}>
         <Row label={t("drawer.pid")} value={process.pid === null ? "—" : String(process.pid)} />
         <Row label={t("drawer.restarts")} value={String(process.restarts)} />
+        <Row
+          label={t("drawer.rss")}
+          value={`${formatBytes(process.rssBytes)}${
+            (process.rssBytes ?? 0) >= RSS_WARN_BYTES ? ` ⚠ ${t("drawer.rssHigh")}` : ""
+          }`}
+        />
         <Row label={t("drawer.binary")} value={process.executable ?? "—"} />
         <Row
           label={t("drawer.capabilities")}

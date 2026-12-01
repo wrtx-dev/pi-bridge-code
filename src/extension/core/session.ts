@@ -5,6 +5,7 @@
  * 这里只依赖 VM 与端口回调，不 import vscode，便于用内存通道做集成测试。
  */
 import { t } from "../../shared/i18n";
+import { readProcessRss } from "./resources";
 import { formatTokens } from "../../shared/format";
 import { flattenForkTree } from "./session-tree";
 import type {
@@ -140,6 +141,7 @@ export class PiSession {
       pid: this.supervisor.pid,
       restarts: this.crashCount,
       executable: this.deps.executable,
+      rssBytes: null,
     });
 
     const client = new RpcClient(channel, {
@@ -158,6 +160,7 @@ export class PiSession {
         // 不强制：运行中最多 2s 一次，强制会突破 0.5 次/秒的预算（performance.md §1.6）。
         void this.refreshStats();
         void this.refreshState();
+        void this.refreshRss();
       }
       if (event.type === "compaction_end") {
         // 压缩会改变 contextUsage；此时强制刷新一次，否则头部百分比要等下一轮才更新。
@@ -634,6 +637,23 @@ export class PiSession {
     }
   }
 
+  /** 采样 pi 子进程 RSS（握手后 + 每轮 settle），失败静默；性能预算见 performance.md §1.3。 */
+  private async refreshRss(): Promise<void> {
+    const supervisor = this.supervisor;
+    if (!supervisor) return;
+    const pid = supervisor.pid;
+    if (pid === null) return;
+    const rssBytes = await readProcessRss(pid);
+    // 采样期间进程可能已经退出/重启，迟到的结果不能覆盖新进程。
+    if (supervisor.pid !== pid) return;
+    this.deps.vm.setProcess({
+      pid,
+      restarts: this.crashCount,
+      executable: this.deps.executable,
+      rssBytes,
+    });
+  }
+
   /** 切换到后台时取消所有挂起的阻塞交互（回包给 pi，避免挂死）。 */
   cancelDialogs(): void {
     this.dialogs?.cancelAll(false);
@@ -683,6 +703,7 @@ export class PiSession {
   private async handshake(client: RpcClient): Promise<void> {
     const state = await client.getState();
     this.applyState(state);
+    void this.refreshRss();
   }
 
   /** 应用 `get_state`：身份 / 模型 / thinking / 运行态。 */
@@ -768,7 +789,7 @@ export class PiSession {
     this.client = null;
     this.deps.vm.setConnection("crashed");
     this.crashCount += 1;
-    this.deps.vm.setProcess({ pid: null, restarts: this.crashCount, executable: null });
+    this.deps.vm.setProcess({ pid: null, restarts: this.crashCount, executable: null, rssBytes: null });
     this.scheduleRestart(reason);
   }
 

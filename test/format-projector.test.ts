@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatContextUsage,
   formatCost,
+  formatBytes,
   formatDuration,
   formatPercent,
   formatRelativeTime,
@@ -21,6 +22,14 @@ describe("format（status-surfaces.md §4）", () => {
     expect(formatTokens(1_250_000)).toBe("1.3M");
     expect(formatTokens(null)).toBe("—");
     expect(formatTokens(Number.NaN)).toBe("—");
+  });
+
+  it("字节：KB / MB / GB，保留一位小数", () => {
+    expect(formatBytes(0)).toBe("0KB");
+    expect(formatBytes(1536)).toBe("2KB");
+    expect(formatBytes(200 * 1024 * 1024)).toBe("200MB");
+    expect(formatBytes(1.5 * 1024 ** 3)).toBe("1.5GB");
+    expect(formatBytes(null)).toBe("—");
   });
 
   it("费用：两位小数，极小值显示 <$0.01，缺失显示 —", () => {

@@ -272,6 +272,11 @@ export const MESSAGES = {
   "drawer.toolCalls": { en: "tool calls", "zh-CN": "工具调用" },
   "drawer.pid": { en: "pi pid", "zh-CN": "pi 进程" },
   "drawer.restarts": { en: "restarts", "zh-CN": "重启次数" },
+  "drawer.rss": { en: "memory (RSS)", "zh-CN": "内存 (RSS)" },
+  "drawer.rssHigh": {
+    en: "over 1.5GB, restating the session is recommended",
+    "zh-CN": "超过 1.5GB，建议重启会话",
+  },
   "drawer.binary": { en: "binary", "zh-CN": "可执行文件" },
   "drawer.capabilities": { en: "capabilities", "zh-CN": "能力" },
   "drawer.commands": { en: "commands", "zh-CN": "命令" },

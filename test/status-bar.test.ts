@@ -45,7 +45,7 @@ describe("StatusBar", () => {
         reasoning: false,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       },
-      process: { pid: 123, restarts: 0, executable: "/bin/pi" },
+      process: { pid: 123, restarts: 0, executable: "/bin/pi", rssBytes: null },
     });
     bar.update(value);
     const item = __stub.statusBarItems.at(-1);
