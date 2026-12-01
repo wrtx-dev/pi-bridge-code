@@ -223,40 +223,43 @@ export class PiSession {
    * @param text 已组装好的 prompt 文本（含选区代码块）
    * @param options `mode` 决定走 `prompt` / `steer` / `follow_up`；images 单独传
    */
+  /** 发送 prompt；返回是否成功交给 pi（失败时由宿主把文本还给输入框）。 */
   async prompt(
     text: string,
     options: { images?: readonly ImagePayload[]; mode?: PromptMode } = {},
-  ): Promise<void> {
+  ): Promise<boolean> {
     const message = text.trim();
-    if (!message) return;
+    if (!message) return false;
     const client = this.client;
     if (!client) {
       this.deps.vm.addNotice("error", t(this.deps.getLocale(), "composer.disabled.crashed"));
-      return;
+      return false;
     }
     const images = options.images ?? [];
     try {
       if (options.mode === "steer") await client.steer(message, images);
       else if (options.mode === "followUp") await client.followUp(message, images);
       else await client.prompt(message, images);
+      return true;
     } catch (error) {
       this.deps.vm.addNotice("error", errorText(error));
+      return false;
     }
   }
 
-  /** 执行本地斜杠命令（不发给 pi）；返回是否已被本地处理。 */
-  async runLocalCommand(text: string): Promise<boolean> {
+  /** 执行本地斜杠命令（不发给 pi）；failed 表示宿主应把文本还给输入框。 */
+  async runLocalCommand(text: string): Promise<"not-handled" | "handled" | "failed"> {
     const intent = parseSlashIntent(text);
-    if (intent.kind === "passthrough") return false;
+    if (intent.kind === "passthrough") return "not-handled";
 
     if (intent.kind === "local") {
       if (intent.action === "stop") await this.abort();
       else this.deps.onLocalNewSession();
-      return true;
+      return "handled";
     }
 
     const client = this.client;
-    if (!client) return true;
+    if (!client) return "failed";
     try {
       const result = await client.compact(intent.instructions);
       const before = typeof result.tokensBefore === "number" ? result.tokensBefore : null;
@@ -271,8 +274,9 @@ export class PiSession {
       await this.refreshStats(true);
     } catch (error) {
       this.deps.vm.addNotice("error", errorText(error));
+      return "failed";
     }
-    return true;
+    return "handled";
   }
 
   /** 切换模型（L1，立即生效）；成功后同步头部状态。 */

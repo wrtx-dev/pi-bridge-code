@@ -312,6 +312,7 @@ export class PiBridgeHost implements vscode.Disposable {
       const locale = this.vm.getState().locale;
       if (!command) {
         this.vm.addNotice("warn", t(locale, "composer.bashEmpty"));
+        this.restoreComposer(text);
         return;
       }
       if (pills.length > 0) {
@@ -321,6 +322,7 @@ export class PiBridgeHost implements vscode.Disposable {
       const decision = decideShellCommand(command, this.readGuardConfig());
       if (decision.kind === "block") {
         this.vm.addNotice("error", t(locale, "notice.shellBlocked", { reason: decision.reason }));
+        this.restoreComposer(text);
         return;
       }
       if (decision.kind === "confirm") {
@@ -332,6 +334,7 @@ export class PiBridgeHost implements vscode.Disposable {
         );
         if (choice !== run) {
           this.vm.addNotice("info", t(locale, "shell.cancelled"));
+          this.restoreComposer(text);
           return;
         }
       }
@@ -341,7 +344,11 @@ export class PiBridgeHost implements vscode.Disposable {
 
     // 本地命令只在普通发送时生效，避免运行中被 `/stop` 之类钻空子。
     if (mode === "send" && trimmed.startsWith("/")) {
-      if (await session.runLocalCommand(text)) return;
+      const result = await session.runLocalCommand(text);
+      if (result !== "not-handled") {
+        if (result === "failed") this.restoreComposer(text);
+        return;
+      }
     }
 
     const built = buildPrompt(text, pills, this.promptLimits());
@@ -358,9 +365,18 @@ export class PiBridgeHost implements vscode.Disposable {
         this.vm.addNotice("warn", t(locale, "notice.imageTooLarge", { name: warning.detail, mb: warning.limit }));
       }
     }
-    if (!built.message) return;
+    if (!built.message) {
+      this.restoreComposer(text);
+      return;
+    }
 
-    await session.prompt(built.message, { images: built.images, mode });
+    const accepted = await session.prompt(built.message, { images: built.images, mode });
+    if (!accepted) this.restoreComposer(text);
+  }
+
+  /** 发送失败（被拦截/被 pi 拒绝）时把原文还给输入框，最多丢失 pills 与图片。 */
+  private restoreComposer(text: string): void {
+    this.provider.post({ kind: "composer/text", text });
   }
 
   /** `/` 与 `@` 的补全：命令走缓存，文件走工作区索引。 */
