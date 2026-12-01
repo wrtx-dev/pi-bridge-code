@@ -6,6 +6,7 @@
 import type { ReactNode } from "react";
 import { formatBytes, formatCost, formatPercent, formatTokens } from "../../shared/format";
 import { RSS_WARN_BYTES } from "../../shared/constants";
+import { postToHost } from "../bridge";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import styles from "../styles/app.module.css";
@@ -70,12 +71,27 @@ export function StatusDrawer(): ReactNode {
       <div className={styles.statusSection}>
         <Row label={t("drawer.pid")} value={process.pid === null ? "—" : String(process.pid)} />
         <Row label={t("drawer.restarts")} value={String(process.restarts)} />
-        <Row
-          label={t("drawer.rss")}
-          value={`${formatBytes(process.rssBytes)}${
-            (process.rssBytes ?? 0) >= RSS_WARN_BYTES ? ` ⚠ ${t("drawer.rssHigh")}` : ""
-          }`}
-        />
+        {process.rssBytes === null || process.rssBytes === undefined ? null : (
+          <div className={styles.statusRow}>
+            <span className={styles.statusLabel}>{t("drawer.rss")}</span>
+            <span className={styles.statusValue}>
+              {formatBytes(process.rssBytes)}
+              {process.rssBytes >= RSS_WARN_BYTES ? (
+                <>
+                  {" ⚠ "}
+                  <button
+                    type="button"
+                    className={styles.bannerLink}
+                    title={t("drawer.rssHigh")}
+                    onClick={() => postToHost({ kind: "action", action: "restart" })}
+                  >
+                    {t("drawer.restart")}
+                  </button>
+                </>
+              ) : null}
+            </span>
+          </div>
+        )}
         <Row label={t("drawer.binary")} value={process.executable ?? "—"} />
         <Row
           label={t("drawer.capabilities")}

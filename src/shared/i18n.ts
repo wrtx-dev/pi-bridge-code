@@ -290,6 +290,7 @@ export const MESSAGES = {
   "drawer.pid": { en: "pi pid", "zh-CN": "pi 进程" },
   "drawer.restarts": { en: "restarts", "zh-CN": "重启次数" },
   "drawer.rss": { en: "memory (RSS)", "zh-CN": "内存 (RSS)" },
+  "drawer.restart": { en: "restart session", "zh-CN": "重启会话" },
   "drawer.rssHigh": {
     en: "over 1.5GB, restating the session is recommended",
     "zh-CN": "超过 1.5GB，建议重启会话",

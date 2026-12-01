@@ -320,6 +320,27 @@ describe("webview App", () => {
     }
   });
 
+  it("RSS 超过阈值时提供重启入口", async () => {
+    await mountWith(
+      readyState({
+        process: { pid: 4321, restarts: 0, executable: "/bin/pi", rssBytes: 2 * 1024 ** 3 },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    fireEvent.click(screen.getByRole("button", { name: "重启会话" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "restart" });
+  });
+
+  it("RSS 不可用时隐藏状态行", async () => {
+    await mountWith(
+      readyState({
+        process: { pid: 4321, restarts: 0, executable: "/bin/pi", rssBytes: null },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    expect(screen.queryByText("内存 (RSS)")).toBeNull();
+  });
+
   it("挂载后向宿主报到一次", async () => {
     await mountWith(readyState());
     expect(postMessage).toHaveBeenCalledWith({ kind: "webview/ready" });
