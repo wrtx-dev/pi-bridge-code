@@ -222,6 +222,9 @@ export class PiBridgeHost implements vscode.Disposable {
       case "composer/attach":
         void this.attachFiles();
         return;
+      case "link/open":
+        void this.openLink(message.url);
+        return;
       case "set-model":
         void this.session?.setModel(message.provider, message.modelId);
         return;
@@ -495,6 +498,15 @@ export class PiBridgeHost implements vscode.Disposable {
       this.vm.addNotice("warn", t(this.vm.getState().locale, "settings.openPi"));
       await vscode.commands.executeCommand("workbench.action.openSettings", "piBridge");
     }
+  }
+
+  /** Markdown 链接：只放行 http(s)，交给系统浏览器。 */
+  private async openLink(url: string): Promise<void> {
+    if (!/^https?:\/\//i.test(url)) {
+      this.vm.addNotice("warn", t(this.vm.getState().locale, "link.blocked"));
+      return;
+    }
+    await vscode.env.openExternal(vscode.Uri.parse(url));
   }
 
   /** 📎 添加文件：打开文件选择器，把相对路径以 `@path` 插入输入框。 */

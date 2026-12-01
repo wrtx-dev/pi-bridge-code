@@ -90,6 +90,8 @@ export class PiSession {
   private statsTimer: unknown | null = null;
   private lastStatsAt = 0;
   private lastCloseReason = "";
+  /** 本会话进程生命周期内的崩溃次数（不随成功握手清零）。 */
+  private crashCount = 0;
   private bashSeq = 0;
 
   constructor(private readonly deps: SessionDeps) {
@@ -136,7 +138,7 @@ export class PiSession {
 
     this.deps.vm.setProcess({
       pid: this.supervisor.pid,
-      restarts: this.restartAttempts,
+      restarts: this.crashCount,
       executable: this.deps.executable,
     });
 
@@ -654,6 +656,7 @@ export class PiSession {
   // ---- 内部 ----
 
   private dialogPorts(): DialogBridgePorts {
+    const deps = this.deps;
     return {
       clock: this.clock,
       getLocale: this.deps.getLocale,
@@ -666,8 +669,13 @@ export class PiSession {
       onProposalAttached: (id) => this.deps.onProposalAttached?.(id),
       isActive: () => this.deps.isActive?.() ?? true,
       log: (line) => this.deps.log(line),
-      dialogTimeoutMs: this.deps.getDialogTimeoutMs(),
-      noticesInStream: this.deps.getNoticesInStream(),
+      // getter：C 层设置改完立即生效，不需要重启 pi。
+      get dialogTimeoutMs() {
+        return deps.getDialogTimeoutMs();
+      },
+      get noticesInStream() {
+        return deps.getNoticesInStream();
+      },
     };
   }
 
@@ -704,7 +712,7 @@ export class PiSession {
     vm.setStreaming(state.isStreaming === true);
   }
 
-  /** 能力探测：四个命令并发，任一失败只禁用对应控件（rpc-adapter.md §9）。 */
+  /** 能力探测：三个命令并发（models / thinking levels / commands），任一失败只禁用对应控件（rpc-adapter.md §9）。 */
   private async probeCapabilities(client: RpcClient): Promise<void> {
     const [models, levels, commands] = await Promise.allSettled([
       client.getAvailableModels(),
@@ -759,7 +767,8 @@ export class PiSession {
     this.client?.dispose(reason);
     this.client = null;
     this.deps.vm.setConnection("crashed");
-    this.deps.vm.setProcess({ pid: null, restarts: this.restartAttempts, executable: null });
+    this.crashCount += 1;
+    this.deps.vm.setProcess({ pid: null, restarts: this.crashCount, executable: null });
     this.scheduleRestart(reason);
   }
 

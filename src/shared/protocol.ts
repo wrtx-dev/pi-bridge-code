@@ -293,6 +293,8 @@ export type WebviewToHost =
   | { kind: "session/open"; file: string }
   /** 📎 添加文件：宿主打开文件选择器后回 `composer/mention`。 */
   | { kind: "composer/attach" }
+  /** Markdown 链接：宿主用 openExternal 打开（只放行 http(s)）。 */
+  | { kind: "link/open"; url: string }
   | { kind: "dialog/respond"; id: string; response: DialogResponse }
   | { kind: "dialog/dismiss"; id: string }
   /** `editor` 请求：在编辑器区打开多行编辑面板。 */

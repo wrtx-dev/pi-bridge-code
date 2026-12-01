@@ -115,6 +115,37 @@ describe("transcript reducer（边界）", () => {
     expect(node.blocks[0]).toEqual({ kind: "text", text: "hello", done: true });
   });
 
+  it("seedTranscript 从 toolResult 重建只读工具卡片", () => {
+    const state = seedTranscript([
+      { role: "user", content: "跑一下", timestamp: 1 },
+      {
+        role: "toolResult",
+        toolCallId: "call-1",
+        toolName: "bash",
+        content: [{ type: "text", text: "hello\n" }],
+        isError: false,
+        timestamp: 2,
+      } as PiMessage,
+    ]);
+
+    const tool = state.messages.find((node) => node.kind === "tool");
+    expect(tool?.kind === "tool" ? tool.toolName : "").toBe("bash");
+    expect(tool?.kind === "tool" ? tool.output : "").toContain("hello");
+    expect(tool?.kind === "tool" ? tool.status : "").toBe("ok");
+  });
+
+  it("缺少 timestamp 的多条消息不会互相合并", () => {
+    const state = seedTranscript([
+      { role: "user", content: "A" },
+      { role: "user", content: "B" },
+      { role: "assistant", content: [{ type: "text", text: "a1" }] },
+      { role: "assistant", content: [{ type: "text", text: "a2" }] },
+    ]);
+
+    expect(state.messages.map((node) => node.kind)).toEqual(["user", "user", "assistant", "assistant"]);
+    expect(state.messages.map((node) => (node.kind === "user" ? node.text : ""))).toEqual(["A", "B", "", ""]);
+  });
+
   it("用户消息只统计图片张数，不把 base64 放进 VM", () => {
     let state = createTranscriptState();
     state = reduceTranscript(state, {

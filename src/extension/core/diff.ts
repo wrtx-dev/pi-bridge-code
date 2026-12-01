@@ -30,7 +30,11 @@ export interface DiffResult {
   tooLarge?: boolean;
 }
 
-const MAX_DIFF_LINES = 4000;
+/**
+ * 行数上限：4000 行时 4000×4000 DP 会同步阻塞 160ms、分配 ~64MB，
+ * 违反 performance.md §1.2 的 50ms 单次阻塞预算；1200 行时远低于阈值。
+ */
+const MAX_DIFF_LINES = 1200;
 
 /** 把文本切成行；空文本视为零行，末尾换行不额外产生空行。 */
 export function splitLines(text: string): string[] {

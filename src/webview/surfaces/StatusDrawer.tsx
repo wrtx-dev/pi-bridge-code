@@ -34,42 +34,53 @@ export function StatusDrawer(): ReactNode {
 
   return (
     <div className={styles.statusDrawer} aria-label="status details">
-      <Row label="name" value={state.identity.name ?? t("header.session.untitled")} />
-      <Row label="session" value={state.identity.sessionId ?? "—"} />
-      <Row label="file" value={state.identity.sessionFile ?? "—"} />
-      <Row label="messages" value={`${counts.messages} · pending ${counts.pending}`} />
+      <Row label={t("drawer.name")} value={state.identity.name ?? t("header.session.untitled")} />
+      <Row label={t("drawer.session")} value={state.identity.sessionId ?? "—"} />
+      <Row label={t("drawer.file")} value={state.identity.sessionFile ?? "—"} />
+      <Row label={t("drawer.messages")} value={`${counts.messages} · pending ${counts.pending}`} />
 
       <div className={styles.statusSection}>
-        <Row label="model" value={model ? `${model.provider}/${model.id}` : "—"} />
-        <Row label="context" value={model ? `${formatTokens(model.contextWindow)} · max ${formatTokens(model.maxTokens)}` : "—"} />
-        <Row label="reasoning" value={model ? (model.reasoning ? "yes" : "no") : "—"} />
+        <Row label={t("drawer.model")} value={model ? `${model.provider}/${model.id}` : "—"} />
         <Row
-          label={t("header.thinking", { level: "thinking" })}
+          label={t("drawer.context")}
+          value={model ? `${formatTokens(model.contextWindow)} · max ${formatTokens(model.maxTokens)}` : "—"}
+        />
+        <Row
+          label={t("drawer.reasoning")}
+          value={model ? (model.reasoning ? t("drawer.yes") : t("drawer.no")) : "—"}
+        />
+        <Row
+          label={t("drawer.thinking")}
           value={`${thinking.current ?? "—"} · [${thinking.available.join(", ") || "—"}]`}
         />
       </div>
 
       <div className={styles.statusSection}>
-        <Row label="tokens" value={tokenParts} />
-        <Row label="total" value={formatTokens(stats?.tokens.total)} />
-        <Row label="cost" value={formatCost(stats?.cost)} />
-        <Row label="context" value={formatPercent(stats?.context?.percent ?? null)} />
-        <Row label="tool calls" value={stats?.toolCalls === undefined ? "—" : String(stats.toolCalls)} />
+        <Row label={t("drawer.tokens")} value={tokenParts} />
+        <Row label={t("drawer.total")} value={formatTokens(stats?.tokens.total)} />
+        <Row label={t("drawer.cost")} value={formatCost(stats?.cost)} />
+        <Row label={t("drawer.usage")} value={formatPercent(stats?.context?.percent ?? null)} />
+        <Row
+          label={t("drawer.toolCalls")}
+          value={stats?.toolCalls === undefined ? "—" : String(stats.toolCalls)}
+        />
       </div>
 
       <div className={styles.statusSection}>
-        <Row label="pi pid" value={process.pid === null ? "—" : String(process.pid)} />
-        <Row label="restarts" value={String(process.restarts)} />
-        <Row label="binary" value={process.executable ?? "—"} />
+        <Row label={t("drawer.pid")} value={process.pid === null ? "—" : String(process.pid)} />
+        <Row label={t("drawer.restarts")} value={String(process.restarts)} />
+        <Row label={t("drawer.binary")} value={process.executable ?? "—"} />
         <Row
-          label="capabilities"
-          value={`models ${capabilities.models ? "yes" : "no"} · thinking ${capabilities.thinking ? "yes" : "no"} · commands ${capabilities.commands}`}
+          label={t("drawer.capabilities")}
+          value={`models ${capabilities.models ? t("drawer.yes") : t("drawer.no")} · thinking ${
+            capabilities.thinking ? t("drawer.yes") : t("drawer.no")
+          } · commands ${capabilities.commands}`}
         />
       </div>
 
       <div className={styles.statusSection}>
         <Row
-          label="commands"
+          label={t("drawer.commands")}
           value={commands.length === 0 ? "—" : commands.map((command) => `/${command.name}`).join("  ")}
           title={commands.map((command) => `/${command.name} — ${command.description}`).join("\n")}
         />

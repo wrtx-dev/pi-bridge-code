@@ -191,12 +191,33 @@ export class RpcClient {
       },
     );
 
-    this.disposers.push(this.channel.onData((chunk) => this.decoder.push(chunk)));
+    this.disposers.push(
+      this.channel.onData((chunk) => {
+        // 消费者异常不能击穿到 stdout 的 data 回调（进程边界兜底）。
+        try {
+          this.decoder.push(chunk);
+        } catch (error) {
+          this.internalError(
+            error instanceof ProtocolError
+              ? error
+              : new ProtocolError(`事件处理失败: ${error instanceof Error ? error.message : String(error)}`),
+          );
+        }
+      }),
+    );
     this.disposers.push(
       this.channel.onClose((reason) => {
         this.failAll(new TransportError(reason));
         this.closed = true;
-        for (const listener of this.closeListeners) listener(reason);
+        for (const listener of this.closeListeners) {
+          try {
+            listener(reason);
+          } catch (error) {
+            this.internalError(
+              new ProtocolError(`关闭监听器异常: ${error instanceof Error ? error.message : String(error)}`),
+            );
+          }
+        }
       }),
     );
   }
@@ -464,7 +485,7 @@ export class RpcClient {
       return;
     }
     if (isExtensionUiRequest(record)) {
-      for (const listener of this.uiListeners) listener(record);
+      for (const listener of this.uiListeners) this.safeInvoke(listener, record);
       return;
     }
     const obj = asObject(record);
@@ -473,7 +494,18 @@ export class RpcClient {
       return;
     }
     const event = toPiEvent(obj);
-    for (const listener of this.eventListeners) listener(event);
+    for (const listener of this.eventListeners) this.safeInvoke(listener, event);
+  }
+
+  /** 单个监听器抛错只记日志，不影响其它监听器与后续记录。 */
+  private safeInvoke<T>(listener: (value: T) => void, value: T): void {
+    try {
+      listener(value);
+    } catch (error) {
+      this.internalError(
+        new ProtocolError(`监听器异常: ${error instanceof Error ? error.message : String(error)}`),
+      );
+    }
   }
 
   /** 响应关联：不带 id 的响应只可能是 parse 失败，作为内部错误上报。 */

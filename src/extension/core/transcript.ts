@@ -6,7 +6,7 @@
  */
 import { formatTokens, truncateText } from "../../shared/format";
 import type { Block, MessageNode, UsageSummary } from "../../shared/protocol";
-import type { PiContentBlock, PiEvent, PiMessage } from "../rpc/records";
+import { contentToText, type PiContentBlock, type PiEvent, type PiMessage } from "../rpc/records";
 
 /** 单条工具输出驻留上限（performance.md §1.3），超出截断并在卡片上标注。 */
 const MAX_TOOL_OUTPUT_CHARS = 200_000;
@@ -79,10 +79,23 @@ function getNode(draft: Draft, id: string): MessageNode | undefined {
   return index === undefined ? undefined : draft.messages[index];
 }
 
-/** 消息 id：用 role + 时间戳，`message_start` 与 `message_end` 才能对上同一条。 */
-function messageId(message: PiMessage): string {
-  const ts = message.timestamp ?? 0;
-  return `${message.role === "user" ? "user" : "assistant"}-${ts}`;
+/**
+ * 消息 id：role + 时间戳；缺时间戳或同毫秒多条时追加序号，避免静默合并。
+ *
+ * `message_start` 与 `message_end` 必须对上同一条：助手消息结束时优先复用
+ * `activeAssistantId`（流式开始时生成的 id），用户消息的 end 不参与建节点。
+ */
+function messageId(state: TranscriptState, message: PiMessage): string {
+  const base = `${message.role === "user" ? "user" : "assistant"}-${message.timestamp ?? 0}`;
+  const index = state.indexes.get(base);
+  if (index === undefined) return base;
+
+  // 已有同 id：用户消息内容相同视为重复 start（幂等）；否则追加序号。
+  const existing = state.messages[index];
+  if (existing?.kind === "user" && messageText(message) === existing.text) return base;
+  // 有 timestamp 的助手消息重放时复用 base（幂等）；无 timestamp 时用序号区分。
+  if (existing?.kind === "assistant" && message.timestamp !== undefined) return base;
+  return `${base}-${state.messages.length}`;
 }
 
 /** 内容块 → VM 的 block；文本/思考/工具调用之外的块（图片）在 M1 忽略。 */
@@ -191,7 +204,7 @@ export function reduceTranscript(state: TranscriptState, event: PiEvent): Transc
 /** `message_start`：只处理 user 与 assistant；system/toolResult 不进消息树。 */
 function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptState {
   if (message.role === "user") {
-    const id = messageId(message);
+    const id = messageId(state, message);
     if (state.indexes.has(id)) return state;
     const draft = draftOf(state);
     const images = imageCountOf(message);
@@ -206,7 +219,7 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
   }
 
   if (message.role === "assistant") {
-    const id = messageId(message);
+    const id = messageId(state, message);
     if (state.indexes.has(id)) {
       if (state.activeAssistantId === id) return state;
       const draft = draftOf(state);
@@ -235,7 +248,8 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
 function onMessageEnd(state: TranscriptState, message: PiMessage): TranscriptState {
   if (message.role !== "assistant") return state;
 
-  const id = messageId(message);
+  // 流式消息优先复用 active id（timestamp 缺失时也能对上 start）。
+  const id = state.activeAssistantId ?? messageId(state, message);
   const draft = draftOf(state);
   const existing = getNode(draft, id);
   const ts = existing && existing.kind === "assistant" ? existing.ts : (message.timestamp ?? 0);
@@ -538,12 +552,26 @@ export function resetAbortMarker(state: TranscriptState): TranscriptState {
  * 用 `get_messages` 的历史重建消息树（会话恢复 / webview 重建）。
  *
  * 逐条走 `message_start` + `message_end`，保证与实时流走同一套归约逻辑；
- * system / toolResult 消息会被 reducer 自动忽略。
- * TODO(M2): 同时从 toolResult 历史重建工具卡片（M1 只重建文本与思考块）。
+ * toolResult 消息没有对应的 tool_execution_* 事件，这里合成一次
+ * `tool_execution_end` 重建只读工具卡片（args 不可得，显示为 {}）。
  */
 export function seedTranscript(messages: readonly PiMessage[]): TranscriptState {
   let state = createTranscriptState();
   for (const message of messages) {
+    if (message.role === "toolResult") {
+      const result = message as PiMessage & { toolCallId?: string; toolName?: string; isError?: boolean; durationMs?: number };
+      if (result.toolCallId && result.toolName) {
+        state = reduceTranscript(state, {
+          type: "tool_execution_end",
+          toolCallId: result.toolCallId,
+          toolName: result.toolName,
+          text: contentToText(result.content),
+          isError: result.isError === true,
+          durationMs: result.durationMs,
+        });
+      }
+      continue;
+    }
     state = reduceTranscript(state, { type: "message_start", message });
     state = reduceTranscript(state, { type: "message_end", message });
   }

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionContext } from "vscode";
 import type * as SupervisorModule from "../src/extension/rpc/supervisor";
@@ -28,15 +29,12 @@ describe("extension activate", () => {
     activate(context as unknown as ExtensionContext);
 
     expect(vscodeStub.__stub.webviewProviders.has("piBridge.chat")).toBe(true);
-    for (const command of [
-      "piBridge.openChat",
-      "piBridge.newSession",
-      "piBridge.restartPi",
-      "piBridge.detectPi",
-      "piBridge.showOutput",
-      "piBridge.openSettings",
-    ]) {
-      expect(vscodeStub.__stub.commands.has(command)).toBe(true);
+    // 以 package.json 为唯一清单，避免新增命令忘记注册（review 覆盖缺口）。
+    const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
+      contributes: { commands: Array<{ command: string }> };
+    };
+    for (const { command } of pkg.contributes.commands) {
+      expect(vscodeStub.__stub.commands.has(command), `未注册 ${command}`).toBe(true);
     }
     expect(vscodeStub.__stub.statusBarItems.length).toBe(1);
     expect(vscodeStub.__stub.outputChannels.map((channel) => channel.name)).toEqual(["Pi Bridge", "Pi Bridge (pi)"]);

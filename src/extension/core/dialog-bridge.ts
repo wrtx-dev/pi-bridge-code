@@ -253,8 +253,7 @@ function resolveTimeout(wire: ExtensionUiRequestRecord, fallbackMs: number): num
 /**
  * 把线上请求窄化成可渲染的对话框。
  *
- * `pi-bridge:proposal:` 前缀属于审批路由（M3，rpc-adapter.md §5.5）；
- * M1 里正常展示，M3 再转给 ApprovalService。
+ * `pi-bridge:proposal:` 前缀由宿主读 spool 提案后升级为审批卡（rpc-adapter.md §5.5）。
  */
 export function toDialogRequest(wire: ExtensionUiRequestRecord): DialogRequest | null {
   const title = wire.title ?? wire.method;

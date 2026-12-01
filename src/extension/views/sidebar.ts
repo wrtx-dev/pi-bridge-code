@@ -241,6 +241,8 @@ function parseWebviewMessage(message: unknown): WebviewToHost | null {
       return typeof obj.file === "string" ? { kind: "session/open", file: obj.file } : null;
     case "composer/attach":
       return { kind: "composer/attach" };
+    case "link/open":
+      return typeof obj.url === "string" ? { kind: "link/open", url: obj.url } : null;
     case "set-thinking": {
       const level = obj.level;
       const allowed = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;

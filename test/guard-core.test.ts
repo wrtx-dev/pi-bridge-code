@@ -171,6 +171,16 @@ describe("buildProposal", () => {
     expect(proposal?.files[0]?.stats?.additions).toBe(2);
   });
 
+  it("newText 里的 $& / $1 / $$ 按字面保留（提案与真实写入一致）", async () => {
+    const { host } = makeHarness({ files: { "src/a.ts": "FOO\n" } });
+    const proposal = await buildProposal(
+      editEvent({ path: "src/a.ts", edits: [{ oldText: "FOO", newText: "price: $& and $1 and $$" }] }),
+      makeConfig(),
+      host,
+    );
+    expect(proposal?.files[0]?.after).toBe("price: $& and $1 and $$\n");
+  });
+
   it("oldText 找不到时抛错（由 handleToolCall fail-safe）", async () => {
     const { host } = makeHarness({ files: { "src/a.ts": "x" } });
     await expect(

@@ -287,6 +287,27 @@ describe("RpcClient", () => {
     expect(errors.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("监听器抛错不击穿流，也不影响其它监听器", async () => {
+    const { channel, feed } = createMemoryChannel();
+    const errors: string[] = [];
+    const client = new RpcClient(channel, {
+      clock: createFakeClock().clock,
+      onInternalError: (error) => errors.push(error.message),
+    });
+
+    const seen: string[] = [];
+    client.onEvent(() => {
+      throw new Error("bad listener");
+    });
+    client.onEvent((event) => seen.push(event.type));
+
+    expect(() => feed({ type: "agent_start" })).not.toThrow();
+    feed({ type: "agent_settled", aborted: false });
+
+    expect(seen).toEqual(["agent_start", "agent_settled"]);
+    expect(errors.some((message) => message.includes("bad listener"))).toBe(true);
+  });
+
   it("通道关闭时拒绝所有挂起命令", async () => {
     const { channel, close } = createMemoryChannel();
     const client = new RpcClient(channel, { clock: createFakeClock().clock });

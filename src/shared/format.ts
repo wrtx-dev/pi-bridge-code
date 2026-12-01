@@ -2,6 +2,7 @@
  * 数字与文案格式化，唯一实现（docs/status-surfaces.md §4）。
  * 组件不得自己写 `toFixed`，否则两处显示会漂移。
  */
+import { t } from "./i18n";
 
 /** token：≥1000 用 k，≥1e6 用 M，保留一位小数；非有限值显示 `—`。 */
 export function formatTokens(value: number | null | undefined): string {
@@ -48,6 +49,8 @@ export function formatDuration(ms: number | null | undefined): string {
 
 /**
  * 相对时间（status-surfaces.md §4）：刚刚 / N 分钟前 / N 小时前 / N 天前，>7 天显示日期。
+ *
+ * 文案统一取自 `shared/i18n`（D16：同一份数据只有一个真源）。
  */
 export function formatRelativeTime(
   timestamp: number,
@@ -59,21 +62,10 @@ export function formatRelativeTime(
   const hour = 60 * minute;
   const day = 24 * hour;
 
-  const text = (key: "time.justNow" | "time.minutesAgo" | "time.hoursAgo" | "time.daysAgo", count?: number): string => {
-    const dict: Record<string, { "zh-CN": string; en: string }> = {
-      "time.justNow": { "zh-CN": "刚刚", en: "just now" },
-      "time.minutesAgo": { "zh-CN": "{count} 分钟前", en: "{count}m ago" },
-      "time.hoursAgo": { "zh-CN": "{count} 小时前", en: "{count}h ago" },
-      "time.daysAgo": { "zh-CN": "{count} 天前", en: "{count}d ago" },
-    };
-    const template = dict[key]?.[locale] ?? "";
-    return template.replace("{count}", String(count ?? ""));
-  };
-
-  if (diff < minute) return text("time.justNow");
-  if (diff < hour) return text("time.minutesAgo", Math.floor(diff / minute));
-  if (diff < day) return text("time.hoursAgo", Math.floor(diff / hour));
-  if (diff < 7 * day) return text("time.daysAgo", Math.floor(diff / day));
+  if (diff < minute) return t(locale, "time.justNow");
+  if (diff < hour) return t(locale, "time.minutesAgo", { count: Math.floor(diff / minute) });
+  if (diff < day) return t(locale, "time.hoursAgo", { count: Math.floor(diff / hour) });
+  if (diff < 7 * day) return t(locale, "time.daysAgo", { count: Math.floor(diff / day) });
   return new Date(timestamp).toISOString().slice(0, 10);
 }
 

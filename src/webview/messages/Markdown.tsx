@@ -6,6 +6,7 @@
  */
 import type { ReactNode } from "react";
 import styles from "../styles/app.module.css";
+import { postToHost } from "../bridge";
 import { CodeBlock } from "./CodeBlock";
 import { parseMarkdownBlocks, tokenizeInline, type InlineToken } from "./markdown-parser";
 
@@ -30,7 +31,17 @@ function Inline({ text }: { text: string }): ReactNode {
             );
           case "link":
             return (
-              <a key={index} className={styles.mdLink} href={token.href} target="_blank" rel="noreferrer">
+              <a
+                key={index}
+                className={styles.mdLink}
+                href={token.href}
+                rel="noreferrer"
+                onClick={(event) => {
+                  // webview 内直接导航会被 CSP/宿主拦截；交给宿主 openExternal。
+                  event.preventDefault();
+                  postToHost({ kind: "link/open", url: token.href });
+                }}
+              >
                 {token.text}
               </a>
             );

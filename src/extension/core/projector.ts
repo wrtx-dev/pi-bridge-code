@@ -1,8 +1,8 @@
 /**
  * 投影器：消息树 → webview 增量补丁。
  *
- * 归约器保持未变节点的引用，所以这里只需找第一个引用变化的节点，
- * 从那里截断后发送，避免每次 delta 都重发整份 transcript（performance.md §5 反模式 4）。
+ * 归约器保持未变节点的引用，所以只需扫描引用变化的下标并逐个发送 upsert，
+ * 避免每次 delta 都重发整份 transcript（performance.md §5 反模式 4）。
  */
 import type { MessageNode, TranscriptOp } from "../../shared/protocol";
 

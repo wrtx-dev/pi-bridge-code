@@ -316,7 +316,9 @@ function applyEdits(before: string, input: Record<string, unknown>): { after: st
     const newText = typeof edit.newText === "string" ? edit.newText : "";
     if (oldText.length === 0) continue;
     if (!text.includes(oldText)) throw new Error("oldText 不在文件当前内容中");
-    text = text.replace(oldText, newText);
+    // 用函数替换：String.replace 的字符串形式会展开 `$&` / `$1` / `$$`，
+    // 导致提案 after 与真实写入不一致（审批链路失真）。语义保持"首个匹配替换"。
+    text = text.replace(oldText, () => newText);
     applied += 1;
   }
   return { after: text, edits: applied };
@@ -483,13 +485,18 @@ async function decide(
       host.askSelect(`${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`, ["Apply", "Reject"]),
       config.timeoutMs,
     );
-    if (answer === TIMEOUT) return { block: true, reason: "用户未响应" };
+    if (answer === TIMEOUT) return { block: true, reason: t(config.locale, "guard.timeout") };
     if (answer === "Apply") return undefined;
     if (typeof answer === "string" && answer.startsWith("Reject")) {
       const comment = answer.slice("Reject".length).replace(/^:\s*/, "").trim();
-      return { block: true, reason: `用户拒绝了 shell 命令${comment ? `：${comment}` : ""}` };
+      return {
+        block: true,
+        reason: comment
+          ? t(config.locale, "guard.reject.shellComment", { comment })
+          : t(config.locale, "guard.reject.shell"),
+      };
     }
-    return { block: true, reason: "用户取消了 shell 命令" };
+    return { block: true, reason: t(config.locale, "guard.cancel.shell") };
   }
 
   if (event.toolName !== "edit" && event.toolName !== "write") return undefined;

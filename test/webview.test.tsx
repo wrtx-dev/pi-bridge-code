@@ -362,6 +362,22 @@ describe("webview App", () => {
     expect(screen.getByText("二")).toBeTruthy();
   });
 
+  it("Markdown 链接点击交给宿主 openExternal", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "assistant",
+        id: "a-link",
+        blocks: [{ kind: "text", text: "看 [文档](https://example.com/x)", done: true }],
+        streaming: false,
+        stopReason: "stop",
+        ts: 1,
+      },
+    ]);
+
+    fireEvent.click(screen.getByText("文档"));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "link/open", url: "https://example.com/x" });
+  });
+
   it("输入提示在输入框上方", async () => {
     await mountWith(readyState());
     const hint = screen.getByText("Enter 发送 · Shift+Enter 换行");
