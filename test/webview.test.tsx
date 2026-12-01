@@ -982,6 +982,27 @@ describe("webview App", () => {
     expect(hint.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("队列条列出所有排队消息（steering 在前，followUp 在后）", async () => {
+    await mountWith(
+      readyState({
+        queue: {
+          steering: ["先跑单测", "再看 lint"],
+          followUp: ["最后更新文档", "提交并推送"],
+        },
+      }),
+    );
+
+    // 四条消息都要在，不能只显示首条
+    for (const text of ["先跑单测", "再看 lint", "最后更新文档", "提交并推送"]) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
+    // 头部是分组计数
+    expect(screen.getByText("插话 2 · 后续 2")).toBeTruthy();
+    // 每行都带自己的标签
+    expect(screen.getAllByText("插话")).toHaveLength(2);
+    expect(screen.getAllByText("后续")).toHaveLength(2);
+  });
+
   it("用户消息显示图片数量，队列条可一键清空", async () => {
     await mountWith(
       readyState({ queue: { steering: ["换个方向"], followUp: [] } }),
@@ -989,7 +1010,9 @@ describe("webview App", () => {
     );
 
     expect(screen.getByText("🖼 2 张图片")).toBeTruthy();
-    expect(screen.getByText(/插话/)).toBeTruthy();
+    // 头部是分组计数，行内是标签：两处都出现"插话"，用精确文本各取一处。
+    expect(screen.getByText("插话 1")).toBeTruthy();
+    expect(screen.getByText("换个方向")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "清空" }));
     expect(postMessage).toHaveBeenCalledWith({ kind: "queue/clear" });
   });

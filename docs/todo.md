@@ -237,6 +237,13 @@
 | T40.1 | 自动批复快捷开关点了没反应 | ① 宿主白名单放行 `auto-approve/set`；② 新增 `test/webview-messages.test.ts`：用映射类型强制"每个 WebviewToHost 种类都要有样例并能被解析"，新增消息忘了放行会**编译失败**；③ 顺带补上被丢掉的 `tool/thumbnail/request` 与 `tool/open-diff` | — | ⬜ | `views/sidebar.ts` 白名单补 `auto-approve/set` / `tool/thumbnail/request` / `tool/open-diff`；`parseWebviewMessage` 导出；新增 `test/webview-messages.test.ts`（映射类型强制样例齐全 + 非法形状拒绝），2 条用例；`host.integration` 增加端到端断言（发 `auto-approve/set` → 配置写入 → 状态回包） | ✅ |
 | T40.2 | 重试条的「停止重试」被挤成竖排 | ① 按钮独立类名 `.retryStop`：`flex: 0 0 auto` + `nowrap`；② 重试条本身 `flex-wrap: wrap`，窄宽时整块换行而不是压扁按钮 | — | ⬜ | `RetryBar` 改用 `.retryStop`（`flex:0 0 auto` + `nowrap`），`.retryBar` 改 `flex-wrap: wrap`；窄宽时整条换行，按钮不再竖排 | ✅ |
 
+
+## 1.29 批次三十：队列条列出全部消息
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T41 | 队列条只显示"首条摘要 + 计数"，看不到后面排了什么 | ① 每条排队消息单独一行，steering 在前、followUp 在后，各带标签；② 头部是分组计数 + 清空；③ 超过 5 行在列表内滚动；④ 空队列不渲染 | — | ⬜ | `QueueBar` 改为「头部计数 + 逐条列表」：`queueBar` 增加 `queueHead`/`queueList`，列表 `max-height:96px` 内部滚动；每行 `queueTag` + 原文（`title` 悬停看全文）。用例：`webview` 1 条（4 条消息全部渲染 + 分组计数 + 每行标签） | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -352,3 +359,4 @@
 | 2026-12-01 | T39.1–T39.4 完成：卡片入口 + tool/open-diff + 只读面板 + 过期提示 |
 | 2026-12-01 | 0.0.4 反馈：自动批复开关失效（消息被白名单丢弃）、重试条按钮竖排；登记 T40.1/T40.2 |
 | 2026-12-01 | T40.1/T40.2 完成：白名单补齐 + 消息守卫用例；重试条按钮独立样式 |
+| 2026-12-01 | T41 完成：队列条逐条列出全部排队消息 |

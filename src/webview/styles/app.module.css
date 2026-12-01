@@ -1031,10 +1031,37 @@
   border-top: 1px solid var(--vscode-panel-border, transparent);
   font-size: 11px;
   color: var(--vscode-descriptionForeground);
+  min-width: 0;
+}
+
+/* 头部：分组计数 + 清空（sticky 在列表上方，滚动时始终可见） */
+.queueHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.queueCount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 每一条排队消息都列出来；超过行数就在列表内滚动，不挤压消息流 */
+.queueList {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 96px;
+  overflow-y: auto;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .queueRow {
   display: flex;
+  align-items: baseline;
   gap: 6px;
   min-width: 0;
 }
