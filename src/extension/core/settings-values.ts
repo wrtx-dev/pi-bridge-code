@@ -4,7 +4,7 @@
  * 只依赖注入的配置读取端口，不碰 vscode；所有宽松输入都收敛成协议里的枚举，
  * 避免界面拿到配置里的任意字符串。
  */
-import type { ChatState, Locale } from "../../shared/protocol";
+import type { AutoApprovePolicy, ChatState, Locale } from "../../shared/protocol";
 import type { LaunchConfig } from "./launch-args";
 import type { PromptLimits } from "./prompt-builder";
 
@@ -28,6 +28,15 @@ export interface GuardSettings {
   locale: Locale;
 }
 
+/** 自动批复策略（C 层，D23）；缺字段一律按关闭处理。 */
+export function readAutoApprove(config: ConfigReader): AutoApprovePolicy {
+  return {
+    write: config.get<boolean>("autoApproveWrite", false) === true,
+    bash: config.get<boolean>("autoApproveBash", false) === true,
+    other: config.get<boolean>("autoApproveOther", false) === true,
+  };
+}
+
 /** 立即生效的客户端设置（C 层）。 */
 export function readClientSettings(config: ConfigReader): ChatState["settings"] {
   const notify = config.get<string>("notifyOnComplete", "unfocused");
@@ -41,6 +50,7 @@ export function readClientSettings(config: ConfigReader): ChatState["settings"] 
     notifyOnComplete: notify === "always" ? "always" : notify === "never" ? "never" : "unfocused",
     extensionUiLayout: layout === "inline" ? "inline" : layout === "drawer" ? "drawer" : "auto",
     drawerHeight: Math.min(80, Math.max(30, config.get<number>("drawerHeight", 45))),
+    autoApprove: readAutoApprove(config),
   };
 }
 

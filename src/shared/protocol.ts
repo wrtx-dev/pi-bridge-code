@@ -97,6 +97,12 @@ export interface ProposalSummary {
   files: ProposalFileSummary[];
 }
 
+/** 多选表单的一个选项（label 必填，description 来自扩展的 `label — description`）。 */
+export interface MultiSelectOption {
+  label: string;
+  description?: string;
+}
+
 /** 扩展交互（docs/rpc-adapter.md §5.3）：M1 全部方法都有归属形态。 */
 export type DialogRequest =
   | { id: string; method: "confirm"; title: string; message?: string; timeout?: number }
@@ -110,7 +116,20 @@ export type DialogRequest =
       proposal?: ProposalSummary;
     }
   | { id: string; method: "input"; title: string; placeholder?: string; timeout?: number }
-  | { id: string; method: "editor"; title: string; prefill?: string; timeout?: number };
+  | { id: string; method: "editor"; title: string; prefill?: string; timeout?: number }
+  /**
+   * 多选表单：**不是** pi 的线上方法，而是客户端把 `ask_user_question` 的多选降级
+   * （`input` + 编号选项）升级后的内部形态，回包仍是 `{ value }`（§5.9）。
+   */
+  | {
+      id: string;
+      method: "multiSelect";
+      title: string;
+      question: string;
+      options: MultiSelectOption[];
+      instructions?: string;
+      timeout?: number;
+    };
 
 /** 对阻塞式交互的回应；`cancelled` 不能与 `confirmed:false` 混用（§5.6）。 */
 export type DialogResponse = { value: string } | { confirmed: boolean } | { cancelled: true };
@@ -171,6 +190,11 @@ export interface Notice {
   level: "info" | "warn" | "error";
   text: string;
   ts: number;
+  /**
+   * 一次性确认（如「已切换会话」）：只弹 toast（自动消失），不写进消息流。
+   * 消息流里的记录是永久的，一次性反馈堆在那里只会变成噪声。
+   */
+  transient?: boolean;
 }
 
 /** 自动重试状态（status-surfaces.md #15）。 */
@@ -227,6 +251,18 @@ export interface ClientSettings {
   extensionUiLayout: "auto" | "inline" | "drawer";
   /** 抽屉默认高度（百分比）。 */
   drawerHeight: number;
+  /** 自动批复策略（D23）：只作用于"会弹确认"的提案，`auto` 档不受影响。 */
+  autoApprove: AutoApprovePolicy;
+}
+
+/** 自动批复开关：按动作类型分别控制（参考 Cline 的 auto-approve）。 */
+export interface AutoApprovePolicy {
+  /** `edit` / `write` 的写盘提案。 */
+  write: boolean;
+  /** `bash` 的 shell 提案。 */
+  bash: boolean;
+  /** 其它工具的提案（guard 目前不拦 MCP，见 `docs/todo.md F03`）。 */
+  other: boolean;
 }
 
 /** 宿主侧持有的完整界面状态（不含 transcript，transcript 单独走增量补丁）。 */
@@ -351,6 +387,7 @@ export function createInitialChatState(locale: Locale): ChatState {
       notifyOnComplete: "unfocused",
       extensionUiLayout: "auto",
       drawerHeight: 45,
+      autoApprove: { write: false, bash: false, other: false },
     },
     models: [],
     commands: [],

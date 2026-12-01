@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { DialogRequest, DialogResponse } from "../../shared/protocol";
 import { postToHost } from "../bridge";
+import { serializeMultiSelect } from "../../shared/multi-select";
 import { useT, type TFn } from "../i18n";
 import { useAppStore } from "../state/store";
 import { cx } from "../styles/classnames";
@@ -57,6 +58,14 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
   const [text, setText] = useState("");
   const [selected, setSelected] = useState(0);
   const [emptyConfirm, setEmptyConfirm] = useState(false);
+  // 多选：存 1-based 序号（与扩展的 "1,3" 编号一致）。
+  const [checked, setChecked] = useState<number[]>([]);
+
+  const toggleCheck = (number: number): void => {
+    setChecked((current) =>
+      current.includes(number) ? current.filter((value) => value !== number) : [...current, number],
+    );
+  };
 
   const respond = (response: DialogResponse): void => {
     postToHost({ kind: "dialog/respond", id: request.id, response });
@@ -144,6 +153,56 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
         <div className={styles.dialogMessage}>{request.message}</div>
       ) : null}
 
+      {request.method === "multiSelect" ? (
+        <div className={styles.dialogCheckboxes} role="group" aria-labelledby={`dialog-title-${request.id}`}>
+          {request.options.map((option, index) => {
+            const number = index + 1;
+            return (
+              <label key={`${number}-${option.label}`} className={styles.dialogCheckbox}>
+                <input
+                  type="checkbox"
+                  checked={checked.includes(number)}
+                  onChange={() => toggleCheck(number)}
+                />
+                <span className={styles.dialogCheckboxText}>
+                  <span>{option.label}</span>
+                  {option.description ? (
+                    <span className={styles.dialogCheckboxDesc}>{option.description}</span>
+                  ) : null}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {request.method === "multiSelect" ? (
+        <>
+          <input
+            className={styles.dialogInput}
+            value={text}
+            placeholder={t("dialog.multiSelect.custom")}
+            aria-label={t("dialog.multiSelect.custom")}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                // 卡片根也监听 Esc，输入框处理完必须阻止冒泡，避免回包两次（R2-11）。
+                event.stopPropagation();
+                cancel();
+                return;
+              }
+              if (event.key === "Enter") {
+                event.preventDefault();
+                respond({ value: serializeMultiSelect(checked, text) });
+              }
+            }}
+          />
+          <div className={styles.dialogMessage}>
+            {request.instructions ?? t("dialog.multiSelect.hint")}
+          </div>
+        </>
+      ) : null}
+
       {request.method === "select" ? (
         <div className={styles.dialogOptions}>
           {request.options.map((option, index) => (
@@ -223,6 +282,16 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
             }}
           >
             {t("dialog.confirm.yes")}
+          </button>
+        ) : null}
+
+        {request.method === "multiSelect" ? (
+          <button
+            type="button"
+            className={`${styles.button} ${styles.primary}`}
+            onClick={() => respond({ value: serializeMultiSelect(checked, text) })}
+          >
+            {t("dialog.input.submit")}
           </button>
         ) : null}
 

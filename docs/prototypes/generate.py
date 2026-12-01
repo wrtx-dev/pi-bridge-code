@@ -3,9 +3,10 @@
 Pi Bridge — SVG 原型生成器
 
 用法:
-    python3 docs/prototypes/generate.py
+    python3 docs/prototypes/generate.py                 # 原型（含标注）
+    python3 docs/prototypes/generate.py --panels <目录>  # 只出本体，供市场截图
 
-产出 8 个文件（4 个界面 × 明暗两套）到本目录。
+产出 12 个文件（6 个界面 × 明暗两套）到本目录。
 视觉以本脚本为唯一真源，不要手改 SVG。
 
 标注编号画在画布左右留白处（引线指入画面），因此不会遮挡界面内容。
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -338,7 +340,7 @@ def screen_chat(p, dark):
     e.append(T(372, 668, "清空", 9.5, p["warn"], "end"))
 
     # 提示行在输入框上方（D21）
-    e.append(T(16, 694, "Enter 发送 · ⇧Enter 换行 · Esc 停止", 9.3, p["dim"]))
+    e.append(T(16, 694, "Enter 发送 · ⇧Enter 换行 · ↑ 历史 · Esc 停止", 9.3, p["dim"]))
 
     # composer（单容器，D21）
     composer_block(p, e, W, 700, "问点什么…")
@@ -400,7 +402,7 @@ def screen_chat_empty(p, dark):
     e.append("</g>")
 
     # 提示行 + 输入区与聊天界面同构
-    e.append(T(16, 686, "Enter 发送 · ⇧Enter 换行", 9.3, p["dim"]))
+    e.append(T(16, 686, "Enter 发送 · ⇧Enter 换行 · ↑ 历史", 9.3, p["dim"]))
     composer_block(p, e, W, 700, "描述任务，或 @ 引用文件…")
     e.append(R(0, 834, W, 22, p["panel"]))
     e.append(C(24, 845, 5.5, "none", p["muted"], 2))
@@ -698,7 +700,7 @@ def screen_settings(p, dark):
             ("语言", ("select", "自动（跟随 VS Code）"), 4),
         ]),
         ("工具与审批", [
-            ("默认工具", ("checks", ["read", "bash", "edit", "write", "grep"]), 2),
+            ("自动批复", ("checks", ["写入", "shell"]), 4),
             ("写入审批", ("select", "预览 + 批准"), 4),
             ("shell 审批", ("select", "拦截高危命令"), 4),
             ("保护路径", ("text", ".git/**  node_modules/**  .env*  +2", None), 4),
@@ -790,7 +792,7 @@ def screen_settings(p, dark):
 # ----------------------------------------------------------------------------- screen 5
 def screen_extension_ui(p, dark):
     """扩展交互层：内联卡 / 抽屉 / 面板入口 + 状态 chips + widget 行 + toast。"""
-    W, H = 440, 820
+    W, H = 440, 930
     e = [R(0, 0, W, H, p["frame"])]
     e += titlebar(p, W)
 
@@ -824,15 +826,26 @@ def screen_extension_ui(p, dark):
     e.append(M(60, 215, "npm run review", 10.5, p["fg"]))
     e.append(T(412, 215, "0.9s", 9.5, p["dim"], "end"))
 
-    # ---- 内联卡：confirm
-    e.append(R(16, 238, 408, 76, p["card"], p["accent"], rx=8, sw=1.2))
+    # ---- 内联卡：多选（checkbox）
+    e.append(R(16, 238, 408, 152, p["card"], p["accent"], rx=8, sw=1.2))
     e.append(C(32, 258, 8, p["accent_soft"]))
     e.append(T(32, 261, "扩", 8.5, p["accent"], "middle", "600"))
-    e.append(T(46, 262, "review-kit 请求确认", 10.5, p["fg_strong"], weight="600"))
-    e.append(T(46, 280, "允许读取 .reviewrc 并生成报告？", 10.5, p["muted"]))
-    e += btn(46, 288, 62, 20, "允许", p, "primary", 9.5)
-    e += btn(114, 288, 62, 20, "拒绝", p, "secondary", 9.5)
+    e.append(T(46, 262, "哪些平台需要发布？", 10.5, p["fg_strong"], weight="600"))
     e.append(T(412, 262, "还有 1 个", 9, p["dim"], "end"))
+
+    multi = [("macOS", "桌面端", True), ("Windows", "桌面端", True), ("Linux", "服务器", False)]
+    for i, (label, desc, on) in enumerate(multi):
+        y = 272 + i * 24
+        e += checkbox(40, y + 4, on, p)
+        e.append(M(64, y + 12, label, 10, p["fg_strong"] if on else p["fg"]))
+        e.append(T(150, y + 12, desc, 9.5, p["dim"]))
+    e.append(L(32, 342, 408, 342, p["hair"]))
+    e.append(T(46, 362, "自定义答案（可选）", 9.5, p["dim"]))
+    e += btn(46, 370, 52, 18, "取消", p, "secondary", 9)
+    e += btn(360, 370, 52, 18, "提交", p, "primary", 9)
+    e.append(T(104, 382, "勾选所有适用项；Esc 取消", 9, p["dim"], "start"))
+
+    e.append('<g transform="translate(0,110)">')
 
     # ---- toast：notify
     e.append(R(224, 324, 200, 46, p["panel"], p["warn"], rx=8, sw=1))
@@ -890,11 +903,13 @@ def screen_extension_ui(p, dark):
     e += btn(344, 776, 40, 20, "…", p, "secondary", 9.5)
     e += btn(388, 776, 40, 20, "➤", p, "ghost", 10)
 
-    pins = [(1, "l", 78), (2, "l", 276), (3, "l", 500), (4, "r", 488),
-            (5, "r", 346), (6, "l", 740), (7, "r", 468), (8, "l", 786)]
+    e.append("</g>")
+
+    pins = [(1, "l", 78), (2, "l", 276), (3, "l", 610), (4, "r", 598),
+            (5, "r", 456), (6, "l", 850), (7, "r", 578), (8, "l", 896)]
     legend = [
         (1, "头部状态 chips：运行态、上下文占用、费用、待批准与待处理计数（模型/thinking 在输入区动作行，D20）"),
-        (2, "内联卡：confirm / input / 短 select，插在消息流末尾，不遮挡历史、不抢焦点"),
+        (2, "内联卡：多选降级用 checkbox 行（勾选后拼回 \"1,3\"），confirm/input/短 select 共用同一槽位"),
         (3, "抽屉：长列表 select，可拖拽高度（默认 45%），底部固定取消与确认"),
         (4, "待处理计数：同一 FIFO 队列里其余的请求数，卡片与抽屉都要显示"),
         (5, "toast：notify 的浮层，warning/error 不自动消失，同文 10 秒内去重"),
@@ -968,7 +983,51 @@ def compose(screen, p, dark: bool) -> str:
     return "\n".join(o)
 
 
+def panel_svg(screen, p, dark: bool, scale: int = 2):
+    """只输出面板本体（无图例与标注），供市场截图。
+
+    画布是正方形：qlmanage 按宽度缩放并把结果裁成方形，非方形画布会丢内容。
+    返回 SVG 与裁剪几何（供脚本按 1:1 反向裁回面板）。
+    """
+    fw, fh, els, *_ = screen(p, dark)
+    margin = 20
+    side = max(fw, fh) + margin * 2
+    x = (side - fw) / 2
+    y = (side - fh) / 2
+    CW = CH = side * scale
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{CW}" height="{CH}" '
+         f'viewBox="0 0 {side} {side}" font-family="{SANS}">']
+    o.append(R(0, 0, side, side, p["page"]))
+    o.append(R(x + 2, y + 2, fw, fh, p["shadow"], None, rx=10, opacity=0.45))
+    o.append(R(x, y, fw, fh, p["frame"], p["border"], rx=10, sw=1))
+    o.append(f'<g transform="translate({x},{y})">')
+    o += els
+    o.append("</g>")
+    o.append("</svg>")
+    geometry = {"side": side, "scale": scale, "frameW": fw, "frameH": fh, "x": x, "y": y}
+    return "\n".join(o), geometry
+
+
+def write_panels(target: str) -> None:
+    """把三个市场截图用的面板写成 SVG，并附裁剪几何 JSON。"""
+    import json
+
+    os.makedirs(target, exist_ok=True)
+    for screen, slug in [(screen_chat, "chat-main"), (screen_extension_ui, "extension-ui"),
+                         (screen_diff, "diff-review")]:
+        svg, geometry = panel_svg(screen, DARK, True)
+        with open(os.path.join(target, f"{slug}.svg"), "w", encoding="utf-8") as f:
+            f.write(svg)
+        with open(os.path.join(target, f"{slug}.json"), "w", encoding="utf-8") as f:
+            json.dump(geometry, f)
+
+
+
 def main():
+    if "--panels" in sys.argv:
+        write_panels(sys.argv[sys.argv.index("--panels") + 1])
+        return
+
     screens = [(screen_chat, "chat-main"), (screen_chat_empty, "chat-empty"),
                (screen_extension_ui, "extension-ui"),
                (screen_diff, "diff-review"), (screen_history, "history-fork"),

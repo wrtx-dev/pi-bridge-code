@@ -48,6 +48,21 @@
 
 不允许：把「功能 + 顺手重构 + 无关文档」塞进同一个提交；把明确坏掉的状态提交到 `develop`。
 
+### 4.1 提交后立即推送（红线 R12）
+
+commit 不是终点，**推送才是**：
+
+```bash
+git push origin develop      # 或当前分支；release/main 同理
+git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动带走
+```
+
+- 每个 commit 完成后立即推一次，不留本地堆积；本机丢，远程就没账本。
+- 推送失败（远端有新提交、分支保护、无权限）必须当次解决或明确告知：先 `git pull --rebase`
+  再推；确实推不上就在回复里写清原因，不允许默默攒着。
+- 多人共用分支时先 rebase 再推；**不**对已推送的 `develop` / `main` / `release/*` 强推。
+- 先跑四道门再推（`typecheck → lint → test → build`），推上去的就是可构建的状态。
+
 ## 5. 什么时候合并
 
 **合并只在必要时进行，不要每次 commit 都合并。**
@@ -90,7 +105,7 @@
 | 清单 | `name` `displayName` `description` `version` `publisher` `engines.vscode` `icon` `categories` `repository` `license` 全部填写 |
 | 图标 | `assets/icon-128.png`（≥128×128，PNG） |
 | 许可证 | 见 `LICENSE`（MIT，与 pi 一致） |
-| README | 市场详情页正文，必须包含安装、首次配置、已知限制三节 |
+| README | 市场页正文用英文 `README.md`（安装 / 环境要求 / 已知限制三节齐备），中文版在 `README.zh-CN.md`，两版互相链接 |
 
 ### 7.2 发布步骤
 

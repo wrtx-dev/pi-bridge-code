@@ -20,7 +20,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 交互参考 Cline（工具卡片、写入前 diff 审批、会话分叉）与 GitHub Copilot Chat（侧边栏对话、`@` 引用、`/` 命令、选区引用）。**能力上限严格等于 pi RPC 协议**：协议做不到的事不做，也不模拟 pi 的 TUI。
 
 技术栈：TypeScript + React + Vite（webview）+ esbuild（extension host）+ Zustand + Vitest。
-当前阶段：**设计与骨架阶段**，代码尚未落地。进度见 `docs/roadmap.md`。
+当前阶段：**v0.0.1 已上架，M5 收口中**。进度见 `docs/todo.md`（开发项进度唯一真源），完成口径见 `docs/roadmap.md`。
 
 ### 1.1 命名（唯一真源）
 
@@ -55,6 +55,8 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | R8 | **新增运行时依赖先登记**：写在 §5 的依赖白名单里再安装 | `docs/ui-and-state.md §0` |
 | R9 | **性能与资源不得超预算**：启动、CPU、内存、RPC 频率、体积、磁盘都有硬指标，超标按 bug 处理 | `docs/performance.md` |
 | R10 | **图标合规**：图标必须满足 VS Code 平台规范（活动栏 icon 为 24×24 纯单色 mask、市场 icon 为 ≥128 PNG 且有安全区），不得依赖颜色语义 | `assets/README.md §3` |
+| R11 | **进度只认 TODO 板**：开发项先登记到 `docs/todo.md` 再动手；一项做完立刻改状态、填证据（命令 / 文件 / 提交）；批次收尾回写 roadmap。没登记的活不算计划内工作 | `docs/todo.md §0` |
+| R12 | **提交即推送**：每个 commit 完成后立即 `git push` 到 origin 对应分支（`develop`、`main`、`release/*`），不留本地堆积；推送失败（冲突/无权限）必须当次说明原因，不得默默攒着 | `docs/git-workflow.md §4.1` |
 
 ---
 
@@ -100,6 +102,8 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D19 | **产品名固定为 `Pi Bridge`**（不翻译、不改大小写），扩展 `name` 为 `pi-bridge`，扩展 ID 为 `<publisher>.pi-bridge` | 名字是最便宜的接口；一旦在市场、文档、代码里出现三种写法就再也收不回来 | 本文 §1.1 |
 | D21 | **输入区采用 Copilot 式单一圆角容器**：上下文 pill、文本域、附件按钮、模型/thinking、发送按钮都在同一个容器内；空会话显示当前目录的最近会话与「新建会话」 | 一个容器减少边框与层级，工具栏就在输入处；空态直接给出"继续哪个会话/新建"的选择，不用先点 ＋ | `docs/ui-and-state.md §1 §4.9`、`docs/prototypes/chat-empty.*.svg` |
 | D20 | **模型与 thinking 控件放在输入区动作行**，头部只保留会话名、上下文占用与动作入口 | 这两项是"发消息前的选择"，和输入框一起用才顺手；头部 400px 宽度留给会话身份与状态，避免同一控件两处出现（D16） | `docs/ui-and-state.md §1`、`docs/status-surfaces.md #3 #4` |
+| D24 | **输入历史从 transcript 派生**：`↑↓` 浏览本会话已发送的用户消息，不建第二份历史存储、不落盘 | 消息本身已经在 VM/transcript 里，另建一份会出现"历史里的和流里的不一致"；跨会话历史需要 pi 侧数据或额外持久化，属于另一个需求 | `docs/ui-and-state.md §4.1` |
+| D23 | **自动批复只作用于"会弹确认"的档**（`editApproval=preview/perTool`、`bashApproval=confirm`），`auto` 档保持"无提案直写"；报文走同一条 `respondDialog` 路径，因此保留提案、`git` 撤销与卡片审计 | 两套"不问就写"会互相覆盖：`auto` 是无提案的快路径，自动批复是"先留证据再放行"；合并会丢掉 diff 与撤销。默认全关，不设次数上限（用户决定）| `docs/rpc-adapter.md §4.5`、`docs/settings-mapping.md §3` |
 
 ---
 
@@ -111,8 +115,8 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | Extension Host | Node 20+ / VS Code API `^1.9x`，产物单文件 CommonJS |
 | UI | React 18 + Zustand（无 SSR、无路由、单一根组件） |
 | 样式 | CSS Modules + `--vscode-*` 变量（除 diff 语义色外禁止硬编码颜色） |
-| 测试 | Vitest + `@vscode/test-electron`（M3 起） |
-| 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（M3 起） |
+| 测试 | Vitest + `npm run smoke:vscode`（真实 VS Code 激活路径，nightly 跑） |
+| 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（带基线对比）+ `npm run bench:render`（长列表渲染） |
 | 启动诊断 | **仅调试时启用**（Development / `PI_BRIDGE_DIAGNOSTICS=1` / `--trace`），生产不写盘；见 `docs/engineering.md §7.2` |
 | i18n | `vscode.l10n` + `package.nls.*.json` + webview 侧资源文件 |
 
@@ -154,11 +158,12 @@ pi-bridge-code/
    ├─ rpc-adapter.md          # 命令/事件覆盖、审批协议、交互层、协议铁律
    ├─ ui-and-state.md         # UI 库选型、组件树、状态模型、交互细则
    ├─ status-surfaces.md      # 状态信息 → 呈现位置（唯一清单）
-   ├─ performance.md          # 性能与资源预算、测量、降级阶梯
+   ├─ performance.md          # 性能与资源预算、测量、降级与明确不做
    ├─ settings-mapping.md     # L1/C/L2/L3 设置映射
    ├─ engineering.md          # 编码、注释、测试、构建、安全、性能、常见坑
    ├─ git-workflow.md         # 分支、提交、合并、发布、市场、信息卫生
    ├─ roadmap.md              # 里程碑与验收标准
+   ├─ todo.md                 # TODO 板：开发项进度唯一真源
    └─ prototypes/             # SVG 原型（位置契约）+ generate.py
 ```
 
@@ -174,7 +179,9 @@ npm run watch
 npm run typecheck
 npm run lint
 npm run test
-npm run bench          # 性能基准（M3 起）：流式 / 滚动 / 启动
+npm run bench          # 性能基准：framing / 回放 / diff / 体积（带基线对比）
+npm run bench:render   # 长列表渲染基准（2000 条，手动跑）
+npm run check:package  # vsix 白名单校验（package 之后跑）
 npm run package        # vsce package
 
 python3 docs/prototypes/generate.py    # 重新生成 5 个界面 × 明暗两套 SVG
@@ -182,6 +189,10 @@ sh scripts/render-icons.sh             # 从 assets/icon.svg 派生 PNG
 ```
 
 CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合并。
+
+**CI 触发范围**：GitHub Actions 只跑 `main` 与 `release/**`（push 与 PR 都限定在这两类分支）；
+`develop` / `feature/*` 靠本地四道门把关，不占额度（`.github/workflows/ci.yml`）。
+`nightly.yml` 只跑 `smoke:vscode`，`publish.yml` 手动触发。
 
 ---
 
@@ -198,7 +209,8 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 | 写代码（注释、测试、构建、安全） | `docs/engineering.md` |
 | 排查开发宿主启动/扩展激活失败 | `docs/engineering.md §7.2` |
 | 提交、分支、发版、上架市场 | `docs/git-workflow.md` |
-| 规划/验收/查进度 | `docs/roadmap.md` |
+| 完成口径 / 里程碑验收标准 | `docs/roadmap.md` |
+| **开工前 / 收尾时**：要做什么、做到哪了 | `docs/todo.md`（唯一进度真源，R11） |
 | 查最近一轮代码审查与测试结论、已知问题分级 | `docs/review-0.0.1.md` |
 | 改图标 | `assets/README.md` |
 | 改原型 | `docs/prototypes/README.md` |
@@ -225,4 +237,5 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 - 本文件是**索引**：新增内容若超过 3 行细节，写进对应的 `docs/*.md` 并在 §8 加一行指针。
 - 新增/推翻决策：在 §4 加一行，论证写进被链接的文档章节。
 - 改红线：同步更新 `docs/` 中所有引用该红线的地方，避免规则两处表述不一致。
+- 开工与收尾都过一遍 `docs/todo.md`：动手前把项登记进去，收尾把状态与证据填掉；不做要写理由。
 - 每次修订后在提交信息里写清"契约变更"，并与原型/设计文档的改动放在同一个 feature 分支里。

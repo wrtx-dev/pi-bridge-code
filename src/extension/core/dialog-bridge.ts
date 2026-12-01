@@ -18,6 +18,7 @@ import {
 import { t } from "../../shared/i18n";
 import type { ClockPort } from "../ports/clock";
 import { asObject, type ExtensionUiRequestRecord } from "../rpc/records";
+import { parseMultiSelectRequest } from "../../shared/multi-select";
 import type { SessionViewModel } from "./session-view-model";
 
 /** 交互桥依赖的宿主能力；用端口注入便于单测（不 import vscode）。 */
@@ -39,6 +40,11 @@ export interface DialogBridgePorts {
   loadProposal?(toolCallId: string): Promise<ProposalSummary | null>;
   /** 提案摘要已附着到队首时回调（宿主可自动打开 diff 面板）。 */
   onProposalAttached?(id: string): void;
+  /**
+   * 是否自动批复该提案（D23）。返回 `true` 时桥自己回 `{value:"Apply"}`，
+   * 走的是与用户点 Apply 完全相同的路径；策略判定与账本记录由宿主负责。
+   */
+  autoDecide?(request: DialogRequest): boolean;
   /** 该会话是否是当前活跃会话；非活跃时阻塞请求直接取消，避免 pi 永久挂起。 */
   isActive?(): boolean;
   /** 诊断日志（`setTitle` 等单向方法的落点）。 */
@@ -191,8 +197,9 @@ export class DialogBridge {
       void this.attachProposal(item);
     }
     this.syncQueue();
-    // 静默到达：用一条流内记录提示，避免用户以为卡住（不抢焦点）。
-    this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.queueNotice"));
+    // 到达不写流：待决状态已由卡片/抽屉、头部「还有 N 个」与视图标题栏 badge 表达。
+    // 早先在这里 appendNotice("dialog.queueNotice") ，每处理一个请求就永久多一行，
+    // 长会话里会堆成噪声（rpc-adapter.md §5.4）。
   }
 
   /** 读提案并附加到对应队列项；请求可能已被回答，需重新定位。 */
@@ -207,6 +214,11 @@ export class DialogBridge {
     current.request = { ...current.request, proposal };
     this.syncQueue();
     this.ports.onProposalAttached?.(current.request.id);
+    // 自动批复放在提案就绪之后：没有 proposal 就没有可审计的目标，不能盲批（§4.5）。
+    if (this.ports.autoDecide?.(current.request)) {
+      this.ports.log(`[auto-approve] ${proposal.toolName} ${toolCallId}`);
+      this.respond(current.request.id, { value: "Apply" });
+    }
   }
 
   /** 把队列投影成 VM 的可渲染形态（队首 + 计数）。 */
@@ -274,6 +286,19 @@ export function toDialogRequest(wire: ExtensionUiRequestRecord): DialogRequest |
     }
     case "input": {
       const placeholder = wire.placeholder;
+      // 多选降级（ask_user_question）：识别得到的升级成 checkbox 表单，回包仍是 `{value}`。
+      const multi = parseMultiSelectRequest(title, placeholder);
+      if (multi) {
+        return {
+          id: wire.id,
+          method: "multiSelect",
+          title: multi.question,
+          question: multi.question,
+          options: multi.options,
+          ...(multi.instructions ? { instructions: multi.instructions } : {}),
+          timeout,
+        };
+      }
       return placeholder
         ? { id: wire.id, method: "input", title, placeholder, timeout }
         : { id: wire.id, method: "input", title, timeout };
@@ -293,7 +318,10 @@ export function toDialogRequest(wire: ExtensionUiRequestRecord): DialogRequest |
 export function normalizeDialogResponse(method: string, response: DialogResponse): DialogResponse {
   if ("cancelled" in response) return { cancelled: true };
   if (method === "confirm" && "confirmed" in response) return { confirmed: response.confirmed };
-  if ((method === "select" || method === "input" || method === "editor") && "value" in response) {
+  if (
+    (method === "select" || method === "input" || method === "editor" || method === "multiSelect") &&
+    "value" in response
+  ) {
     return { value: response.value };
   }
   return { cancelled: true };

@@ -224,6 +224,98 @@ describe("webview App", () => {
     expect(disabled.disabled).toBe(true);
   });
 
+  it("工具卡片不再渲染原始参数（edit 的 args 含整段文件内容）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-raw",
+        toolCallId: "tc-raw",
+        toolName: "edit",
+        args: { path: "src/a.ts", oldText: "const a = 1;", "newText": "const a = 2;" },
+        status: "ok",
+        output: "ok",
+        approval: "applied",
+        ts: 1,
+      },
+    ]);
+    expect(screen.queryByText("原始参数")).toBeNull();
+    expect(screen.queryByText("Raw arguments")).toBeNull();
+    // 摘要还在：路径必须可见。
+    expect(screen.getByText("src/a.ts")).toBeTruthy();
+  });
+
+  it("read 不铺文件内容，失败时才显示错误文本", async () => {
+    const content = Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n");
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-read",
+        toolCallId: "tc-read",
+        toolName: "read",
+        args: { path: "src/big.ts" },
+        status: "ok",
+        output: content,
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "tool-read-err",
+        toolCallId: "tc-read-err",
+        toolName: "read",
+        args: { path: "src/missing.ts" },
+        status: "error",
+        output: "ENOENT: no such file",
+        isError: true,
+        ts: 2,
+      },
+    ]);
+    // 成功读文件 → 不把内容铺进侧边栏。
+    expect(screen.queryByText("line 0")).toBeNull();
+    // 失败 → 错误文本必须当场可见。
+    expect(screen.getByText("ENOENT: no such file")).toBeTruthy();
+  });
+
+  it("bash 输出折叠到配置行数，可展开与收起", async () => {
+    const output = Array.from({ length: 12 }, (_, index) => `out-${index}`).join("\n");
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-bash",
+        toolCallId: "tc-bash",
+        toolName: "bash",
+        args: { command: "ls" },
+        status: "ok",
+        output,
+        durationMs: 1800,
+        ts: 1,
+      },
+    ]);
+
+    expect(screen.getByText("展开 4 行")).toBeTruthy();
+    expect(screen.queryByText(/out-11/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "展开 4 行" }));
+    expect(screen.getByText(/out-11/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(screen.queryByText(/out-11/)).toBeNull();
+  });
+
+  it("运行中的工具不喊「无输出」", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-running",
+        toolCallId: "tc-running",
+        toolName: "bash",
+        args: { command: "npm test" },
+        status: "running",
+        ts: 1,
+      },
+    ]);
+    expect(screen.queryByText("无输出")).toBeNull();
+    expect(screen.getByText("运行中")).toBeTruthy();
+  });
+
   it("工具卡片显示审批结果徽标", async () => {
     await mountWith(readyState(), [
       {
@@ -318,6 +410,145 @@ describe("webview App", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("transient 通知只弹 toast，不往消息流里留永久行", async () => {
+    await mountWith(
+      readyState({
+        notices: [{ id: "n-switch", level: "info", text: "已切换会话", ts: 1, transient: true }],
+      }),
+    );
+
+    // toast 有（role=status），但 transcript 里不能出现同名行。
+    expect(screen.getByRole("status").textContent).toBe("已切换会话");
+    expect(screen.getAllByText("已切换会话")).toHaveLength(1);
+
+    // 无消息时还要能回到空态：transient 通知不得把 EmptyState 挤掉。
+    expect(screen.getByText("开始新对话")).toBeTruthy();
+  });
+
+  it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-multi",
+            method: "multiSelect",
+            title: "哪些平台需要发布？",
+            question: "哪些平台需要发布？",
+            options: [
+              { label: "macOS", description: "桌面端" },
+              { label: "Windows", description: "桌面端" },
+              { label: "Linux", description: "服务器" },
+            ],
+            instructions: 'Enter the numbers of all that apply (e.g. "1,3").',
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText("哪些平台需要发布？")).toBeTruthy();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+
+    fireEvent.click(screen.getAllByRole("checkbox")[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("checkbox")[2] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-multi",
+      response: { value: "1,3" },
+    });
+  });
+
+  it("多选支持自定义答案：勾选与文本一起回包", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-multi2",
+            method: "multiSelect",
+            title: "哪些平台需要发布？",
+            question: "哪些平台需要发布？",
+            options: [{ label: "macOS" }, { label: "Linux" }],
+          },
+        ],
+      }),
+    );
+
+    fireEvent.click(screen.getAllByRole("checkbox")[1] as HTMLElement);
+    fireEvent.change(screen.getByLabelText("自定义答案（可选）"), { target: { value: "顺便发到内网" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-multi2",
+      response: { value: "2; 顺便发到内网" },
+    });
+  });
+
+  it("输入框 ↑ 调出历史消息，↓ 翻回后恢复草稿", async () => {
+    await mountWith(readyState(), [
+      { kind: "user", id: "u1", text: "第一条", ts: 1 },
+      { kind: "assistant", id: "a1", blocks: [], streaming: false, ts: 2 },
+      { kind: "user", id: "u2", text: "第二条", ts: 3 },
+    ]);
+
+    const textarea = screen.getByLabelText("给 pi 发消息…") as HTMLTextAreaElement;
+    // 先写一段草稿：翻历史要能回来。
+    fireEvent.change(textarea, { target: { value: "未发送的草稿" } });
+    textarea.setSelectionRange(0, 0);
+
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("第二条");
+    expect(screen.getByText("历史 2/2 · Esc 退出")).toBeTruthy();
+
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("第一条");
+    expect(screen.getByText("历史 1/2 · Esc 退出")).toBeTruthy();
+
+    fireEvent.keyDown(textarea, { key: "ArrowDown" });
+    expect(textarea.value).toBe("第二条");
+
+    // 翻过最新一条 → 回到进入前的草稿，并退出浏览。
+    fireEvent.keyDown(textarea, { key: "ArrowDown" });
+    expect(textarea.value).toBe("未发送的草稿");
+    expect(screen.queryByText(/历史 \d+\/\d+/)).toBeNull();
+  });
+
+  it("历史浏览中 Esc 退出并恢复草稿（不中止运行）", async () => {
+    await mountWith(readyState(), [{ kind: "user", id: "u1", text: "上一条", ts: 1 }]);
+    const textarea = screen.getByLabelText("给 pi 发消息…") as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "草稿" } });
+    textarea.setSelectionRange(0, 0);
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("上一条");
+
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(textarea.value).toBe("草稿");
+    expect(postMessage).not.toHaveBeenCalledWith({ kind: "abort" });
+  });
+
+  it("光标不在开头时 ↑ 不抢历史导航", async () => {
+    await mountWith(readyState(), [{ kind: "user", id: "u1", text: "上一条", ts: 1 }]);
+    const textarea = screen.getByLabelText("给 pi 发消息…") as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "多行草稿" } });
+    textarea.setSelectionRange(2, 2);
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("多行草稿");
+  });
+
+  it("状态抽屉显示自动批复策略（按档位显示有/—）", async () => {
+    await mountWith(
+      readyState({
+        settings: { ...readyState().settings, autoApprove: { write: true, bash: false, other: false } },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    expect(screen.getByText(/写入\s有/)).toBeTruthy();
+    expect(screen.getByText(/shell\s—/)).toBeTruthy();
   });
 
   it("RSS 超过阈值时提供重启入口", async () => {
@@ -472,7 +703,7 @@ describe("webview App", () => {
 
   it("输入提示在输入框上方", async () => {
     await mountWith(readyState());
-    const hint = screen.getByText("Enter 发送 · Shift+Enter 换行");
+    const hint = screen.getByText("Enter 发送 · Shift+Enter 换行 · ↑ 历史");
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
     expect(hint.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });

@@ -12,6 +12,18 @@ function reader(values: Record<string, unknown> = {}): ConfigReader {
 }
 
 describe("settings schema", () => {
+  it("审批组包含自动批复三开关，且都是 C 层可写", () => {
+    const groups = buildSettingsGroups(reader({ autoApproveWrite: true }), "zh-CN");
+    const approval = groups[0];
+    const fields = approval?.fields ?? [];
+    const keys = fields.map((field) => field.key);
+    expect(keys).toContain("autoApproveWrite");
+    expect(keys).toContain("autoApproveBash");
+    expect(keys).toContain("autoApproveOther");
+    expect(fields.find((field) => field.key === "autoApproveWrite")?.value).toBe(true);
+    expect(writableKeys(groups).has("autoApproveBash")).toBe(true);
+  });
+
   it("分组覆盖 C / L2 / L1 / L3，且读出当前值", () => {
     const groups = buildSettingsGroups(
       reader({ editApproval: "auto", showThinking: false, executablePath: "/opt/pi", enabledModels: ["a", "b"] }),

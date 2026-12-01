@@ -182,7 +182,7 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
   textarea { width: 100%; min-height: 44px; resize: vertical; box-sizing: border-box; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--vscode-input-border, transparent); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font-family: inherit; font-size: 12px; }
   textarea:focus { outline: 1px solid var(--vscode-focusBorder); }
-  button { padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer; font-size: 12px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
+  button { padding: 4px 12px; border: none; border-radius: 2px; cursor: pointer; font-size: 12px; user-select: none; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
   button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
 </style>
 </head>

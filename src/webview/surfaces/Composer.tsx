@@ -7,6 +7,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ClipboardEvent,
@@ -22,6 +23,8 @@ import { cx } from "../styles/classnames";
 import styles from "../styles/app.module.css";
 
 const MAX_TEXTAREA_HEIGHT_PX = 160;
+/** 输入历史保留条数（本会话，D24）。 */
+const MAX_HISTORY = 100;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const COMPLETION_DEBOUNCE_MS = 120;
 
@@ -81,6 +84,31 @@ export function Composer(): ReactNode {
   const [items, setItems] = useState<CompletionItem[]>([]);
   const [selected, setSelected] = useState(0);
   const [imageError, setImageError] = useState<string | null>(null);
+  // 历史浏览：null = 不在浏览；否则是 history 数组的下标（0 = 最早）。
+  const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  /** 进入历史浏览前的草稿，翻回最新一条之后再按 ↓ 要还原它。 */
+  const draftRef = useRef("");
+  const messages = useAppStore((store) => store.messages);
+
+  // 历史从 transcript 派生（D24）：不另建存储，会话切换/压缩后自然与流一致。
+  const history = useMemo(() => {
+    const texts: string[] = [];
+    for (const node of messages) {
+      if (node.kind !== "user") continue;
+      const text = node.text.trim();
+      if (!text) continue;
+      // 连续重复（用户连按两次"继续"）只留一条，和 shell 历史一致。
+      if (texts[texts.length - 1] === text) continue;
+      texts.push(text);
+    }
+    return texts.slice(-MAX_HISTORY);
+  }, [messages]);
+
+  // 换会话（消息整份替换）时退出历史浏览，避免下标指向另一段会话。
+  const sessionId = useAppStore((store) => store.state.identity.sessionId);
+  useEffect(() => {
+    setHistoryIndex(null);
+  }, [sessionId]);
 
   const running = state.run === "running" || state.run === "waiting-user";
   const bashMode = value.trimStart().startsWith("!");
@@ -124,6 +152,8 @@ export function Composer(): ReactNode {
       clearPills();
       closeCompletion();
       setImageError(null);
+      setHistoryIndex(null);
+      draftRef.current = "";
     },
     [clearPills, closeCompletion, pills, setValue, state.connection, value],
   );
@@ -148,6 +178,8 @@ export function Composer(): ReactNode {
   );
 
   const onChange = (next: string, caret: number): void => {
+    // 一旦动手改文本就不再是"在看历史"，但保留已填的文本。
+    if (historyIndex !== null) setHistoryIndex(null);
     setValue(next);
     const detected = detectTrigger(next, caret);
     setTrigger(detected);
@@ -168,6 +200,29 @@ export function Composer(): ReactNode {
       });
     }, COMPLETION_DEBOUNCE_MS);
   };
+
+  /**
+   * 把历史里的某条填进输入框，并把光标放到末尾。
+   *
+   * @param index 历史下标；`null` 表示退出浏览并恢复草稿
+   */
+  const applyHistory = useCallback(
+    (index: number | null): void => {
+      const next = index === null ? draftRef.current : history[index];
+      if (next === undefined) return;
+      setHistoryIndex(index);
+      setValue(next);
+      // 历史文本里的 `@` / `/` 不该沿用上一轮补全候选。
+      closeCompletion();
+      requestAnimationFrame(() => {
+        const element = textareaRef.current;
+        if (!element) return;
+        element.focus();
+        element.setSelectionRange(element.value.length, element.value.length);
+      });
+    },
+    [closeCompletion, history, setValue],
+  );
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     if (popupOpen) {
@@ -191,6 +246,37 @@ export function Composer(): ReactNode {
         event.preventDefault();
         event.stopPropagation();
         closeCompletion();
+        return;
+      }
+    }
+
+    // 历史浏览中：↑↓ 翻历史，Esc 退出并还原草稿（不触发中止，§4.1）。
+    if (historyIndex !== null) {
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        if (historyIndex > 0) applyHistory(historyIndex - 1);
+        return;
+      }
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        applyHistory(historyIndex < history.length - 1 ? historyIndex + 1 : null);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        applyHistory(null);
+        return;
+      }
+    }
+
+    // 光标在开头且没有选中、补全未打开：↑ 进入历史（有草稿时先记下来）。
+    if (event.key === "ArrowUp" && !popupOpen && history.length > 0) {
+      const element = event.currentTarget;
+      if (element.selectionStart === 0 && element.selectionEnd === 0) {
+        event.preventDefault();
+        draftRef.current = value;
+        applyHistory(history.length - 1);
         return;
       }
     }
@@ -312,7 +398,9 @@ export function Composer(): ReactNode {
       ) : null}
 
       <div className={styles.composerHint} title={disabledHint}>
-        {disabledHint}
+        {historyIndex === null
+          ? disabledHint
+          : t("composer.history", { index: historyIndex + 1, total: history.length })}
       </div>
 
       <div className={styles.composerBox}>

@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="824" height="916" viewBox="0 0 824 916" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif">
-<rect x="0.0" y="0.0" width="824.0" height="916.0" rx="0" fill="#dcdcdc"/>
-<rect x="26.0" y="26.0" width="440.0" height="820.0" rx="10" fill="rgba(0,0,0,0.12)" opacity="0.45"/>
-<rect x="20.0" y="20.0" width="440.0" height="820.0" rx="10" fill="#f8f8f8" stroke="#d8d8d8" stroke-width="1"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="824" height="1026" viewBox="0 0 824 1026" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif">
+<rect x="0.0" y="0.0" width="824.0" height="1026.0" rx="0" fill="#dcdcdc"/>
+<rect x="26.0" y="26.0" width="440.0" height="930.0" rx="10" fill="rgba(0,0,0,0.12)" opacity="0.45"/>
+<rect x="20.0" y="20.0" width="440.0" height="930.0" rx="10" fill="#f8f8f8" stroke="#d8d8d8" stroke-width="1"/>
 <g transform="translate(20,20)">
-<rect x="0.0" y="0.0" width="440.0" height="820.0" rx="0" fill="#f8f8f8"/>
+<rect x="0.0" y="0.0" width="440.0" height="930.0" rx="0" fill="#f8f8f8"/>
 <rect x="0.0" y="0.0" width="440.0" height="36.0" rx="0" fill="#f8f8f8"/>
 <line x1="0.0" y1="36.0" x2="440.0" y2="36.0" stroke="#e6e6e6" stroke-width="1"/>
 <circle cx="14.0" cy="18.0" r="4" fill="#005fb8"/>
@@ -35,16 +35,30 @@
 <text x="28.0" y="215.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#005fb8" font-weight="400">bash</text>
 <text x="60.0" y="215.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#333333" font-weight="400">npm run review</text>
 <text x="412.0" y="215.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400" text-anchor="end">0.9s</text>
-<rect x="16.0" y="238.0" width="408.0" height="76.0" rx="8" fill="#ffffff" stroke="#005fb8" stroke-width="1.2"/>
+<rect x="16.0" y="238.0" width="408.0" height="152.0" rx="8" fill="#ffffff" stroke="#005fb8" stroke-width="1.2"/>
 <circle cx="32.0" cy="258.0" r="8" fill="#dbeafe"/>
 <text x="32.0" y="261.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="8.5" fill="#005fb8" font-weight="600" text-anchor="middle">扩</text>
-<text x="46.0" y="262.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#111111" font-weight="600">review-kit 请求确认</text>
-<text x="46.0" y="280.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">允许读取 .reviewrc 并生成报告？</text>
-<rect x="46.0" y="288.0" width="62.0" height="20.0" rx="6" fill="#005fb8"/>
-<text x="77.0" y="301.4" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#ffffff" font-weight="500" text-anchor="middle">允许</text>
-<rect x="114.0" y="288.0" width="62.0" height="20.0" rx="6" fill="#e8e8e8" stroke="#d8d8d8" stroke-width="1"/>
-<text x="145.0" y="301.4" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#333333" font-weight="500" text-anchor="middle">拒绝</text>
+<text x="46.0" y="262.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#111111" font-weight="600">哪些平台需要发布？</text>
 <text x="412.0" y="262.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#8a8a8a" font-weight="400" text-anchor="end">还有 1 个</text>
+<rect x="40.0" y="276.0" width="14.0" height="14.0" rx="3" fill="#005fb8" stroke="#d8d8d8" stroke-width="1"/>
+<path d="M43 283.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64.0" y="284.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#111111" font-weight="400">macOS</text>
+<text x="150.0" y="284.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">桌面端</text>
+<rect x="40.0" y="300.0" width="14.0" height="14.0" rx="3" fill="#005fb8" stroke="#d8d8d8" stroke-width="1"/>
+<path d="M43 307.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64.0" y="308.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#111111" font-weight="400">Windows</text>
+<text x="150.0" y="308.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">桌面端</text>
+<rect x="40.0" y="324.0" width="14.0" height="14.0" rx="3" fill="none" stroke="#d8d8d8" stroke-width="1"/>
+<text x="64.0" y="332.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#333333" font-weight="400">Linux</text>
+<text x="150.0" y="332.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">服务器</text>
+<line x1="32.0" y1="342.0" x2="408.0" y2="342.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="46.0" y="362.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">自定义答案（可选）</text>
+<rect x="46.0" y="370.0" width="52.0" height="18.0" rx="6" fill="#e8e8e8" stroke="#d8d8d8" stroke-width="1"/>
+<text x="72.0" y="382.2" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#333333" font-weight="500" text-anchor="middle">取消</text>
+<rect x="360.0" y="370.0" width="52.0" height="18.0" rx="6" fill="#005fb8"/>
+<text x="386.0" y="382.2" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#ffffff" font-weight="500" text-anchor="middle">提交</text>
+<text x="104.0" y="382.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#8a8a8a" font-weight="400">勾选所有适用项；Esc 取消</text>
+<g transform="translate(0,110)">
 <rect x="224.0" y="324.0" width="200.0" height="46.0" rx="8" fill="#ffffff" stroke="#9d5d00" stroke-width="1"/>
 <circle cx="240.0" cy="340.0" r="5" fill="#9d5d00"/>
 <text x="252.0" y="334.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9d5d00" font-weight="600">review-kit · 警告</text>
@@ -99,30 +113,31 @@
 <rect x="388.0" y="776.0" width="40.0" height="20.0" rx="6" fill="none" stroke="#d8d8d8" stroke-width="1"/>
 <text x="408.0" y="789.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10" fill="#616161" font-weight="500" text-anchor="middle">➤</text>
 </g>
+</g>
 <line x1="19.0" y1="98.0" x2="31.0" y2="98.0" stroke="#005fb8" stroke-width="1.2"/>
 <circle cx="10.0" cy="98.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="10.0" y="101.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">1</text>
 <line x1="19.0" y1="296.0" x2="31.0" y2="296.0" stroke="#005fb8" stroke-width="1.2"/>
 <circle cx="10.0" cy="296.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="10.0" y="299.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
-<line x1="19.0" y1="520.0" x2="31.0" y2="520.0" stroke="#005fb8" stroke-width="1.2"/>
-<circle cx="10.0" cy="520.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="10.0" y="523.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
-<line x1="456.0" y1="508.0" x2="465.0" y2="508.0" stroke="#005fb8" stroke-width="1.2"/>
-<circle cx="473.0" cy="508.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="473.0" y="511.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
-<line x1="456.0" y1="366.0" x2="465.0" y2="366.0" stroke="#005fb8" stroke-width="1.2"/>
-<circle cx="473.0" cy="366.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="473.0" y="369.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
-<line x1="19.0" y1="760.0" x2="31.0" y2="760.0" stroke="#005fb8" stroke-width="1.2"/>
-<circle cx="10.0" cy="760.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="10.0" y="763.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
-<line x1="456.0" y1="488.0" x2="465.0" y2="488.0" stroke="#005fb8" stroke-width="1.2"/>
-<circle cx="473.0" cy="488.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="473.0" y="491.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
-<line x1="19.0" y1="806.0" x2="31.0" y2="806.0" stroke="#005fb8" stroke-width="1.2"/>
-<circle cx="10.0" cy="806.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="10.0" y="809.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
+<line x1="19.0" y1="630.0" x2="31.0" y2="630.0" stroke="#005fb8" stroke-width="1.2"/>
+<circle cx="10.0" cy="630.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="10.0" y="633.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<line x1="456.0" y1="618.0" x2="465.0" y2="618.0" stroke="#005fb8" stroke-width="1.2"/>
+<circle cx="473.0" cy="618.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="473.0" y="621.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<line x1="456.0" y1="476.0" x2="465.0" y2="476.0" stroke="#005fb8" stroke-width="1.2"/>
+<circle cx="473.0" cy="476.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="473.0" y="479.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<line x1="19.0" y1="870.0" x2="31.0" y2="870.0" stroke="#005fb8" stroke-width="1.2"/>
+<circle cx="10.0" cy="870.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="10.0" y="873.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
+<line x1="456.0" y1="598.0" x2="465.0" y2="598.0" stroke="#005fb8" stroke-width="1.2"/>
+<circle cx="473.0" cy="598.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="473.0" y="601.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
+<line x1="19.0" y1="916.0" x2="31.0" y2="916.0" stroke="#005fb8" stroke-width="1.2"/>
+<circle cx="10.0" cy="916.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="10.0" y="919.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
 <text x="524.0" y="60.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="17" fill="#333333" font-weight="700">扩展交互层</text>
 <text x="524.0" y="82.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#616161" font-weight="400">侧边栏 · WebviewView</text>
 <text x="524.0" y="102.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">浅色 · Default Light Modern</text>
@@ -137,8 +152,8 @@
 <text x="548.0" y="204.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">（模型/thinking 在输入区动作行，D20）</text>
 <circle cx="532.0" cy="225.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="532.0" y="228.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
-<text x="548.0" y="229.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">内联卡：confirm / input / 短</text>
-<text x="548.0" y="244.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">select，插在消息流末尾，不遮挡历史、不抢焦点</text>
+<text x="548.0" y="229.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">内联卡：多选降级用 checkbox 行（勾选后拼回</text>
+<text x="548.0" y="244.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">&quot;1,3&quot;），confirm/input/短 select 共用同一槽位</text>
 <circle cx="532.0" cy="265.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="532.0" y="268.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
 <text x="548.0" y="269.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">抽屉：长列表 select，可拖拽高度（默认</text>
@@ -162,7 +177,7 @@
 <circle cx="532.0" cy="465.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="532.0" y="468.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
 <text x="548.0" y="469.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">抽屉打开时输入区置灰但保留内容，避免切走上下文</text>
-<line x1="524.0" y1="878.0" x2="820.0" y2="878.0" stroke="#d8d8d8" stroke-width="1"/>
-<text x="524.0" y="894.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400">extension-ui.light.svg</text>
-<text x="820.0" y="894.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400" text-anchor="end">prototypes/generate.py</text>
+<line x1="524.0" y1="988.0" x2="820.0" y2="988.0" stroke="#d8d8d8" stroke-width="1"/>
+<text x="524.0" y="1004.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400">extension-ui.light.svg</text>
+<text x="820.0" y="1004.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400" text-anchor="end">prototypes/generate.py</text>
 </svg>

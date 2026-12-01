@@ -13,7 +13,8 @@ import { join } from "node:path";
 
 const candidates = [
   process.env.VSCODE_EXECUTABLE,
-  "/Applications/Visual Studio Code.app/Contents/MacOS/Code",
+  // macOS：app 包里的 CLI 壳（`Contents/MacOS/Code` 是 node 本体，不认这些参数）
+  "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
   "/usr/share/code/code",
   "code",
 ].filter(Boolean);
@@ -30,10 +31,15 @@ const resultFile = join(temp, "result.json");
 const child = spawn(
   executable,
   [
-    `--extensionDevelopmentPath=${root}`,
-    `--extensionTestsPath=${join(root, "test", "smoke", "extension-smoke.cjs")}`,
-    `--user-data-dir=${join(temp, "user")}`,
-    `--extensions-dir=${join(temp, "ext")}`,
+    // 空格分隔：macOS 的 Code 启动器只认这种写法（`--flag=value` 会被当成坏选项）。
+    "--extensionDevelopmentPath",
+    root,
+    "--extensionTestsPath",
+    join(root, "test", "smoke", "extension-smoke.cjs"),
+    "--user-data-dir",
+    join(temp, "user"),
+    "--extensions-dir",
+    join(temp, "ext"),
     "--disable-gpu",
     // 与 F5 的隔离配置一致：只加载开发扩展与内置扩展。
     "--disable-extensions",
@@ -48,21 +54,24 @@ let output = "";
 child.stdout.on("data", (chunk) => (output += chunk));
 child.stderr.on("data", (chunk) => (output += chunk));
 
-const timeout = setTimeout(() => {
-  console.error("冒烟超时（120s），已强制结束");
-  child.kill("SIGKILL");
-}, 120_000);
-
-const code = await new Promise((resolve) => child.on("exit", (exitCode) => resolve(exitCode ?? 1)));
-clearTimeout(timeout);
-
+// macOS 的 CLI 壳把 app 起在后台并立刻退出，所以不能等子进程退出，
+// 只能轮询结果文件（测试入口写盘）直到超时。
+const deadline = Date.now() + 120_000;
 let result = null;
-try {
-  result = JSON.parse(await readFile(resultFile, "utf8"));
-} catch {
+while (Date.now() < deadline) {
+  try {
+    result = JSON.parse(await readFile(resultFile, "utf8"));
+    break;
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+child.kill("SIGKILL");
+
+if (!result) {
   // 没有结果文件说明扩展宿主没跑到测试入口，直接打印原始输出便于排查。
   console.error(output.split("\n").slice(-40).join("\n"));
-  console.error("冒烟失败：没有产出结果文件");
+  console.error("冒烟失败：没有产出结果文件（120s 超时）");
   process.exit(1);
 }
 
@@ -72,5 +81,5 @@ if (result.ok) {
   process.exit(0);
 }
 
-console.error(`冒烟失败（exit=${code}）：\n- ${result.problems.join("\n- ")}`);
+console.error(`冒烟失败：\n- ${result.problems.join("\n- ")}`);
 process.exit(1);

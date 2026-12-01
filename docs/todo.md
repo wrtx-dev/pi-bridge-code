@@ -1,0 +1,179 @@
+# TODO 板（唯一进度真源）
+
+> 本文件是**开发项的唯一进度真源**（`AGENTS.md §2 R11`）。
+> `docs/roadmap.md` 定义"做到什么算完成"，本文件记录"现在做到哪一步"。
+> 两者冲突时：里程碑口径看 roadmap，进度状态看本文件。
+
+## 0. 使用规则
+
+1. **先登记，后动手**：任何新增开发项、缺陷、文档收敛动作，先在本文件加一行（ID / 验收 / 状态），才允许写代码或改其它文档。
+2. **状态图例**：`⬜ 未开始` · `🟨 进行中` · `✅ 完成` · `🔵 需人工` · `⛔ 阻塞` · `🚫 不做（留理由）`。
+3. **完成即更新**：一项做完立刻把状态改成 ✅、填「证据」（命令输出 / 文件路径 / 提交），并追加一行「变更记录」。不允许"全部做完再补记"。
+4. **证据必须可复现**：写命令或路径，不写"已验证""看起来正常"。
+5. **不做要留理由**：删项不是删行，状态改 🚫 并写为什么不做（`docs/roadmap.md § 明确不做` 的口径）。
+6. **收尾同步**：批次结束时把结论回写到 `docs/roadmap.md` / `docs/review-0.0.1.md` 的对应章节，本文件只保留"哪些还没完"。
+
+---
+
+## 1. 当前批次：v0.0.1 收口
+
+> 背景：0.0.1 已上架 Marketplace（pre-release + stable），功能面 M1–M4 完成。
+> 本批次只做「契约一致性」与「发版收口」，不新增功能。
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T01 | VS Code 贡献点 i18n：`package.nls.json`(en) + `package.nls.zh-cn.json`；12 条命令标题、29 条配置描述改为 `%key%` | 契约一致性（`AGENTS.md §5`） | `npx vsce ls` 含两个 nls 文件；`npm test` 里新增 nls 完整性用例（key 集合一致、无空值）；英文环境命令面板显示英文 | `package.nls.json` / `package.nls.zh-cn.json`（68 key，12 命令 + 29 设置 + 枚举说明）；`test/package-nls.test.ts` 4 用例；`npm run check:package` → 14 文件且含两份 nls；枚举/描述占位符机制已用真实扩展（ms-python）核对 | ✅ |
+| T02 | 性能文档口径收敛：`performance.md` 里"承诺了但不存在"的项逐条处置（`performance.level` 降级阶梯、首屏只渲染可视区、工具输出全文落盘、日志滚动 3 份） | 文档 ↔ 实现漂移 | 每条要么实现、要么标注 🚫 + 理由；`docs/performance.md` 内不再出现未实现的配置项名 | `performance.md §3「降级与明确不做」`、§1.3 / §1.5 / §1.8 与 `ui-and-state.md §5` 已收敛；`grep -rn "performance.level" docs` 只剩 review 历史记录 | ✅ |
+| T03 | `roadmap.md` 口径校正：M2「待审批计数」、M3「待做四项」、M5-D 状态、§5 技术栈"起"标记 | 文档 ↔ 实现漂移 | roadmap 中已实现项标 ✅ 并给证据；未实现项保留 `[ ]` 并链回本文件 | `roadmap.md` M2 / M3 / M5 表已校正；`AGENTS.md §5`「M3 起」改为实际脚本名 | ✅ |
+| T04 | `CHANGELOG.md` 0.0.1 定稿：去掉「未发布」，补发布日期与市场链接 | 发布收口 | 顶条为 `## 0.0.1 — 2026-12-01` 且含安装/已知限制指向 | `CHANGELOG.md` 顶条为 `0.0.1 — 2026-12-01`，含市场链接与 pre-release 说明 | ✅ |
+| T05 | 审批 → 撤销的 webview UI 回环用例（宿主 `respondDialog` → 审批卡 → 撤销按钮 → 撤销计数） | 覆盖缺口（`review-0.0.1.md §10.6`） | 新增用例走真实 webview 渲染 + 假端口，断言三处状态一致；`npm test` 通过 | `test/approval-ui-loop.test.tsx` 5 用例（提案卡 → Apply/Reject 回包 → 已应用标记 → 撤销计数 → revert 意图 → 非 git 禁用） | ✅ |
+| T06 | 渲染基准数字入库：跑 `npm run bench:render` 并把 2000 条补丁耗时写进 `performance.md §1.5` | 覆盖缺口 | `performance.md` 有实测数字 + 运行命令 + 日期 | `npm run bench:render`：初始 121.5ms、upsert 平均 3.28ms；数字与命令写进 `performance.md §1.5` | ✅ |
+| T07 | 发版收口：`main` 打 `v0.0.1` tag 并创建 `release/v0.0.1` 分支（同一提交） | 发布收口（`git-workflow.md §6`） | `git tag --points-at <sha>` 与 `git rev-parse release/v0.0.1` 指向同一提交 | `git rev-parse v0.0.1^{commit} release/v0.0.1` 均为 `df1f9ce`（0.0.1 上架提交）；tag 附注含版本摘要 | ✅ |
+
+## 1.1 批次二：交互细节修复（0.0.1 上架后反馈）
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T08 | 扩展请求到达时每次往消息流追加一行「收到扩展请求」，处理完也不消失 → 累积成噪声 | bug（回归） | 连续处理 N 个请求后消息流不多出任何行；`dialog-bridge.test.ts` 有断言（请求入队、回包、超时、取消四种路径都不写 notices） | 删除 `dialog-bridge` 的 `dialog.queueNotice` 播报与对应 i18n key；新增用例「请求到达与处理都不往消息流里写记录」；契约写入 `rpc-adapter.md §5.4`（已实测 268 passed） | ✅ |
+| T09 | 文字可选性没有规则：正文/代码/输出应可选中复制，按钮/标签/计数等 chrome 不应被选中 | UI 细节 | `ui-and-state.md §6.2` 列出的两块各自成立；`base.css` 保证正文在宿主默认样式下仍可选 | `ui-and-state.md §6.2` 新增规则表；`base.css` 显式 `user-select: text`；`app.module.css` 末尾「选择与指针」段列可复制内容与 chrome 两组；四个编辑器面板按钮同步 `user-select: none` | ✅ |
+| T10 | 鼠标指针样式不统一：可点元素 pointer、禁用 not-allowed、可复制文本 text、抽屉手柄 ns-resize | UI 细节 | 逐个查标题栏动作、发送/停止、补全项、工具卡展开、抽屉手柄、状态行按钮 | `base.css` 统一 `button: pointer`、`:disabled → not-allowed`；模块内补 `.mdLink/.dialogOption/.drawerOption/summary/.toast/.completionItem/.select`；`.iconButton:disabled`、`.button:disabled`、`.select:disabled` 从 `default` 改 `not-allowed` | ✅ |
+
+
+## 1.2 批次三：会话切换提示、提交即推送、CI 触发范围
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T11 | 切换会话后「已切换会话」永久留在消息流（toast 8s 消失但流内行不回收） | bug（回归） | 切换会话后消息流不多出任何行，只出现一条 8s 后自动消失的 toast；`transient` 通知不进 transcript 有用例 | `protocol.ts Notice.transient` + `SessionViewModel.addNotice(..., {transient})` + `Transcript` 过滤；`host.ts` 切换会话那条改 transient；用例：`webview.test.tsx`「transient 通知只弹 toast」、`view-model.test.ts`「一次性通知」 | ✅ |
+| T12 | 提交即推送：`AGENTS.md` 增加 R12，`git-workflow.md §4` 补执行细则 | 契约（R6 扩展） | 两份文件表述一致；红线表述含"commit 后立即 push 对应分支"与例外（冲突/无权限时明确说明） | `AGENTS.md §2 R12` + `docs/git-workflow.md §4.1`（含 tag 单推、rebase 后再推、不强推主干） | ✅ |
+| T13 | CI 触发范围收敛：自动 CI 只跑 `main` 与 `release/**` | CI | `ci.yml` 的 `push` / `pull_request` 只含这两类分支；`develop` 本地四道门不变；保留 `workflow_dispatch` | `.github/workflows/ci.yml`：`push/pull_request` → `[main, "release/**"]`，加 `workflow_dispatch`；`AGENTS.md §7` 写明触发范围 | ✅ |
+
+
+## 1.3 批次四：一次性反馈审计
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T14 | 审计所有 `addNotice` 调用：把"用户刚做的动作"的确认类提示改成 transient（只弹 toast），只保留状态变化/数据损失/异常类为流内记录 | bug 族（同 T11） | `ui-and-state.md §6.3` 有判定表；被改的 key 有列名清单；流内记录只剩错误、数据裁剪、对话框超时/取消、导出路径、安全告警 | `ui-and-state.md §6.3` 判定表；`SessionViewModel.flash()`；改 transient 的 key：`history.switched/forked`、`revert.done`、`settings.saved/restart/restartNotice/openPi`、`link.blocked`、`shell.cancelled`、`composer.bashEmpty/bashPillsIgnored/selectionOnly`、`notice.imageTooMany/imageTooLarge/selectionTooLong/singleModel/noThinking/compacted*`、`session.alreadyRunning`；用例 `view-model.test.ts`「flash() 就是 transient 的简写」 | ✅ |
+
+
+## 1.4 批次五：工具卡片信息密度
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T15 | 工具卡片去噪：删掉「原始参数」折叠区；`read`/`write`/`edit` 默认不铺输出（失败才显示错误）；折叠控件从裸 `+N` 改成「展开 N 行 / 收起」；摘要可选可复制；错误输出用错误色 | UI 优化 | `ui-and-state.md §4.4` 重写为新结构；卡片高度在 400px 侧边栏里不再被参数 JSON 撑开；`webview.test.tsx` 覆盖"无原始参数 / read 不铺输出 / bash 可展开 / 失败显示错误" | `ui-and-state.md §4.4` 重写（输出分档表 + 明确不做）；`registry.ts` 增加 `output` 策略（read/write/edit 关）；`ToolCard.tsx` 重写；i18n 删 `tool.raw`/`tool.output`，加 `tool.expand/collapse`；CSS 加 `.toolOutputError/.toolExpand/.toolSummarySpacer`，摘要改为可选；用例 4 条（原始参数消失、read 不铺内容、bash 展开收起、运行中不喊无输出）；275 passed | ✅ |
+
+
+## 1.5 批次六：工具调用自动批复（参考 Cline）
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T16 | 自动批复：`piBridge.autoApprove{write,bash,other}`，对**会弹确认**的提案直接回 `Apply`；`auto` 档保持"无提案直写"；不设次数上限；卡片标「自动应用」；设置面板三开关；状态抽屉显示策略 | 功能（D23） | ① 三开关默认全关，开启后对应提案不再阻塞；② 非提案的扩展对话框（`confirm`/`input`/`editor`）永不被自动批复；③ 自动批复仍生成提案、仍可 `git` 撤销、卡片显示「自动应用」；④ 硬拦截（越界/危险 shell）优先于自动批复；⑤ 关掉开关立刻恢复人工确认（无需重启） | `AGENTS.md D23`；`rpc-adapter.md §4.5`；`settings-mapping.md §3`（三条扁平设置）；`status-surfaces.md #26`；原型 `settings.*.svg` 已更新。代码：`core/auto-approve.ts`（分类 + `planAutoApproval`）、`dialog-bridge` 的 `autoDecide` 端口、`host.autoApproveRequest`（先记 `auto` 账再回包）、`settings-values.readAutoApprove`、设置面板三开关、状态抽屉策略行。用例：`auto-approve.test.ts`（5）、`dialog-bridge.test.ts`（自动回包 / 不越界）、`settings*.test.ts`、`webview.test.tsx`；285 passed | ✅ |
+
+
+## 1.6 批次七：多选扩展请求用 checkbox
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T17 | `ask_user_question` 的多选在 RPC 下降级成 `input`，用户要手打 `1,3` → 识别该形态并渲染 checkbox 表单 | UI 优化（客户端形态升级） | ① 精确识别（placeholder 常量 + ≥2 行连续编号选项），普通输入框不被误判；② 勾选后回包仍是 `value` 字符串（`"1,3"` / `"1,3; 自定义"`），扩展零改动；③ 取消回 `cancelled`；④ 键盘可用（Tab/Space/Enter/Esc） | `shared/multi-select.ts`（parse/serialize，允许选项间空行、跳号不升级）；`dialog-bridge` 把该 `input` 升级成内部 `multiSelect`（`normalizeDialogResponse` 同步）；`DialogLayer` 渲染 checkbox + 自定义答案；`rpc-adapter.md §5.9`、`ui-and-state.md §4.6`；原型 `extension-ui.*.svg` 重画内联卡。用例：`multi-select.test.ts`（8）、`dialog-bridge`（降级识别）、`webview.test.tsx`（勾选回包 / 自定义答案）；297 passed | ✅ |
+
+
+## 1.7 批次八：窄侧边栏适配
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T18 | 侧边栏拖窄到 200px 左右时文字错位、组件互挤：工具卡头部四段挤成一行、状态行/队列条不换行、输入区下拉把发送按钮顶出、对话框按钮换行挤压、长路径与 chip 溢出 | UI 适配 | ① 360px 与 280px 两档有明确降级规则（换行 / 让位 / 收窄），400px 基准布局不变；② 工具卡窄宽下变成"名称+徽标+状态 / 摘要"两行；③ 发送按钮在任何宽度都可见；④ 长路径、chip、状态值不会横向溢出（省略或 `anywhere` 折行） | `ui-and-state.md §1.1` 宽度档位表；`app.module.css` 末尾「窄侧边栏适配」段：≤360px 工具卡两行/状态行与队列条换行/对话框按钮换行/下拉 38%+30%/状态值折行/最近会话隐藏「打开」，≤280px 收窄内边距、隐藏提示行、图标 26px。构建与体积达标（gzip 71.4KB）；**像素级效果需在真实 VS Code 拖窄确认**（jsdom 无布局） | ✅ |
+
+
+## 1.8 批次九：输入历史
+
+| ID | 项 | 功能 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T19 | 输入框 `↑↓` 浏览本会话已发送的消息（shell 式历史） | 输入体验（D24） | ① 光标在开头时 `↑` 调出上一条，连续 `↑` 往前、`↓` 往回；② 翻过最新一条再 `↓` 恢复进入前的草稿；③ 浏览中 `Esc` 退出并恢复草稿，不触发中止/清空；④ 补全弹层打开时 `↑↓` 仍归补全；⑤ 多行文本中光标不在开头时 `↑↓` 正常移动光标；⑥ 历史取自 transcript 的用户消息（去重、最多 100 条），不新增存储 | `AGENTS.md D24`；`ui-and-state.md §4.1`（键盘表 + 历史规则）；`Composer.tsx` 从 `messages` 派生 history（`MAX_HISTORY=100`、连续去重）、`applyHistory` 管理草稿还原与光标、提示行切换成「历史 i/n · Esc 退出」；i18n `composer.history` 与提示文案补 `↑ 历史`；原型 `chat-main` / `chat-empty` 提示行同步。用例：`webview.test.tsx` 3 条（↑↓ 与草稿恢复、Esc 退出不中止、光标不在开头不抢）；四道门绿（300 passed，gzip 71.8KB） | ✅ |
+
+
+## 1.9 批次十：市场页 README
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T20 | README 面向 VS Code 市场重写：英文 `README.md` + 中文 `README.zh-CN.md`，配由原型派生的截图；`package.json` 描述/关键词/banner 英文化 | 发布物料 | ① 英文版含安装 / 环境要求 / 已知限制三节；② 两版互链且事实一致；③ 截图与原型同源（脚本可重生成）；④ 打包体积不因截图变大 | `README.md`（英文，市场正文）/ `README.zh-CN.md`（中文，互链）；`scripts/render-screenshots.sh` + `generate.py --panels` 派生 3 张 PNG（chat-main / diff-review / extension-ui）；`assets/README.md §7` 记生成方式；`.vscodeignore` 排除 `assets/screenshots/**`（vsix 15 文件 / 202KB，未因截图变大）；`package.json` description 英文化 + keywords 11 个 + galleryBanner | ✅ |
+
+
+## 1.10 批次十一：0.0.2 pre-release
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T21 | 发布前回归 + 版本准备：全套自动化测试、版本号 0.0.2、CHANGELOG 定稿、`develop → main`、tag 与 `release/v0.0.2` | 发布收口 | ① typecheck / lint / test / build / bench / smoke:vscode 全绿；② 真实 pi 冒烟 6/6；③ vsix 白名单通过且体积不超预算；④ main 上 tag 与 release 分支指向同一提交 | 回归：typecheck / lint / **300 passed / 7 skipped** / build（extension 152.0KB、gzip 71.8KB）/ bench（与基线通过）/ `smoke:vscode`（activate **48ms**）/ `PI_BRIDGE_LIVE=1` 真实 pi **6/6**；打包 `pi-bridge-0.0.2.vsix` 15 文件 203KB 且白名单通过；版本 0.0.2、CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.2` tag 与 `release/v0.0.2` 均指向同一提交 | ✅ |
+
+### 需人工完成（我无法代替）
+
+| ID | 项 | 为什么必须人工 | 状态 |
+| --- | --- | --- | --- |
+| M01 | M1 验收清单剩余 6 项：干净环境引导页、真实流式、中止、重开侧边栏重放、启动/体积预算、`confirm`/`notify` 手测 | 需要真实 VS Code + 已装 pi 的可视化观察 | 🔵 |
+| M02 | 可访问性：不用鼠标完成一次对话（Tab 顺序记录）、亮/暗主题对比度截图 | 需要真实像素与键盘交互（`ui-and-state.md §6.1`） | 🔵 |
+| M03 | Marketplace 后台动作：publisher 绑定仓库/`publish.yml`、OIDC 信任、干净环境安装验证 | 需要 Marketpace 账号权限 | 🔵 |
+
+---
+
+## 2. 里程碑剩余（roadmap 视角）
+
+| 里程碑 | 剩余 | 指向 |
+| --- | --- | --- |
+| M1 | 验收清单人工项 M01 | `roadmap.md §M1` |
+| M2 | 无代码项 | — |
+| M3 | 无代码项（`editApproval` 卡片联动 / 并排 diff / auto 撤销 / 信任黄条均已落地） | `roadmap.md §M3` |
+| M4 | 无代码项 | — |
+| M5 | 代码项 0（T01–T07 全部完成）；剩人工 M02 与外部 M03 | `roadmap.md §M5 收口计划` |
+
+## 2.1 后续专项（未排期，等排期后拆子任务）
+
+> 这些不是 0.0.1 的欠账，是"值得单独做一轮"的能力。排期时把它们拆成带 ID 的批次，
+> 不要混进小修小补里。
+
+| ID | 专项 | 现状 / 缺口 | 范围与验收 | 前置条件 |
+| --- | --- | --- | --- | --- |
+| F01 | 工具卡片「查看 diff ↗」+ 按 `toolCallId` 重开 `DiffPanel` | 现在只有审批**待决**时能打开 diff：入口是 `dialog/open-diff`，靠队列里那条 dialog 的 id 路由；审批结束（`respond` 之后）dialog 出队，`edit`/`write` 卡片上就再没有回头看改动的入口，只能去 git 或编辑器翻 | **验收**：① 已应用/自动应用/已拒绝的 `edit`/`write` 卡片显示「查看 diff ↗」；② 点击后在编辑器区打开同一份提案的 diff（文件 rail + hunk 折叠），`readOnly` 模式不出现 Apply/Reject；③ 提案已被清理（spool 24h）或本来就是 auto 无提案时，入口显示为「提案已过期」的禁用态而不是报错；④ 不改变待决审批的现有路径（回归 `approval-ui-loop.test.tsx`） | ① webview → 宿主新消息 `{kind:"tool/open-diff", toolCallId}`（`shared/protocol.ts`）；② 宿主按 `toolCallId` 读 spool（`readProposalDetail`）拼 `DiffPanel` 数据，不依赖 dialog 队列；③ `DiffPanel` 增加 `readOnly` 模式（只读时隐藏动作行与行内评论，Esc 关闭）；④ `ApprovalLedger` 记录 toolCallId → 文件清单，供提案过期后降级成"仅文件列表 + 为什么看不到 diff" |
+| F03 | MCP / 未知工具纳入审批链路 | guard 目前只拦 `edit`/`write`/`bash`，MCP 与其它工具不产生提案，因此 `autoApprove.other` 暂时没有作用对象 | **验收**：① `mcp__*` 与未知工具按 `otherApproval`（默认 `off` = 保持现在的直接放行）决定是否生成提案；② 开启后卡片与审批卡显示工具名 + 参数摘要（不含全文）；③ 默认值不改变现有行为（回归 `guard-core.test.ts`） | 需要先决定默认姿态（`off` 以免现有用户被打断），再补 guard 的提案分支与 i18n |
+| F02 | 工具输出"打开完整输出"（可选，看 F01 后再定） | 单条工具输出 > 200KB 直接截断，全文丢弃（`performance.md §3` 已按"不做"收敛） | 若做：全文落 `<globalStorage>/outputs/<toolCallId>.txt`，卡片显示「已截断 · 打开完整输出」，提供清理策略（随会话删除） | 需要先确认用户是否真的需要（当前无反馈），并接受临时文件的生命周期与隐私成本 |
+
+---
+
+## 3. 明确不做（v0.0.1，留理由）
+
+| 项 | 理由 | 处置 |
+| --- | --- | --- |
+| `piBridge.performance.level` 降级阶梯（L1–L6 可调） | 没有实测证据表明需要用户手动降级；L1/L2 会改变信息可见性，属于策略而非开关 | 移除文档承诺，固定 L0，见 T02 |
+| 工具输出"全文落临时文件 + 点开" | 引入临时文件生命周期、清理与隐私成本；截断提示已能表达"输出过长" | 文档改为上限截断，见 T02 |
+| 日志文件轮转（3 份 × 5MB） | 日志只进 OutputChannel、不落盘（`review-0.0.1.md §9.5`） | 移除该行承诺，见 T02 |
+| 首屏只渲染可视区 / 虚拟列表 | 2000 条窗口 + 行级 memo 实测达标（`performance.md §1.5`） | 不再承诺虚拟列表，见 T02 |
+| `host.ts` 继续拆 `SettingsWriter` | 无回归驱动；拆分本身不产生用户价值（技术债已记档） | 触发条件写下，见 `roadmap.md § 技术债` |
+| 工具卡片内联 diff | 400px 宽度放不下 hunk，且与 `DiffPanel` 职责重复 | 改为按需重开面板，见 `F01` |
+
+---
+
+## 4. 变更记录
+
+| 日期 | 变更 |
+| --- | --- |
+| 2026-12-01 | 建立本文件；登记 v0.0.1 收口批次 T01–T07 与三条人工项 M01–M03 |
+| 2026-12-01 | T01–T06 完成（贡献点双语、性能口径收敛、roadmap/CHANGELOG 校正、审批回环用例、渲染数字入库）；剩 T07 发版分支 |
+| 2026-12-01 | T07 完成：`v0.0.1` tag 与 `release/v0.0.1` 均指向 `df1f9ce`；本地完成，待推 origin。剩下只有人工项 M01–M03 |
+| 2026-12-01 | 上架后反馈批次：登记 T08（扩展请求累积噪声）、T09（文字可选性）、T10（指针样式） |
+| 2026-12-01 | T08–T10 完成；四道门绿（268 passed / 7 skipped，webview gzip 70.0KB）；视觉确认仍需人工看一次真机 |
+| 2026-12-01 | 登记批次三：T11（切换会话提示不消失）、T12（提交即推送红线）、T13（CI 只跑 main/release） |
+| 2026-12-01 | T11–T13 完成；四道门绿（270 passed），并首次按 R12 推送到 origin |
+| 2026-12-01 | 登记 T14：审计同类「动作确认类提示留在流里」的 notice |
+| 2026-12-01 | T14 完成：17 个确认类提示改 transient（只弹 toast），四道门绿（271 passed） |
+| 2026-12-01 | 登记 T15：工具卡片去噪（原始参数、read 输出、折叠控件文案） |
+| 2026-12-01 | T15 完成：卡片改为三段式、删原始参数、输出按工具分档；四道门绿（275 passed） |
+| 2026-12-01 | 新增「后续专项」区：F01（卡片重开 diff）、F02（完整输出，待验证需求） |
+| 2026-12-01 | 登记批次六 T16（自动批复）与 F03（MCP 纳入审批链路，`autoApprove.other` 生效前提） |
+| 2026-12-01 | T16 完成：自动批复（写入/shell/其它开关，不设上限，走 Apply 同一路径）；四道门绿（285 passed） |
+| 2026-12-01 | 登记 T17：多选扩展请求渲染成 checkbox（客户端形态升级，协议不变） |
+| 2026-12-01 | T17 完成：多选降级识别 + checkbox 表单；四道门绿（297 passed，gzip 71.1KB） |
+| 2026-12-01 | 登记 T18：窄侧边栏适配（360 / 280 两档 + 溢出规则） |
+| 2026-12-01 | T18 完成：两档媒体查询 + 与宽度无关的防错位规则；待真机拖窄目测 |
+| 2026-12-01 | 登记 T19：输入历史（↑↓ 浏览本会话已发送消息） |
+| 2026-12-01 | T19 完成：↑↓ 历史浏览 + 草稿还原；四道门绿（300 passed） |
+| 2026-12-01 | 登记 T20：市场页 README（英文正文 + 中文版 + 派生截图） |
+| 2026-12-01 | T20 完成：README 英文重写 + 中文版 + 3 张原型派生截图；四道门绿，vsix 15 文件 202KB |
+| 2026-12-01 | 登记 T21：0.0.2 pre-release 回归与版本准备 |
+| 2026-12-01 | T21 完成：全套回归绿，0.0.2 已合入 main 并打 tag；pre-release 由 `publish.yml` 手动触发 |

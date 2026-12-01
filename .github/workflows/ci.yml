@@ -1,9 +1,13 @@
 name: CI
 
+# 只跑主干线：main（发布线）与 release/**（版本修复线）。
+# develop 与 feature/* 靠本地四道门（AGENTS.md §7），不占 Actions 额度。
 on:
   push:
-    branches: [main, develop]
+    branches: [main, "release/**"]
   pull_request:
+    branches: [main, "release/**"]
+  workflow_dispatch:
 
 jobs:
   build:

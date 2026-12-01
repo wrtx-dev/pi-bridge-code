@@ -72,6 +72,8 @@ export function Transcript(): ReactNode {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
+  // 一次性确认（`transient`）只走 toast：消息流里的行是永久的，不能用来做"已完成"反馈。
+  const streamNotices = useMemo(() => notices.filter((notice) => !notice.transient), [notices]);
 
   // 监听滚动位置：用户上滑后不再强制跟随。
   useEffect(() => {
@@ -94,7 +96,7 @@ export function Transcript(): ReactNode {
     else setShowJump(true);
   }, [messages, notices]);
 
-  const isEmpty = messages.length === 0 && notices.length === 0;
+  const isEmpty = messages.length === 0 && streamNotices.length === 0;
 
   return (
     <div
@@ -110,7 +112,7 @@ export function Transcript(): ReactNode {
         messages.map((node) => <MessageRow key={node.id} node={node} toolCallIds={toolCallIds} />)
       )}
 
-      {notices.map((notice) => (
+      {streamNotices.map((notice) => (
         <div key={notice.id} className={cx(styles.systemNotice, notice.level === "warn" ? styles.warn : notice.level === "error" ? styles.error : "")}>
           {notice.text}
         </div>

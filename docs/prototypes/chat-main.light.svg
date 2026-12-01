@@ -78,7 +78,7 @@
 <rect x="0.0" y="650.0" width="3.0" height="28.0" rx="0" fill="#9d5d00"/>
 <text x="22.0" y="668.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10" fill="#9d5d00" font-weight="400">排队 1 · steer：顺便补一条过期用例</text>
 <text x="372.0" y="668.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9d5d00" font-weight="400" text-anchor="end">清空</text>
-<text x="16.0" y="694.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.3" fill="#8a8a8a" font-weight="400">Enter 发送 · ⇧Enter 换行 · Esc 停止</text>
+<text x="16.0" y="694.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.3" fill="#8a8a8a" font-weight="400">Enter 发送 · ⇧Enter 换行 · ↑ 历史 · Esc 停止</text>
 <line x1="0.0" y1="700.0" x2="400.0" y2="700.0" stroke="#e6e6e6" stroke-width="1"/>
 <rect x="12.0" y="708.0" width="376.0" height="124.0" rx="10" fill="#ffffff" stroke="#d8d8d8" stroke-width="1"/>
 <text x="24.0" y="729.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="14" fill="#616161" font-weight="400" text-anchor="middle">+</text>

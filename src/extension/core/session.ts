@@ -63,6 +63,8 @@ export interface SessionDeps {
   isActive?: () => boolean;
   /** 提案附着后回调（宿主按设置自动打开 diff 面板）。 */
   onProposalAttached?: (id: string) => void;
+  /** 自动批复判定（D23）：提案就绪后由宿主决定是否代替用户点 Apply。 */
+  autoDecide?: (request: DialogRequest) => boolean;
   /** 工具结束回调：宿主用来标注审批结果与 auto 模式的撤销记录。 */
   onToolExecutionEnd?: (toolCallId: string, toolName: string) => void;
   /** agent_settled 回调（宿主按设置决定是否发完成通知）。 */
@@ -264,7 +266,8 @@ export class PiSession {
       const before = typeof result.tokensBefore === "number" ? result.tokensBefore : null;
       const after = typeof result.estimatedTokensAfter === "number" ? result.estimatedTokensAfter : null;
       const locale = this.deps.getLocale();
-      this.deps.vm.addNotice(
+      // 压缩结果已由流内分隔条永久记录（status-surfaces #14），这里只做一次性提示。
+      this.deps.vm.flash(
         "info",
         before !== null && after !== null
           ? t(locale, "notice.compactedTokens", { before: formatTokens(before), after: formatTokens(after) })
@@ -310,7 +313,7 @@ export class PiSession {
     try {
       const data = await client.cycleModel();
       if (!data) {
-        this.deps.vm.addNotice("info", t(this.deps.getLocale(), "notice.singleModel"));
+        this.deps.vm.flash("info", t(this.deps.getLocale(), "notice.singleModel"));
         return;
       }
       const model = toModelInfo(data.model);
@@ -330,7 +333,7 @@ export class PiSession {
       const data = await client.cycleThinking();
       const level = data ? toStateThinkingLevel(data.level) : null;
       if (!level) {
-        this.deps.vm.addNotice("info", t(this.deps.getLocale(), "notice.noThinking"));
+        this.deps.vm.flash("info", t(this.deps.getLocale(), "notice.noThinking"));
         return;
       }
       this.deps.vm.setThinking(level, this.deps.vm.getState().thinking.available);
@@ -690,6 +693,7 @@ export class PiSession {
       openEditor: (request) => this.deps.openEditorDialog?.(request),
       loadProposal: (toolCallId) => this.deps.loadProposal?.(toolCallId) ?? Promise.resolve(null),
       onProposalAttached: (id) => this.deps.onProposalAttached?.(id),
+      autoDecide: (request) => this.deps.autoDecide?.(request) ?? false,
       isActive: () => this.deps.isActive?.() ?? true,
       log: (line) => this.deps.log(line),
       // getter：C 层设置改完立即生效，不需要重启 pi。

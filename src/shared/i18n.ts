@@ -37,11 +37,15 @@ export const MESSAGES = {
   "composer.placeholder": { en: "Message pi…", "zh-CN": "给 pi 发消息…" },
   "composer.send": { en: "Send", "zh-CN": "发送" },
   "composer.stop": { en: "Stop", "zh-CN": "停止" },
-  "composer.enabledHint": { en: "Enter to send · Shift+Enter for a new line", "zh-CN": "Enter 发送 · Shift+Enter 换行" },
-  "composer.enabledHintMod": {
-    en: "⌘/Ctrl+Enter to send · Enter for a new line",
-    "zh-CN": "⌘/Ctrl+Enter 发送 · Enter 换行",
+  "composer.enabledHint": {
+    en: "Enter to send · Shift+Enter for a new line · ↑ for history",
+    "zh-CN": "Enter 发送 · Shift+Enter 换行 · ↑ 历史",
   },
+  "composer.enabledHintMod": {
+    en: "⌘/Ctrl+Enter to send · Enter for a new line · ↑ for history",
+    "zh-CN": "⌘/Ctrl+Enter 发送 · Enter 换行 · ↑ 历史",
+  },
+  "composer.history": { en: "History {index}/{total} · Esc to exit", "zh-CN": "历史 {index}/{total} · Esc 退出" },
   "notify.complete": { en: "pi finished — {name}", "zh-CN": "pi 已完成 · {name}" },
   "composer.runningHint": {
     en: "Running — Enter steers · ⌥/Alt+Enter queues a follow-up · Esc stops",
@@ -132,6 +136,11 @@ export const MESSAGES = {
   "dialog.confirm.no": { en: "No", "zh-CN": "否" },
   "dialog.select.cancel": { en: "Cancel", "zh-CN": "取消" },
   "dialog.input.submit": { en: "Submit", "zh-CN": "提交" },
+  "dialog.multiSelect.custom": { en: "Custom answer (optional)", "zh-CN": "自定义答案（可选）" },
+  "dialog.multiSelect.hint": {
+    en: "Check any that apply; a custom answer is also accepted",
+    "zh-CN": "勾选所有适用项；也可以直接填自定义答案",
+  },
   "dialog.input.emptyConfirm": { en: "Send empty text?", "zh-CN": "确认提交空文本？" },
   "dialog.editor.submit": { en: "Submit", "zh-CN": "提交" },
   "dialog.editor.open": { en: "Open in editor", "zh-CN": "在编辑器中打开" },
@@ -141,7 +150,6 @@ export const MESSAGES = {
   },
   "dialog.cancelled": { en: "Request cancelled", "zh-CN": "请求已取消" },
   "dialog.timedOut": { en: "Request timed out and was cancelled", "zh-CN": "请求已超时并自动取消" },
-  "dialog.queueNotice": { en: "Extension request arrived", "zh-CN": "收到扩展请求" },
 
   "message.thinking": { en: "Thinking", "zh-CN": "思考" },
   "message.aborted": { en: "aborted", "zh-CN": "已中止" },
@@ -162,10 +170,10 @@ export const MESSAGES = {
     "zh-CN": "写入仍会逐次请求批准；信任工作区可减少打断",
   },
   "trust.action": { en: "Trust workspace", "zh-CN": "信任并继续" },
-  "tool.raw": { en: "Raw arguments", "zh-CN": "原始参数" },
-  "tool.output": { en: "Output", "zh-CN": "输出" },
   "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
+  "tool.expand": { en: "Show {count} more lines", "zh-CN": "展开 {count} 行" },
+  "tool.collapse": { en: "Collapse", "zh-CN": "收起" },
 
   "notice.shellBlocked": { en: "Shell command blocked: {reason}", "zh-CN": "shell 命令被拦截：{reason}" },
   "shell.confirmTitle": { en: "Run this shell command?", "zh-CN": "运行这条 shell 命令？" },
@@ -305,6 +313,14 @@ export const MESSAGES = {
   },
   "drawer.binary": { en: "binary", "zh-CN": "可执行文件" },
   "drawer.capabilities": { en: "capabilities", "zh-CN": "能力" },
+  "drawer.autoApprove": { en: "Auto-approve", "zh-CN": "自动批复" },
+  "drawer.autoApprove.write": { en: "write", "zh-CN": "写入" },
+  "drawer.autoApprove.bash": { en: "shell", "zh-CN": "shell" },
+  "drawer.autoApprove.other": { en: "other", "zh-CN": "其它" },
+  "settings.autoApprove.hint": {
+    en: "Only proposals that would otherwise ask; \"auto\" modes are unaffected",
+    "zh-CN": "只对会弹确认的提案生效；auto 档不受影响",
+  },
   "drawer.commands": { en: "commands", "zh-CN": "命令" },
   "drawer.yes": { en: "yes", "zh-CN": "有" },
   "drawer.no": { en: "no", "zh-CN": "无" },

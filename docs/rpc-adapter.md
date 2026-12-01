@@ -209,6 +209,24 @@ guard 在询问前先做静态检查，命中即 `block` 并把原因作为 tool
   `bashApproval=confirm` 时用宿主侧的 modal 确认，而不是 guard 的审批卡
 - 任一检查项可通过 `piBridge.protectedGlobs` / `piBridge.bashDenyPatterns` 调整，但**只能放宽不能完全关闭**（关闭需显式设置 `piBridge.allowUnsafe = true`，UI 红色告警）
 
+### 4.5 自动批复（D23）
+
+参考 Cline 的 auto-approve，但**不另开一条写盘路径**：guard 照常阻塞、照常落提案，宿主在提案附着后
+按策略立即回 `{value:"Apply"}`。效果等价于"用户点了 Apply"，因此 diff、`git` 撤销、卡片审计全部保留。
+
+| 项 | 规则 |
+| --- | --- |
+| 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复 |
+| 分类 | `edit`/`write` → `write` 档；`bash` → `bash` 档；其它工具名 → `other` 档（需等 `F03` 把 MCP 纳入审批链路才有作用对象） |
+| 配置 | `piBridge.autoApprove.write/bash/other`，默认全 `false`；改完立即生效（每次提案到达重读） |
+| 次数上限 | **不设**（用户决策）。要加需先改本节与 `settings-mapping.md §3` |
+| 与 `auto` 档的关系 | `editApproval=auto` / `bashApproval=auto` 是"不生成提案、直接放行"的快路径；自动批复只接管"会弹确认"的档位。两者不叠加、不互相降级 |
+| 优先级 | `allowUnsafe` 与硬拦截（§4.4）在 guard 里先执行，自动批复拿不到被拦的调用 |
+| 审计 | 自动批复的 toolCall 在账本里标记 `auto`，工具卡片显示「自动应用」；状态抽屉显示当前策略 |
+
+**永不做的事**：自动回 `Reject`、自动回复扩展自定义询问、自动批复 `!` 直通（那条由宿主自己按
+`decideShellCommand` 决策，不经过 dialog 队列）。
+
 ## 5. 扩展 UI 协议（全量）
 
 pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变成 stdout 上的 `extension_ui_request` 记录；阻塞类必须回 `extension_ui_response`。**这是 pi 扩展在 RPC 下唯一的交互通道**——漏一种，依赖它的扩展就永久挂起或静默失效，因此全量实现（决策 D11）。呈现形态见 §5.2 与决策 D13：**不是所有交互都做弹窗**。
@@ -250,7 +268,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | `select` 且 `options.length ≤ 5` 且每个选项 < 24 字符 | 内联卡 |
 | `select` 其余情况（长列表、带描述、需要滚动） | 抽屉 |
 | `confirm` | 内联卡（标题 + 正文折叠到 3 行，超出可展开） |
-| `input` | 内联卡（单行，带 placeholder 与字符计数） |
+| `input` | 内联卡（单行，带 placeholder 与字符计数）；识别为多选降级时升级成 checkbox 表单（§5.9） |
 | `editor` | 编辑器面板（多行 + `prefill`） |
 | `notify` | 右下角 toast + 流内系统消息（可折叠） |
 | `setStatus` | 头部状态 chip（不打断） |
@@ -280,6 +298,8 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 交互**按到达顺序 FIFO 串行**：同一时刻只有一个"等待用户"。并行会让用户回答 A 时 B 已超时，pi 侧状态错乱。
 
 待决队列存在 extension host（`SessionViewModel.dialogs`），webview 只是渲染层。侧边栏隐藏、重建、切换会话都不能丢包——重建后重新渲染队首。队列长度 > 1 时，卡片/抽屉头部显示「还有 N 个待处理」，状态栏同步提示。
+
+**请求到达不在消息流里留痕**：待决状态只由三处表达——卡片/抽屉本体、头部「还有 N 个」、视图标题栏 badge（`status-surfaces.md` #20/#21）。每来一个请求就往流里写一行"收到扩展请求"会让长会话里堆满无信息量的行，且回包后也无法回收。
 
 | 场景 | 行为 |
 | --- | --- |
@@ -334,6 +354,40 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 - [ ] 抽屉高度可拖拽，折叠后消息流恢复全高，滚动位置不跳
 
 ---
+### 5.9 客户端形态升级：多选选项表 → checkbox 表单
+
+pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自由文本。`ask_user_question` 这类扩展
+因此在 RPC 下把多选题降级成一段 `input`：
+
+```json
+{
+  "type": "extension_ui_request",
+  "id": "uuid-9",
+  "method": "input",
+  "title": "[Scope] 哪些平台需要发布？\n\n1. macOS — 桌面端\n2. Windows — 桌面端\n3. Linux — 服务器\n\n<操作说明>",
+  "placeholder": "1,3; custom answer"
+}
+```
+
+让用户手打 `1,3` 体验很差，所以客户端在**识别到这一固定形态**时渲染 checkbox 表单：
+
+| 识别条件（全部满足才升级） | 说明 |
+| --- | --- |
+| `method === "input"` | 只处理自由文本请求 |
+| `placeholder` 完全等于 `1,3; custom answer` | 扩展写死的常量，不随语言变化，是主要锚点 |
+| 标题里存在**编号从 1 连续递增**且不少于两行的选项段 | 允许选项之间夹空行；跳号视为正文，不升级 |
+
+| 降级后的行为 | 规则 |
+| --- | --- |
+| 渲染 | 每行一个 checkbox（label + `—` 后的说明），下方一个「自定义答案」输入框，底部「提交 / 取消」 |
+| 回包 | 仍走 `extension_ui_response` 的 `value`：勾选序号升序拼接，例如 `"1,3"`；同时填了自定义答案则 `"1,3; 补充"`；只填自定义答案则原样返回；都没给则空串（扩展视为有意的空提交） |
+| 扩展侧 | **零改动**：它拿到的仍是自己解析得出的字符串 |
+| 取消 | `{cancelled: true}`，扩展按"用户取消整个问卷"处理 |
+| 不升级时 | 原样渲染普通输入框；`confirm` / `editor` 不受影响 |
+
+> 这是**客户端侧**的渲染升级，不是协议扩展：线上永远只有 `select` / `input`。新增类似降级（例如带描述的
+> 单选）沿用同一思路——先能识别，再只改渲染，回包格式不动。回归见 `test/multi-select.test.ts`。
+
 
 ## 6. 运行状态机
 

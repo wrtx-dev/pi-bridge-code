@@ -61,6 +61,15 @@ function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
       ],
       value: read.get("bashApproval", "deny-dangerous"),
     },
+    {
+      key: "autoApproveWrite",
+      layer: "C",
+      kind: "boolean",
+      value: read.get<boolean>("autoApproveWrite", false),
+      hint: t(locale, "settings.autoApprove.hint"),
+    },
+    { key: "autoApproveBash", layer: "C", kind: "boolean", value: read.get<boolean>("autoApproveBash", false) },
+    { key: "autoApproveOther", layer: "C", kind: "boolean", value: read.get<boolean>("autoApproveOther", false) },
     { key: "allowUnsafe", layer: "C", kind: "boolean", value: read.get("allowUnsafe", false) },
     { key: "autoOpenDiffPanel", layer: "C", kind: "boolean", value: read.get("autoOpenDiffPanel", true) },
   ];

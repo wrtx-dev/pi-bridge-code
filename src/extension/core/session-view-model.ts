@@ -279,12 +279,32 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
-  /** 追加一条系统通知（流内消息 + toast 共用）。 */
-  addNotice(level: Notice["level"], text: string): void {
-    const notice: Notice = { id: `notice-${Date.now()}-${this.chat.notices.length}`, level, text, ts: Date.now() };
+  /**
+   * 追加一条系统通知（流内消息 + toast 共用）。
+   *
+   * @param options.transient 一次性确认：只弹 toast，不进消息流（如「已切换会话」）
+   */
+  addNotice(level: Notice["level"], text: string, options: { transient?: boolean } = {}): void {
+    const notice: Notice = {
+      id: `notice-${Date.now()}-${this.chat.notices.length}`,
+      level,
+      text,
+      ts: Date.now(),
+      ...(options.transient ? { transient: true } : {}),
+    };
     const notices = [...this.chat.notices, notice].slice(-MAX_NOTICES);
     this.chat = { ...this.chat, notices };
     this.emit({ ops: [], stateChanged: true });
+  }
+
+  /**
+   * 一次性反馈：只弹 toast（8s 自动消失），不往消息流里写字。
+   *
+   * 用在"用户刚做的动作、结果在界面自明"的场合（切换会话、撤销、设置保存…）；
+   * 判据见 `docs/ui-and-state.md §6.3`。
+   */
+  flash(level: Notice["level"], text: string): void {
+    this.addNotice(level, text, { transient: true });
   }
 
   /** 用历史消息整份替换消息树（恢复会话 / webview 重建 / 进程重启后重放）。 */

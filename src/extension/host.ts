@@ -13,6 +13,7 @@ import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
 import {
   type ComposerPill,
+  type DialogRequest,
   type Locale,
   type DialogResponse,
   type PromptMode,
@@ -32,6 +33,7 @@ import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs } from "./core/launch-args";
 import { buildPrompt } from "./core/prompt-builder";
 import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
+import { planAutoApproval } from "./core/auto-approve";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
@@ -347,12 +349,12 @@ export class PiBridgeHost implements vscode.Disposable {
       const command = trimmed.slice(1).trim();
       const locale = this.vm.getState().locale;
       if (!command) {
-        this.vm.addNotice("warn", t(locale, "composer.bashEmpty"));
+        this.vm.flash("warn", t(locale, "composer.bashEmpty"));
         this.restoreComposer(text);
         return;
       }
       if (pills.length > 0) {
-        this.vm.addNotice("warn", t(locale, "composer.bashPillsIgnored"));
+        this.vm.flash("warn", t(locale, "composer.bashPillsIgnored"));
       }
 
       const decision = decideShellCommand(command, this.readGuardConfig());
@@ -369,7 +371,7 @@ export class PiBridgeHost implements vscode.Disposable {
           run,
         );
         if (choice !== run) {
-          this.vm.addNotice("info", t(locale, "shell.cancelled"));
+          this.vm.flash("info", t(locale, "shell.cancelled"));
           this.restoreComposer(text);
           return;
         }
@@ -391,14 +393,14 @@ export class PiBridgeHost implements vscode.Disposable {
     const locale = this.vm.getState().locale;
     for (const warning of built.warnings) {
       if (warning.reason === "selectionTruncated") {
-        this.vm.addNotice(
+        this.vm.flash(
           "warn",
           t(locale, "notice.selectionTooLong", { label: warning.detail, limit: warning.limit }),
         );
       } else if (warning.reason === "imageTooMany") {
-        this.vm.addNotice("warn", t(locale, "notice.imageTooMany", { count: warning.limit }));
+        this.vm.flash("warn", t(locale, "notice.imageTooMany", { count: warning.limit }));
       } else {
-        this.vm.addNotice("warn", t(locale, "notice.imageTooLarge", { name: warning.detail, mb: warning.limit }));
+        this.vm.flash("warn", t(locale, "notice.imageTooLarge", { name: warning.detail, mb: warning.limit }));
       }
     }
     if (!built.message) {
@@ -517,14 +519,14 @@ export class PiBridgeHost implements vscode.Disposable {
     try {
       await vscode.workspace.getConfiguration("piBridge").update(key, value, vscode.ConfigurationTarget.Global);
       const locale = this.vm.getState().locale;
-      this.vm.addNotice(
+      this.vm.flash(
         "info",
         field.layer === "L2"
           ? t(locale, "settings.restart", { key })
           : t(locale, "settings.saved", { key }),
       );
       if (field.layer === "L2") {
-        this.vm.addNotice("warn", t(locale, "settings.restartNotice"));
+        this.vm.flash("warn", t(locale, "settings.restartNotice"));
       }
       this.settingsPanel.show(this.settingsGroups());
     } catch (error) {
@@ -547,7 +549,7 @@ export class PiBridgeHost implements vscode.Disposable {
       const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
       await vscode.window.showTextDocument(document, { preview: true });
     } catch {
-      this.vm.addNotice("warn", t(this.vm.getState().locale, "settings.openPi"));
+      this.vm.flash("warn", t(this.vm.getState().locale, "settings.openPi"));
       await vscode.commands.executeCommand("workbench.action.openSettings", "piBridge");
     }
   }
@@ -555,7 +557,7 @@ export class PiBridgeHost implements vscode.Disposable {
   /** Markdown 链接：只放行 http(s)，交给系统浏览器。 */
   private async openLink(url: string): Promise<void> {
     if (!/^https?:\/\//i.test(url)) {
-      this.vm.addNotice("warn", t(this.vm.getState().locale, "link.blocked"));
+      this.vm.flash("warn", t(this.vm.getState().locale, "link.blocked"));
       return;
     }
     await vscode.env.openExternal(vscode.Uri.parse(url));
@@ -653,7 +655,8 @@ export class PiBridgeHost implements vscode.Disposable {
     } else {
       await this.createSession(file);
     }
-    this.vm.addNotice("info", t(this.vm.getState().locale, "history.switched"));
+    // 一次性确认：只弹 toast（8s 自动消失），不往消息流里写永久行。
+    this.vm.flash("info", t(this.vm.getState().locale, "history.switched"));
   }
 
   /** 历史面板动作：改完数据后刷新面板与侧边栏。 */
@@ -671,13 +674,13 @@ export class PiBridgeHost implements vscode.Disposable {
         break;
       case "fork":
         if (action.entryId && (await session.forkFrom(action.entryId))) {
-          this.vm.addNotice("info", t(locale, "history.forked"));
+          this.vm.flash("info", t(locale, "history.forked"));
           this.diffPanel.close();
         }
         break;
       case "clone":
         if (await session.cloneSession()) {
-          this.vm.addNotice("info", t(locale, "history.forked"));
+          this.vm.flash("info", t(locale, "history.forked"));
           this.diffPanel.close();
         }
         break;
@@ -723,6 +726,20 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /**
+   * 自动批复判定（D23）：只处理写盘/命令提案，策略每次重读所以改设置立即生效。
+   *
+   * 返回 `true` 前必须先把账本记成 `auto` 并登记撤销文件——桥随后会回 Apply，
+   * 之后 `onToolExecutionEnd` 用这份账本把卡片标成「自动应用」。
+   */
+  private autoApproveRequest(request: DialogRequest): boolean {
+    const toolCallId = planAutoApproval(request, this.readClientSettings().autoApprove);
+    if (!toolCallId) return false;
+    this.ledger.mark(toolCallId, "auto");
+    void this.ledger.rememberProposal(toolCallId);
+    return true;
+  }
+
+  /**
    * 工具结束时收尾：标注审批结果；auto 模式下把文件纳入撤销集合。
    *
    * auto 模式没有提案，所以只能从工具卡片的 args 里取路径，并用 git 判断是否 tracked。
@@ -759,7 +776,7 @@ export class PiBridgeHost implements vscode.Disposable {
 
     try {
       const count = await this.ledger.revert();
-      this.vm.addNotice("info", t(locale, "revert.done", { count }));
+      this.vm.flash("info", t(locale, "revert.done", { count }));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.vm.addNotice("error", t(locale, "revert.failed", { error: message }));
@@ -801,11 +818,11 @@ export class PiBridgeHost implements vscode.Disposable {
   private async referenceSelection(): Promise<void> {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
-      this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.selectionOnly"));
+      this.vm.flash("warn", t(this.vm.getState().locale, "composer.selectionOnly"));
       return;
     }
     if (editor.selection.isEmpty) {
-      this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.selectionOnly"));
+      this.vm.flash("warn", t(this.vm.getState().locale, "composer.selectionOnly"));
       return;
     }
 
@@ -948,6 +965,7 @@ export class PiBridgeHost implements vscode.Disposable {
           void this.openDiff(id);
         }
       },
+      autoDecide: (request) => this.autoApproveRequest(request),
       onToolExecutionEnd: (toolCallId, toolName) => this.onToolExecutionEnd(vm, toolCallId, toolName),
       onAgentSettled: () => this.notifyComplete(vm),
       isActive: (): boolean => this.active?.session === session,
@@ -979,7 +997,7 @@ export class PiBridgeHost implements vscode.Disposable {
         this.diagnostics("session:duplicate", { key: file });
         await this.pool.disposeEntry(entry, "duplicate-session");
         this.pool.activate(existing);
-        this.vm.addNotice("warn", t(this.vm.getState().locale, "session.alreadyRunning"));
+        this.vm.flash("warn", t(this.vm.getState().locale, "session.alreadyRunning"));
         return;
       }
     }
@@ -1052,7 +1070,10 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.sendKey") ||
       event.affectsConfiguration("piBridge.notifyOnComplete") ||
       event.affectsConfiguration("piBridge.extensionUiLayout") ||
-      event.affectsConfiguration("piBridge.drawerHeight")
+      event.affectsConfiguration("piBridge.drawerHeight") ||
+      event.affectsConfiguration("piBridge.autoApproveWrite") ||
+      event.affectsConfiguration("piBridge.autoApproveBash") ||
+      event.affectsConfiguration("piBridge.autoApproveOther")
     ) {
       this.vm.setSettings(this.readClientSettings());
     }
@@ -1067,7 +1088,7 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.sessionDir") ||
       event.affectsConfiguration("piBridge.sessionPersistence")
     ) {
-      this.vm.addNotice("warn", t(this.vm.getState().locale, "settings.restartNotice"));
+      this.vm.flash("warn", t(this.vm.getState().locale, "settings.restartNotice"));
     }
   }
 

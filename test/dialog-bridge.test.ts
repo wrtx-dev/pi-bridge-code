@@ -66,6 +66,24 @@ describe("DialogBridge", () => {
     expect(sent).toEqual([{ id: "ui-1", response: { value: "b" } }]);
   });
 
+  it("请求到达与处理都不往消息流里写记录（回归：曾每来一个就追加一行）", () => {
+    const { vm, bridge } = setup();
+
+    // 三种形态各来一个，再逐个处理：消息流里不应留下任何痕。
+    bridge.handleRequest(request({ id: "ui-1", method: "confirm", title: "A" }));
+    bridge.handleRequest(request({ id: "ui-2", method: "select", options: ["x", "y"] }));
+    bridge.handleRequest(request({ id: "ui-3", method: "input", title: "名字" }));
+    expect(vm.getState().notices).toEqual([]);
+
+    bridge.respond("ui-1", { confirmed: true });
+    bridge.respond("ui-2", { value: "x" });
+    bridge.respond("ui-3", { value: "n" });
+
+    // 待决状态由卡片 / 头部「还有 N 个」/ 标题栏 badge 表达，不靠流水账（rpc-adapter §5.4）。
+    expect(vm.getState().notices).toEqual([]);
+    expect(vm.getState().dialogs).toEqual([]);
+  });
+
   it("请求自带 timeout：在 timeout-500ms 主动取消并提示", () => {
     const { vm, bridge, sent, fake } = setup();
     bridge.handleRequest(request({ id: "ui-1", method: "confirm", timeout: 10_000 }));
@@ -206,6 +224,64 @@ describe("DialogBridge", () => {
     void bridge;
   });
 
+  it("自动批复：提案就绪后直接回 Apply，队列清空且不产生等待", async () => {
+    const { vm, sent } = setup();
+    const decided: string[] = [];
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      noticesInStream: true,
+      loadProposal: async () => ({ toolName: "edit", command: null, files: [] }),
+      // 只有写盘提案被放行（策略由宿主判定，这里模拟"开了 write"）。
+      autoDecide: (request) => {
+        const proposal = request.method === "select" ? request.proposal : undefined;
+        decided.push(proposal?.toolName ?? "");
+        return proposal?.toolName === "edit";
+      },
+    });
+
+    bridge.handleRequest(
+      request({ id: "ui-auto", method: "select", title: "pi-bridge:proposal:tc-1", options: ["Apply", "Reject"] }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(decided).toEqual(["edit"]);
+    expect(sent).toEqual([{ id: "ui-auto", response: { value: "Apply" } }]);
+    expect(vm.getState().dialogs).toHaveLength(0);
+    expect(bridge.pendingCount).toBe(0);
+    bridge.dispose();
+  });
+
+  it("自动批复不越界：无提案的 select 与 confirm 仍等用户", async () => {
+    const { vm, sent } = setup();
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      noticesInStream: true,
+      autoDecide: () => true,
+    });
+
+    bridge.handleRequest(request({ id: "ui-plain", method: "select", options: ["a", "b"] }));
+    bridge.handleRequest(request({ id: "ui-confirm", method: "confirm", title: "sure?" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(sent).toEqual([]);
+    expect(bridge.pendingCount).toBe(2);
+    bridge.dispose();
+  });
+
   it("字段不完整的阻塞请求立即回 cancelled，避免 pi 挂死", () => {
     const { bridge, sent, vm } = setup();
     bridge.handleRequest(request({ id: "ui-1", method: "select" }));
@@ -226,6 +302,28 @@ describe("DialogBridge", () => {
 });
 
 describe("dialog 请求/响应形状", () => {
+  it("ask_user_question 的多选降级升级成 checkbox 表单，回包仍是 value 字符串", () => {
+    const title = [
+      "[Scope] 哪些平台需要发布？",
+      "1. macOS — 桌面端",
+      "2. Windows — 桌面端",
+      "3. Linux — 服务器",
+      'Enter the numbers of all that apply, comma-separated (e.g. "1,3").',
+    ].join("\n\n");
+    const dialog = toDialogRequest(
+      request({ id: "ui-multi", method: "input", title, placeholder: "1,3; custom answer" }),
+    );
+
+    expect(dialog?.method).toBe("multiSelect");
+    if (dialog?.method !== "multiSelect") return;
+    expect(dialog.question).toBe("[Scope] 哪些平台需要发布？");
+    expect(dialog.options.map((option) => option.label)).toEqual(["macOS", "Windows", "Linux"]);
+    expect(dialog.options[0]?.description).toBe("桌面端");
+    // 回包形状与 input 一致，扩展侧不需要改。
+    expect(normalizeDialogResponse("multiSelect", { value: "1,3" })).toEqual({ value: "1,3" });
+    expect(normalizeDialogResponse("multiSelect", { confirmed: true })).toEqual({ cancelled: true });
+  });
+
   it("线上请求窄化成四种对话框", () => {
     expect(toDialogRequest(request({ id: "1", method: "confirm", message: "m" }))).toMatchObject({ method: "confirm" });
     expect(toDialogRequest(request({ id: "2", method: "select", options: ["a"] }))).toMatchObject({
