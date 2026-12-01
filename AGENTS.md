@@ -115,7 +115,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | Extension Host | Node 20+ / VS Code API `^1.9x`，产物单文件 CommonJS |
 | UI | React 18 + Zustand（无 SSR、无路由、单一根组件） |
 | 样式 | CSS Modules + `--vscode-*` 变量（除 diff 语义色外禁止硬编码颜色） |
-| 测试 | Vitest + `npm run smoke:vscode`（真实 VS Code 激活路径，nightly 跑） |
+| 测试 | Vitest + `npm run smoke:vscode`（真实 VS Code 激活路径；**本地手动跑，不进 CI**） |
 | 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（带基线对比）+ `npm run bench:render`（长列表渲染） |
 | 启动诊断 | **仅调试时启用**（Development / `PI_BRIDGE_DIAGNOSTICS=1` / `--trace`），生产不写盘；见 `docs/engineering.md §7.2` |
 | i18n | `vscode.l10n` + `package.nls.*.json` + webview 侧资源文件 |
@@ -192,7 +192,7 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 
 **CI 触发范围**：GitHub Actions 只跑 `main` 与 `release/**`（push 与 PR 都限定在这两类分支）；
 `develop` / `feature/*` 靠本地四道门把关，不占额度（`.github/workflows/ci.yml`）。
-`nightly.yml` 只跑 `smoke:vscode`，`publish.yml` 手动触发。
+`publish.yml` 手动触发；`smoke:vscode` 只在发版前本地跑一次（不占 Actions 额度）。
 
 ---
 

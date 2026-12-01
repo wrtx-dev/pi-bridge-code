@@ -110,6 +110,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T22 | 远程工作区（SSH / devcontainer / Codespaces）从“非目标”改为正式支持：扩展在 workspace 侧运行，`pi` 装在远端 | 能力（D9 修订） | ① `extensionKind: ["workspace"]`；② 远端不再尝试用客户端打开远端文件（导出改为定位 + 路径可复制）；③ 状态抽屉显示「环境」行；④ 文档（AGENTS D9 / architecture §3.4 / README×2 / 已知限制）口径一致；⑤ 远端手动清单写进 architecture §3.4 | `package.json` `extensionKind:["workspace"]`；`core/remote.ts`（`isRemoteWorkspace` / `exportOpenBehavior` / `remoteLabel`）+ `test/remote.test.ts` 3 条；`host` 导出分支（远端 reveal + `history.exportedRemote`）、每个 VM 注入 `remoteName`；`ChatState.remoteName` + 抽屉「环境」行（status-surfaces #27）；AGENTS D9 / architecture §3.4 / README×2 / CHANGELOG。回归：304 passed、package 15 文件 205KB、`smoke:vscode` activate 48ms。**远端实机仍需按 architecture §3.4 清单手测**（本机无 devcontainer） | ✅ |
 
+
+## 1.12 批次十三：CI 瘦身
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T23 | 取消 GitHub Actions 的 nightly 冒烟（每天定时跑 `smoke:vscode`） | CI | ① `.github/workflows/nightly.yml` 删除，仓库内不再有定时任务；② `smoke:vscode` 仍可在本地手动跑；③ AGENTS / roadmap 口径同步（不再声称 nightly 覆盖） | `.github/workflows/` 只剩 `ci.yml`（main + release/**）与 `publish.yml`（手动）；`AGENTS.md §5/§7`、`roadmap.md M5-D` 与 §技术债、`CHANGELOG` 已同步；本地 `npm run smoke:vscode` 复跑通过（activate 47ms） | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -186,3 +193,5 @@
 | 2026-12-01 | T21 完成：全套回归绿，0.0.2 已合入 main 并打 tag；pre-release 由 `publish.yml` 手动触发 |
 | 2026-12-01 | 登记 T22：远程工作区正式支持（D9 修订） |
 | 2026-12-01 | T22 完成：extensionKind + 远端导出分支 + 环境行 + 文档口径；304 passed，待远端实机手测 |
+| 2026-12-01 | 登记 T23：取消 nightly 冒烟 |
+| 2026-12-01 | T23 完成：nightly.yml 删除，文档口径同步，本地冒烟复跑通过 |

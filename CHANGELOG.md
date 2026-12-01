@@ -2,6 +2,11 @@
 
 ## 未发布
 
+### 工程
+
+- 取消 GitHub Actions 的 nightly 冒烟：`nightly.yml` 已删除，`smoke:vscode` 改为发版前本地手动跑
+  （自动 CI 仍只覆盖 `main` 与 `release/**`，`publish.yml` 手动触发）
+
 ### 新增
 
 - 远程工作区（SSH / devcontainer / Codespaces）正式支持：声明 `extensionKind: ["workspace"]`，
