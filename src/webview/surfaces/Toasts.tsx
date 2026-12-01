@@ -1,0 +1,57 @@
+/**
+ * toast：`notify` 的浮层（原型 ⑤）。
+ * 最多 3 条；`error` 不自动消失；点击可关闭。流内另有一份记录（Transcript）。
+ */
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { Notice } from "../../shared/protocol";
+import { useT } from "../i18n";
+import { useAppStore } from "../state/store";
+import { cx } from "../styles/classnames";
+import styles from "../styles/app.module.css";
+
+const MAX_VISIBLE = 3;
+const AUTO_DISMISS_MS = 8000;
+/** 只记最近 N 条已关闭 id，长会话里不会无限增长。 */
+const MAX_DISMISSED = 100;
+
+export function Toasts(): ReactNode {
+  const notices = useAppStore((store) => store.state.notices);
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const visible = notices.filter((notice) => !dismissed.includes(notice.id)).slice(-MAX_VISIBLE);
+
+  // useCallback：否则父组件每次渲染都换 onDismiss，Toast 的 8s 计时器会被反复重置。
+  const dismiss = useCallback((id: string): void => {
+    setDismissed((current) => [...current, id].slice(-MAX_DISMISSED));
+  }, []);
+
+  if (visible.length === 0) return null;
+
+  return (
+    <div className={styles.toastLayer} aria-live="polite">
+      {visible.map((notice) => (
+        <Toast key={notice.id} notice={notice} onDismiss={dismiss} />
+      ))}
+    </div>
+  );
+}
+
+/** 单条 toast：info/warn 自动消失，error 留到用户点掉。 */
+function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: (id: string) => void }): ReactNode {
+  const t = useT();
+  useEffect(() => {
+    if (notice.level === "error") return;
+    const timer = setTimeout(() => onDismiss(notice.id), AUTO_DISMISS_MS);
+    return () => clearTimeout(timer);
+  }, [notice.id, notice.level, onDismiss]);
+
+  return (
+    <div
+      className={cx(styles.toast, notice.level === "warn" ? styles.warn : notice.level === "error" ? styles.error : "")}
+      role={notice.level === "error" ? "alert" : "status"}
+      onClick={() => onDismiss(notice.id)}
+      title={t("toast.dismiss")}
+    >
+      {notice.text}
+    </div>
+  );
+}

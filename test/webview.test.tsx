@@ -1,0 +1,718 @@
+// @vitest-environment jsdom
+/**
+ * webview 渲染冒烟：不依赖 VS Code，验证"宿主消息 → 组件树"这条链路。
+ *
+ * 重点不是像素，而是：消息补丁能渲染、交互按钮能回意图、引导页可操作。
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
+import { useAppStore } from "../src/webview/state/store";
+import { detectTrigger } from "../src/webview/surfaces/Composer";
+import { choosePresentation } from "../src/webview/surfaces/DialogLayer";
+import { postMessage } from "./setup-webview";
+
+/** 渲染 App 并注入状态/消息；返回宿主消息分发函数。 */
+async function mountWith(state: ChatState, messages: MessageNode[] = []): Promise<void> {
+  const { App } = await import("../src/webview/App");
+  render(<App />);
+  window.dispatchEvent(new MessageEvent("message", { data: { kind: "state", state } }));
+  window.dispatchEvent(new MessageEvent("message", { data: { kind: "transcript", ops: [{ kind: "reset", nodes: messages }] } }));
+}
+
+/** 基础可用状态。 */
+function readyState(overrides: Partial<ChatState> = {}): ChatState {
+  const base = createInitialChatState("zh-CN");
+  return {
+    ...base,
+    connection: "ready",
+    model: {
+      id: "claude-test",
+      name: "Test Model",
+      provider: "test",
+      contextWindow: 200000,
+      maxTokens: 8000,
+      reasoning: true,
+      cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+    },
+    thinking: { current: "high", available: ["low", "high"] },
+    models: [
+      {
+        id: "claude-test",
+        name: "Test Model",
+        provider: "test",
+        contextWindow: 200000,
+        maxTokens: 8000,
+        reasoning: true,
+        cost: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+      },
+      {
+        id: "other",
+        name: "Other Model",
+        provider: "test",
+        contextWindow: 100000,
+        maxTokens: 4000,
+        reasoning: true,
+        cost: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+      },
+    ],
+    identity: { sessionId: "s1", sessionFile: "/tmp/s1.jsonl", name: "fixture" },
+    stats: {
+      tokens: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, total: 120 },
+      cost: 0.02,
+      context: { tokens: 1000, contextWindow: 200000, percent: 12 },
+    },
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  cleanup();
+  postMessage.mockClear();
+  // zustand store 是模块级的，测试之间要清掉输入框残留。
+  useAppStore.setState({ composerText: "", pills: [], completion: null, statusOpen: false });
+});
+
+describe("detectTrigger", () => {
+  it("只识别行首或空白后的 @，以及整条输入是 /token 的情况", () => {
+    expect(detectTrigger("看下 @src/a", 9)).toEqual({ kind: "file", query: "src/a", start: 3, end: 9 });
+    expect(detectTrigger("/com", 4)).toEqual({ kind: "command", query: "com", start: 0, end: 4 });
+    expect(detectTrigger("a/b 不是命令", 3)).toBeNull();
+    expect(detectTrigger("email@x.com", 11)).toBeNull();
+    expect(detectTrigger("/compact 参数", 13)).toBeNull();
+  });
+});
+
+describe("choosePresentation（rpc-adapter §5.2）", () => {
+  it("设置可强制 inline / drawer", () => {
+    const long = { id: "1", method: "select" as const, title: "t", options: ["a", "b", "c", "d", "e", "f"] };
+    expect(choosePresentation(long, "inline")).toBe("inline");
+    const short = { id: "1", method: "select" as const, title: "t", options: ["a"] };
+    expect(choosePresentation(short, "drawer")).toBe("drawer");
+    expect(choosePresentation(short, "auto")).toBe("inline");
+  });
+
+  it("短选项内联，长选项或多选项升格抽屉", () => {
+    expect(choosePresentation({ id: "1", method: "confirm", title: "t" })).toBe("inline");
+    expect(choosePresentation({ id: "1", method: "input", title: "t" })).toBe("inline");
+    expect(choosePresentation({ id: "1", method: "select", title: "t", options: ["a", "b"] })).toBe("inline");
+    expect(
+      choosePresentation({
+        id: "1",
+        method: "select",
+        title: "t",
+        options: ["这是一个超过二十四个字符的长选项文本，用来触发抽屉", "b"],
+      }),
+    ).toBe("drawer");
+    expect(choosePresentation({ id: "1", method: "select", title: "t", options: ["1", "2", "3", "4", "5", "6"] })).toBe(
+      "drawer",
+    );
+  });
+});
+
+describe("webview App", () => {
+  const longOptions = Array.from(
+    { length: 8 },
+    (_, index) => `选项${index + 1}：这是一个很长的选项文本，用来触发抽屉形态并验证滚动`,
+  );
+
+  it("长列表 select 走抽屉，点击选项回原文", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-drawer", method: "select", title: "选一个环境", options: longOptions }] }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("选一个环境")).toBeTruthy();
+    expect(within(dialog).getByText("1 / 8")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByText(longOptions[1] as string));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "ui-drawer",
+      response: { value: longOptions[1] },
+    });
+  });
+
+  it("抽屉 Esc 取消（回 cancelled，而不是空串）", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-drawer", method: "select", title: "选一个", options: longOptions }] }),
+    );
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/dismiss", id: "ui-drawer" });
+  });
+
+  it("input 卡片 Esc 只回一次 dismiss", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-input", method: "input", title: "补充说明", placeholder: "输入" }] }),
+    );
+    const input = document.querySelector("input") as HTMLInputElement;
+    fireEvent.keyDown(input, { key: "Escape" });
+    const dismisses = postMessage.mock.calls.filter(
+      ([message]) => (message as { kind?: string }).kind === "dialog/dismiss",
+    );
+    expect(dismisses).toHaveLength(1);
+  });
+
+  it("抽屉选项上的 Enter 不被抽屉重复处理", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-drawer", method: "select", title: "选一个", options: longOptions }] }),
+    );
+    fireEvent.keyDown(screen.getByRole("option", { name: longOptions[0] }), { key: "Enter" });
+    const responses = postMessage.mock.calls.filter(
+      ([message]) => (message as { kind?: string }).kind === "dialog/respond",
+    );
+    expect(responses).toHaveLength(0);
+  });
+
+  it("editor 请求通过「在编辑器中打开」进入面板形态", async () => {
+    await mountWith(
+      readyState({ dialogs: [{ id: "ui-editor", method: "editor", title: "编辑说明", prefill: "预填" }] }),
+    );
+    expect(screen.getByText(/多行编辑在编辑器面板中完成/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "在编辑器中打开" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/open-editor", id: "ui-editor" });
+  });
+
+  it("写盘审批卡展示文件与增删行数，按钮显示中文但回传原始选项", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "ui-proposal",
+            method: "select",
+            title: "pi-bridge:proposal:tc-1",
+            options: ["Apply", "Reject", "Apply all"],
+            proposal: {
+              toolName: "edit",
+              command: null,
+              files: [
+                { path: "src/a.ts", existed: true, additions: 2, deletions: 1 },
+                { path: "src/b.ts", existed: false, additions: 5, deletions: 0, truncated: true },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText("写入审批 · edit")).toBeTruthy();
+    expect(screen.getByText("2 个文件")).toBeTruthy();
+    expect(screen.getByText("src/a.ts")).toBeTruthy();
+    expect(screen.getByText("+2")).toBeTruthy();
+    expect(screen.getByText("文件过大，未计算 diff")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "审阅 diff" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/open-diff", id: "ui-proposal" });
+
+    fireEvent.click(screen.getByRole("button", { name: "应用" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "ui-proposal",
+      response: { value: "Apply" },
+    });
+  });
+
+  it("有可撤销文件时状态行显示撤销按钮；非 git 仓库时禁用", async () => {
+    await mountWith(readyState({ git: { isRepo: true, revertableFiles: 2 } }));
+    const button = screen.getByRole("button", { name: "撤销 2" });
+    fireEvent.click(button);
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "revert" });
+
+    cleanup();
+    await mountWith(readyState({ git: { isRepo: false, revertableFiles: 2 } }));
+    const disabled = screen.getByRole("button", { name: "撤销 2" }) as HTMLButtonElement;
+    expect(disabled.disabled).toBe(true);
+  });
+
+  it("工具卡片显示审批结果徽标", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-1",
+        toolCallId: "tc-1",
+        toolName: "edit",
+        args: { path: "src/a.ts" },
+        status: "ok",
+        output: "ok",
+        approval: "applied",
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("已应用")).toBeTruthy();
+  });
+
+  it("自动重试条显示次数/原因并可停止", async () => {
+    await mountWith(
+      readyState({
+        retry: {
+          attempt: 1,
+          maxAttempts: 3,
+          delayMs: 2000,
+          errorMessage: "529 overloaded",
+          startedAt: Date.now(),
+        },
+      }),
+    );
+
+    expect(screen.getByText(/重试中 1\/3/)).toBeTruthy();
+    expect(screen.getByText("529 overloaded")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "停止重试" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "retry/abort" });
+  });
+
+  it("工作区未信任时显示黄条与信任入口", async () => {
+    await mountWith(readyState({ trusted: false }));
+    expect(screen.getByText(/工作区未信任/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "信任并继续" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "trust" });
+  });
+
+  it("状态抽屉按需展开，显示 pid 与能力", async () => {
+    await mountWith(
+      readyState({
+        process: { pid: 4321, restarts: 2, executable: "/bin/pi", rssBytes: 200 * 1024 * 1024 },
+        capabilities: { models: true, thinking: false, commands: 3 },
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    expect(await screen.findByText("4321")).toBeTruthy();
+    expect(screen.getByText("2")).toBeTruthy();
+    expect(screen.getByText("200MB")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "收起" }));
+    expect(screen.queryByText("4321")).toBeNull();
+  });
+
+  it("已有工具卡时不再渲染 assistant 的 toolCall 行（不重复）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "assistant",
+        id: "a-tool",
+        blocks: [{ kind: "toolcall", toolCallId: "c1", name: "bash", argsJson: "{}", done: true }],
+        streaming: false,
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "tool-c1",
+        toolCallId: "c1",
+        toolName: "bash",
+        args: { command: "ls" },
+        status: "ok",
+        output: "ok",
+        isError: false,
+        ts: 2,
+      },
+    ]);
+    expect(screen.getAllByText("bash")).toHaveLength(1);
+  });
+
+  it("info toast 8 秒后自动消失，error 保留", async () => {
+    vi.useFakeTimers();
+    try {
+      await mountWith(readyState({ notices: [{ id: "n-info", level: "info", text: "已保存", ts: 1 }] }));
+      expect(screen.getByRole("status").textContent).toBe("已保存");
+      act(() => vi.advanceTimersByTime(8000));
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("RSS 超过阈值时提供重启入口", async () => {
+    await mountWith(
+      readyState({
+        process: { pid: 4321, restarts: 0, executable: "/bin/pi", rssBytes: 2 * 1024 ** 3 },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    fireEvent.click(screen.getByRole("button", { name: "重启会话" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "restart" });
+  });
+
+  it("RSS 不可用时隐藏状态行", async () => {
+    await mountWith(
+      readyState({
+        process: { pid: 4321, restarts: 0, executable: "/bin/pi", rssBytes: null },
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "详情" }));
+    expect(screen.queryByText("内存 (RSS)")).toBeNull();
+  });
+
+  it("运行态变化通过 assertive 区域播报", async () => {
+    await mountWith(readyState({ run: "running" }));
+    const live = document.querySelector('[aria-live="assertive"]');
+    expect(live?.textContent).toBe("运行中…");
+
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "state", state: readyState({ run: "waiting-user" }) } }));
+    });
+    expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe("等待你操作");
+  });
+
+  it("挂载后向宿主报到一次", async () => {
+    await mountWith(readyState());
+    expect(postMessage).toHaveBeenCalledWith({ kind: "webview/ready" });
+  });
+
+  it("渲染会话名、用户消息与工具卡片", async () => {
+    await mountWith(readyState(), [
+      { kind: "user", id: "u1", text: "列出当前目录的文件", ts: 1 },
+      {
+        kind: "tool",
+        id: "tool-1",
+        toolCallId: "call-1",
+        toolName: "bash",
+        args: { command: "ls -la" },
+        status: "ok",
+        output: "total 8\nAGENTS.md",
+        durationMs: 17,
+        ts: 2,
+      },
+      {
+        kind: "assistant",
+        id: "a1",
+        blocks: [{ kind: "text", text: "文件如下：\n```text\nAGENTS.md\n```", done: true }],
+        streaming: false,
+        stopReason: "stop",
+        usage: { input: 10, output: 5, total: 15, cost: 0.001 },
+        ts: 3,
+      },
+    ]);
+
+    expect(screen.getByText("列出当前目录的文件")).toBeTruthy();
+    expect(screen.getByText("bash")).toBeTruthy();
+    expect(screen.getAllByText(/AGENTS\.md/).length).toBeGreaterThan(0);
+    expect(screen.getByText("1k/200k")).toBeTruthy();
+  });
+
+  it("空会话显示最近会话与新建会话；可切入历史会话", async () => {
+    await mountWith(
+      readyState({
+        recentSessions: [{ file: "/sessions/a.jsonl", label: "登录测试修复", meta: "sonnet · 2 分钟前" }],
+      }),
+    );
+
+    expect(screen.getByText("开始新对话")).toBeTruthy();
+    expect(screen.getByText("登录测试修复")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("登录测试修复"));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "session/open", file: "/sessions/a.jsonl" });
+
+    fireEvent.click(screen.getByRole("button", { name: "＋ 新建会话" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "new-session" });
+  });
+
+  it("输入框左上角的 + 请求宿主打开文件选择器", async () => {
+    await mountWith(readyState());
+    const attach = screen.getByRole("button", { name: "添加文件" });
+    expect(attach.textContent).toBe("+");
+
+    fireEvent.click(attach);
+    expect(postMessage).toHaveBeenCalledWith({ kind: "composer/attach" });
+  });
+
+  it("宿主插入 @path 时追加到输入框", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", { data: { kind: "composer/mention", path: "src/a.ts" } }),
+      );
+    });
+
+    await waitFor(() => expect(textarea.value).toBe("@src/a.ts "));
+  });
+
+
+
+  it("助手消息渲染 Markdown（标题/粗体/列表/行内代码）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "assistant",
+        id: "a-md",
+        blocks: [
+          {
+            kind: "text",
+            text: "# 标题\n\n**粗体** 和 `code`\n\n- 一\n- 二",
+            done: true,
+          },
+        ],
+        streaming: false,
+        stopReason: "stop",
+        ts: 1,
+      },
+    ]);
+
+    expect(screen.getByText("标题")).toBeTruthy();
+    expect(document.querySelector("strong")?.textContent).toBe("粗体");
+    expect(document.querySelector("code")?.textContent).toBe("code");
+    expect(screen.getByText("一")).toBeTruthy();
+    expect(screen.getByText("二")).toBeTruthy();
+  });
+
+  it("Markdown 链接点击交给宿主 openExternal", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "assistant",
+        id: "a-link",
+        blocks: [{ kind: "text", text: "看 [文档](https://example.com/x)", done: true }],
+        streaming: false,
+        stopReason: "stop",
+        ts: 1,
+      },
+    ]);
+
+    fireEvent.click(screen.getByText("文档"));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "link/open", url: "https://example.com/x" });
+  });
+
+  it("输入提示在输入框上方", async () => {
+    await mountWith(readyState());
+    const hint = screen.getByText("Enter 发送 · Shift+Enter 换行");
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
+    expect(hint.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("用户消息显示图片数量，队列条可一键清空", async () => {
+    await mountWith(
+      readyState({ queue: { steering: ["换个方向"], followUp: [] } }),
+      [{ kind: "user", id: "u-img", text: "看看这两张", ts: 1, imageCount: 2 }],
+    );
+
+    expect(screen.getByText("🖼 2 张图片")).toBeTruthy();
+    expect(screen.getByText(/插话/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "清空" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "queue/clear" });
+  });
+
+  it("模型与 thinking 下拉在输入区，切换时回传意图（D20）", async () => {
+    await mountWith(readyState());
+
+    const modelSelect = screen.getByRole("combobox", { name: "模型" }) as HTMLSelectElement;
+    expect(modelSelect.value).toBe("test/claude-test");
+    expect(within(modelSelect).getByText("Other Model")).toBeTruthy();
+    fireEvent.change(modelSelect, { target: { value: "test/other" } });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "set-model", provider: "test", modelId: "other" });
+
+    const thinkingSelect = screen.getByRole("combobox", { name: "推理等级" }) as HTMLSelectElement;
+    expect(thinkingSelect.value).toBe("high");
+    fireEvent.change(thinkingSelect, { target: { value: "low" } });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "set-thinking", level: "low" });
+  });
+
+  it("输入并发送时只发意图，不自造消息", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "你好" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "你好", pills: [], mode: "send" });
+    expect(textarea.value).toBe("");
+  });
+
+  it("sendKey=mod+enter 时 Enter 不发送，⌘/Ctrl+Enter 发送", async () => {
+    await mountWith(
+      readyState({
+        settings: {
+          ...createInitialChatState("zh-CN").settings,
+          sendKey: "mod+enter",
+        },
+      }),
+    );
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "你好" } });
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(postMessage).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "prompt" }),
+    );
+
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "prompt",
+      text: "你好",
+      pills: [],
+      mode: "send",
+    });
+  });
+
+  it("运行中 Enter 走 steer，Alt+Enter 走 followUp", async () => {
+    await mountWith(readyState({ run: "running" }));
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "换个方向" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "换个方向", pills: [], mode: "steer" });
+
+    fireEvent.change(textarea, { target: { value: "做完再看这个" } });
+    fireEvent.keyDown(textarea, { key: "Enter", altKey: true });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "做完再看这个", pills: [], mode: "followUp" });
+  });
+
+  it("运行中按 Esc 回 abort（宿主负责 clear_queue）", async () => {
+    await mountWith(readyState({ run: "running" }));
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "abort" });
+  });
+
+  it("/ 补全：请求、结果与插入", async () => {
+    await mountWith(
+      readyState({ commands: [{ name: "compact", description: "压缩上下文", source: "local" }] }),
+    );
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "/" } });
+
+    await waitFor(() => {
+      expect(postMessage.mock.calls.some(([message]) => (message as { kind?: string }).kind === "completion/request")).toBe(true);
+    });
+    const request = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; requestId?: string })
+      .find((message) => message.kind === "completion/request");
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: request?.requestId ?? "",
+            items: [{ label: "/compact", detail: "压缩上下文", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+
+    const listbox = await screen.findByRole("listbox");
+    const item = within(listbox).getByRole("option");
+    fireEvent.mouseDown(item);
+    await waitFor(() => expect(textarea.value).toBe("/compact "));
+  });
+
+  it("选区 pill 渲染、随消息发送并在发送后清空", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "composer/pill",
+            pill: {
+              id: "sel-1",
+              kind: "selection",
+              path: "src/a.ts",
+              startLine: 10,
+              endLine: 12,
+              language: "ts",
+              code: "const a = 1;",
+              label: "src/a.ts:10-12",
+            },
+          },
+        }),
+      );
+    });
+
+    expect(screen.getByText(/⧉ src\/a\.ts:10-12/)).toBeTruthy();
+
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "看看这段" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    const call = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; pills?: unknown[] })
+      .find((message) => message.kind === "prompt");
+    expect(call?.pills).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText(/⧉ src\/a\.ts/)).toBeNull());
+  });
+
+  it("输入 ! 前缀时显示 shell 直通标签，并按普通 prompt 发出", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "!ls -la" } });
+    expect(screen.getByText("bash · shell 直通")).toBeTruthy();
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "!ls -la", pills: [], mode: "send" });
+  });
+
+  it("运行中显示停止并回 abort", async () => {
+    await mountWith(readyState({ run: "running" }));
+    fireEvent.click(screen.getByRole("button", { name: /停止/ }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "abort" });
+  });
+
+  it("confirm 对话框点「是」回 confirmed:true", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [{ id: "ui-1", method: "confirm", title: "继续吗？", message: "会修改文件" }],
+      }),
+    );
+
+    expect(screen.getByText("继续吗？")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "是" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "ui-1",
+      response: { confirmed: true },
+    });
+  });
+
+  it("渲染扩展 setStatus 的 chips", async () => {
+    await mountWith(readyState({ chips: [{ key: "ext", text: "Working on it" }] }));
+    expect(screen.getByText("Working on it")).toBeTruthy();
+  });
+
+  it("set_editor_text 在有草稿时先确认：覆盖 / 追加 / 取消", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "我的草稿" } });
+
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/text", text: "来自扩展" } }));
+    });
+
+    // 未确认前不改动原文
+    expect(textarea.value).toBe("我的草稿");
+    expect(screen.getByText("扩展要写入输入框")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "覆盖" }));
+    await waitFor(() => expect(textarea.value).toBe("来自扩展"));
+    expect(screen.getByText("来自扩展", { selector: "div" })).toBeTruthy();
+
+    // 再来一次，选择追加
+    fireEvent.change(textarea, { target: { value: "我的草稿" } });
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/text", text: "第二段" } }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "追加" }));
+    await waitFor(() => expect(textarea.value).toBe("我的草稿\n\n第二段"));
+  });
+
+  it("空输入框时扩展写入直接生效并打标", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/text", text: "扩展预填" } }));
+    });
+
+    await waitFor(() => expect(textarea.value).toBe("扩展预填"));
+    expect(screen.queryByText("扩展要写入输入框")).toBeNull();
+    expect(screen.getByText("来自扩展", { selector: "div" })).toBeTruthy();
+  });
+
+  it("引导页展示安装命令与重新检测", async () => {
+    await mountWith(
+      readyState({
+        connection: "missing",
+        guide: { reason: "pi-missing", installCommand: "npm i -g @earendil-works/pi-coding-agent" },
+      }),
+    );
+
+    expect(screen.getByText("未找到 pi")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "重新检测" }));
+    expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "detect" });
+  });
+});

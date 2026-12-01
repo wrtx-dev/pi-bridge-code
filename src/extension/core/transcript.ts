@@ -1,0 +1,666 @@
+/**
+ * 会话归约器：pi 事件 → 消息树。纯函数，同样输入序列永远得到同样结果。
+ *
+ * 这条性质是回放测试与"侧边栏重建后重放"的基础（docs/architecture.md §4）。
+ * 归约规则见 docs/ui-and-state.md §3.1；流式重建见 docs/rpc-adapter.md §11 铁律 8。
+ */
+import { formatTokens, truncateText } from "../../shared/format";
+import type { Block, MessageNode, UsageSummary } from "../../shared/protocol";
+import { contentToText, type PiContentBlock, type PiEvent, type PiMessage } from "../rpc/records";
+
+/** 单条工具输出驻留上限（performance.md §1.3），超出截断并在卡片上标注。 */
+const MAX_TOOL_OUTPUT_CHARS = 200_000;
+
+/**
+ * 单会话消息节点上限（performance.md §1.3）。
+ *
+ * 超过后按批丢弃最旧的节点：一次减 200，避免每来一条就重排/发 reset；
+ * SessionViewModel 会据此发一次"已丢弃 N 条"提示。
+ */
+export const MAX_TRANSCRIPT_MESSAGES = 2000;
+const TRIM_BATCH = 200;
+
+export interface TranscriptState {
+  messages: MessageNode[];
+  /** id → messages 下标，避免每次流式更新都线性扫描。 */
+  indexes: ReadonlyMap<string, number>;
+  /** 当前流式助手消息的 id；`null` 表示没有进行中的消息。 */
+  activeAssistantId: string | null;
+  /** 当前进行中的压缩分隔条 id。 */
+  activeCompactionId: string | null;
+  /** 已插入中止分隔条的 agent 生命周期标记，避免重复插入。 */
+  abortedDividerPending: boolean;
+  /** 单调序号：给没有时间戳的事件造确定性 id / 时间，保证回放结果可复现。 */
+  seq: number;
+}
+
+/** 初始空消息树。 */
+export function createTranscriptState(): TranscriptState {
+  return {
+    messages: [],
+    indexes: new Map(),
+    activeAssistantId: null,
+    activeCompactionId: null,
+    abortedDividerPending: false,
+    seq: 0,
+  };
+}
+
+/** 深拷贝成可变草稿：对外仍是不可变接口，内部只复制被改动的层。 */
+interface Draft {
+  messages: MessageNode[];
+  indexes: Map<string, number>;
+  activeAssistantId: string | null;
+  activeCompactionId: string | null;
+  abortedDividerPending: boolean;
+  seq: number;
+}
+
+function draftOf(state: TranscriptState): Draft {
+  return {
+    messages: [...state.messages],
+    indexes: new Map(state.indexes),
+    activeAssistantId: state.activeAssistantId,
+    activeCompactionId: state.activeCompactionId,
+    abortedDividerPending: state.abortedDividerPending,
+    seq: state.seq,
+  };
+}
+
+function commit(draft: Draft): TranscriptState {
+  const overflow = draft.messages.length - MAX_TRANSCRIPT_MESSAGES;
+  if (overflow > 0) {
+    const drop = Math.max(TRIM_BATCH, overflow);
+    draft.messages.splice(0, drop);
+    reindex(draft);
+  }
+  return draft;
+}
+
+/** 按 id 写回节点；新节点追加并登记下标。 */
+function setNode(draft: Draft, id: string, node: MessageNode): void {
+  const index = draft.indexes.get(id);
+  if (index === undefined) {
+    draft.indexes.set(id, draft.messages.length);
+    draft.messages.push(node);
+  } else {
+    draft.messages[index] = node;
+  }
+}
+
+/** 读出节点；不存在返回 undefined。 */
+function getNode(draft: Draft, id: string): MessageNode | undefined {
+  const index = draft.indexes.get(id);
+  return index === undefined ? undefined : draft.messages[index];
+}
+
+/** 内容指纹：让"同一内容的重放"得到同一 id，不同内容永不撞车。 */
+function hashText(text: string): string {
+  let hash = 5381;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = ((hash << 5) + hash + text.charCodeAt(index)) | 0;
+  }
+  return (hash >>> 0).toString(36);
+}
+
+/**
+ * 用户消息 id：内容指纹 + 时间戳。
+ *
+ * 缺少时间戳时追加当前序号：连发两条相同的"继续"不会合并。
+ * 有时间戳时同一内容的重放得到同一 id（幂等）。
+ */
+function userMessageId(state: TranscriptState, message: PiMessage): string {
+  const signature = hashText(messageText(message));
+  if (message.timestamp !== undefined) return `user-${message.timestamp}-${signature}`;
+  return `user-${state.seq + state.messages.length + 1}-${signature}`;
+}
+
+/** 流式助手消息的临时 id；message_end 时按最终内容重命名。 */
+function pendingAssistantId(state: TranscriptState): string {
+  return `assistant-pending-${state.seq + state.messages.length + 1}`;
+}
+
+/**
+ * 助手消息的最终 id：时间戳 + 内容块指纹。
+ *
+ * 同一时间戳的两条不同回复不会被覆盖；重放相同回复时 id 稳定。
+ */
+function assistantMessageId(state: TranscriptState, message: PiMessage, blocks: readonly Block[]): string {
+  const signature = hashText(
+    blocks
+      .map((block) =>
+        block.kind === "text"
+          ? `t:${block.text}`
+          : block.kind === "thinking"
+            ? `k:${block.text}`
+            : `c:${block.toolCallId}`,
+      )
+      .join("\u0000"),
+  );
+  if (message.timestamp !== undefined) return `assistant-${message.timestamp}-${signature}`;
+  return `assistant-no-ts-${signature}-${state.seq + state.messages.length + 1}`;
+}
+
+/** 从头重建 index（只在删除节点导致下标位移时使用）。 */
+function reindex(draft: Draft): void {
+  draft.indexes.clear();
+  draft.messages.forEach((node, index) => draft.indexes.set(node.id, index));
+}
+
+/** 删除一个节点并修正后续下标。 */
+function removeNode(draft: Draft, id: string): void {
+  const index = draft.indexes.get(id);
+  if (index === undefined) return;
+  draft.messages.splice(index, 1);
+  reindex(draft);
+}
+
+/** 内容块 → VM 的 block；文本/思考/工具调用之外的块（图片）在 M1 忽略。 */
+function blocksFromMessage(message: PiMessage): Block[] {
+  if (typeof message.content === "string") {
+    return message.content.length > 0 ? [{ kind: "text", text: message.content, done: true }] : [];
+  }
+  const blocks: Block[] = [];
+  for (const block of message.content) {
+    const converted = blockFromContent(block);
+    if (converted) blocks.push(converted);
+  }
+  return blocks;
+}
+
+/** 单个内容块的转换；不认识的类型返回 null（不抛错）。 */
+function blockFromContent(block: PiContentBlock): Block | null {
+  if (block.type === "text") return { kind: "text", text: block.text ?? "", done: true };
+  if (block.type === "thinking") {
+    const converted: Block = { kind: "thinking", text: block.thinking ?? "", done: true };
+    if (block.redacted) converted.redacted = true;
+    return converted;
+  }
+  if (block.type === "toolCall") {
+    return {
+      kind: "toolcall",
+      toolCallId: block.id ?? "",
+      name: block.name ?? "unknown",
+      argsJson: JSON.stringify(block.arguments ?? {}),
+      done: true,
+    };
+  }
+  return null;
+}
+
+/** 助手消息的用量摘要；缺失时返回 undefined。 */
+function usageOf(message: PiMessage): UsageSummary | undefined {
+  if (!message.usage) return undefined;
+  return {
+    input: message.usage.input,
+    output: message.usage.output,
+    total: message.usage.totalTokens,
+    cost: message.usage.cost?.total ?? 0,
+  };
+}
+
+/** 用户消息里的图片张数（只计数，不把 base64 塞进 VM）。 */
+function imageCountOf(message: PiMessage): number {
+  if (typeof message.content === "string") return 0;
+  return message.content.filter((block) => block.type === "image").length;
+}
+
+/** 用户消息的纯文本（图片只记数量）。 */
+function messageText(message: PiMessage): string {
+  if (typeof message.content === "string") return message.content;
+  return message.content
+    .filter((block) => block.type === "text")
+    .map((block) => block.text ?? "")
+    .join("\n");
+}
+
+/** 把任意 JSON 参数裁剪成可结构化克隆的普通对象。 */
+function argsOf(value: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!value) return {};
+  try {
+    return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 归约一条事件。
+ *
+ * 返回值在"这次事件不需要改消息树"时与入参相同，调用方可据引用相等跳过渲染。
+ */
+export function reduceTranscript(state: TranscriptState, event: PiEvent): TranscriptState {
+  switch (event.type) {
+    case "message_start":
+      return onMessageStart(state, event.message);
+    case "message_end":
+      return onMessageEnd(state, event.message);
+    case "message_update":
+      return onMessageUpdate(state, event);
+    case "tool_execution_start":
+      return onToolStart(state, event);
+    case "tool_execution_update":
+      return onToolUpdate(state, event);
+    case "tool_execution_end":
+      return onToolEnd(state, event);
+    case "bash_delta":
+      return onBashDelta(state, event);
+    case "compaction_start":
+      return onCompactionStart(state, event.reason);
+    case "compaction_end":
+      return onCompactionEnd(state, event);
+    case "extension_error":
+      return onExtensionError(state, event);
+    case "agent_settled":
+      return onAgentSettled(state, event.aborted);
+    default:
+      return state;
+  }
+}
+
+/** `message_start`：只处理 user 与 assistant；system/toolResult 不进消息树。 */
+function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptState {
+  if (message.role === "user") {
+    const id = userMessageId(state, message);
+    if (state.indexes.has(id)) return state;
+    const draft = draftOf(state);
+    const images = imageCountOf(message);
+    setNode(draft, id, {
+      kind: "user",
+      id,
+      text: messageText(message),
+      ts: message.timestamp ?? 0,
+      ...(images > 0 ? { imageCount: images } : {}),
+    });
+    return commit(draft);
+  }
+
+  if (message.role === "assistant") {
+    const id = pendingAssistantId(state);
+    const draft = draftOf(state);
+    setNode(draft, id, {
+      kind: "assistant",
+      id,
+      blocks: [],
+      streaming: true,
+      ts: message.timestamp ?? 0,
+    });
+    draft.activeAssistantId = id;
+    return commit(draft);
+  }
+
+  return state;
+}
+
+/**
+ * `message_end`：用整条消息替换流式占位（铁律 8：权威内容永远覆盖）。
+ * 助手消息即使 stopReason 是 error/aborted 也要落定，错误文本保留在节点上。
+ */
+function onMessageEnd(state: TranscriptState, message: PiMessage): TranscriptState {
+  if (message.role !== "assistant") return state;
+
+  const blocks = blocksFromMessage(message);
+  const finalId = assistantMessageId(state, message, blocks);
+  const draft = draftOf(state);
+  const pendingId = state.activeAssistantId;
+  const pending = pendingId ? getNode(draft, pendingId) : undefined;
+  const usage = usageOf(message);
+
+  const node: MessageNode = {
+    kind: "assistant",
+    id: finalId,
+    blocks,
+    streaming: false,
+    ts: message.timestamp ?? (pending?.kind === "assistant" ? pending.ts : 0),
+  };
+  if (message.stopReason) node.stopReason = message.stopReason;
+  if (message.errorMessage) node.errorMessage = message.errorMessage;
+  if (usage) node.usage = usage;
+
+  const existingFinal = getNode(draft, finalId);
+  // 同内容的重放：丢弃新起的 pending 节点，更新已有节点（幂等）。
+  if (existingFinal && existingFinal.kind === "assistant") {
+    if (pendingId && pendingId !== finalId) removeNode(draft, pendingId);
+    const index = draft.indexes.get(finalId);
+    if (index !== undefined) draft.messages[index] = node;
+    draft.activeAssistantId = null;
+    return commit(draft);
+  }
+
+  if (pendingId && pendingId !== finalId) {
+    const index = draft.indexes.get(pendingId);
+    if (index !== undefined) {
+      draft.indexes.delete(pendingId);
+      draft.messages[index] = node;
+      draft.indexes.set(finalId, index);
+    } else {
+      setNode(draft, finalId, node);
+    }
+  } else {
+    setNode(draft, finalId, node);
+  }
+  draft.activeAssistantId = null;
+  return commit(draft);
+}
+
+/** `message_update`：delta 追加、`*_end` 覆盖。找不到活动消息时忽略。 */
+function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type: "message_update" }>): TranscriptState {
+  const id = state.activeAssistantId;
+  if (!id) return state;
+  const index = state.indexes.get(id);
+  if (index === undefined) return state;
+  const node = state.messages[index];
+  if (!node || node.kind !== "assistant") return state;
+
+  const update = event.update;
+  const draft = draftOf(state);
+  const blocks = [...node.blocks];
+  const at = "contentIndex" in update ? update.contentIndex : 0;
+
+  switch (update.type) {
+    case "text_start":
+      blocks[at] = { kind: "text", text: "", done: false };
+      break;
+    case "text_delta": {
+      const block = blocks[at];
+      blocks[at] =
+        block && block.kind === "text"
+          ? { ...block, text: block.text + update.delta, done: false }
+          : { kind: "text", text: update.delta, done: false };
+      break;
+    }
+    case "text_end":
+      blocks[at] = { kind: "text", text: update.content, done: true };
+      break;
+    case "thinking_start":
+      blocks[at] = { kind: "thinking", text: "", done: false };
+      break;
+    case "thinking_delta": {
+      const block = blocks[at];
+      blocks[at] =
+        block && block.kind === "thinking"
+          ? { ...block, text: block.text + update.delta, done: false }
+          : { kind: "thinking", text: update.delta, done: false };
+      break;
+    }
+    case "thinking_end":
+      blocks[at] = { kind: "thinking", text: update.content, done: true };
+      break;
+    case "toolcall_start":
+      blocks[at] = {
+        kind: "toolcall",
+        toolCallId: update.id,
+        name: update.toolName,
+        argsJson: "",
+        done: false,
+      };
+      break;
+    case "toolcall_delta": {
+      const block = blocks[at];
+      blocks[at] =
+        block && block.kind === "toolcall"
+          ? { ...block, argsJson: block.argsJson + update.delta }
+          : { kind: "toolcall", toolCallId: "", name: "unknown", argsJson: update.delta, done: false };
+      break;
+    }
+    case "toolcall_end":
+      blocks[at] = {
+        kind: "toolcall",
+        toolCallId: update.toolCall.id,
+        name: update.toolCall.name,
+        argsJson: JSON.stringify(update.toolCall.arguments ?? {}),
+        done: true,
+      };
+      break;
+    default:
+      return state;
+  }
+
+  draft.messages[index] = { ...node, blocks };
+  return commit(draft);
+}
+
+/** `tool_execution_start`：插入工具卡片（幂等，重复 start 只刷新状态）。 */
+function onToolStart(
+  state: TranscriptState,
+  event: Extract<PiEvent, { type: "tool_execution_start" }>,
+): TranscriptState {
+  const id = `tool-${event.toolCallId}`;
+  const draft = draftOf(state);
+  const existing = getNode(draft, id);
+  if (existing && existing.kind === "tool") {
+    const index = draft.indexes.get(id);
+    if (index !== undefined) draft.messages[index] = { ...existing, status: "running" };
+    return commit(draft);
+  }
+  draft.seq += 1;
+  setNode(draft, id, {
+    kind: "tool",
+    id,
+    toolCallId: event.toolCallId,
+    toolName: event.toolName,
+    args: argsOf(event.args),
+    status: "running",
+    ts: state.seq,
+  });
+  return commit(draft);
+}
+
+/** `tool_execution_update`：partialResult 是最新完整片段，直接替换。 */
+function onToolUpdate(
+  state: TranscriptState,
+  event: Extract<PiEvent, { type: "tool_execution_update" }>,
+): TranscriptState {
+  const id = `tool-${event.toolCallId}`;
+  const index = state.indexes.get(id);
+  if (index === undefined) return state;
+  const node = state.messages[index];
+  if (!node || node.kind !== "tool") return state;
+  if (event.text.length === 0) return state;
+
+  const truncated = truncateText(event.text, MAX_TOOL_OUTPUT_CHARS);
+  const draft = draftOf(state);
+  draft.messages[index] = {
+    ...node,
+    status: "running",
+    output: truncated.text,
+    ...(truncated.truncated ? { outputTruncated: true } : {}),
+  };
+  return commit(draft);
+}
+
+/** `tool_execution_end`：落定状态、输出与耗时。 */
+function onToolEnd(
+  state: TranscriptState,
+  event: Extract<PiEvent, { type: "tool_execution_end" }>,
+): TranscriptState {
+  const id = `tool-${event.toolCallId}`;
+  const index = state.indexes.get(id);
+  const truncated = truncateText(event.text, MAX_TOOL_OUTPUT_CHARS);
+  const draft = draftOf(state);
+
+  // guard 拒绝时可能没有 tool_execution_start（工具未执行），这里补一张终态卡片，
+  // 否则用户只看到助手文本，不知道"被拒绝"发生在哪一步。
+  if (index === undefined) {
+    draft.seq += 1;
+    setNode(draft, id, {
+      kind: "tool",
+      id,
+      toolCallId: event.toolCallId,
+      toolName: event.toolName,
+      args: event.args ?? {},
+      status: event.isError ? "error" : "ok",
+      output: truncated.text,
+      isError: event.isError,
+      ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
+      ...(truncated.truncated ? { outputTruncated: true } : {}),
+      ts: state.seq,
+    });
+    return commit(draft);
+  }
+
+  const node = state.messages[index];
+  if (!node || node.kind !== "tool") return state;
+
+  draft.messages[index] = {
+    ...node,
+    status: event.isError ? "error" : "ok",
+    output: truncated.text,
+    isError: event.isError,
+    ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
+    ...(truncated.truncated || node.outputTruncated ? { outputTruncated: true } : {}),
+  };
+  return commit(draft);
+}
+
+/** `bash_execution_update`：追加到对应的 bash 卡片（不是整段替换）。 */
+function onBashDelta(
+  state: TranscriptState,
+  event: Extract<PiEvent, { type: "bash_delta" }>,
+): TranscriptState {
+  const id = `tool-${event.id}`;
+  const index = state.indexes.get(id);
+  if (index === undefined) return state;
+  const node = state.messages[index];
+  if (!node || node.kind !== "tool") return state;
+
+  const merged = truncateText(`${node.output ?? ""}${event.delta}`, MAX_TOOL_OUTPUT_CHARS);
+  const draft = draftOf(state);
+  draft.messages[index] = {
+    ...node,
+    status: "running",
+    output: merged.text,
+    ...(merged.truncated ? { outputTruncated: true } : {}),
+  };
+  return commit(draft);
+}
+
+/** `compaction_start`：插入分隔条，等 `compaction_end` 补上数字或错误。 */
+function onCompactionStart(state: TranscriptState, reason: string): TranscriptState {
+  const draft = draftOf(state);
+  const id = `compaction-${state.messages.length}-${reason}`;
+  draft.activeCompactionId = id;
+  setNode(draft, id, { kind: "divider", id, variant: "compaction", detail: reason });
+  return commit(draft);
+}
+
+/** `compaction_end`：成功显示 `before → after`，失败显示错误文本。 */
+function onCompactionEnd(
+  state: TranscriptState,
+  event: Extract<PiEvent, { type: "compaction_end" }>,
+): TranscriptState {
+  const id = state.activeCompactionId;
+  if (!id) return state;
+  const index = state.indexes.get(id);
+  if (index === undefined) return state;
+  const node = state.messages[index];
+  if (!node || node.kind !== "divider") return state;
+
+  let detail = event.reason;
+  if (event.aborted) detail = "aborted";
+  else if (event.errorMessage) detail = event.errorMessage;
+  else if (event.tokensBefore !== undefined && event.estimatedTokensAfter !== undefined) {
+    detail = `${formatTokens(event.tokensBefore)} → ${formatTokens(event.estimatedTokensAfter)}`;
+  }
+
+  const draft = draftOf(state);
+  draft.messages[index] = { ...node, detail };
+  draft.activeCompactionId = null;
+  return commit(draft);
+}
+
+/** `extension_error`：黄条，不阻断（rpc-adapter.md §7）。 */
+function onExtensionError(
+  state: TranscriptState,
+  event: Extract<PiEvent, { type: "extension_error" }>,
+): TranscriptState {
+  const draft = draftOf(state);
+  const id = `error-${state.messages.length}`;
+  setNode(draft, id, {
+    kind: "error",
+    id,
+    text: `${event.extensionPath} · ${event.event}: ${event.error}`,
+  });
+  return commit(draft);
+}
+
+/**
+ * `agent_settled`：清活动消息。被中止时补一条分隔条，并让仍在流式的消息收尾，
+ * 避免 UI 永远显示"运行中"（铁律 6：用 agent_settled 判断空闲）。
+ */
+function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptState {
+  if (!aborted) {
+    if (state.activeAssistantId === null) return state;
+    const draft = draftOf(state);
+    draft.activeAssistantId = null;
+    return commit(draft);
+  }
+
+  const draft = draftOf(state);
+  const activeId = draft.activeAssistantId;
+  if (activeId) {
+    const index = draft.indexes.get(activeId);
+    const node = index === undefined ? undefined : draft.messages[index];
+    if (index !== undefined && node && node.kind === "assistant") {
+      draft.messages[index] = { ...node, streaming: false, stopReason: node.stopReason ?? "aborted" };
+    }
+    draft.activeAssistantId = null;
+  }
+  if (!draft.abortedDividerPending) {
+    const id = `aborted-${state.messages.length}`;
+    setNode(draft, id, { kind: "divider", id, variant: "aborted", detail: "aborted" });
+    draft.abortedDividerPending = true;
+  }
+  return commit(draft);
+}
+
+/** 助手消息落定后重置中止标记，下一轮中止还能再补分隔条。 */
+export function resetAbortMarker(state: TranscriptState): TranscriptState {
+  if (!state.abortedDividerPending) return state;
+  return { ...state, abortedDividerPending: false };
+}
+
+/**
+ * 用 `get_messages` 的历史重建消息树（会话恢复 / webview 重建）。
+ *
+ * 逐条走 `message_start` + `message_end`，保证与实时流走同一套归约逻辑；
+ * toolResult 消息没有对应的 tool_execution_* 事件，这里合成一次
+ * `tool_execution_end` 重建只读工具卡片（args 不可得，显示为 {}）。
+ */
+export function seedTranscript(messages: readonly PiMessage[]): TranscriptState {
+  let state = createTranscriptState();
+
+  // 历史里 toolResult 只带输出，参数在 assistant 的 toolCall 块上；先建索引再合成卡片。
+  const argsById = new Map<string, Record<string, unknown>>();
+  for (const message of messages) {
+    if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
+    for (const block of message.content) {
+      if (block.type !== "toolCall" || !block.id) continue;
+      if (typeof block.arguments === "object" && block.arguments !== null) {
+        argsById.set(block.id, block.arguments as Record<string, unknown>);
+      }
+    }
+  }
+
+  for (const message of messages) {
+    if (message.role === "toolResult") {
+      const result = message as PiMessage & { toolCallId?: string; toolName?: string; isError?: boolean; durationMs?: number };
+      if (result.toolCallId && result.toolName) {
+        const args = argsById.get(result.toolCallId);
+        state = reduceTranscript(state, {
+          type: "tool_execution_end",
+          toolCallId: result.toolCallId,
+          toolName: result.toolName,
+          text: contentToText(result.content),
+          isError: result.isError === true,
+          durationMs: result.durationMs,
+          ...(args ? { args } : {}),
+        });
+      }
+      continue;
+    }
+    state = reduceTranscript(state, { type: "message_start", message });
+    state = reduceTranscript(state, { type: "message_end", message });
+  }
+  return state;
+}

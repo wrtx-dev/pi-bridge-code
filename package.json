@@ -1,0 +1,497 @@
+{
+  "name": "pi-bridge",
+  "displayName": "Pi Bridge",
+  "description": "在 VS Code 侧边栏里使用 pi coding agent：看得见的工具调用、可中断的对话、不撒谎的能力边界。",
+  "version": "0.0.1",
+  "publisher": "pi-bridge",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "AI",
+    "Chat",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "pi",
+    "agent",
+    "chat",
+    "ai"
+  ],
+  "main": "./dist/extension.js",
+  "icon": "assets/icon-128.png",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "piBridge",
+          "title": "Pi Bridge",
+          "icon": "assets/icon-activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "piBridge": [
+        {
+          "type": "webview",
+          "id": "piBridge.chat",
+          "name": "",
+          "icon": "assets/icon-activity.svg"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "piBridge.openChat",
+        "title": "打开聊天",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.newSession",
+        "title": "新建会话",
+        "category": "Pi Bridge",
+        "icon": "$(add)"
+      },
+      {
+        "command": "piBridge.restartPi",
+        "title": "重启 pi",
+        "category": "Pi Bridge",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "piBridge.detectPi",
+        "title": "重新检测 pi",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.showOutput",
+        "title": "显示日志",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.openSettings",
+        "title": "打开设置",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.referenceSelection",
+        "title": "引用选区",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.cycleModel",
+        "title": "循环切换模型",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.cycleThinking",
+        "title": "循环切换推理等级",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.revertLastChange",
+        "title": "撤销上一次应用的写入",
+        "category": "Pi Bridge"
+      },
+      {
+        "command": "piBridge.openHistory",
+        "title": "打开会话历史",
+        "category": "Pi Bridge",
+        "icon": "$(history)"
+      },
+      {
+        "command": "piBridge.openSettingsPanel",
+        "title": "打开 Pi Bridge 设置",
+        "category": "Pi Bridge",
+        "icon": "$(gear)"
+      }
+    ],
+    "configuration": {
+      "title": "Pi Bridge",
+      "properties": {
+        "piBridge.executablePath": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "`pi` 可执行文件路径。留空时依次探测 `PI_BIN` 环境变量、`PATH` 中的 `pi`、`~/.pi/agent/bin/pi`。"
+        },
+        "piBridge.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "追加到 `pi --mode rpc` 的命令行参数（高级）。"
+        },
+        "piBridge.agentDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "传给 pi 的 `--agent-dir`，用于隔离 profile。"
+        },
+        "piBridge.sessionPersistence": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "关闭后以 `--no-session` 启动，会话不落盘。"
+        },
+        "piBridge.provider": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "启动时的 `--provider`（与模型同时给出才有效）。"
+        },
+        "piBridge.model": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "启动时的 `--model`（支持 `provider/id` 与 `:thinking` 后缀）。"
+        },
+        "piBridge.thinkingLevel": {
+          "type": "string",
+          "enum": [
+            "",
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "enumDescriptions": [
+            "跟随 pi",
+            "off",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "default": "",
+          "markdownDescription": "启动时的 `--thinking`。"
+        },
+        "piBridge.enabledModels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "启动时传给 `--models` 的模型范围；空数组使用 pi 默认。"
+        },
+        "piBridge.showThinking": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "是否展示思考块（客户端行为，不写 pi 配置）。"
+        },
+        "piBridge.maxToolOutputLines": {
+          "type": "number",
+          "default": 8,
+          "minimum": 1,
+          "maximum": 200,
+          "markdownDescription": "工具卡片默认折叠的输出行数。"
+        },
+        "piBridge.dialogTimeoutMs": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "markdownDescription": "扩展对话框的客户端超时（毫秒）。`0` 表示一直等用户；请求自带 `timeout` 时以请求为准。"
+        },
+        "piBridge.extensionUiNotices": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "是否把扩展的 `notify` 同时写入会话流（关闭后只弹 VS Code 通知）。"
+        },
+        "piBridge.language": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "zh-CN",
+            "en"
+          ],
+          "enumDescriptions": [
+            "跟随 VS Code 显示语言",
+            "简体中文",
+            "English"
+          ],
+          "default": "auto",
+          "markdownDescription": "界面语言。"
+        },
+        "piBridge.maxSelectionLines": {
+          "type": "number",
+          "default": 400,
+          "minimum": 1,
+          "maximum": 5000,
+          "markdownDescription": "「引用选区」一次最多发送的行数，超出截断并提示。"
+        },
+        "piBridge.maxPromptImages": {
+          "type": "number",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 20,
+          "markdownDescription": "单条消息的图片上限。"
+        },
+        "piBridge.streamingDefault": {
+          "type": "string",
+          "enum": [
+            "steer",
+            "followUp"
+          ],
+          "enumDescriptions": [
+            "插入引导（steer）",
+            "排队到本轮之后（follow-up）"
+          ],
+          "default": "steer",
+          "markdownDescription": "运行中按 Enter 的默认行为；Alt+Enter 使用另一种。"
+        },
+        "piBridge.editApproval": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "auto",
+            "perTool"
+          ],
+          "default": "preview",
+          "enumDescriptions": [
+            "先审后写：阻塞并在卡片/面板里确认（推荐）",
+            "直接写入：卡片显示只读 diff，可 git 撤销",
+            "每次 confirm，不看 diff"
+          ],
+          "markdownDescription": "写入审批策略（C 层，立即生效）。"
+        },
+        "piBridge.bashApproval": {
+          "type": "string",
+          "enum": [
+            "deny-dangerous",
+            "confirm",
+            "auto"
+          ],
+          "default": "deny-dangerous",
+          "enumDescriptions": [
+            "危险命令硬拦截，其余放行",
+            "所有 shell 命令都要确认",
+            "全部放行"
+          ],
+          "markdownDescription": "shell 审批策略（C 层）。"
+        },
+        "piBridge.protectedGlobs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            ".git/**",
+            "**/.git/**",
+            "node_modules/**",
+            "**/node_modules/**",
+            ".env*",
+            "**/.env*",
+            "**/*.pem",
+            "**/*.key",
+            "**/.ssh/**"
+          ],
+          "markdownDescription": "受保护路径，写入一律硬拦截（`allowUnsafe` 可关闭）。"
+        },
+        "piBridge.bashDenyPatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "\\brm\\s+(?:-\\S+\\s+)*/",
+            "sudo\\s",
+            "git reset --hard",
+            "git clean -fdx",
+            "curl[^|]*\\|\\s*sh",
+            "chmod -R 777"
+          ],
+          "markdownDescription": "危险 shell 模式（正则片段，按顺序匹配命令文本）。"
+        },
+        "piBridge.allowUnsafe": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "关闭全部硬拦截（危险）。开启后 UI 会常驻红色告警。"
+        },
+        "piBridge.autoOpenDiffPanel": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "首个待审批提案到达时自动在编辑器区打开 diff 面板。"
+        },
+        "piBridge.sessionDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "传给 pi 的 `--session-dir`（空则用 pi 的 `sessionDir` 设置或 `~/.pi/agent/sessions`）。"
+        },
+        "piBridge.maxIdleProcesses": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 10,
+          "markdownDescription": "后台会话进程上限；切换会话超过上限时按 LRU 回收最久未用的会话。"
+        },
+        "piBridge.idleTimeoutMs": {
+          "type": "number",
+          "default": 600000,
+          "minimum": 0,
+          "markdownDescription": "后台会话空闲回收阈值（毫秒）。`0` 表示不按空闲回收。"
+        },
+        "piBridge.sendKey": {
+          "type": "string",
+          "enum": [
+            "enter",
+            "mod+enter"
+          ],
+          "enumDescriptions": [
+            "Enter 发送",
+            "⌘/Ctrl+Enter 发送"
+          ],
+          "default": "enter",
+          "markdownDescription": "发送快捷键。"
+        },
+        "piBridge.notifyOnComplete": {
+          "type": "string",
+          "enum": [
+            "never",
+            "unfocused",
+            "always"
+          ],
+          "enumDescriptions": [
+            "从不通知",
+            "VS Code 失焦时通知",
+            "总是通知"
+          ],
+          "default": "unfocused",
+          "markdownDescription": "pi 完成一轮时的通知策略。"
+        },
+        "piBridge.extensionUiLayout": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "inline",
+            "drawer"
+          ],
+          "enumDescriptions": [
+            "按信息量自动选择",
+            "强制内联卡",
+            "长列表强制抽屉"
+          ],
+          "default": "auto",
+          "markdownDescription": "扩展交互的形态策略。"
+        },
+        "piBridge.drawerHeight": {
+          "type": "number",
+          "default": 45,
+          "minimum": 30,
+          "maximum": 80,
+          "markdownDescription": "抽屉默认高度（百分比），可拖拽覆盖。"
+        }
+      }
+    },
+    "menus": {
+      "editor/context": [
+        {
+          "command": "piBridge.referenceSelection",
+          "when": "editorHasSelection",
+          "group": "piBridge@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "piBridge.cycleModel",
+          "when": "focusedView == piBridge.chat"
+        },
+        {
+          "command": "piBridge.cycleThinking",
+          "when": "focusedView == piBridge.chat"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "piBridge.openHistory",
+          "group": "navigation@1",
+          "when": "view == piBridge.chat"
+        },
+        {
+          "command": "piBridge.newSession",
+          "group": "navigation@2",
+          "when": "view == piBridge.chat"
+        },
+        {
+          "command": "piBridge.restartPi",
+          "group": "navigation@3",
+          "when": "view == piBridge.chat"
+        },
+        {
+          "command": "piBridge.openSettingsPanel",
+          "group": "navigation@4",
+          "when": "view == piBridge.chat"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "piBridge.cycleModel",
+        "key": "alt+ctrl+m",
+        "mac": "alt+cmd+m",
+        "when": "focusedView == piBridge.chat"
+      },
+      {
+        "command": "piBridge.cycleThinking",
+        "key": "alt+ctrl+t",
+        "mac": "alt+cmd+t",
+        "when": "focusedView == piBridge.chat"
+      }
+    ]
+  },
+  "scripts": {
+    "typecheck": "tsc -b tsconfig.json && tsc -p tsconfig.test.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build:extension": "node scripts/build-extension.mjs",
+    "build:webview": "vite build",
+    "build": "npm run typecheck && npm run build:extension && npm run build:webview && npm run check:size",
+    "check:size": "node scripts/check-size.mjs",
+    "watch": "node scripts/watch.mjs",
+    "vscode:prepublish": "npm run build",
+    "record:fixture": "node scripts/record-fixture.mjs",
+    "smoke:vscode": "node scripts/smoke-vscode.mjs",
+    "dev:host": "node scripts/dev-host.mjs",
+    "build:debug": "npm run typecheck && node scripts/build-extension.mjs --sourcemap && vite build --sourcemap && npm run check:size",
+    "dev:host:debug": "npm run build:debug && node scripts/dev-host.mjs --inspect --wait",
+    "bench": "node scripts/build-bench.mjs && node scripts/bench.mjs",
+    "package": "vsce package --no-dependencies",
+    "start": "node scripts/dev-host.mjs",
+    "check:package": "node scripts/check-package.mjs",
+    "bench:update": "node scripts/build-bench.mjs && node scripts/bench.mjs --update-baseline",
+    "bench:render": "node scripts/render-bench.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "@types/vscode": "^1.95.0",
+    "@vitejs/plugin-react": "^4",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.24",
+    "eslint": "^9",
+    "eslint-plugin-react-hooks": "^5",
+    "jsdom": "^31.0.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.7",
+    "typescript-eslint": "^8",
+    "vite": "^6",
+    "vitest": "^3",
+    "zustand": "^5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wrtx-dev/pi-bridge-code.git"
+  },
+  "homepage": "https://github.com/wrtx-dev/pi-bridge-code#readme",
+  "bugs": {
+    "url": "https://github.com/wrtx-dev/pi-bridge-code/issues"
+  }
+}

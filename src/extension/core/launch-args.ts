@@ -1,0 +1,42 @@
+/**
+ * 启动参数构造（docs/architecture.md §3.2）。
+ *
+ * 只拼 argv 数组、不拼 shell 字符串（docs/engineering.md §6）。
+ * 顺序：`--mode rpc` → 模型/thinking → 资源目录 → 会话持久化 → 用户额外参数。
+ */
+import type { ThinkingLevel } from "../../shared/protocol";
+
+export interface LaunchConfig {
+  provider: string;
+  model: string;
+  thinkingLevel: ThinkingLevel | "";
+  enabledModels: string[];
+  agentDir: string;
+  sessionDir: string;
+  sessionPersistence: boolean;
+  extraArgs: string[];
+  /** guard 扩展脚本路径；存在时以 `-e` 显式加载。 */
+  guardScript?: string;
+}
+
+/** 生成 `pi` 的完整参数（不含可执行文件本身）。 */
+export function buildPiArgs(config: LaunchConfig): string[] {
+  const args: string[] = ["--mode", "rpc"];
+
+  if (config.provider.trim()) args.push("--provider", config.provider.trim());
+  if (config.model.trim()) args.push("--model", config.model.trim());
+  if (config.thinkingLevel) args.push("--thinking", config.thinkingLevel);
+
+  const models = config.enabledModels.map((model) => model.trim()).filter(Boolean);
+  if (models.length > 0) args.push("--models", models.join(","));
+
+  if (config.agentDir.trim()) args.push("--agent-dir", config.agentDir.trim());
+  if (config.sessionDir.trim()) args.push("--session-dir", config.sessionDir.trim());
+  if (!config.sessionPersistence) args.push("--no-session");
+
+  // guard 用显式路径加载：不受 --no-extensions 影响，也不依赖用户安装。
+  if (config.guardScript) args.push("-e", config.guardScript);
+
+  args.push(...config.extraArgs.map((arg) => arg.trim()).filter(Boolean));
+  return args;
+}

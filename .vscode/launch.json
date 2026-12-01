@@ -1,0 +1,68 @@
+{
+  // 本机这份 VS Code 的 extensionHost 调试启动在加载全部用户扩展时会拖垮扩展宿主
+  // （main.log 里是 SIGTERM/killed，而不是 JS 异常）。因此 F5 默认走隔离 + 无调试器；
+  // 需要断点时用下面的 attach 配置（先 npm run dev:host -- --inspect）。
+  // 诊断日志默认关闭：只有 ExtensionMode.Development / PI_BRIDGE_DIAGNOSTICS=1 时写盘，
+  // VS Code 的 trace 日志也只放在显式的「详细日志」配置里。
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Pi Bridge（隔离，无调试器，F5 默认）",
+      "type": "extensionHost",
+      "request": "launch",
+      "noDebug": true,
+      "args": [
+        "--profile-temp",
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "--disable-extensions",
+        "--new-window",
+        "${workspaceFolder}"
+      ],
+      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      "preLaunchTask": "npm: build"
+    },
+    {
+      "name": "Run Pi Bridge（隔离 + 调试器）",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--profile-temp",
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "--disable-extensions",
+        "--new-window",
+        "${workspaceFolder}"
+      ],
+      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      "preLaunchTask": "npm: build"
+    },
+    {
+      "name": "Run Pi Bridge（隔离 + 详细日志）",
+      "type": "extensionHost",
+      "request": "launch",
+      "noDebug": true,
+      "args": [
+        "--profile-temp",
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "--disable-extensions",
+        "--new-window",
+        "--log",
+        "trace",
+        "${workspaceFolder}"
+      ],
+      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      "preLaunchTask": "npm: build"
+    },
+    {
+      "name": "Attach to Dev Host (9229)",
+      "type": "pwa-node",
+      "request": "attach",
+      "port": 9229,
+      "restart": false,
+      "sourceMaps": true,
+      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      "skipFiles": ["<node_internals>/**"],
+      "timeout": 30000,
+      "preLaunchTask": "npm: dev:host:debug"
+    }
+  ]
+}

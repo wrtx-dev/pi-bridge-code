@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { buildSettingsGroups, writableKeys, type ConfigReader } from "../src/extension/views/settings-schema";
+import { renderSettingsPanelHtml } from "../src/extension/views/settings-panel-html";
+
+/** 用一个内存 map 模拟 VS Code 配置。 */
+function reader(values: Record<string, unknown> = {}): ConfigReader {
+  return {
+    get<T>(key: string, fallback: T): T {
+      return (key in values ? (values[key] as T) : fallback) as T;
+    },
+  };
+}
+
+describe("settings schema", () => {
+  it("分组覆盖 C / L2 / L1 / L3，且读出当前值", () => {
+    const groups = buildSettingsGroups(
+      reader({ editApproval: "auto", showThinking: false, executablePath: "/opt/pi", enabledModels: ["a", "b"] }),
+      "zh-CN",
+      { steering: "all", followUp: "one-at-a-time" },
+    );
+    const all = groups.flatMap((group) => group.fields);
+
+    expect(groups.map((group) => group.title)).toEqual([
+      "审批与安全 (C)",
+      "交互与上下文 (C)",
+      "启动参数 (L2 · 需重启 pi)",
+      "队列与自动化 (L1 · 即时生效)",
+      "运行时 (L1 · 在输入区切换)",
+      "pi settings.json (L3 · 只读)",
+    ]);
+    const modes = groups.find((group) => group.title.startsWith("队列与自动化"))?.fields ?? [];
+    expect(modes.map((field) => field.key)).toEqual([
+      "steeringMode",
+      "followUpMode",
+      "autoCompaction",
+      "autoRetry",
+    ]);
+    expect(modes[0]?.value).toBe("all");
+    expect(all.find((field) => field.key === "editApproval")?.value).toBe("auto");
+    expect(all.find((field) => field.key === "showThinking")?.value).toBe(false);
+    expect(all.find((field) => field.key === "executablePath")?.value).toBe("/opt/pi");
+    expect(all.find((field) => field.key === "enabledModels")?.value).toEqual(["a", "b"]);
+  });
+
+  it("英文 locale 下分组与选项文案跟随切换", () => {
+    const groups = buildSettingsGroups(reader(), "en");
+    expect(groups[0]?.title).toBe("Approval & safety (C)");
+    expect(groups[0]?.fields.find((field) => field.key === "editApproval")?.options?.[0]?.label).toContain(
+      "review before write",
+    );
+  });
+
+  it("只有 C / L2 可写，L1 与 L3 不允许面板写入", () => {
+    const writable = writableKeys(buildSettingsGroups(reader(), "zh-CN"));
+    expect(writable.has("editApproval")).toBe(true);
+    expect(writable.has("executablePath")).toBe(true);
+    expect(writable.has("l1Note")).toBe(false);
+    expect(writable.has("steeringMode")).toBe(false);
+    expect(writable.has("piSettings")).toBe(false);
+  });
+});
+
+describe("renderSettingsPanelHtml", () => {
+  const base = { nonce: "n", cspSource: "vscode-webview://x", locale: "zh-CN" as const };
+
+  it("按类型渲染 checkbox / select / textarea，并带保存按钮", () => {
+    const html = renderSettingsPanelHtml({
+      ...base,
+      groups: [
+        {
+          title: "g",
+          fields: [
+            { key: "allowUnsafe", layer: "C", kind: "boolean", value: true },
+            {
+              key: "editApproval",
+              layer: "C",
+              kind: "enum",
+              value: "preview",
+              options: [
+                { value: "preview", label: "preview" },
+                { value: "auto", label: "auto" },
+              ],
+            },
+            { key: "extraArgs", layer: "L2", kind: "stringArray", value: ["--no-mcp", "--quiet"] },
+          ],
+        },
+      ],
+    });
+
+    expect(html).toContain('data-key="allowUnsafe"');
+    expect(html).toContain("checked");
+    expect(html).toContain('<option value="preview" selected>');
+    expect(html).toContain("--no-mcp");
+    expect(html).toContain("data-save=\"editApproval\"");
+    expect(html).toContain("Content-Security-Policy");
+  });
+
+  it("只读项不渲染保存按钮，并给出跳转", () => {
+    const html = renderSettingsPanelHtml({
+      ...base,
+      groups: [
+        {
+          title: "l3",
+          fields: [
+            { key: "piSettings", layer: "L3", kind: "string", value: "", readOnly: true, hint: "只读" },
+          ],
+        },
+      ],
+    });
+    expect(html).not.toContain("data-save=\"piSettings\"");
+    expect(html).toContain("data-action=\"open-pi-settings\"");
+  });
+
+  it("转义字符串值", () => {
+    const html = renderSettingsPanelHtml({
+      ...base,
+      groups: [
+        {
+          title: "g",
+          fields: [{ key: "executablePath", layer: "L2", kind: "string", value: '"><script>alert(1)</script>' }],
+        },
+      ],
+    });
+    expect(html).not.toContain("<script>alert(1)");
+    expect(html).toContain("&lt;script&gt;");
+  });
+});

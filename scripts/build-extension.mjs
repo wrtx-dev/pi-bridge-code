@@ -1,0 +1,56 @@
+import { rm } from "node:fs/promises";
+import { build, context } from "esbuild";
+
+const watch = process.argv.includes("--watch");
+const sourcemap = watch || process.argv.includes("--sourcemap") || process.env.PI_BRIDGE_SOURCEMAP === "1";
+
+/**
+ * extension host 产物：单文件 CommonJS，`vscode` 保持 external。
+ * 不打包 webview 依赖，只打 Node 侧代码。
+ */
+const options = {
+  entryPoints: ["src/extension/activate.ts"],
+  outfile: "dist/extension.js",
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  target: "node20",
+  external: ["vscode"],
+  sourcemap,
+  minify: !watch,
+  logLevel: "info",
+};
+
+/**
+ * pi 进程内运行的 guard 扩展：ESM（`export default`），由 pi 用 jiti 加载。
+ * 不依赖 vscode，纯 Node builtins。
+ */
+const guardOptions = {
+  entryPoints: ["src/pi-guard/extension.ts"],
+  outfile: "dist/pi-guard.js",
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node20",
+  sourcemap,
+  minify: !watch,
+  logLevel: "info",
+};
+
+if (!watch) {
+  // 清掉上一次构建的残留（尤其是 debug 构建的 .map），避免打进 vsix。
+  await rm("dist/extension.js", { force: true });
+  await rm("dist/extension.js.map", { force: true });
+  await rm("dist/pi-guard.js.map", { force: true });
+}
+
+if (watch) {
+  const ctx = await context(options);
+  await ctx.watch();
+  const guardCtx = await context(guardOptions);
+  await guardCtx.watch();
+  console.log("[build:extension] watching src/extension + src/pi-guard");
+} else {
+  await build(options);
+  await build(guardOptions);
+}

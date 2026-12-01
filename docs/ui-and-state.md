@@ -2,11 +2,39 @@
 
 > 视觉真源：`docs/prototypes/*.svg`（由 `generate.py` 生成）。本文件描述结构与行为，像素以原型为准。
 
+## 0. UI 库选型（D14）
+
+选型目标：侧边栏只有 400px、消息流是虚拟列长列表、需要 diff 视图、颜色必须完全跟随 VS Code 主题、体积要能接受（webview gzip ≤ 400KB）。
+
+| 方案 | 增量体积 (gzip) | 外观一致性 | 定制成本 | 维护方 | 结论 |
+| --- | --- | --- | --- | --- | --- |
+| A 纯自研（CSS Modules + `--vscode-*`） | 0 | 中（自己对齐） | 中 | 我们 | **基线**，所有复杂组件都走这条 |
+| B `@vscode-elements/elements`（+ React 包装） | ~40–60KB | 高（web components，原生观感） | 低（表单控件） | 社区项目，**非微软官方** | **采用，仅限基础控件** |
+| C `@vscode/webview-ui-toolkit` | — | 高 | 低 | 微软，已弃用并归档 | 不采用（停止维护） |
+| D Fluent UI React v9 | 120–180KB | 中（需桥接 VS Code token） | 中 | 微软 | 不采用（视觉差异 + 体积） |
+| E Radix Primitives / React Aria | 30–50KB（按需） | 无样式，需自研外观 | 高 | 活跃 | 暂不引入；M2 若浮层 a11y 问题多再评估 |
+| F shadcn/ui + Tailwind | 中 | 需引入整套 Tailwind 体系 | 高 | 模板项目 | 不采用（与 webview CSP 和主题变量冲突） |
+
+**采用范围（B 只做六类控件）**：Button、Input、Textarea、Checkbox、Select、Badge。且必须能被 `--vscode-*` 变量完全驱动。
+
+**自研范围**：消息流与虚拟列表、工具卡片、diff 视图与行内评论、抽屉、补全弹层、状态 chips、widget 行、toast、审批卡。
+
+**约束与退出条款**：
+
+- 依赖白名单：上述六类控件之外，新增运行时依赖必须先写进 `AGENTS.md §5` 再安装。
+- 体积预算：引入 B 之后 webview gzip 增量 ≤ 60KB；超出即回退。
+- M1 必须做半天 spike：在真实 webview 里渲染 Button / Input / Select，验证 CSP nonce、主题切换、焦点环、RTL、bundle 增量为真实数字（记录进 PR）。
+- 若出现 > 2 处无法用 CSS `::part()` 或变量覆盖的样式冲突，或该项目 6 个月无提交，**立即回退到 A**（控件层自研约 1.5 人日，成本可控）。
+
+> 结论一句话：**不引入完整设计系统，只在基础控件层借用成熟组件，其余自研**。理由是这个产品的难点在差异化的消息流与 diff 视图，不在按钮上；但按钮也没必要自己造。
+
+---
+
 ## 1. 布局（D2：单一聊天流）
 
 ```
 ┌─ VS Code 侧边栏（默认 400px 宽，可拖拽）──────────────┐
-│ ① 头部：会话名 · 模型 · thinking · 上下文占用 · ⚙ ⟳ ＋ │
+│ ① VS Code 视图标题栏（chrome）：容器标题 Pi Bridge + 历史/新建/重启/设置图标；会话名在状态抽屉 │
 ├──────────────────────────────────────────────────────┤
 │ ② 消息流（唯一的滚动容器）                            │
 │    · 用户消息（左对齐，带上下文 pill）                │
@@ -16,9 +44,9 @@
 ├──────────────────────────────────────────────────────┤
 │ ③ 队列条（有排队时出现）                              │
 ├──────────────────────────────────────────────────────┤
-│ ④ 状态行：context 32% · $0.07 · 3.1k tok              │
+│ ④ 输入区下端的状态行：◔ 205k/1M · $0.07 · 3.1k tok              │
 ├──────────────────────────────────────────────────────┤
-│ ⑤ 输入区：上下文 pill 行 + 文本域 + 动作行            │
+│ ⑤ 输入区：单个圆角容器 —— 左上角 + 附件、上下文 pill + 文本域 + 工具条（模型 / thinking / 发送）            │
 └──────────────────────────────────────────────────────┘
 ```
 
@@ -28,8 +56,8 @@
 
 ```
 <App>
-├─ <Header>                 会话名/模型选择/thinking/上下文环/动作图标
 ├─ <Transcript>             role="log" aria-live="polite"
+│   ├─ <EmptyState>         新会话空态：最近会话 + 新建会话（按当前工作目录过滤）
 │   ├─ <UserMessage>        文本 + ContextPill[]
 │   ├─ <AssistantMessage>    blocks[]
 │   │   ├─ <MarkdownBlock>  代码块带复制/插入/询问
@@ -40,15 +68,17 @@
 │   │   ├─ SearchCard (grep/find/ls) / McpCard / UnknownCard
 │   ├─ <Divider>            compaction / aborted / retry / branch-summary
 │   └─ <ErrorBlock>
-├─ <DialogLayer>            FIFO 队首的 extension_ui_request（select/confirm/input）
+├─ <InlineCard>             extension_ui_request 的内联形态（confirm / input / 短 select）
+├─ <Drawer>                 同一队列的抽屉形态（长列表 select），从输入区上方滑出
 ├─ <WidgetLayer>            setWidget 的纯文本行区（aboveEditor / belowEditor）
+├─ <ToastLayer>             notify 的右下角浮层（最多 3 条）
 ├─ <QueueBar>               steer / followUp 队列
 ├─ <StatusLine>
 ├─ <Composer>
 │   ├─ <ContextPills>       @file / 选区 / 图片 / 目录
 │   ├─ <TextArea>           自动增高，最多 8 行
 │   ├─ <CompletionPopup>    `@` 文件 | `/` 命令（带 tab 切换）
-│   └─ <ActionRow>          模型/thinking/停止/发送
+│   └─ <ActionRow>          模型 / thinking 下拉、停止 / 发送（唯一出现位置，D20）
 └─ （DialogLayer 在输入区上方，见上）
 ```
 
@@ -56,8 +86,8 @@
 
 ```
 <DiffPanel>      文件列表 rail + 并排/统一 diff + 行内讨论 + 审批动作
-<HistoryPanel>   会话列表 + fork 树 + 统计 + 导出
-<SettingsPanel>  分组设置（三层映射，见 settings-mapping.md）
+<HistoryPanel>   会话信息 + 可 fork 消息列表 + 重命名/克隆/导出/压缩（跨会话列表与可视树待补）
+<SettingsPanel>  分组设置（C/L2 可编辑，L1 指向输入区，L3 打开 settings.json）
 ```
 
 ## 3. 状态模型
@@ -171,25 +201,40 @@ type Block =
 - 行内可留评论（“这里为什么用 0 判断？”），点击「回复给 pi」→ 驳回并附带评论作为 reason。
 - 键盘：`⌘/Ctrl+Enter` 应用当前文件，`⌘/Ctrl+Backspace` 驳回。
 - 审批结束后 `DiffPanel` 不自动关闭，转为“本轮变更”只读视图，直到下一轮。
+- 实现状态：提案到达时按 `piBridge.autoOpenDiffPanel` 自动打开面板；侧边栏审批卡的「审阅 diff」可重复打开；
+  面板里填写的评论会作为拒绝原因回给 pi（`Reject: <comment>`）；关闭面板不取消请求。
+- Apply / Apply all 后，状态行出现「撤销 N」：跟踪文件用 `git restore`，新建文件用 `git clean -f`；
+  非 git 仓库时按钮禁用并提示原因。
 
-### 4.6 扩展 UI 对话框（`extension_ui_request`）
+### 4.6 交互层：内联卡 / 抽屉 / 面板（`extension_ui_request`）
 
-完整协议见 `docs/rpc-adapter.md §5`。前端只负责渲染与回传，**队列与超时判定在 extension host**。
+协议细节与形态选择规则见 `docs/rpc-adapter.md §5`。**不是所有交互都做成弹窗**（D13）：一切都模态会挡住消息流、打断阅读。
 
-| 方法 | 呈现 | 关键交互 |
-| --- | --- | --- |
-| `select` | 消息流底部的选项卡片（`role="dialog"`） | `↑↓` 选择，`Enter` 确认，`Esc` 取消；选项超过 8 条时内部滚动 |
-| `confirm` | 确认条（标题 + 正文 + 主/次按钮） | `Enter` = 主按钮，`Esc` = 取消 |
-| `input` | 单行输入行（带 placeholder） | `Enter` 提交，`Esc` 取消；提交空串时给一次「确认留空」提示 |
-| `editor` | 编辑器区 WebviewPanel（等宽、prefill） | `⌘/Ctrl+Enter` 提交，`Esc` 取消并保留草稿到关闭 |
+| 形态 | 容器 | 默认尺寸 | 打断程度 |
+| --- | --- | --- | --- |
+| 内联卡 | 消息流末尾，与工具卡同宽同圆角 | 随内容（≤ 220px 高） | 低：不遮挡历史，可继续滚动 |
+| 抽屉 | 侧边栏底部滑出，带拖拽手柄 | 45% 高度，可拖到 80% | 中：遮住输入区，消息流上半仍可见 |
+| 编辑器面板 | `WebviewPanel` | 用户决定 | 高：切走焦点，但空间大、可并排 |
 
-规则：
+渲染细则：
 
-- **同一时刻只显示一个**。第二个请求排在队首之后，UI 上显示「还有 N 个待处理」角标。
-- 对话框出现时不抢焦点、不打断正在输入的文本，但会用一次 `aria-live="assertive"` 播报。
-- 侧边栏被隐藏时队列保留，重新打开后继续渲染队首；**不能因此丢包**（否则 pi 永久阻塞）。
-- 超时前 500ms 显示倒计时条；超时后卡片变为「已超时并自动取消」灰态，1.5s 后收起。
-- 对话框卡片与审批卡共用视觉语言（同一容器、同一按钮尺寸），避免出现两套弹窗风格。
+- **内联卡**：新卡片插入时，若用户正停在底部则自动跟随到底；否则保持滚动位置并在底部显示「有新的请求 ↓」。
+- **抽屉**：用顶部 1px 强调线 + 阴影表示层级，**不用全屏遮罩**——遮罩会让用户失去对消息流的参照。`Esc` 关闭等同于取消（回 `cancelled`），拖拽手柄支持键盘上下调整（`↑↓` 8px / `⇧↑↓` 32px）。
+- **面板**：`editor` / diff / 设置 / 历史都进编辑器区；关闭面板**不取消请求**，队列保留，侧边栏显示「有 1 个待处理请求」。
+- **toast**：右下角，最多 3 条，超出折叠为「+N」；同文 10s 内去重；`error` 类不自动消失。
+- **队列计数**：卡片或抽屉头部显示「还有 N 个待处理」，状态栏同步。
+
+键盘与可访问性：
+
+| 形态 | 键位 |
+| --- | --- |
+| 内联卡 | `Tab` 在按钮间移动，`Enter` 主操作，`Esc` 取消 |
+| 抽屉 | `↑↓` 选项 / `Enter` 确认 / `Esc` 取消 / `Tab` 进入底部动作 |
+| 面板 | `⌘/Ctrl+Enter` 提交，`Esc` 关闭并保留草稿 |
+
+- 三种形态都要 `role="dialog"` + `aria-modal="false"`（内联与抽屉不阻塞页面其余部分），`aria-labelledby` 指向标题。
+- 出现时用 `aria-live="assertive"` 播报一次，**不抢焦点**（用户可能正在读消息）；仅当用户按下 `Tab` 或点击时才把焦点移入。
+- 侧边栏被隐藏时队列保留，重新打开继续渲染队首；不得因视图不可见而丢包（`docs/rpc-adapter.md §11` 铁律 14）。
 
 ### 4.7 队列条
 
@@ -197,20 +242,50 @@ type Block =
 - 每条可删除（`clear_queue` 后按文本重发剩余项，或等待 pi 的 `queue_update`）。
 - 运行时点发送按钮 → 提示“将插入引导（steer）”。
 
+### 4.9 输入区（D21）
+
+参考 GitHub Copilot Chat 的单容器结构：
+
+- 外层一个圆角容器，**边框只画在容器上**，文本域自身无边框
+- 顶部是上下文 pill 行（选区/图片/@ 引用），中间文本域，底部工具条
+- 左上角：`+` 添加文件（打开 VS Code 文件选择器，插入 `@相对路径`）
+- 底部工具条左侧：模型 / thinking 下拉（模型名允许更宽）；右侧：停止 / 发送（发送按钮在容器内右下角）
+- 不再有独立的 `@` / `/` 按钮
+- 提示文案（Enter/⌘Enter、运行中 steer）放在容器下方一行，不挤进容器
+- 空会话时在消息流位置显示 EmptyState（最近会话 + 新建会话），输入区保持同样结构
+
+### 4.8 状态信息的落位
+
+每一个可展示的状态（模型、thinking、上下文占用、token、费用、队列、压缩、重试、进程、审批计数、能力探测）的来源、刷新时机与呈现位置，**统一以 `docs/status-surfaces.md` 为准**。组件不得自行调用 RPC 读取状态，只消费 `SessionViewModel`。
+
 ## 5. 渲染与性能
 
 - 流式文本：`requestAnimationFrame` 合并，最多 16ms 一次；单 block 内容以 `textContent` 增量写入而非重排整棵树。
 - 长会话：消息列表虚拟化（`react-window` 或自研窗口），仅渲染可视区 ±20 条。
 - 大工具输出：> 200KB 截断为前 500 行，全文落临时文件并提供“打开完整输出”。
-- Markdown 渲染器必须**白名单化**：不允许内联 HTML、不允许远程图片（离线环境会挂）。
+- Markdown 渲染器**白名单化**（自研 `markdown-parser.ts` + React 元素，不用 `dangerouslySetInnerHTML`）：
+  支持标题/段落/列表/引用/分隔线/围栏代码块与行内粗体、斜体、删除线、行内代码、http(s) 链接；
+  **不解析内联 HTML、不渲染远程图片**。流式期间未闭合围栏按代码块渲染，收尾不跳变。
 - 代码高亮按需加载语言，未识别语言降级为纯文本。
 
 ## 6. 可访问性与 i18n
 
 - 所有图标按钮 `aria-label` + `title`（悬停显示快捷键）。
-- 消息流 `aria-live="polite"`；运行状态变化用 `aria-live="assertive"` 的隐藏区域播报。
-- 焦点顺序：头部 → 消息流 → 输入框，`F6` 在面板间切换（VS Code 惯例）。
+- 消息流 `aria-live="polite"`；运行状态变化用 `aria-live="assertive"` 的隐藏区域播报（`StatusAnnouncer`）。
+- 焦点顺序：banner → 消息流 → 交互层 → 队列/抽屉 → 输入框；`F6` 在面板间切换（VS Code 惯例）。
 - i18n：`package.nls.json`（en）/ `package.nls.zh-cn.json`（zh-CN）覆盖扩展命令与配置描述；webview 用 `src/webview/i18n/{en,zh-CN}.ts`。新增语言 = 加一个资源文件 + 在 `settings-mapping.md` 的语言枚举里加一项，不改代码逻辑。
+
+### 6.1 可访问性巡检（M5）
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| 图标按钮有无障碍名 | ✅ | 附件/发送/停止/详情/关闭等均走 i18n aria-label |
+| 消息流播报 | ✅ | `role="log"` + polite；运行态 assertive 播报 |
+| 对话框键盘 | ✅ | Esc/Enter/方向键；input Esc 不冒泡；抽屉选项 Enter 不重复 |
+| 补全键盘 | ✅ | ↑↓ / Tab / Enter / Esc |
+| 抽屉拖拽键盘 | ✅ | 手柄 ↑↓ 8px、Shift ↑↓ 32px |
+| 不用鼠标完成一次对话 | ⏳ | 需在真实 VS Code 走 Tab 顺序并记录 |
+| 亮/暗对比度 | ⏳ | 需人工截图检查（主题变量已统一） |
 
 ## 7. 空态与边界态
 
@@ -218,13 +293,25 @@ type Block =
 | --- | --- |
 | pi 未安装 | 引导页：检测结果、安装命令（`npm i -g @earendil-works/pi-coding-agent` 或官方方式）、[重新检测]、[打开设置] |
 | 未认证 / 无可用模型 | 提示“先在终端运行 `pi auth login`”，提供复制按钮 |
-| 新会话空态 | 三条建议 prompt + 「@ 引用文件」「/ 查看命令」提示 |
+| 新会话空态 | 标题「开始新对话」+ **当前工作目录的最近会话列表**（名称/模型/时间，点击直接打开）+「＋ 新建会话」按钮 + 输入提示；不再只给三条建议 |
 | 工作区未信任 | 顶部黄条 + 只读模式说明 + [信任并继续] |
 | 会话文件损坏 | 红条 + 提供“新建会话”而不是无限重试 |
 | 审批不可用（guard 未加载） | 黄条 + 自动降级为 auto 模式并在卡片上标注“写入未拦截” |
 | 待处理对话框 > 3 个 | 队首卡片显示「还有 N 个待处理」，并在状态栏提示，避免用户以为卡住 |
 
 ## 8. 与原型图的对应关系
+
+原型是**位置与约束契约**，不是像素级复刻目标（D15）：实现时对齐的是「哪个元素在哪个区域、谁在谁左边、占多宽、什么层级」，不追字体粗细、间距像素或图标细节。若实现与原型在**结构或层级**上不一致，必须先改原型再写代码；若只是视觉微调，按 VS Code 主题变量落地即可。
+
+| 原型 | 覆盖内容 |
+| --- | --- |
+| `chat-main.*.svg` | 头部 / 消息流 / 工具卡片 / 审批入口 / 队列 / 输入区 / `@`·`/` 补全 |
+| `extension-ui.*.svg` | 交互层三形态（内联卡 / 抽屉 / 面板入口）、widget 行、toast、状态 chips |
+| `diff-review.*.svg` | 多文件审批 / 并排 diff / 行内评论 / 全部应用与驳回 |
+| `history-fork.*.svg` | 会话列表 / fork 树 / 统计 / 导出与压缩 |
+| `settings.*.svg` | 三层设置映射 / 审批策略 / 资源与语言 |
+
+图例（编号含义）见 `docs/prototypes/README.md`。
 
 | 原型 | 覆盖内容 |
 | --- | --- |

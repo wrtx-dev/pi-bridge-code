@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # 四道门：类型、lint、测试（含假 pi 集成）、构建与体积预算
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
+
+      # 基准与打包：产物供人工下载验证
+      - run: npm run bench
+      - run: npm run package
+      - run: npm run check:package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pi-bridge-vsix
+          path: "*.vsix"
+          if-no-files-found: error
+
+  windows-gates:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # Windows 路径/进程/CSI 分支的回归门；打包与 bench 仍只在 ubuntu 跑。
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build

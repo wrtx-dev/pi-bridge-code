@@ -26,7 +26,8 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 
 这 6 项在会话内切换不重启进程。会话切换后从新进程的 `get_state` 重新同步（不保留旧值，避免“面板显示 A、实际 B”）。
 
-> 设置面板里这 6 项标记为 **L1**。其中“模型”与“thinking”同时在侧边栏头部出现，两处必须双向同步。
+> 设置面板里这 6 项标记为 **L1**。其中“模型”与“thinking”在输入区动作行（D20）；
+> steering / follow-up 模式在设置面板的「队列模式」组里直接切换，其余 4 项按需在动作行或命令中操作。
 
 ---
 
@@ -62,20 +63,22 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 
 | 键 | 类型 / 默认 | 映射 |
 | --- | --- | --- |
-| `piBridge.sessionDir` | `string` / `""` | `--session-dir`（空则用 pi 的 `sessionDir` 设置） |
+| `piBridge.sessionDir` | `string` / `""` | `--session-dir`（空则用 pi 的 `sessionDir` 设置；历史面板按同一目录扫描） |
 
 ---
 
 ## 3. C 客户端设置（与 pi 无关，立即生效）
 
 这些项不进 RPC、不进启动参数，改完立刻作用于扩展自己的行为。面板里标记为 **C**。
+审批相关的三项（`editApproval` / `bashApproval` / `protectedGlobs` / `bashDenyPatterns` / `allowUnsafe`）由宿主写入
+`<globalStorage>/guard-config.json`，guard 在每次 `tool_call` 重新读取，因此改完**不需要重启 pi**。
 
 | 键 | 类型 / 默认 | 说明 |
 | --- | --- | --- |
 | `piBridge.editApproval` | `"preview" \| "auto" \| "perTool"` / `"preview"` | 写入审批策略；`preview` = guard 阻塞 + diff 审批；`auto` = 直接写 + 只读 diff + git 撤销；`perTool` = 逐次 confirm 不看 diff |
 | `piBridge.bashApproval` | `"deny-dangerous" \| "confirm" \| "auto"` / `"deny-dangerous"` | 危险命令硬拦截 / 全部确认 / 全放行 |
-| `piBridge.protectedGlobs` | `string[]` / 见下 | 默认 `[".git/**","node_modules/**",".env*","**/*.pem","**/*.key","**/.ssh/**"]` |
-| `piBridge.bashDenyPatterns` | `string[]` / 见下 | 默认 `["rm -rf /","sudo ","git reset --hard","git clean -fdx","curl .*\\| *sh","chmod -R 777"]` |
+| `piBridge.protectedGlobs` | `string[]` / 见下 | 默认 `[".git/**","**/.git/**","node_modules/**","**/node_modules/**",".env*","**/.env*","**/*.pem","**/*.key","**/.ssh/**"]` |
+| `piBridge.bashDenyPatterns` | `string[]` / 见下 | 正则片段，默认 `["\\brm\\s+(?:-\\S+\\s+)*/","sudo\\s","git reset --hard","git clean -fdx","curl[^|]*\\|\\s*sh","chmod -R 777"]`；`deny-dangerous` 下**任意 flag 顺序**（`-rf`/`-rvf`/`-r -f`）且目标是绝对路径的 `rm` 都拦（含 `/tmp/x`），根目录 `rm … /` 在任何策略下都拦（`allowUnsafe` 除外），相对路径（`rm -rf ./dist`）不拦 |
 | `piBridge.allowUnsafe` | `boolean` / `false` | 关闭全部硬拦截；开启时 UI 常驻红色告警 |
 | `piBridge.showThinking` | `boolean` / `true` | 是否展示思考块（对应 pi 的 `hideThinkingBlock` 的**客户端**等价物，不写 pi 配置） |
 | `piBridge.maxToolOutputLines` | `number` / `8` | 工具卡片默认折叠行数 |
@@ -88,8 +91,10 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.maxPromptImages` | `number` / `4` | 单条消息图片上限 |
 | `piBridge.dialogTimeoutMs` | `number` / `0` | 扩展对话框（`select`/`confirm`/`input`/`editor`）的客户端超时；`0` = 等人。请求自带 `timeout` 时以请求为准（见 `rpc-adapter.md §5.3`） |
 | `piBridge.extensionUiNotices` | `boolean` / `true` | 是否把 `notify` 同时写入会话流（关闭后只弹 VS Code 通知） |
+| `piBridge.extensionUiLayout` | `"auto" \| "inline" \| "drawer"` / `"auto"` | 扩展交互的形态策略；`auto` 按 `docs/rpc-adapter.md §5.2` 的规则自动选择，强制 `inline` 会让长列表变成滚动内联卡 |
+| `piBridge.drawerHeight` | `number` / `45` | 抽屉默认高度（百分比 30–80），可拖拽覆盖 |
 
-> 面板只展示其中最常用的 7 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流）只在 `settings.json` 中配置，面板不重复搬一遍。
+> 面板只展示其中最常用的 7 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度）只在 `settings.json` 中配置，面板不重复搬一遍。
 
 ---
 

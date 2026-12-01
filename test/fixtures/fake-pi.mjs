@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/**
+ * 假 pi：只实现测试需要的 RPC 子集，用来在 CI 里跑完整宿主链路（不装 pi、不花 token）。
+ *
+ * - 命令响应按 id 回包
+ * - prompt 后回放录制的真实 fixture 事件（agent_start → ... → agent_settled）
+ * - 退出由 stdin EOF 触发
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const FIXTURE = fileURLToPath(new URL("./rpc/pi-1.7.0-bash-ls.jsonl", import.meta.url));
+const records = readFileSync(FIXTURE, "utf8")
+  .split("\n")
+  .filter(Boolean)
+  .map((line) => JSON.parse(line))
+  .filter((record) => record.type !== "response");
+
+const model = {
+  id: "fake-model",
+  name: "Fake Model",
+  api: "openai-completions",
+  provider: "fake",
+  reasoning: true,
+  input: ["text"],
+  contextWindow: 100000,
+  maxTokens: 4096,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+};
+
+let streaming = false;
+let aborted = false;
+
+const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
+const respond = (command, id, data) => send({ id, type: "response", command, success: true, data });
+const fail = (command, id, error) => send({ id, type: "response", command, success: false, error });
+
+/** 回放 fixture 里的会话事件；assistant 的流式内容直接一次发完。 */
+function replay() {
+  for (const record of records) {
+    if (record.type === "agent_settled") {
+      streaming = false;
+      send({ type: "agent_settled", aborted });
+      aborted = false;
+      continue;
+    }
+    send(record);
+  }
+}
+
+function handle(command) {
+  switch (command.type) {
+    case "get_state":
+      respond("get_state", command.id, {
+        model,
+        thinkingLevel: "high",
+        isStreaming: streaming,
+        isCompacting: false,
+        steeringMode: "one-at-a-time",
+        followUpMode: "one-at-a-time",
+        sessionId: "fake-session",
+        autoCompactionEnabled: true,
+        messageCount: 0,
+        pendingMessageCount: 0,
+      });
+      return;
+    case "get_messages":
+      respond("get_messages", command.id, { messages: [] });
+      return;
+    case "get_available_models":
+      respond("get_available_models", command.id, { models: [model] });
+      return;
+    case "get_available_thinking_levels":
+      respond("get_available_thinking_levels", command.id, { levels: ["low", "high"] });
+      return;
+    case "get_commands":
+      respond("get_commands", command.id, { commands: [] });
+      return;
+    case "get_session_stats":
+      respond("get_session_stats", command.id, {
+        tokens: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, total: 120 },
+        cost: 0.01,
+        contextUsage: { tokens: 120, contextWindow: 100000, percent: 1 },
+        toolCalls: 1,
+      });
+      return;
+    case "get_fork_messages":
+      respond("get_fork_messages", command.id, { messages: [] });
+      return;
+    case "get_tree":
+      respond("get_tree", command.id, { tree: [], leafId: null });
+      return;
+    case "prompt":
+      respond("prompt", command.id, { disposition: "started" });
+      streaming = true;
+      replay();
+      return;
+    case "abort":
+      aborted = true;
+      streaming = false;
+      respond("abort", command.id, undefined);
+      send({ type: "agent_settled", aborted: true });
+      return;
+    case "clear_queue":
+      respond("clear_queue", command.id, { steering: [], followUp: [] });
+      return;
+    case "set_model":
+    case "set_thinking_level":
+    case "set_session_name":
+    case "set_steering_mode":
+    case "set_follow_up_mode":
+    case "set_auto_compaction":
+    case "set_auto_retry":
+    case "abort_retry":
+    case "abort_bash":
+      respond(command.type, command.id, undefined);
+      return;
+    case "fork":
+    case "clone":
+      respond(command.type, command.id, { cancelled: false });
+      return;
+    case "export_html":
+      respond("export_html", command.id, { path: "/tmp/fake-export.html" });
+      return;
+    default:
+      fail(command.type, command.id, `fake pi: unsupported command ${command.type}`);
+  }
+}
+
+let buffer = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk) => {
+  buffer += chunk;
+  let index;
+  while ((index = buffer.indexOf("\n")) !== -1) {
+    const line = buffer.slice(0, index);
+    buffer = buffer.slice(index + 1);
+    if (!line.trim()) continue;
+    try {
+      handle(JSON.parse(line));
+    } catch {
+      send({ type: "response", command: "parse", success: false, error: "fake pi parse error" });
+    }
+  }
+});
+process.stdin.on("end", () => process.exit(0));
