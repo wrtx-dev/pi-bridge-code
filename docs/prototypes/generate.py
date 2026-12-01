@@ -214,6 +214,7 @@ def titlebar(p, w):
     # VS Code 视图标题栏（chrome）：左侧零宽产品名，右侧 view/title 动作图标
     return [R(0, 0, w, 36, p["frame"]), L(0, 36, w, 36, p["hair"]),
             C(14, 18, 4, p["accent"]),
+            T(24, 22, "Pi Bridge", 11.5, p["fg"], weight="700", ls="0.4"),
             T(w - 92, 22, "≡", 13, p["muted"], "middle"),
             T(w - 66, 22, "＋", 14, p["muted"], "middle"),
             T(w - 40, 22, "⟳", 13, p["muted"], "middle"),
@@ -353,7 +354,7 @@ def screen_chat(p, dark):
     pins = [(1, "l", 28), (2, "l", 220), (3, "l", 308), (4, "l", 516),
             (5, "l", 677), (6, "l", 845), (7, "l", 740), (8, "l", 800)]
     legend = [
-        (1, "VS Code 视图标题栏（chrome）：仅历史/新建/重启/设置图标；会话名在状态抽屉"),
+        (1, "VS Code 视图标题栏（chrome）：容器标题 Pi Bridge（与辅助栏 tab 共用）+ 动作图标；会话名在状态抽屉"),
         (2, "工具卡片：read 显示折叠摘要，bash 带输出与耗时，全部来自 tool_execution_* 事件"),
         (3, "写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 tool_call 驱动"),
         (4, "@ / 补全弹层：只插入路径，文件内容交给 pi 展开"),
@@ -408,7 +409,7 @@ def screen_chat_empty(p, dark):
 
     pins = [(1, "l", 60), (2, "l", 200), (3, "l", 324), (4, "l", 820)]
     legend = [
-        (1, "VS Code 视图标题栏：仅动作图标；会话名在状态抽屉"),
+        (1, "VS Code 视图标题栏：容器标题 Pi Bridge（与辅助栏 tab 共用）+ 动作图标"),
         (2, "最近会话：按当前工作目录过滤（名称/模型/相对时间），点击直接切换"),
         (3, "「＋ 新建会话」；也可以直接在下方输入开始"),
         (4, "输入区单容器：📎 附件、@ 文件、/ 命令、模型/thinking、发送；下方是上下文图标 + used/window"),
