@@ -86,6 +86,20 @@ describe("listSessions", () => {
     expect(limited).toHaveLength(1);
   });
 
+  it("超大文件只读头部：元信息可读，tokens 为 null", async () => {
+    const root = await tempRoot();
+    const dir = join(root, "--work-repo--");
+    await mkdir(dir, { recursive: true });
+
+    const head = sessionFile("big", "/work/repo", 999);
+    const padding = `${JSON.stringify({ type: "message", message: { role: "assistant", content: [{ type: "text", text: "x".repeat(1024) }] } })}\n`.repeat(2600);
+    await writeFile(join(dir, "big.jsonl"), head + padding);
+
+    const sessions = await listSessions({ root, limit: 5 });
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({ id: "big", cwd: "/work/repo", tokens: null });
+  });
+
   it("目录不存在时返回空数组", async () => {
     await expect(listSessions({ root: "/definitely/not/here" })).resolves.toEqual([]);
   });

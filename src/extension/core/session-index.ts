@@ -5,7 +5,7 @@
  * `<sessionDir>/<encoded-cwd>/<timestamp>_<id>.jsonl`）。这里只读元信息，
  * 不修改 pi 的会话文件。
  */
-import { readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 export interface SessionSummary {
@@ -25,6 +25,24 @@ export interface SessionSummary {
 
 /** 只解析元信息；单文件超过该大小只读头部，不算 token。 */
 const MAX_PARSE_BYTES = 2 * 1024 * 1024;
+
+/**
+ * 只读文件头部（最多 MAX_PARSE_BYTES）。
+ *
+ * 不能先 `readFile` 再切片：整文件进内存会让 20MB 会话吃掉 40MB+ 堆，
+ * 而 listSessions 会在新建会话/打开历史面板时连续读 20–30 个文件。
+ */
+async function readHead(file: string, size: number): Promise<string> {
+  const length = Math.min(size, MAX_PARSE_BYTES);
+  const handle = await open(file, "r");
+  try {
+    const buffer = Buffer.allocUnsafe(length);
+    const { bytesRead } = await handle.read(buffer, 0, length, 0);
+    return buffer.subarray(0, bytesRead).toString("utf8");
+  } finally {
+    await handle.close();
+  }
+}
 
 interface ParsedSession {
   id: string;
@@ -143,8 +161,7 @@ export async function listSessions(options: {
   for (const candidate of files.slice(0, limit)) {
     let content = "";
     try {
-      const raw = await readFile(candidate.file, "utf8");
-      content = candidate.size > MAX_PARSE_BYTES ? raw.slice(0, MAX_PARSE_BYTES) : raw;
+      content = await readHead(candidate.file, candidate.size);
     } catch {
       continue;
     }
