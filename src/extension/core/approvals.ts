@@ -6,14 +6,12 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isSafeId } from "../../shared/safe-id";
 import type { ProposalSummary } from "../../shared/protocol";
 
-/** toolCallId 只允许安全字符；标题来自外部扩展，不能直接拼路径。 */
-const SAFE_ID = /^[A-Za-z0-9._-]{1,200}$/;
-
-/** 判断 id 是否可以安全用于文件名。 */
+/** 判断 id 是否可以安全用于文件名（与写入侧共用 shared/safe-id）。 */
 export function isSafeProposalId(toolCallId: string): boolean {
-  return SAFE_ID.test(toolCallId) && toolCallId !== "." && toolCallId !== "..";
+  return isSafeId(toolCallId);
 }
 
 /** 读取提案摘要；文件缺失/损坏返回 null（UI 退化成普通 select）。 */

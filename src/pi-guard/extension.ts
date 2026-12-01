@@ -18,6 +18,7 @@ import {
   type GuardHost,
   type ToolCallEvent,
 } from "./guard-core";
+import { safeProposalPath } from "./proposal-path";
 
 /** pi 扩展 API 的最小结构；不引入 pi 的包，避免运行时依赖（AGENTS §5）。 */
 interface GuardExtensionApi {
@@ -80,7 +81,7 @@ export default function piBridgeGuard(pi: GuardExtensionApi): void {
       },
 
       writeProposal: async (relativePath, contents) => {
-        const target = join(spoolRoot, relativePath);
+        const target = safeProposalPath(spoolRoot, relativePath);
         await mkdir(dirname(target), { recursive: true });
         await writeFile(target, contents, { encoding: "utf8", mode: 0o600 });
       },
