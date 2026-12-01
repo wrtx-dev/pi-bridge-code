@@ -11,6 +11,15 @@ import { contentToText, type PiContentBlock, type PiEvent, type PiMessage } from
 /** 单条工具输出驻留上限（performance.md §1.3），超出截断并在卡片上标注。 */
 const MAX_TOOL_OUTPUT_CHARS = 200_000;
 
+/**
+ * 单会话消息节点上限（performance.md §1.3）。
+ *
+ * 超过后按批丢弃最旧的节点：一次减 200，避免每来一条就重排/发 reset；
+ * SessionViewModel 会据此发一次"已丢弃 N 条"提示。
+ */
+export const MAX_TRANSCRIPT_MESSAGES = 2000;
+const TRIM_BATCH = 200;
+
 export interface TranscriptState {
   messages: MessageNode[];
   /** id → messages 下标，避免每次流式更新都线性扫描。 */
@@ -59,6 +68,12 @@ function draftOf(state: TranscriptState): Draft {
 }
 
 function commit(draft: Draft): TranscriptState {
+  const overflow = draft.messages.length - MAX_TRANSCRIPT_MESSAGES;
+  if (overflow > 0) {
+    const drop = Math.max(TRIM_BATCH, overflow);
+    draft.messages.splice(0, drop);
+    reindex(draft);
+  }
   return draft;
 }
 

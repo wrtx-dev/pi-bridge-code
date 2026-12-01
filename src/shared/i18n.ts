@@ -66,6 +66,10 @@ export const MESSAGES = {
     en: "path contains spaces; adjust it manually after inserting",
     "zh-CN": "含空格，插入后需手动处理",
   },
+  "transcript.trimmed": {
+    en: "Trimmed {count} oldest messages to keep the session window at 2000",
+    "zh-CN": "已丢弃最早的 {count} 条消息，消息窗口保持 2000 条",
+  },
   "session.alreadyRunning": {
     en: "This session is already running; switched to the existing process",
     "zh-CN": "该会话已在运行，已切换到现有进程",

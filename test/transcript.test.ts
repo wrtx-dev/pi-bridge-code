@@ -4,6 +4,7 @@ import type { MessageNode } from "../src/shared/protocol";
 import { toPiEvent, type PiEvent, type PiMessage } from "../src/extension/rpc/records";
 import {
   createTranscriptState,
+  MAX_TRANSCRIPT_MESSAGES,
   reduceTranscript,
   seedTranscript,
   type TranscriptState,
@@ -113,6 +114,24 @@ describe("transcript reducer（边界）", () => {
     expect(node?.kind).toBe("assistant");
     if (node?.kind !== "assistant") throw new Error("expected assistant");
     expect(node.blocks[0]).toEqual({ kind: "text", text: "hello", done: true });
+  });
+
+  it("超过 2000 条时按批丢弃最旧节点并保持索引可用", () => {
+    let state = createTranscriptState();
+    for (let index = 0; index < MAX_TRANSCRIPT_MESSAGES + 250; index += 1) {
+      const message: PiMessage = { role: "user", content: `消息 ${index}`, timestamp: index };
+      state = reduceTranscript(state, { type: "message_start", message });
+      state = reduceTranscript(state, { type: "message_end", message });
+    }
+
+    expect(state.messages.length).toBeLessThanOrEqual(MAX_TRANSCRIPT_MESSAGES);
+    const last = state.messages.at(-1);
+    expect(last?.kind === "user" ? last.text : "").toBe(`消息 ${MAX_TRANSCRIPT_MESSAGES + 249}`);
+    expect(state.indexes.size).toBe(state.messages.length);
+    for (let index = 0; index < state.messages.length; index += 1) {
+      const node = state.messages[index];
+      if (node) expect(state.indexes.get(node.id)).toBe(index);
+    }
   });
 
   it("连发两条内容相同的无时间戳消息不会合并", () => {

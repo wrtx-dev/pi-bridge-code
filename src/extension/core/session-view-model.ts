@@ -21,6 +21,7 @@ import type {
   WidgetState,
 } from "../../shared/protocol";
 import { createInitialChatState } from "../../shared/protocol";
+import { t } from "../../shared/i18n";
 import type { PiEvent } from "../rpc/records";
 import { diffMessages } from "./projector";
 import {
@@ -85,6 +86,10 @@ export class SessionViewModel {
     }
 
     this.transcript = reduceTranscript(this.transcript, event);
+    const trimmed = before.length - this.transcript.messages.length;
+    if (trimmed > 0) {
+      this.addNotice("info", t(this.chat.locale, "transcript.trimmed", { count: trimmed }));
+    }
 
     switch (event.type) {
       case "agent_settled":

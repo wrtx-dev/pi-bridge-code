@@ -44,6 +44,22 @@ describe("SessionViewModel 工具审批状态", () => {
     expect(patches).toEqual(["upsert"]);
   });
 
+  it("超过消息窗口时发提示并用 reset 补丁同步", () => {
+    const vm = new SessionViewModel("zh-CN");
+    const kinds: string[] = [];
+    vm.onChange((change) => {
+      for (const op of change.ops) kinds.push(op.kind);
+    });
+
+    for (let index = 0; index < 2001; index += 1) {
+      vm.applyEvent({ type: "message_start", message: { role: "user", content: `m${index}`, timestamp: index } });
+    }
+
+    expect(vm.getMessages().length).toBeLessThanOrEqual(2000);
+    expect(vm.getState().notices.some((notice) => notice.text.includes("丢弃"))).toBe(true);
+    expect(kinds).toContain("reset");
+  });
+
   it("trust 状态变化会发一次 state 变更", () => {
     const vm = new SessionViewModel("zh-CN");
     let stateChanges = 0;

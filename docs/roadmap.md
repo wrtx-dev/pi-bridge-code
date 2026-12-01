@@ -191,6 +191,19 @@
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
 > 待做：可访问性巡检、实际 Marketplace 发布（需 publisher 凭据）。
 
+### M5 收口计划（执行中）
+
+| 阶段 | 内容 | 验收 | 状态 |
+| --- | --- | --- | --- |
+| A1 | 单会话消息窗口：超过 2000 条按批丢弃最旧并提示 | 归约器单测；补丁退化为 reset 后能继续增量 | ✅ 完成 |
+| A2 | 长列表渲染：content-visibility + memo；必要时再自研 ±20 虚拟列表 | 2000 条滚动实测记录；不出现空白/跳位 | 进行中 |
+| A3 | 性能基准：启动计时、2000 条渲染/滚动、补进 `bench` 或独立脚本 | 数据写进 PR/`performance.md` | 待开始 |
+| B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 待开始 |
+| C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | 待开始 |
+| D | 集成与 CI：宿主完整链路、`smoke:vscode` nightly、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | 待开始 |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 待开始 |
+| F | Marketplace：publisher/PAT、干净环境安装、上架检查 | 市场页可安装、激活无错误 | 阻塞（需 publisher 凭据） |
+
 
 ### 交付物
 

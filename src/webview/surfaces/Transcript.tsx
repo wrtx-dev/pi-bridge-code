@@ -51,7 +51,7 @@ const MessageRow = memo(function MessageRow({
   toolCallIds: ReadonlySet<string>;
 }): ReactNode {
   return (
-    <div data-node-id={node.id}>
+    <div className={styles.messageRow} data-node-id={node.id}>
       {renderMessage(node, toolCallIds)}
     </div>
   );
