@@ -95,15 +95,42 @@
 
 ## 3. 命令注入方案（本轮核心）
 
-### 3.1 三个候选
+### 3.1 先摆结论：这条需求与"零侵入"互斥
 
-| 方案 | 做法 | 进 `get_commands`? | 侵入性 | 结论 |
-| --- | --- | --- | --- | --- |
-| A. 用户级 prompts 目录 | 写 `<agentDir>/prompts/pi-goal.md`、`pi-agent.md` | ✅ 已验证 | 写用户的 pi 配置目录 | **推荐** |
-| B. 项目级 `.pi/prompts/` | 写 `<workspace>/.pi/prompts/*.md` | ✅ 但要项目被信任（`-a`） | 改用户仓库 | 备选（适合"团队共享命令"） |
-| C. 改 `settings.json` 的 `prompts: string[]` 指向扩展自带目录 | 不复制文件，只加路径 | ✅（pi 要求重启/reload） | 改用户 settings.json，风险更高 | 不推荐 |
+> **2026-12-02 更新**：用户明确"不接受任何侵入方式"（不写 pi 目录、不改 settings.json、不装扩展）。
+> 在这个前提下，**"命令注入 pi 进程、由 `get_commands` 返回"无法成立**——已逐条验证：
 
-**推荐 A**：两个 Markdown 文件、带版本 marker、幂等写入、只写自己的文件。
+| 通道 | 是否进 `get_commands` | 侵入性 | 结论 |
+| --- | --- | --- | --- |
+| 用户级 `<agentDir>/prompts/*.md` | ✅ 实测 | 写用户 pi 配置目录 | ❌ 用户不接受 |
+| 项目级 `<repo>/.pi/prompts/*.md`（`-a`） | ✅ 实测 | 改用户仓库 | ❌ 用户不接受 |
+| `settings.json` 的 `prompts: string[]` | ✅（需重启） | 改用户 settings.json | ❌ 用户不接受 |
+| `--prompt-template <path>` 启动参数 | ❌ **RPC 模式下实测不进 `get_commands`** | 零侵入 | ❌ 通道不存在 |
+| pi 扩展注册命令（`source: "extension"`） | ✅ | 装扩展 | ❌ 红线 |
+| pi package（含 prompts） | ✅ | `pi install` | ❌ 侵入 |
+
+`get_commands` 的拼装逻辑（pi 源码 `rpc-mode.js`）只有三类来源：**extension runner / prompt 模板 / skills**。
+没有扩展、也不写资源文件，pi 进程里就**不存在** `/pi-goal` 这个命令，`get_commands` 自然无从返回。
+
+### 3.2 替代方案：命令由 Pi Bridge 自己声明（零侵入）
+
+| 项 | 做法 |
+| --- | --- |
+| 命令清单来源 | 宿主自己的命令注册表（与 `get_commands` **合并展示**，各自带来源徽标：`pi` / `Pi Bridge`） |
+| 执行 | 用户输入 `/pi-goal` / `/pi-agent` → 宿主直接分派到状态机，不发给 pi |
+| 与 `get_commands` 的关系 | 启动/切换会话时仍照旧拉取 `get_commands`；遇到同名命令时**以 pi 的为准**并提示冲突（避免我们盖掉用户已有命令） |
+| 对其它客户端的可见性 | ❌ 看不见（pi TUI / 别的 RPC 客户端没有这两个命令） |
+| 协议/契约影响 | 需要在 `docs/ui-and-state.md §4.1`（输入）与 `status-surfaces` 里记录：**这两个是 Pi Bridge 本地命令，不是 pi 命令**（诚实优先；RPC 铁律不变） |
+| 未来升级 | 若 pi 后续提供"非侵入式命令注册"（或 `--prompt-template` 在 RPC 下生效），再切回真正的 pi 命令，宿主逻辑不变 |
+
+**代价**：命令只在本扩展内可用，不进入 pi 生态（`get_commands`/TUI 都看不到）。**收益**：零侵入、零副作用、卸载即消失。
+
+### 3.3 如果你要"pi 也能看到"，那就必须在下面二者中选一个
+
+1. 放宽"零侵入"：允许写**两个带 marker 的 Markdown** 到 `<agentDir>/prompts/`（可开关、可清理，最容易）；
+2. 装一个只注册命令、不做任何拦截的 pi 扩展（与红线冲突，不推荐）。
+
+两样都不接受 → 只能接受"命令在 Pi Bridge 内"。
 
 ### 3.2 写入规则（必须写进实现约束）
 
@@ -138,8 +165,7 @@ spawn 前：写模板 → pi 启动 → get_commands 返回 pi-goal / pi-agent�
   → goal 状态机开始（§4）
 ```
 
-- 若用户把 `/pi-goal` 发给**其它客户端**（pi TUI、别的 RPC 客户端），模板会被展开，body 只是一句"请用 Pi Bridge 面板"——**不会**误改文件或烧 token；
-- 这也解释了一个副作用：模板会出现在用户其它 pi 会话的 `/` 列表里。可接受，但要在 README「已知限制」写清。
+- 零侵入方案下不存在"其它客户端"问题：命令只在本扩展内存在，pi 侧完全不知情（§3.2）。
 
 ### 3.4 命名决策（需要你拍板）
 
@@ -306,8 +332,8 @@ pi --print --no-session --tools read,grep,find,ls --model <m> "<system prompt>\n
 | --- | --- | --- |
 | 1 | 命令名 | ✅ 已定：**`/pi-goal`、`/pi-agent`** |
 | 2 | `/goal` 默认预算 | ✅ 已定：**默认不限**（`steps=0`），可用 `/pi-goal --steps N` 或 `piBridge.goalMaxSteps` 限定 |
-| 3 | 写入位置 | 待定：用户级 `<agentDir>/prompts/`（推荐）vs 项目级 `.pi/prompts/`（需信任、改仓库） |
-| 4 | 是否接受"写两个 Markdown 到 prompts 目录" | 待定（这是需求 1 成立的前提，见 §0.1） |
+| 3 | 写入位置 | ❌ 已否决：用户**不接受任何侵入**（不写 prompts 目录、不改 settings.json） |
+| 4 | 命令注入方式 | ⚠️ 待确认：接受"命令由 Pi Bridge 自己声明（不进 pi、`get_commands` 看不到）"，还是放宽零侵入（§3.3） |
 | 5 | 发版节奏 | 待定：P1（注入 + goal）与 P2（subagents）各发一版（0.0.8 / 0.0.9）？ |
 
 > 无限步数下的安全网：连续 3 步无工具调用 → 暂停；用户 `/pi-goal stop`、`Esc`、断连、切会话都能停；
