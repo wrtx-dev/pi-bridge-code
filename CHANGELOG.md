@@ -1,9 +1,13 @@
 # Changelog
 
-## 0.0.1 — Marketplace pre-release
+## 0.0.1 — 2026-12-01
 
-首个可安装版本（M1–M4 完成，M5 收尾中），已作为 pre-release 发布：
+首个可安装版本（M1–M4 完成，M5 收尾中），已上架 Marketplace：
 <https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge>
+（同一版本号先以 pre-release 发布，随后发布 stable，两者内容一致。）
+
+首次使用前需要 `pi` 本体：`npm i -g @earendil-works/pi-coding-agent`，并在终端完成 `pi auth login`；
+已知限制见 README。
 
 ### 对话
 

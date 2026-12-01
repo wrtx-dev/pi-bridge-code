@@ -262,7 +262,7 @@ type Block =
 
 - 流式文本：`requestAnimationFrame` 合并，最多 16ms 一次；单 block 内容以 `textContent` 增量写入而非重排整棵树。
 - 长会话：消息列表虚拟化（`react-window` 或自研窗口），仅渲染可视区 ±20 条。
-- 大工具输出：> 200KB 截断为前 500 行，全文落临时文件并提供“打开完整输出”。
+- 大工具输出：单条 ≤ 200KB，超出截断并在卡片上标注「输出过长，已截断」（不落临时文件，见 `performance.md §3`）。
 - Markdown 渲染器**白名单化**（自研 `markdown-parser.ts` + React 元素，不用 `dangerouslySetInnerHTML`）：
   支持标题/段落/列表/引用/分隔线/围栏代码块与行内粗体、斜体、删除线、行内代码、http(s) 链接；
   **不解析内联 HTML、不渲染远程图片**。流式期间未闭合围栏按代码块渲染，收尾不跳变。

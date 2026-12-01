@@ -67,7 +67,7 @@
 - ✅ 交互层三形态落地：短 `select` / `confirm` / `input` 用内联卡；长 `select` 按 §5.2 自动升格为
   可拖拽抽屉（30–80%、底部固定动作、键盘）；`editor` 进编辑器区 WebviewPanel（关闭面板不取消请求，草稿保留）。
 - ✅ 状态面：输入区动作行（模型/thinking）、头部状态点、状态行、按需展开的状态抽屉（会话/模型/tokens/进程/能力/已加载命令）、队列条、压缩分隔条。
-  ⏳ 重试条（依赖 `auto_retry_*`，M4 交付）与待审批计数（M3）。
+  ✅ 重试条（M4 交付）与待审批计数（视图标题栏 `view.badge` + 状态栏，`views/sidebar.ts`）均已落地。
 
 ### 验收标准
 
@@ -107,7 +107,9 @@
 > - `git restore` 撤销：Apply / Apply all 后记录文件（新建文件用 `git clean -f`），状态行出现「撤销 N」；
 >   非 git 仓库禁用并提示原因
 >
-> 待做：`editApproval` 与工具卡片的状态联动、审批面板的并排视图、auto 模式下的撤销记录、工作区信任黄条。
+> 已全部落地（M3 功能面完成）：`editApproval` 与工具卡片联动（`session-view-model.ts markToolApproval`）、
+> 审批面板并排视图（`DiffPanel` ≥720px split）、auto 模式撤销记录（`host.ts` 工具结束回调）、
+> 工作区信任黄条（`surfaces/Banner.tsx`）。剩余验证项见 `docs/todo.md §1`。
 
 ### 交付物
 
@@ -189,8 +191,8 @@
 > - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
-> 已发布：Marketplace pre-release `0.0.1`（`khChen.pi-bridge`，2026-12-01）。
-> 待做：可访问性巡检、稳定版发布与 release 流程。
+> 已发布：Marketplace pre-release `0.0.1` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）。
+> 待做：可访问性人工巡检、`v0.0.1` tag 与 `release/0.0.1` 分支（`docs/todo.md` T02 / T07 / M02）。
 
 ### M5 收口计划（执行中）
 
@@ -198,12 +200,12 @@
 | --- | --- | --- | --- |
 | A1 | 单会话消息窗口：超过 2000 条按批丢弃最旧并提示 | 归约器单测；补丁退化为 reset 后能继续增量 | ✅ 完成 |
 | A2 | 长列表渲染：全量 + memo + 2000 窗口；必要时再自研 ±20 虚拟列表 | 2000 条滚动实测记录；不出现空白/跳位 | ✅ 视觉通过（回退 content-visibility 后无空白/抖动；FPS 参考前次 59fps） |
-| A3 | 性能基准：启动计时、2000 条渲染/滚动、补进 `bench` 或独立脚本 | 数据写进 PR/`performance.md` | 进行中（`bench:render` + smoke 激活计时已加） |
-| B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（aria/播报已补，键盘/对比度待人工） |
+| A3 | 性能基准：启动计时、2000 条渲染/滚动、补进 `bench` 或独立脚本 | 数据写进 PR/`performance.md` | 进行中（脚本已就绪，数字入库见 `todo.md` T06） |
+| B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
-| D | 集成与 CI：宿主完整链路、`smoke:vscode` nightly、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | 进行中（宿主 启动→prompt→工具 已覆盖；审批撤销/切换链路待合） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（pre-release 已发布；stable tag/release/hotfix 待做） |
-| F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（pre-release 已上架；干净安装验证待做） |
+| D | 集成与 CI：宿主完整链路、`smoke:vscode` nightly、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销、nightly smoke、Windows gates） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（pre-release 与 stable 已发布；tag/`release/0.0.1` 见 `todo.md` T07，hotfix 演练未做） |
+| F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 
 ### 交付物

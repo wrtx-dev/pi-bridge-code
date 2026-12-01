@@ -30,8 +30,17 @@ for (const file of files) {
   if (forbidden.some((pattern) => pattern.test(file))) problems.push(file);
 }
 
-// 运行所需的最小集合：manifest、两个入口、webview 产物、图标。
-for (const required of ["package.json", "dist/extension.js", "dist/pi-guard.js", "README.md", "LICENSE", "CHANGELOG.md"]) {
+// 运行所需的最小集合：manifest、两份 nls 文案、两个入口、webview 产物、图标。
+for (const required of [
+  "package.json",
+  "package.nls.json",
+  "package.nls.zh-cn.json",
+  "dist/extension.js",
+  "dist/pi-guard.js",
+  "README.md",
+  "LICENSE",
+  "CHANGELOG.md",
+]) {
   if (!files.includes(required)) problems.push(`缺少 ${required}`);
 }
 

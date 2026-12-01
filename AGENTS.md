@@ -20,7 +20,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 交互参考 Cline（工具卡片、写入前 diff 审批、会话分叉）与 GitHub Copilot Chat（侧边栏对话、`@` 引用、`/` 命令、选区引用）。**能力上限严格等于 pi RPC 协议**：协议做不到的事不做，也不模拟 pi 的 TUI。
 
 技术栈：TypeScript + React + Vite（webview）+ esbuild（extension host）+ Zustand + Vitest。
-当前阶段：**设计与骨架阶段**，代码尚未落地。进度见 `docs/roadmap.md`。
+当前阶段：**v0.0.1 已上架，M5 收口中**。进度见 `docs/todo.md`（开发项进度唯一真源），完成口径见 `docs/roadmap.md`。
 
 ### 1.1 命名（唯一真源）
 
@@ -55,6 +55,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | R8 | **新增运行时依赖先登记**：写在 §5 的依赖白名单里再安装 | `docs/ui-and-state.md §0` |
 | R9 | **性能与资源不得超预算**：启动、CPU、内存、RPC 频率、体积、磁盘都有硬指标，超标按 bug 处理 | `docs/performance.md` |
 | R10 | **图标合规**：图标必须满足 VS Code 平台规范（活动栏 icon 为 24×24 纯单色 mask、市场 icon 为 ≥128 PNG 且有安全区），不得依赖颜色语义 | `assets/README.md §3` |
+| R11 | **进度只认 TODO 板**：开发项先登记到 `docs/todo.md` 再动手；一项做完立刻改状态、填证据（命令 / 文件 / 提交）；批次收尾回写 roadmap。没登记的活不算计划内工作 | `docs/todo.md §0` |
 
 ---
 
@@ -111,8 +112,8 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | Extension Host | Node 20+ / VS Code API `^1.9x`，产物单文件 CommonJS |
 | UI | React 18 + Zustand（无 SSR、无路由、单一根组件） |
 | 样式 | CSS Modules + `--vscode-*` 变量（除 diff 语义色外禁止硬编码颜色） |
-| 测试 | Vitest + `@vscode/test-electron`（M3 起） |
-| 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（M3 起） |
+| 测试 | Vitest + `npm run smoke:vscode`（真实 VS Code 激活路径，nightly 跑） |
+| 性能 | 预算与测量见 `docs/performance.md`；`npm run bench`（带基线对比）+ `npm run bench:render`（长列表渲染） |
 | 启动诊断 | **仅调试时启用**（Development / `PI_BRIDGE_DIAGNOSTICS=1` / `--trace`），生产不写盘；见 `docs/engineering.md §7.2` |
 | i18n | `vscode.l10n` + `package.nls.*.json` + webview 侧资源文件 |
 
@@ -154,11 +155,12 @@ pi-bridge-code/
    ├─ rpc-adapter.md          # 命令/事件覆盖、审批协议、交互层、协议铁律
    ├─ ui-and-state.md         # UI 库选型、组件树、状态模型、交互细则
    ├─ status-surfaces.md      # 状态信息 → 呈现位置（唯一清单）
-   ├─ performance.md          # 性能与资源预算、测量、降级阶梯
+   ├─ performance.md          # 性能与资源预算、测量、降级与明确不做
    ├─ settings-mapping.md     # L1/C/L2/L3 设置映射
    ├─ engineering.md          # 编码、注释、测试、构建、安全、性能、常见坑
    ├─ git-workflow.md         # 分支、提交、合并、发布、市场、信息卫生
    ├─ roadmap.md              # 里程碑与验收标准
+   ├─ todo.md                 # TODO 板：开发项进度唯一真源
    └─ prototypes/             # SVG 原型（位置契约）+ generate.py
 ```
 
@@ -174,7 +176,9 @@ npm run watch
 npm run typecheck
 npm run lint
 npm run test
-npm run bench          # 性能基准（M3 起）：流式 / 滚动 / 启动
+npm run bench          # 性能基准：framing / 回放 / diff / 体积（带基线对比）
+npm run bench:render   # 长列表渲染基准（2000 条，手动跑）
+npm run check:package  # vsix 白名单校验（package 之后跑）
 npm run package        # vsce package
 
 python3 docs/prototypes/generate.py    # 重新生成 5 个界面 × 明暗两套 SVG
@@ -198,7 +202,8 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 | 写代码（注释、测试、构建、安全） | `docs/engineering.md` |
 | 排查开发宿主启动/扩展激活失败 | `docs/engineering.md §7.2` |
 | 提交、分支、发版、上架市场 | `docs/git-workflow.md` |
-| 规划/验收/查进度 | `docs/roadmap.md` |
+| 完成口径 / 里程碑验收标准 | `docs/roadmap.md` |
+| **开工前 / 收尾时**：要做什么、做到哪了 | `docs/todo.md`（唯一进度真源，R11） |
 | 查最近一轮代码审查与测试结论、已知问题分级 | `docs/review-0.0.1.md` |
 | 改图标 | `assets/README.md` |
 | 改原型 | `docs/prototypes/README.md` |
@@ -225,4 +230,5 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 - 本文件是**索引**：新增内容若超过 3 行细节，写进对应的 `docs/*.md` 并在 §8 加一行指针。
 - 新增/推翻决策：在 §4 加一行，论证写进被链接的文档章节。
 - 改红线：同步更新 `docs/` 中所有引用该红线的地方，避免规则两处表述不一致。
+- 开工与收尾都过一遍 `docs/todo.md`：动手前把项登记进去，收尾把状态与证据填掉；不做要写理由。
 - 每次修订后在提交信息里写清"契约变更"，并与原型/设计文档的改动放在同一个 feature 分支里。
