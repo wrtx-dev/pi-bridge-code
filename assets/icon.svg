@@ -5,26 +5,51 @@
       <stop offset="0" stop-color="#6F5BF7"/>
       <stop offset="1" stop-color="#0A84FF"/>
     </linearGradient>
-    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff" stop-opacity="0.20"/>
-      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
+    <!-- 每个像素块自己的渐变（objectBoundingBox）：拼起来有瓷片质感，块与块之间自然分界 -->
+    <linearGradient id="pixel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#E2ECFF"/>
     </linearGradient>
   </defs>
 
-  <!-- 底板：圆角方形徽标 -->
+  <!-- 底板：圆角方形徽标（实底，市场页白底上也看得见） -->
   <rect x="0" y="0" width="128" height="128" rx="28" fill="url(#badge)"/>
-  <rect x="0" y="0" width="128" height="128" rx="28" fill="url(#gloss)"/>
 
-  <!-- 桥拱：呼应 “Bridge” -->
-  <path d="M32 58 Q64 22 96 58" fill="none" stroke="#ffffff" stroke-width="8.5"
-        stroke-linecap="round" stroke-opacity="0.55"/>
-
-  <!-- π：横梁 = 桥面，两根立柱 = 桥墩 -->
-  <path d="M32 58 H96" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
-  <path d="M48 58 V100" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
-  <path d="M80 58 V100" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+  <!--
+    π：16px 像素块拼成，无桥拱。
+    - 6×6 网格，四周 16px 安全区；字形 96×96
+    - 横梁 2 行 = 32px 厚，腿各 2 列 = 32px 宽，腿间距 16px
+    - 每块用同一个 objectBoundingBox 渐变（白 → 淡蓝），所以块与块之间有细微分界，呈现像素质感
+  -->
+  <rect x="16" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="64" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="16" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="16" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="64" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="32" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="48" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="48" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="48" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="48" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="64" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="64" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="64" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="64" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="80" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="80" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="80" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="80" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="32" y="96" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="48" y="96" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="80" y="96" width="16" height="16" fill="url(#pixel)"/>
+  <rect x="96" y="96" width="16" height="16" fill="url(#pixel)"/>
 
   <!-- 内描边：让图标在浅色背景上仍有边界 -->
-  <rect x="3" y="3" width="122" height="122" rx="25.5" fill="none"
-        stroke="#ffffff" stroke-opacity="0.14" stroke-width="1.5"/>
+  <rect x="2.5" y="2.5" width="123" height="123" rx="25.5" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1.5"/>
 </svg>

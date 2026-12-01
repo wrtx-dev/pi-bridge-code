@@ -513,6 +513,15 @@ describe("webview App", () => {
     }
   });
 
+  it("普通通知也不再进消息流（只弹 toast），空态不被通知挤掉", async () => {
+    await mountWith(
+      readyState({ notices: [{ id: "n-perm", level: "info", text: "普通通知", ts: 1 }] }),
+    );
+    // 只有 toast，没有流内行；空会话仍然显示空态
+    expect(screen.getAllByText("普通通知")).toHaveLength(1);
+    expect(screen.getByText("开始新对话")).toBeTruthy();
+  });
+
   it("transient 通知只弹 toast，不往消息流里留永久行", async () => {
     await mountWith(
       readyState({

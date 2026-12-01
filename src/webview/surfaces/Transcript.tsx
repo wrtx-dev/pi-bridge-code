@@ -8,7 +8,6 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "reac
 import type { MessageNode } from "../../shared/protocol";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
-import { cx } from "../styles/classnames";
 import styles from "../styles/app.module.css";
 import { AssistantMessage } from "../messages/AssistantMessage";
 import { DividerBlock } from "../messages/DividerBlock";
@@ -59,7 +58,6 @@ const MessageRow = memo(function MessageRow({
 
 export function Transcript(): ReactNode {
   const messages = useAppStore((store) => store.messages);
-  const notices = useAppStore((store) => store.state.notices);
   // 只在工具卡集合变化时换 Set 引用；避免每个 delta 让所有 AssistantMessage 重渲染。
   const toolCallIdsKey = useAppStore((store) =>
     store.messages
@@ -72,8 +70,6 @@ export function Transcript(): ReactNode {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
-  // 一次性确认（`transient`）只走 toast：消息流里的行是永久的，不能用来做"已完成"反馈。
-  const streamNotices = useMemo(() => notices.filter((notice) => !notice.transient), [notices]);
 
   // 监听滚动位置：用户上滑后不再强制跟随。
   useEffect(() => {
@@ -88,15 +84,15 @@ export function Transcript(): ReactNode {
     return () => element.removeEventListener("scroll", onScroll);
   }, []);
 
-  // 消息或通知变化时：跟随中则贴底，否则提示有新内容。
+  // 消息变化时：跟随中则贴底，否则提示有新内容。
   useEffect(() => {
     const element = containerRef.current;
     if (!element) return;
     if (atBottomRef.current) element.scrollTop = element.scrollHeight;
     else setShowJump(true);
-  }, [messages, notices]);
+  }, [messages]);
 
-  const isEmpty = messages.length === 0 && streamNotices.length === 0;
+  const isEmpty = messages.length === 0;
 
   return (
     <div
@@ -111,12 +107,6 @@ export function Transcript(): ReactNode {
       ) : (
         messages.map((node) => <MessageRow key={node.id} node={node} toolCallIds={toolCallIds} />)
       )}
-
-      {streamNotices.map((notice) => (
-        <div key={notice.id} className={cx(styles.systemNotice, notice.level === "warn" ? styles.warn : notice.level === "error" ? styles.error : "")}>
-          {notice.text}
-        </div>
-      ))}
 
       {showJump ? (
         <button

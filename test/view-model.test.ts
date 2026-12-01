@@ -56,7 +56,9 @@ describe("SessionViewModel 工具审批状态", () => {
     }
 
     expect(vm.getMessages().length).toBeLessThanOrEqual(2000);
-    expect(vm.getState().notices.some((notice) => notice.text.includes("丢弃"))).toBe(true);
+    // 裁剪提示只弹 toast（transient），不写进流内永久记录（T51）。
+    const trimmedNotice = vm.getState().notices.find((notice) => notice.text.includes("丢弃"));
+    expect(trimmedNotice?.transient).toBe(true);
     expect(kinds).toContain("reset");
   });
 

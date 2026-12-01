@@ -51,10 +51,11 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: (line) => logs.push(line),
         logPi: () => undefined,
+      report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -96,10 +97,11 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
+      report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -121,10 +123,11 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
+      report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -171,10 +174,11 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: (chunk) => stderr.push(chunk),
+        report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
         extraEnv: { PI_BRIDGE_GUARD_CONFIG_FILE: configPath },
       });
@@ -206,10 +210,11 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
+      report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -250,10 +255,11 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
+      report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -294,10 +300,11 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
+      report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNoticesInStream: () => true,
+        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 

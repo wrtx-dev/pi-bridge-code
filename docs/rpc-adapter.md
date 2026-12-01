@@ -305,7 +305,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | `confirm` | 内联卡（标题 + 正文折叠到 3 行，超出可展开） |
 | `input` | 内联卡（单行，带 placeholder 与字符计数）；识别为多选降级时升级成 checkbox 表单（§5.9） |
 | `editor` | 编辑器面板（多行 + `prefill`） |
-| `notify` | 右下角 toast + 流内系统消息（可折叠） |
+| `notify` | VS Code 通知 + 右下角 toast（可关，见 `extensionUiNotices`） |
 | `setStatus` | 头部状态 chip（不打断） |
 | `setWidget` | 输入框上/下方的纯文本行区（不打断） |
 | `setTitle` / `set_editor_text` | 不打断，静默生效 |
@@ -320,7 +320,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | `confirm` | 阻塞 | `title` `message` `timeout?` | 内联卡：标题 + 正文 + 主/次按钮；`Enter` = 主按钮 | `{confirmed}` / `{cancelled:true}` |
 | `input` | 阻塞 | `title` `placeholder` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
 | `editor` | 阻塞 | `title` `prefill` | 编辑器面板：等宽、`⌘/Ctrl+Enter` 提交，关闭保留草稿 | `{value}` / `{cancelled:true}` |
-| `notify` | 单向 | `message` `notifyType` | toast（info/warning/error）+ 流内系统消息，同文 10s 去重 | 不回 |
+| `notify` | 单向 | `message` `notifyType` | VS Code 通知 + 界面内 toast（info/warning/error），同文 10s 去重；消息流不写（§6.3） | 不回 |
 | `setStatus` | 单向 | `statusKey` `statusText?` | 头部状态 chip，按 `statusKey` 覆盖；`statusText` 缺失即清除 | 不回 |
 | `setWidget` | 单向 | `widgetKey` `widgetLines?` `widgetPlacement` | 输入框上/下的纯文本行区，多 key 纵向排列 | 不回 |
 | `setTitle` | 单向 | `title` | 不劫持窗口标题；写 OutputChannel，作为侧边栏 tooltip 附加信息 | 不回 |

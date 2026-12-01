@@ -38,7 +38,7 @@
 - [x] `framing` 单测包含 `U+2028` 用例并通过。
 - [x] 录制真实 pi 输出的 fixture 回放后，VM 快照与实时运行一致（`test/transcript.test.ts`；实时链路另由 `PI_BRIDGE_LIVE=1` 冒烟验证）。
 - [ ] 用一个最小测试扩展触发 `confirm` → 侧边栏弹出确认条，选「是」后扩展日志收到 `true`，选「否」收到 `false`。
-- [ ] 该扩展触发 `notify` → 出现 VS Code 通知与流内系统消息，且同一文案 10s 内不重复弹。
+- [ ] 该扩展触发 `notify` → 出现 VS Code 通知与界面内 toast，且同一文案 10s 内不重复弹。
 
 **不含**：`@` / `/` / 审批 / diff / 历史 / 设置面板；交互层的抽屉、编辑器面板与 `set_editor_text` 的"先确认再覆盖"细化在 M2。
 

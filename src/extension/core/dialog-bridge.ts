@@ -51,8 +51,9 @@ export interface DialogBridgePorts {
   log(line: string): void;
   /** 无 timeout 的请求在此毫秒后主动取消；0 表示一直等。 */
   dialogTimeoutMs: number;
-  /** 是否把 `notify` 同时写入会话流。 */
-  noticesInStream: boolean;
+  /** `notify` 是否额外弹 webview toast（消息流不承载通知，T52）。 */
+  /** `notify` 是否额外弹 webview toast（false 时只弹 VS Code 通知，T52）。 */
+  notifyToast: boolean;
 }
 
 /** 通知去重窗口（rpc-adapter.md §5.3：同文 10s 内不重复弹）。 */
@@ -240,7 +241,7 @@ export class DialogBridge {
 
     const level = notifyLevel(wire.notifyType);
     this.ports.notify(level, text);
-    if (this.ports.noticesInStream) this.ports.appendNotice(level, text);
+    if (this.ports.notifyToast) this.ports.appendNotice(level, text);
   }
 
   private clearTimer(item: QueuedDialog): void {
