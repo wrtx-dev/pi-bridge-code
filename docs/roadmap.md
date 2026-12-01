@@ -189,7 +189,8 @@
 > - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
-> 待做：可访问性巡检、实际 Marketplace 发布（需 publisher 凭据）。
+> 已发布：Marketplace pre-release `0.0.1`（`khChen.pi-bridge`，2026-12-01）。
+> 待做：可访问性巡检、稳定版发布与 release 流程。
 
 ### M5 收口计划（执行中）
 
@@ -201,8 +202,8 @@
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（aria/播报已补，键盘/对比度待人工） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode` nightly、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | 进行中（宿主 启动→prompt→工具 已覆盖；审批撤销/切换链路待合） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（文档校正完成；tag/分支待全绿后执行） |
-| F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 阻塞（需在 Marketplace 绑定仓库/workflow） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（pre-release 已发布；stable tag/release/hotfix 待做） |
+| F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（pre-release 已上架；干净安装验证待做） |
 
 
 ### 交付物

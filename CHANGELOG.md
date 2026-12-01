@@ -1,8 +1,9 @@
 # Changelog
 
-## 0.0.1 — 未发布
+## 0.0.1 — Marketplace pre-release
 
-首个可安装版本（M1–M4 完成，M5 收尾中）。
+首个可安装版本（M1–M4 完成，M5 收尾中），已作为 pre-release 发布：
+<https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge>
 
 ### 对话
 
