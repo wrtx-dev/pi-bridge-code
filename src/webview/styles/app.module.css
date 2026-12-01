@@ -186,10 +186,13 @@
   gap: 10px;
 }
 
-/* 浏览器级虚拟化：屏幕外的消息不参与布局/绘制；高度用估算值占位（M5-A2）。 */
+/*
+ * 不使用 content-visibility：它用估算高度占位，滚动中真实高度替换估算值
+ * 会让滚动条长度/位置抖动（A2 实测）。长列表靠 2000 条窗口 + 行级 memo；
+ * 若真机 FPS 不达标，再上带真实测量的窗口化列表。
+ */
 .messageRow {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 140px;
+  contain: layout style;
 }
 
 .emptyState {
