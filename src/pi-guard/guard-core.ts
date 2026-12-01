@@ -98,12 +98,19 @@ export const DEFAULT_PROTECTED_GLOBS = [
   "**/.ssh/**",
 ];
 
-/** 无论 `bashApproval` 是哪一档都拦的命令（`allowUnsafe` 例外）。 */
-export const ALWAYS_DENY_PATTERNS = ["rm\\s+-rf\\s+/(?:\\s|$|\\*)"];
+/**
+ * 无论 `bashApproval` 是哪一档都拦的命令（`allowUnsafe` 例外）。
+ * 只针对根目录：`rm /`、`rm -rf /`、`rm -rvf /`、`rm -rf /*`。
+ */
+export const ALWAYS_DENY_PATTERNS = ["\\brm\\s+(?:-\\S+\\s+)*/(?:\\s|$|\\*)"];
 
-/** `deny-dangerous` / `confirm` 下额外拦的命令；覆盖任意绝对路径（含 /tmp）。 */
+/**
+ * `deny-dangerous` / `confirm` 下额外拦的命令。
+ * rm 规则不依赖 flag 顺序/拼写（`-rf` / `-rvf` / `-fr` / `--recursive --force` 都命中），
+ * 且覆盖所有绝对路径目标（含 /tmp）；相对路径（`rm -rf ./dist`）不误伤。
+ */
 export const DEFAULT_BASH_DENY_PATTERNS = [
-  "rm\\s+-rf\\s+/",
+  "\\brm\\s+(?:-\\S+\\s+)*/",
   "sudo\\s",
   "git reset --hard",
   "git clean -fdx",

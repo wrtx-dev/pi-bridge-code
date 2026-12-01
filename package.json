@@ -296,7 +296,7 @@
             "type": "string"
           },
           "default": [
-            "rm\\s+-rf\\s+/",
+            "\\brm\\s+(?:-\\S+\\s+)*/",
             "sudo\\s",
             "git reset --hard",
             "git clean -fdx",
