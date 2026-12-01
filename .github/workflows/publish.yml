@@ -11,6 +11,10 @@ on:
         description: "Skip silently if this version already exists"
         type: boolean
         default: true
+      run_smoke:
+        description: "Run the real VS Code smoke before publishing (recommended)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -42,6 +46,26 @@ jobs:
       - run: npm run package
       - run: npm run check:package
 
+      # 发布前真实 VS Code 冒烟：视图容器注册、6 条命令、activate() 路径。
+      # 无显示器的 runner 需要 xvfb 与 Electron 运行库；失败则不发布。
+      - name: Install xvfb and Electron runtime libs
+        if: ${{ inputs.run_smoke }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgtk-3-0 libnotify4 libnss3 libxss1 libxtst6 xdg-utils libatspi2.0-0 libsecret-1-0
+
+      - name: Download VS Code (linux-x64 stable)
+        if: ${{ inputs.run_smoke }}
+        run: |
+          mkdir -p .vscode-linux
+          curl -L --fail --retry 3 https://update.code.visualstudio.com/latest/linux-x64/stable \
+            -o /tmp/vscode.tar.gz
+          tar -xzf /tmp/vscode.tar.gz -C .vscode-linux --strip-components=1
+
+      - name: VS Code smoke
+        if: ${{ inputs.run_smoke }}
+        run: xvfb-run -a env VSCODE_EXECUTABLE="$PWD/.vscode-linux/code" npm run smoke:vscode
+
       - name: Publish pre-release
         if: ${{ inputs.pre_release }}
         run: |
@@ -59,3 +83,4 @@ jobs:
           echo "Publisher: $(node -p "require('./package.json').publisher")"
           echo "Version: $(node -p "require('./package.json').version")"
           echo "Pre-release: ${{ inputs.pre_release }}"
+          echo "Smoke: ${{ inputs.run_smoke }}"

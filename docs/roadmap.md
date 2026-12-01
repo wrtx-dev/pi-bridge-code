@@ -204,7 +204,7 @@
 | A3 | 性能基准：启动计时、2000 条渲染/滚动、补进 `bench` 或独立脚本 | 数据写进 PR/`performance.md` | 进行中（脚本已就绪，数字入库见 `todo.md` T06） |
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
-| D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销、Windows gates；`smoke:vscode` 改为发版前本地手动跑，nightly 已取消） |
+| D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销、Windows gates；`smoke:vscode` 进 `publish.yml`（发布前自动跑，可 `run_smoke=false` 跳过），nightly 已取消） |
 | E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（pre-release 与 stable 已发布；`v0.0.1` tag 与 `release/v0.0.1` 已建；hotfix 演练未做） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 

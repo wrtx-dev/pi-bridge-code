@@ -192,7 +192,8 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 
 **CI 触发范围**：GitHub Actions 只跑 `main` 与 `release/**`（push 与 PR 都限定在这两类分支）；
 `develop` / `feature/*` 靠本地四道门把关，不占额度（`.github/workflows/ci.yml`）。
-`publish.yml` 手动触发；`smoke:vscode` 只在发版前本地跑一次（不占 Actions 额度）。
+`publish.yml` 手动触发，**发布前自动跑一次 `smoke:vscode`**（真实 VS Code：视图容器 + 6 条命令 + activate；
+入参 `run_smoke=false` 可跳过）。平时开发用 `npm run smoke:vscode` 本地跑。
 
 ---
 

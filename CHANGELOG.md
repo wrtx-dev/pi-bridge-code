@@ -4,8 +4,9 @@
 
 ### 工程
 
-- 取消 GitHub Actions 的 nightly 冒烟：`nightly.yml` 已删除，`smoke:vscode` 改为发版前本地手动跑
-  （自动 CI 仍只覆盖 `main` 与 `release/**`，`publish.yml` 手动触发）
+- 取消 GitHub Actions 的 nightly 冒烟：`nightly.yml` 已删除；`smoke:vscode` 改到 `publish.yml` 里、
+  发布前自动跑一次（真实 VS Code，失败则不发布；入参 `run_smoke=false` 可跳过）
+  （自动 CI 仍只覆盖 `main` 与 `release/**`）
 
 ### 新增
 

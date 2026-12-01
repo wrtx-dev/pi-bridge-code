@@ -117,6 +117,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T23 | 取消 GitHub Actions 的 nightly 冒烟（每天定时跑 `smoke:vscode`） | CI | ① `.github/workflows/nightly.yml` 删除，仓库内不再有定时任务；② `smoke:vscode` 仍可在本地手动跑；③ AGENTS / roadmap 口径同步（不再声称 nightly 覆盖） | `.github/workflows/` 只剩 `ci.yml`（main + release/**）与 `publish.yml`（手动）；`AGENTS.md §5/§7`、`roadmap.md M5-D` 与 §技术债、`CHANGELOG` 已同步；本地 `npm run smoke:vscode` 复跑通过（activate 47ms） | ✅ |
 
+
+## 1.13 批次十四：冒烟进发布流水线
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T24 | 把 `smoke:vscode` 放到 `publish.yml` 里（发布前跑，失败不发布），替代已取消的 nightly | CI | ① 工作流含 xvfb/Electron 依赖安装 + 下载 VS Code + 跑冒烟三步，均受 `run_smoke` 入参控制（默认 true）；② 冒烟在 publish 之前，失败即中止；③ 文档（AGENTS §7 / git-workflow §7.1 §7.3 / roadmap）同步 | `publish.yml`：新增 `run_smoke` 入参 + 3 个步骤（apt 依赖 / 下载 linux-x64 VS Code / `xvfb-run npm run smoke:vscode`），都在 publish 之前；`AGENTS §7`、`git-workflow §7.1 §7.3`、`roadmap M5-D`、CHANGELOG 同步。**首次真实运行需在 Actions 上观察**（本机无法验证 runner 环境） | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -195,3 +202,5 @@
 | 2026-12-01 | T22 完成：extensionKind + 远端导出分支 + 环境行 + 文档口径；304 passed，待远端实机手测 |
 | 2026-12-01 | 登记 T23：取消 nightly 冒烟 |
 | 2026-12-01 | T23 完成：nightly.yml 删除，文档口径同步，本地冒烟复跑通过 |
+| 2026-12-01 | 登记 T24：冒烟进 `publish.yml`（发布前自动跑） |
+| 2026-12-01 | T24 完成：publish.yml 加 run_smoke 与三步冒烟；待首次 Actions 运行验证 |
