@@ -251,6 +251,13 @@
 | --- | --- | --- | --- | --- |
 | T42 | 重试条在重试成功后会延迟消失（只等 `auto_retry_end`，上游事件顺序不一致时就挂着） | ① 重试的开始与结束都收敛到 `SessionViewModel.applyEvent`；② `agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 任一到达即清；③ 失败时仍保留 `finalError` 通知 | — | ⬜ | `SessionViewModel.applyEvent`：`auto_retry_start` 写入 `retry`，`agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 清空；`session.ts` 删掉重复的 `setRetry` 调用（只留 `finalError` 通知）。用例：`view-model` 4 条（成功/开始跑/本轮结束或新消息/失败） | ✅ |
 
+
+## 1.31 批次三十二：0.0.5 发布
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T43 | 0.0.5 stable 收口：发布前多轮回归、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.5` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 冒烟 / 打包）；② main 上 tag 与 release 分支同一提交；③ 市场发布走 `publish.yml`（`pre_release=false`） | — | ⬜ | 两轮回归全绿：typecheck / lint / test（355 passed）/ build（gzip 75.3KB）/ bench / bench:render（137.4ms、3.57ms）/ 真实 pi 6/6 / package（0.0.5，15 文件 218KB）/ check:package（15 ≤ 40）/ smoke:vscode（14 条命令、activate 55ms）；版本 0.0.5，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.5` tag 与 `release/v0.0.5` 同提交；市场发布走 `publish.yml`（pre_release=false） | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -368,3 +375,6 @@
 | 2026-12-01 | T40.1/T40.2 完成：白名单补齐 + 消息守卫用例；重试条按钮独立样式 |
 | 2026-12-01 | T41 完成：队列条逐条列出全部排队消息 |
 | 2026-12-01 | T42 完成：重试条消失时机收敛到 VM |
+| 2026-12-01 | 收口前审查又发现：新建文件 diff 被误判成「已截断」，抽成 `diffFileFromProposal` 并补用例 |
+| 2026-12-01 | 登记 T43：0.0.5 stable 收口 |
+| 2026-12-01 | T43 完成：两轮回归全绿，0.0.5 合入 main 并打 tag |

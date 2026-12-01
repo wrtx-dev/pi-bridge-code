@@ -127,3 +127,35 @@ function groupIntoHunks(ops: readonly DiffLine[], context: number): DiffHunk[] {
     };
   });
 }
+
+/** 提案里的一个文件（`before` 为 null 表示新建，`after` 为 null 表示算不出来）。 */
+export interface ProposalDiffInput {
+  path: string;
+  existed: boolean;
+  before: string | null;
+  after: string | null;
+  truncated?: boolean;
+}
+
+/** 渲染层需要的最小形状（与 `views/diff-panel-html` 的 DiffFileView 对齐，避免 core → views 依赖）。 */
+export interface ProposalDiffFile {
+  path: string;
+  hunks: DiffHunk[];
+  tooLarge?: boolean;
+  truncated?: boolean;
+}
+
+/**
+ * 把提案文件换算成可渲染的 diff。
+ *
+ * 新建文件（`existed=false`、`before=null`）要把 before 当成空串，否则会被误判成
+ * "无法显示 diff"——那样用户审批新建文件时看到的是"已截断"，而实际内容一条都没展示（F01）。
+ */
+export function diffFileFromProposal(file: ProposalDiffInput): ProposalDiffFile {
+  if (file.truncated || file.after === null) {
+    return { path: file.path, hunks: [], truncated: true };
+  }
+  const before = file.before ?? (file.existed ? "" : "");
+  const diff = computeDiff(before, file.after);
+  return { path: file.path, hunks: diff.hunks, ...(diff.tooLarge ? { tooLarge: true } : {}) };
+}

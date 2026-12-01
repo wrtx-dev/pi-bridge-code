@@ -26,7 +26,7 @@ import { ApprovalLedger, proposalToolCallId } from "./core/approval-ledger";
 import { SessionPool, type SessionPoolEntry } from "./core/session-pool";
 import { SingleFlight } from "./core/single-flight";
 import { listSessions } from "./core/session-index";
-import { computeDiff } from "./core/diff";
+import { diffFileFromProposal } from "./core/diff";
 import { formatRelativeTime, formatTokens } from "../shared/format";
 import { cleanUntracked, isGitRepo, isTracked, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
@@ -810,13 +810,7 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
 
-    const files: DiffFileView[] = detail.files.map((file) => {
-      if (file.truncated || file.before === null || file.after === null) {
-        return { path: file.path, hunks: [], truncated: true };
-      }
-      const diff = computeDiff(file.before, file.after);
-      return { path: file.path, hunks: diff.hunks, ...(diff.tooLarge ? { tooLarge: true } : {}) };
-    });
+    const files: DiffFileView[] = detail.files.map(diffFileFromProposal);
 
     this.diffPanel.show({
       id: toolCallId,
@@ -1042,13 +1036,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const detail = toolCallId ? await readProposalDetail(this.guardSpoolDir, toolCallId) : null;
 
     const files: DiffFileView[] = detail
-      ? detail.files.map((file) => {
-          if (file.truncated || file.before === null || file.after === null) {
-            return { path: file.path, hunks: [], truncated: true };
-          }
-          const diff = computeDiff(file.before, file.after);
-          return { path: file.path, hunks: diff.hunks, ...(diff.tooLarge ? { tooLarge: true } : {}) };
-        })
+      ? detail.files.map(diffFileFromProposal)
       : dialog.proposal.files.map((file) => ({ path: file.path, hunks: [], ...(file.truncated ? { truncated: true } : {}) }));
 
     this.diffPanel.show({

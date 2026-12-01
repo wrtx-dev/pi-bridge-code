@@ -1,35 +1,30 @@
 # Changelog
 
-## 未发布
+## 0.0.5 — 2026-12-01
+
+稳定版（0.0.4 是 pre-release）。
+
+### 新增
+
+- **MCP / 未知工具可进审批链**（F03）：新设置 `piBridge.otherApproval`（`off` 默认 / `confirm`）。
+  `confirm` 时生成无文件 diff 的提案，卡片显示工具名与参数摘要；配合 `autoApproveOther` 可自动批复
+- **审批后回看 diff**（F01）：`edit`/`write` 卡片结束后有「查看 diff ↗」，按 `toolCallId` 读 spool，
+  用只读面板打开同一份提案（无 Apply/Reject/评论）；提案过期（24h）时有明确提示
+- **队列条列出全部排队消息**：steering 在前、followUp 在后，每行带标签；头部是分组计数 + 清空；
+  超过 5 行在列表内滚动
 
 ### 修复
 
-- 重试条在重试成功后有时不消失：此前只等 `auto_retry_end`，上游事件顺序不一致时就一直挂着。
-  现在开始/结束都收敛到 `SessionViewModel`，`agent_start` / `auto_retry_end` / `agent_settled` /
-  `message_start` 任一到达即清；失败仍保留 `finalError` 通知
-
-### 新增
-
-- 队列条列出**全部**排队消息（steering 在前、followUp 在后，每行带标签；头部是分组计数 + 清空；
-  超过 5 行在列表内滚动），不再只显示首条摘要 + 计数
-
-### 修复
-
-- 输入框上方的自动批复开关点了没反应：宿主消息白名单漏了 `auto-approve/set`
-  （顺带漏了 `tool/thumbnail/request` 与 `tool/open-diff`，导致缩略图与"查看 diff"也不生效）。
-  新增 `test/webview-messages.test.ts`，用映射类型强制每个 `WebviewToHost` 种类都要有样例
-  ——新增消息忘了放行会编译失败
-- 重试条的「停止重试」在窄宽度下被挤成竖排：按钮改用独立样式（不收缩、不换行），重试条整体允许换行
-
-### 新增
-
-- 审批后回看 diff：`edit`/`write` 卡片结束后有「查看 diff ↗」，按 `toolCallId` 读 spool 并用只读面板打开
-  同一份提案（无 Apply/Reject/评论）；提案过期（24h）时给明确提示（F01）
-
-### 新增
-
-- MCP / 未知工具可进审批链：新设置 `piBridge.otherApproval`（`off` 默认 / `confirm`）。`confirm` 时生成
-  无文件 diff 的提案，卡片显示工具名与参数摘要；配合 `autoApproveOther` 可自动批复（F03）
+- **自动批复快捷开关点了没反应**：宿主消息白名单漏了 `auto-approve/set`（顺带漏了
+  `tool/thumbnail/request` 与 `tool/open-diff`，导致缩略图与「查看 diff」也不生效）。
+  新增 `test/webview-messages.test.ts`：用映射类型强制每个 `WebviewToHost` 种类都要有样例，
+  新增消息忘了放行会编译失败
+- **重试条在重试成功后有时不消失**：此前只等 `auto_retry_end`；现在开始/结束都收敛到
+  `SessionViewModel`，`agent_start` / `auto_retry_end` / `agent_settled` / `message_start`
+  任一到达即清（失败仍保留 `finalError`）
+- **重试条的「停止重试」在窄宽度下被挤成竖排**：按钮改用独立样式（不收缩、不换行），重试条允许换行
+- **新建文件的 diff 显示成「已截断」**：`before=null` 被误判成读不到内容；审批与回看两条路径统一走
+  `diffFileFromProposal`，新建文件按空基线计算
 
 ### 工程
 
