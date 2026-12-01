@@ -316,7 +316,9 @@ export type HostToWebview =
   | { kind: "composer/mention"; path: string }
   /** 命令「引用选区」等来源把 pill 推进输入框。 */
   | { kind: "composer/pill"; pill: ComposerPill }
-  | { kind: "completion/result"; requestId: string; items: CompletionItem[] };
+  | { kind: "completion/result"; requestId: string; items: CompletionItem[] }
+  /** 缩略图回包；`dataUrl` 为 null 表示不可用（越界/太大/非图片/读失败），卡片静默。 */
+  | { kind: "tool/thumbnail"; requestId: string; dataUrl: string | null };
 
 /** webview → 宿主。webview 只发意图，不自己改业务状态。 */
 export type WebviewToHost =
@@ -333,6 +335,8 @@ export type WebviewToHost =
   | { kind: "queue/clear" }
   /** 停止自动重试（保留本次失败结果）。 */
   | { kind: "retry/abort" }
+  /** 工具卡片请求图片缩略图（T28）；宿主按工作区边界读取后回 `tool/thumbnail`。 */
+  | { kind: "tool/thumbnail/request"; requestId: string; path: string }
   /** 空态点击最近会话。 */
   | { kind: "session/open"; file: string }
   /** 📎 添加文件：宿主打开文件选择器后回 `composer/mention`。 */

@@ -20,6 +20,8 @@ interface AppStore {
   pendingHostText: string | null;
   /** 当前输入框内容的来源（扩展写入时打标）。 */
   composerSource: "extension" | null;
+  /** 图片缩略图缓存：path → dataUrl（null = 不可用，避免重复请求）。T28 */
+  thumbnails: Record<string, string | null>;
   /** 最近一次 patch 序号，用于丢弃乱序消息（防御性，宿主是单线程顺序发送）。 */
   revision: number;
   setState: (state: ChatState) => void;
@@ -29,6 +31,8 @@ interface AppStore {
   removePill: (id: string) => void;
   clearPills: () => void;
   setCompletion: (requestId: string, items: CompletionItem[]) => void;
+  /** 缩略图回包落缓存（T28）。 */
+  setThumbnail: (path: string, dataUrl: string | null) => void;
   toggleStatus: () => void;
   /** 收到 `set_editor_text`：空输入框直接写入，有草稿时进入待确认。 */
   receiveHostText: (text: string) => void;
@@ -47,6 +51,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   composerText: "",
   pills: [],
   completion: null,
+  thumbnails: {},
   statusOpen: false,
   pendingHostText: null,
   composerSource: null,
@@ -90,6 +95,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   clearPills: () => set({ pills: [] }),
 
   setCompletion: (requestId, items) => set({ completion: { requestId, items } }),
+  setThumbnail: (path, dataUrl) => set((store) => ({ thumbnails: { ...store.thumbnails, [path]: dataUrl } })),
 
   toggleStatus: () => set({ statusOpen: !get().statusOpen }),
 

@@ -224,6 +224,89 @@ describe("webview App", () => {
     expect(disabled.disabled).toBe(true);
   });
 
+  it("read / edit / write 卡片显示缩略内容（不铺全文）", async () => {
+    const fileContent = Array.from({ length: 20 }, (_, index) => `line ${index}`).join("\n");
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-read-2",
+        toolCallId: "tc-read2",
+        toolName: "read",
+        args: { path: "src/big.ts" },
+        status: "ok",
+        output: fileContent,
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "tool-edit-2",
+        toolCallId: "tc-edit2",
+        toolName: "edit",
+        args: { path: "src/a.ts", oldText: "const a = 1;", newText: "const a = 2;" },
+        status: "ok",
+        output: "ok",
+        ts: 2,
+      },
+      {
+        kind: "tool",
+        id: "tool-write-2",
+        toolCallId: "tc-write2",
+        toolName: "write",
+        args: { path: "src/new.ts", content: "export const x = 1;\nexport const y = 2;" },
+        status: "ok",
+        output: "ok",
+        ts: 3,
+      },
+    ]);
+
+    // read：前三行缩略，其余不铺
+    expect(screen.getByText("line 0")).toBeTruthy();
+    expect(screen.getByText("line 2")).toBeTruthy();
+    expect(screen.queryByText("line 3")).toBeNull();
+    expect(screen.getByText("还有 17 行")).toBeTruthy();
+
+    // edit：旧行标 −、新行标 +
+    expect(screen.getByText("const a = 1;")).toBeTruthy();
+    expect(screen.getByText("const a = 2;")).toBeTruthy();
+
+    // write：内容缩略为 +
+    expect(screen.getByText("export const x = 1;")).toBeTruthy();
+  });
+
+  it("图片工具卡片请求缩略图，回包后渲染 img", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-img",
+        toolCallId: "tc-img",
+        toolName: "read",
+        args: { path: "docs/shot.png" },
+        status: "ok",
+        output: "(binary)",
+        ts: 1,
+      },
+    ]);
+
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "tool/thumbnail/request",
+      requestId: "docs/shot.png",
+      path: "docs/shot.png",
+    });
+    // 图片不铺文本缩略
+    expect(screen.queryByText("(binary)")).toBeNull();
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "tool/thumbnail", requestId: "docs/shot.png", dataUrl: "data:image/png;base64,AAAA" },
+        }),
+      );
+    });
+
+    const img = document.querySelector("img");
+    expect(img?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
+  });
+
   it("工具卡片不再渲染原始参数（edit 的 args 含整段文件内容）", async () => {
     await mountWith(readyState(), [
       {
@@ -269,8 +352,9 @@ describe("webview App", () => {
         ts: 2,
       },
     ]);
-    // 成功读文件 → 不把内容铺进侧边栏。
-    expect(screen.queryByText("line 0")).toBeNull();
+    // 成功读文件 → 只给 3 行缩略，后面的行不铺。
+    expect(screen.getByText("line 0")).toBeTruthy();
+    expect(screen.queryByText("line 5")).toBeNull();
     // 失败 → 错误文本必须当场可见。
     expect(screen.getByText("ENOENT: no such file")).toBeTruthy();
   });

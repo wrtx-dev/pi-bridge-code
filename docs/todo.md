@@ -145,6 +145,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T27 | README 不再用原型图充截图（改为等真实截图，未拍就空着）；补「反馈 / 提 issue」入口 | 发布物料 | ① 两版 README 无图片引用，`assets/screenshots/` 与生成脚本删除；② 有 Feedback / 反馈与提问 小节（issue 链接、需要附什么、脱敏要求、安全问题走私密通道）；③ 原型工具链回到只出原型 | 两版 README 删除三张图与图注；删除 `assets/screenshots/`、`scripts/render-screenshots.sh`，`generate.py` 去掉 `--panels` 模式（回到只出原型）、`.vscodeignore` 去掉截图规则、`assets/README.md §7` 删除；新增「Feedback and issues」/「反馈与提问」（issue 链接、需附版本与输出通道、脱敏要求、安全问题走私密 advisory） | ✅ |
 
+
+## 1.17 批次十八：工具卡片缩略预览与图片缩略图
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T28 | `read` / `edit` / `write` 卡片显示缩略内容（3 行，带 −/+ 语义）；目标是图片时显示缩略图 | UI（D2/T15 调整） | ① `read` 显示前 3 行 + 「还有 N 行」；② `edit` 显示前几条 `-old` / `+new`，`write` 显示前 3 行 `+`；③ 图片（png/jpg/gif/webp/bmp/svg）显示 ≤ 240px 高的缩略图，按需由宿主读取；④ 只读工作区内、≤ 400KB 的文件，越界/超大/非图片不请求；⑤ 失败静默（不打扰），卡片结构保持三段式 | `core/thumbnails.ts`（扩展名/MIME、工作区边界、≤400KB、data URL）+ 5 条用例；协议 `tool/thumbnail/request` / `tool/thumbnail`（webview 按需请求、失败回落 null，不进 transcript 补丁）；`registry.preview` 给出 read/edit/write 缩略行；`ToolCard` 渲染缩略与 `<Thumbnail>`；`bridge` 白名单补 `tool/thumbnail`。用例：`thumbnails.test.ts` 5 条、`webview.test.tsx` 2 条；316 passed。文档：ui-and-state §4.4 输出分档表补「3 行缩略 + 图片缩略图」 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -233,3 +240,5 @@
 | 2026-12-01 | 登记 T27：移除原型图截图、补反馈/issue 入口 |
 | 2026-12-01 | T27 完成：README 无图、删生成脚本、补反馈入口 |
 | 2026-12-01 | 回归一轮：309 passed、真实 pi 6/6、冒烟 activate 70ms；guard 体积因 T25 增长 22%，基线已更新 |
+| 2026-12-01 | 登记 T28：工具卡片缩略预览 + 图片缩略图 |
+| 2026-12-01 | T28 完成：read/edit/write 缩略 + 图片缩略图（按需读盘）；316 passed |

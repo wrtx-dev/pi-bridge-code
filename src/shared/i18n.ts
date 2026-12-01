@@ -172,6 +172,8 @@ export const MESSAGES = {
   "trust.action": { en: "Trust workspace", "zh-CN": "信任并继续" },
   "tool.truncated": { en: "Output truncated (first 200KB kept)", "zh-CN": "输出已截断（保留前 200KB）" },
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
+  "tool.preview": { en: "Preview", "zh-CN": "缩略" },
+  "tool.previewMore": { en: "{count} more lines", "zh-CN": "还有 {count} 行" },
   "tool.expand": { en: "Show {count} more lines", "zh-CN": "展开 {count} 行" },
   "tool.collapse": { en: "Collapse", "zh-CN": "收起" },
 

@@ -545,6 +545,51 @@
   color: var(--vscode-descriptionForeground);
 }
 
+/* 缩略内容（T28）：3~4 行等宽小字，+/- 用 diff 语义色 */
+.toolPreview {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 11px;
+  overflow: hidden;
+}
+
+.toolPreviewLine {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.toolPreviewSign {
+  flex: 0 0 auto;
+  width: 8px;
+  text-align: center;
+  color: var(--vscode-descriptionForeground);
+}
+
+.toolPreviewText {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* 图片缩略图：宽自适应、限高，点击不跳转（内容仍然在文件里看） */
+.toolThumbnail {
+  max-width: 100%;
+  max-height: 240px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-panel-border, transparent);
+  object-fit: contain;
+  align-self: flex-start;
+}
+
 /* 展开 / 收起：行内文本按钮，不抢输出区的注意力 */
 .toolExpand {
   align-self: flex-start;
@@ -1502,6 +1547,7 @@
 .inlineCode,
 .toolOutput,
 .toolRaw,
+.toolPreview,
 .toolSummary,
 .systemNotice,
 .errorBlock,

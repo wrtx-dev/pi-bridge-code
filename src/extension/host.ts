@@ -7,7 +7,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
@@ -34,6 +34,7 @@ import { buildPiArgs } from "./core/launch-args";
 import { buildPrompt } from "./core/prompt-builder";
 import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
 import { planAutoApproval } from "./core/auto-approve";
+import { loadThumbnail } from "./core/thumbnails";
 import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
 import { SessionViewModel } from "./core/session-view-model";
@@ -270,6 +271,9 @@ export class PiBridgeHost implements vscode.Disposable {
         return;
       case "set-thinking":
         void this.session?.setThinking(message.level);
+        return;
+      case "tool/thumbnail/request":
+        void this.sendThumbnail(message.requestId, message.path);
         return;
       case "auto-approve/set":
         void this.setAutoApprove(message);
@@ -763,6 +767,28 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
     /**
+   * 工具卡片的图片缩略图（T28）：按需读盘，失败静默回 null。
+   *
+   * 只读工作区内、≤ 400KB 的图片；边界与错误处理都在 `core/thumbnails.ts`。
+   */
+  private async sendThumbnail(requestId: string, path: string): Promise<void> {
+    const cwd = this.workspaceCwd;
+    if (!cwd) {
+      this.provider.post({ kind: "tool/thumbnail", requestId, dataUrl: null });
+      return;
+    }
+    const loaded = await loadThumbnail(path, {
+      cwd,
+      readFile,
+      stat: async (target) => {
+        const info = await stat(target);
+        return { size: info.size };
+      },
+    });
+    this.provider.post({ kind: "tool/thumbnail", requestId, dataUrl: loaded?.dataUrl ?? null });
+  }
+
+  /**
    * 输入区快捷开关写自动批复三连（T26）。
    *
    * 走 `workspace.getConfiguration().update`，与设置面板同一条路径；
