@@ -241,3 +241,28 @@ extension/dist/webview/assets/index-*.js  204 563 字节
 | `verify-i18n.test.ts` | 中英占位符集合一致（**通过**，作为回归守卫建议入库） |
 
 > `verify-i18n.test.ts` 是唯一"通过且有长期价值"的探针：它能把"新增文案漏翻一列/漏一个占位符"变成 CI 红灯。建议正式收进 `test/i18n.test.ts`。
+
+
+---
+
+## 8. 修复状态（2026-12-01）
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| P0-1 打包污染 | ✅ | `.vscodeignore` + `check:package` 白名单；vsix 183KB / 14 文件 |
+| P1-1 `$` 替换展开 | ✅ | `replace(oldText, () => newText)`；`$&`/`$1`/`$$` 用例 |
+| P1-2 异常击穿 | ✅ | data 回调与每个监听器独立 try/catch；用例覆盖 |
+| P1-3 无 timestamp 合并 | ✅ | 缺失时间戳追加序号；有 timestamp 保持幂等 |
+| P2-1 diff 4000 行阻塞 | ✅ | 上限降到 1200 |
+| P2-2 虚拟列表/2000 窗口/性能等级 | ✅（文档） | `performance.md` 标注为 M5 计划项 |
+| P2-3 bench 无基线 | ✅ | `bench-results.json` 对比 `bench-baseline.json`；体积 1.2x、时间 3x（机器差异） |
+| P2-4 设置快照 | ✅ | `dialogPorts` 改为 getter |
+| P2-5 host 拆分 / smoke 进 CI | ⏳ | 记入 roadmap 技术债；本次未拆分 host |
+| P3-1 状态抽屉文案 | ✅ | 全部走 i18n |
+| P3-2 guard shell 拒因 | ✅ | 使用已有 key |
+| P3-3 时间文案第二真源 | ✅ | 复用 `shared/i18n` |
+| P3-4 Markdown 死链 | ✅ | `link/open` → `openExternal`（仅 http(s)） |
+| P3-5 过期注释 / 工具卡片恢复 | ✅ | `seedTranscript` 从 toolResult 重建；四处注释修正 |
+| P3-6 restarts 语义 | ✅ | 改为崩溃次数，不随握手清零 |
+
+**未完成（明确留给各自里程碑）**：P2-5 的 `host.ts` 拆分与多会话/审批/撤销的假 pi 集成测试；webview 抽屉拖拽键盘路径的独立用例。

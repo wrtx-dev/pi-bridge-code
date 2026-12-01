@@ -1,13 +1,15 @@
 /**
  * 本地基准：协议帧、事件归约、diff 计算与产物体积。
  *
- * 目标是给出"改坏了会变慢"的可复现数字，而不是严格门槛；
- * CI 里可以按输出做趋势对比（M5）。
+ * 结果写入 `bench-results.json`，并与仓库内 `bench-baseline.json` 比对：
+ * - 体积：超过基线 20% 直接失败（确定性指标）
+ * - 时间：超过基线 3 倍失败（不同机器/负载差异大，3x 用于兜底严重回归）
+ * `node scripts/bench.mjs --update-baseline` 更新基线。
  */
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { performance } from "node:perf_hooks";
-import { Buffer } from "node:buffer";
 import { URL } from "node:url";
 import { createRecordDecoder } from "../dist-bench/rpc/framing.js";
 import { reduceTranscript, createTranscriptState } from "../dist-bench/core/transcript.js";
@@ -15,10 +17,13 @@ import { toPiEvent } from "../dist-bench/rpc/records.js";
 import { computeDiff } from "../dist-bench/core/diff.js";
 
 const FIXTURE = new URL("../test/fixtures/rpc/pi-1.7.0-bash-ls.jsonl", import.meta.url);
+const RESULTS = "bench-results.json";
+const BASELINE = "bench-baseline.json";
+const UPDATE = process.argv.includes("--update-baseline");
 
 /** 多次运行取中位数，降低抖动。 */
-async function measure(label, iterations, fn) {
-  await fn(); // warmup
+async function measure(iterations, fn) {
+  await fn();
   const samples = [];
   for (let i = 0; i < iterations; i += 1) {
     const started = performance.now();
@@ -26,9 +31,7 @@ async function measure(label, iterations, fn) {
     samples.push(performance.now() - started);
   }
   samples.sort((a, b) => a - b);
-  const median = samples[Math.floor(samples.length / 2)];
-  console.log(`${label.padEnd(38)} ${median.toFixed(2).padStart(8)} ms`);
-  return median;
+  return samples[Math.floor(samples.length / 2)];
 }
 
 const raw = await readFile(FIXTURE, "utf8");
@@ -40,12 +43,11 @@ const events = lines
 
 console.log(`fixture: ${lines.length} records / ${events.length} events\n`);
 
-await measure("framing: 92 条记录 × 1", 30, () => {
+const framingMs = await measure(30, () => {
   const decoder = createRecordDecoder(() => undefined);
   decoder.push(raw);
 });
-
-await measure("transcript: 回放一次 fixture", 30, () => {
+const transcriptMs = await measure(30, () => {
   let state = createTranscriptState();
   for (const event of events) state = reduceTranscript(state, event);
 });
@@ -55,15 +57,51 @@ const after = before
   .split("\n")
   .map((line, index) => (index % 37 === 0 ? `${line} changed` : line))
   .join("\n");
-const started = performance.now();
+const diffStarted = performance.now();
 computeDiff(before, after);
-console.log(`${"diff: 800 行 / 约 22 处变更".padEnd(38)} ${(performance.now() - started).toFixed(2).padStart(8)} ms`);
+const diffMs = performance.now() - diffStarted;
 
-const extension = (await stat("dist/extension.js")).size;
-const guard = (await stat("dist/pi-guard.js")).size;
-const assetFiles = await readdir("dist/webview/assets");
-const jsAsset = assetFiles.find((name) => name.endsWith(".js"));
-const webviewJs = jsAsset ? await readFile(`dist/webview/assets/${jsAsset}`) : Buffer.alloc(0);
-console.log(`\ndist/extension.js  ${(extension / 1024).toFixed(1)} KB`);
-console.log(`dist/pi-guard.js   ${(guard / 1024).toFixed(1)} KB`);
-console.log(`webview js (gzip)  ${(gzipSync(webviewJs).length / 1024).toFixed(1)} KB`);
+const extensionBytes = (await stat("dist/extension.js")).size;
+const guardBytes = (await stat("dist/pi-guard.js")).size;
+const assets = await readdir("dist/webview/assets");
+const jsAsset = assets.find((name) => name.endsWith(".js"));
+const cssAsset = assets.find((name) => name.endsWith(".css"));
+let webviewGzipBytes = 0;
+if (jsAsset) webviewGzipBytes += gzipSync(await readFile(`dist/webview/assets/${jsAsset}`)).length;
+if (cssAsset) webviewGzipBytes += gzipSync(await readFile(`dist/webview/assets/${cssAsset}`)).length;
+
+const results = { framingMs, transcriptMs, diffMs, extensionBytes, guardBytes, webviewGzipBytes };
+console.log(`framing            ${framingMs.toFixed(2)} ms`);
+console.log(`transcript replay  ${transcriptMs.toFixed(2)} ms`);
+console.log(`diff 800 lines     ${diffMs.toFixed(2)} ms`);
+console.log(`extension          ${(extensionBytes / 1024).toFixed(1)} KB`);
+console.log(`guard              ${(guardBytes / 1024).toFixed(1)} KB`);
+console.log(`webview gzip       ${(webviewGzipBytes / 1024).toFixed(1)} KB`);
+
+if (UPDATE || !existsSync(BASELINE)) {
+  await writeFile(BASELINE, `${JSON.stringify(results, null, 2)}\n`);
+  await writeFile(RESULTS, `${JSON.stringify(results, null, 2)}\n`);
+  console.log(`\nbaseline ${UPDATE ? "updated" : "created"}: ${BASELINE}`);
+  process.exit(0);
+}
+
+const baseline = JSON.parse(await readFile(BASELINE, "utf8"));
+const problems = [];
+const sizeKeys = ["extensionBytes", "guardBytes", "webviewGzipBytes"];
+const timeKeys = ["framingMs", "transcriptMs", "diffMs"];
+for (const key of sizeKeys) {
+  const limit = baseline[key] * 1.2;
+  if (results[key] > limit) problems.push(`${key} 超过基线 20%（${results[key]} > ${limit.toFixed(0)}）`);
+}
+for (const key of timeKeys) {
+  const limit = baseline[key] * 3;
+  if (results[key] > limit) problems.push(`${key} 超过基线 3 倍（${results[key].toFixed(2)} > ${limit.toFixed(2)}）`);
+}
+await writeFile(RESULTS, `${JSON.stringify(results, null, 2)}\n`);
+
+if (problems.length > 0) {
+  console.error("\n基准回归：");
+  for (const problem of problems) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+console.log("\n✓ 与基线对比通过（体积 ≤1.2x，时间 ≤3x）");

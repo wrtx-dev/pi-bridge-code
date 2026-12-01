@@ -11,6 +11,8 @@ node_modules/**
 .github/**
 **/*.map
 *.tsbuildinfo
+bench-results.json
+bench-baseline.json
 
 # 根目录截图/临时图片（vsce 只认 .vscodeignore，与 .gitignore 无关）
 /*.png

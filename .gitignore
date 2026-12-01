@@ -2,6 +2,7 @@
 node_modules/
 dist/
 dist-bench/
+bench-results.json
 out/
 *.vsix
 *.tsbuildinfo

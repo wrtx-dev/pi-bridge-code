@@ -120,6 +120,9 @@
 | 手工基线 | 每个里程碑 | DevTools Performance + Memory snapshot，数字进 PR |
 | 用户侧自检 | 设置面板「诊断」 | 显示 RSS、CPU 采样、RPC 计数，便于报问题 |
 
+- `npm run bench` 读取 `bench-baseline.json` 比对：体积超基线 20% 失败，时间超 3 倍失败
+  （时间受机器与负载影响大，3x 只兜底严重回归；体积是确定性指标）。
+  更新基线用 `npm run bench:update`，并在 PR 里说明原因。
 - 性能 PR 必须附**前后数字**与测量方法，不接受"感觉快了"。
 - 性能回归 > 20% 即阻断合并。
 
