@@ -23,6 +23,7 @@ import { decideShellCommand } from "../pi-guard/guard-core";
 import { readProposal, readProposalDetail } from "./core/approvals";
 import { ApprovalLedger, proposalToolCallId } from "./core/approval-ledger";
 import { SessionPool, type SessionPoolEntry } from "./core/session-pool";
+import { SingleFlight } from "./core/single-flight";
 import { listSessions } from "./core/session-index";
 import { computeDiff } from "./core/diff";
 import { formatRelativeTime, formatTokens } from "../shared/format";
@@ -72,6 +73,8 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly settingsPanel: SettingsPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private startInFlight: Promise<void> | null = null;
+  /** 按 sessionFile 合并并发打开，避免双击起两个 pi 进程（R3-1）。 */
+  private readonly openInFlight = new SingleFlight<string>();
   private guardSpoolDir = "";
   private guardConfigPath = "";
   private workspaceCwd: string | null = null;
@@ -634,8 +637,13 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 切换会话：复用池里的进程；没有则新进程 + `--session`（D1）。 */
-  private async openSessionFile(file: string): Promise<void> {
-    if (!file) return;
+  private openSessionFile(file: string): Promise<void> {
+    if (!file) return Promise.resolve();
+    return this.openInFlight.run(file, () => this.openSessionFileOnce(file));
+  }
+
+  /** 打开会话的实际流程；同一 file 的并发调用已被 SingleFlight 合并。 */
+  private async openSessionFileOnce(file: string): Promise<void> {
     this.historyPanel.close();
     const existing = this.pool
       .all()
@@ -957,13 +965,24 @@ export class PiBridgeHost implements vscode.Disposable {
     const ok = await session.start();
     this.diagnostics("session:start-result", { ok, key: entry.key });
     if (!ok) {
-      this.pool.delete(entry.key);
+      // 按身份移除：此时 entry.key 可能已与别的会话共享。
+      this.pool.remove(entry);
       await session.dispose();
       return;
     }
 
     const file = vm.getState().identity.sessionFile;
-    if (file) this.pool.rekey(entry, file);
+    if (file) {
+      const existing = this.pool.rekey(entry, file);
+      if (existing) {
+        // 并发打开了同一个会话：保留已在池里的进程，新进程立即回收。
+        this.diagnostics("session:duplicate", { key: file });
+        await this.pool.disposeEntry(entry, "duplicate-session");
+        this.pool.activate(existing);
+        this.vm.addNotice("warn", t(this.vm.getState().locale, "session.alreadyRunning"));
+        return;
+      }
+    }
     this.pool.activate(entry);
     void this.refreshRecentSessions(vm, cwd);
   }

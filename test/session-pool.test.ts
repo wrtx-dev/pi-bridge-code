@@ -101,9 +101,32 @@ describe("SessionPool", () => {
     const { pool } = makePool();
     const a = entry("new-1");
     pool.add(a);
-    pool.rekey(a, "/sessions/a.jsonl");
+    expect(pool.rekey(a, "/sessions/a.jsonl")).toBeNull();
     expect(pool.get("new-1")).toBeUndefined();
     expect(pool.get("/sessions/a.jsonl")).toBe(a);
+  });
+
+  it("rekey 冲突时保留原 entry，不覆盖、不丢进程（R3-1）", () => {
+    const { pool } = makePool();
+    const first = entry("new-1");
+    const second = entry("new-2");
+    pool.add(first);
+    pool.add(second);
+    pool.rekey(first, "/sessions/shared.jsonl");
+
+    expect(pool.rekey(second, "/sessions/shared.jsonl")).toBe(first);
+    expect(pool.get("/sessions/shared.jsonl")).toBe(first);
+    expect(pool.get("new-2")).toBe(second);
+  });
+
+  it("remove 按身份删除，不会误删共享 key 上的健康会话", () => {
+    const { pool } = makePool();
+    const healthy = entry("shared");
+    const failed = entry("new-2");
+    pool.add(healthy);
+    pool.add(failed);
+    expect(pool.remove(failed)).toBe(true);
+    expect(pool.get("shared")).toBe(healthy);
   });
 
   it("关闭活跃会话会回退空态；disposeAll 释放全部", async () => {

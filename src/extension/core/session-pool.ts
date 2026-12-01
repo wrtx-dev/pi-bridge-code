@@ -69,12 +69,26 @@ export class SessionPool<E extends SessionPoolEntry> {
     return this.entries.delete(key);
   }
 
-  /** 握手后 key 从临时名换成真实 sessionFile。 */
-  rekey(entry: E, key: string): void {
-    if (!key || key === entry.key) return;
+  /**
+   * 握手后 key 从临时名换成真实 sessionFile。
+   *
+   * @returns 占用该 key 的另一个 entry（冲突时保持两边原状，由调用方决定
+   * 关闭新进程并激活已有会话）；成功返回 null。
+   */
+  rekey(entry: E, key: string): E | null {
+    if (!key || key === entry.key) return null;
+    const existing = this.entries.get(key);
+    if (existing && existing !== entry) return existing;
     this.entries.delete(entry.key);
     entry.key = key;
     this.entries.set(key, entry);
+    return null;
+  }
+
+  /** 按身份移除 entry，避免失败清理时误删 rekey 后共享 key 上的健康会话。 */
+  remove(entry: E): boolean {
+    if (this.entries.get(entry.key) !== entry) return false;
+    return this.delete(entry.key);
   }
 
   /** 激活会话；旧活跃会话转后台并开始空闲计时。 */
