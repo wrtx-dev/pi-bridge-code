@@ -188,6 +188,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T34 | 修发布流水线把冒烟用的 VS Code 打进 vsix（市场警告 3227 files / 696 JS） | CI / 发布阻断 | ① VS Code 解压到 `$RUNNER_TEMP`，不进仓库；② 发布用 `--packagePath` 发已经过 `check:package` 的 vsix；③ `check:package` 增加文件数上限 40；④ `.vscodeignore` 兜底排除 `.vscode-linux/**`；⑤ 本地模拟"仓库里放了 51 个 VS Code 文件"后打包仍是 15 个 | `publish.yml`：VS Code 解压到 `$RUNNER_TEMP/vscode-linux`，发布改用 `vsce publish --packagePath <已审计 vsix>`；`check-package.mjs` 增加 40 文件上限并打印计数；`.vscodeignore` 兜底排除 `.vscode-linux/**` / `.vscode-test/**`；git-workflow §7.1 记两条规则。验证：仓库里放 51 个假 VS Code 文件后 `npm run package` 仍是 15 个文件 | ✅ |
 
+
+## 1.23 批次二十四：0.0.4 发布
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T35 | 0.0.4 发布收口：删除未发布的 0.0.3 tag/branch、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.4` | 发布收口 | ① 市场无 0.0.3（已确认，最新 0.0.2）；② 本地与远端都不再有 `v0.0.3` / `release/v0.0.3`；③ 四道门 + 冒烟 + 打包全绿；④ main 上 tag 与 release 分支同一提交 | — | ⬜ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -289,3 +296,4 @@
 | 2026-12-01 | T33 完成：Add（追加不发送）/ Fix（诊断存在时发送）；335 passed |
 | 2026-12-01 | 登记 T34：发布产物洁净（冒烟的 VS Code 被打进 vsix） |
 | 2026-12-01 | T34 完成：冒烟解压到 RUNNER_TEMP、发布走 --packagePath、check:package 加文件数上限 |
+| 2026-12-01 | 0.0.3 未发布成功（流水线把 VS Code 打进包），按约定改为 0.0.4 重发，登记 T35 |
