@@ -459,7 +459,8 @@
     "dev:host:debug": "npm run build:debug && node scripts/dev-host.mjs --inspect --wait",
     "bench": "node scripts/build-bench.mjs && node scripts/bench.mjs",
     "package": "vsce package --no-dependencies",
-    "start": "node scripts/dev-host.mjs"
+    "start": "node scripts/dev-host.mjs",
+    "check:package": "node scripts/check-package.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9",

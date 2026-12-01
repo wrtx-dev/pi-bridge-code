@@ -174,6 +174,7 @@ npm run dev:host -- --inspect --break   # 扩展宿主停在启动处
 | `npm run smoke:vscode` | 用本机 VS Code 跑真实冒烟：视图容器、6 条命令、`activate()`（会短暂打开一个临时 profile 窗口） |
 | `npm run build` | 生产构建（extension / webview / pi-guard） |
 | `npm run package` | 打包 `.vsix`（需要 `@vscode/vsce`） |
+| `npm run check:package` | 校验 vsix 文件白名单（不含截图/源码/测试） |
 | `npm run bench` | 协议/归约/diff/体积基准 |
 | `npm run smoke:vscode` | 真实 VS Code 冒烟（扩展注册/命令/activate） |
 
