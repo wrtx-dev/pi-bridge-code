@@ -69,5 +69,8 @@
   "config.drawerHeight.description": "抽屉默认高度（百分比），可拖拽覆盖。",
   "config.autoApproveWrite.description": "自动批复 `edit`/`write` 提案：宿主直接回 Apply，不再询问（提案、diff 与 git 撤销仍然保留）。默认关闭。",
   "config.autoApproveBash.description": "自动批复 shell 提案：宿主直接回 Apply，不再询问；危险命令仍由 guard 硬拦截。默认关闭。",
-  "config.autoApproveOther.description": "自动批复其它工具的提案。guard 目前只拦 edit/write/bash，这一项要等其它工具进入审批链路后才会生效。默认关闭。"
+  "config.autoApproveOther.description": "自动批复其它工具的提案。guard 目前只拦 edit/write/bash，这一项要等其它工具进入审批链路后才会生效。默认关闭。",
+  "config.queueModifier.description": "运行中「排队后续指令」使用的修饰键。发送键本身是 ⌘/Ctrl+Enter 时会自动退回 Alt。",
+  "config.queueModifier.alt": "Alt+Enter（Enter 发送时推荐）",
+  "config.queueModifier.mod": "⌘/Ctrl+Enter"
 }

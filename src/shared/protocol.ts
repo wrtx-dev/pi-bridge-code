@@ -247,6 +247,8 @@ export interface ClientSettings {
   maxPromptImages: number;
   /** 发送快捷键：enter 或 mod+enter。 */
   sendKey: "enter" | "mod+enter";
+  /** 运行中「排队后续」的修饰键：alt（默认）或 mod（⌘/Ctrl）。sendKey=mod+enter 时强制 alt。 */
+  queueModifier: "alt" | "mod";
   /** 完成通知策略。 */
   notifyOnComplete: "never" | "unfocused" | "always";
   /** 扩展交互形态：auto 按规则，inline/drawer 强制。 */
@@ -395,6 +397,7 @@ export function createInitialChatState(locale: Locale): ChatState {
       streamingDefault: "steer",
       maxPromptImages: 4,
       sendKey: "enter",
+      queueModifier: "alt",
       notifyOnComplete: "unfocused",
       extensionUiLayout: "auto",
       drawerHeight: 45,

@@ -85,6 +85,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.maxSelectionLines` | `number` / `400` | 选区引用行数上限，超出截断并提示 |
 | `piBridge.streamingDefault` | `"steer" \| "followUp"` / `"steer"` | 运行中按 Enter 的默认行为 |
 | `piBridge.sendKey` | `"enter" \| "mod+enter"` / `"enter"` | 发送快捷键 |
+| `piBridge.queueModifier` | `"alt" \| "mod"` / `"alt"` | 运行中「排队后续」的修饰键；`mod` = ⌘（mac）/ Ctrl（Win/Linux）。发送键本身是 `mod+enter` 时强制退回 `alt`，避免冲突 |
 | `piBridge.language` | `"auto" \| "zh-CN" \| "en"` / `"auto"` | `auto` 跟随 VS Code 语言 |
 | `piBridge.notifyOnComplete` | `"never" \| "unfocused" \| "always"` / `"unfocused"` | 完成通知策略 |
 | `piBridge.autoApprove` | `{ write: boolean; bash: boolean; other: boolean }` / 全 `false` | 自动批复（D23）：对**会弹确认**的提案直接回 `{value:"Apply"}`。`write` 管 `edit`/`write`，`bash` 管 shell 提案，`other` 管其它工具（guard 目前只拦前两类，`other` 需等 `F03` 才有作用对象）。不设次数上限；`auto` 档不受影响；硬拦截（路径越界/危险 shell）仍然优先 |

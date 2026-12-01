@@ -47,6 +47,7 @@ export function readClientSettings(config: ConfigReader): ChatState["settings"] 
     streamingDefault: config.get<string>("streamingDefault", "steer") === "followUp" ? "followUp" : "steer",
     maxPromptImages: config.get<number>("maxPromptImages", 4),
     sendKey: config.get<string>("sendKey", "enter") === "mod+enter" ? "mod+enter" : "enter",
+    queueModifier: config.get<string>("queueModifier", "alt") === "mod" ? "mod" : "alt",
     notifyOnComplete: notify === "always" ? "always" : notify === "never" ? "never" : "unfocused",
     extensionUiLayout: layout === "inline" ? "inline" : layout === "drawer" ? "drawer" : "auto",
     drawerHeight: Math.min(80, Math.max(30, config.get<number>("drawerHeight", 45))),

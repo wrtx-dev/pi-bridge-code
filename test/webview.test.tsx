@@ -935,6 +935,45 @@ describe("webview App", () => {
     });
   });
 
+  it("queueModifier=mod：运行中 ⌘/Ctrl+Enter 排队，Alt+Enter 走默认动作", async () => {
+    const base = readyState();
+    await mountWith({
+      ...base,
+      run: "running",
+      settings: { ...base.settings, sendKey: "enter", queueModifier: "mod", streamingDefault: "steer" },
+    });
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
+
+    fireEvent.change(textarea, { target: { value: "排一条" } });
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "prompt", text: "排一条", mode: "followUp" }),
+    );
+
+    postMessage.mockClear();
+    fireEvent.change(textarea, { target: { value: "插一句" } });
+    fireEvent.keyDown(textarea, { key: "Enter", altKey: true });
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "prompt", text: "插一句", mode: "steer" }),
+    );
+  });
+
+  it("sendKey=mod+enter 时排队固定用 Alt，⌘/Ctrl+Enter 仍然是发送", async () => {
+    const base = readyState();
+    await mountWith({
+      ...base,
+      run: "running",
+      settings: { ...base.settings, sendKey: "mod+enter", queueModifier: "mod", streamingDefault: "steer" },
+    });
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
+
+    fireEvent.change(textarea, { target: { value: "用 alt 排队" } });
+    fireEvent.keyDown(textarea, { key: "Enter", altKey: true });
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "prompt", text: "用 alt 排队", mode: "followUp" }),
+    );
+  });
+
   it("运行中 Enter 走 steer，Alt+Enter 走 followUp", async () => {
     await mountWith(readyState({ run: "running" }));
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;

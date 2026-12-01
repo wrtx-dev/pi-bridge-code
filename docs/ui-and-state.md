@@ -172,7 +172,7 @@ type Block =
 | 输入 | 行为 |
 | --- | --- |
 | `Enter` | 发送（`Shift+Enter` 换行）。可在设置里切换为 `⌘/Ctrl+Enter` 发送 |
-| 运行时 `Enter` | 默认 `steer`（插入引导）；`⌥Enter` = `follow_up`；下拉可切换默认 |
+| 运行时 `Enter` | 默认 `steer`（插入引导）；另一个修饰键 + `Enter` = `follow_up`。修饰键由 `piBridge.queueModifier` 决定：`alt`（默认，`⌥/Alt+Enter`）或 `mod`（`⌘/Ctrl+Enter`）；发送键本身是 `mod+enter` 时固定用 Alt。下拉可切换默认动作 |
 | `Esc` | 有运行 → `clear_queue` + `abort`，把队列文本回填输入框；无运行 → 收起补全/清空输入 |
 | `@` | 打开文件补全（tab 切到「命令」） |
 | `/`（行首或空白后） | 打开命令补全 |

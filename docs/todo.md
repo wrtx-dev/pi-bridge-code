@@ -152,6 +152,13 @@
 | --- | --- | --- | --- | --- | --- |
 | T28 | `read` / `edit` / `write` 卡片显示缩略内容（3 行，带 −/+ 语义）；目标是图片时显示缩略图 | UI（D2/T15 调整） | ① `read` 显示前 3 行 + 「还有 N 行」；② `edit` 显示前几条 `-old` / `+new`，`write` 显示前 3 行 `+`；③ 图片（png/jpg/gif/webp/bmp/svg）显示 ≤ 240px 高的缩略图，按需由宿主读取；④ 只读工作区内、≤ 400KB 的文件，越界/超大/非图片不请求；⑤ 失败静默（不打扰），卡片结构保持三段式 | `core/thumbnails.ts`（扩展名/MIME、工作区边界、≤400KB、data URL）+ 5 条用例；协议 `tool/thumbnail/request` / `tool/thumbnail`（webview 按需请求、失败回落 null，不进 transcript 补丁）；`registry.preview` 给出 read/edit/write 缩略行；`ToolCard` 渲染缩略与 `<Thumbnail>`；`bridge` 白名单补 `tool/thumbnail`。用例：`thumbnails.test.ts` 5 条、`webview.test.tsx` 2 条；316 passed。文档：ui-and-state §4.4 输出分档表补「3 行缩略 + 图片缩略图」 | ✅ |
 
+
+## 1.18 批次十九：排队快捷键可配
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T29 | 运行中「排队后续」的快捷键可配：`⌥/Alt+Enter`（默认）或 `⌘/Ctrl+Enter`；`sendKey=mod+enter` 时自动退回 Alt（避免与发送冲突） | 输入体验（C 层设置） | ① 新设置 `piBridge.queueModifier`（`alt` / `mod`）；② 设置面板可改，改完立即生效；③ 提示行按当前设置显示对应修饰键；④ 发送键本身是 ⌘/Ctrl+Enter 时不冲突；⑤ 不改 `streamingDefault` 语义（Enter 仍是默认动作） | `piBridge.queueModifier`（C 层枚举 alt/mod）+ nls 三条；`ClientSettings.queueModifier`；Composer 运行中键位重写：发送键=默认动作、另一个修饰键=相反动作，`sendKey=mod+enter` 时排队固定 Alt；提示行按设置渲染修饰键与默认动作。设置面板「交互与上下文」加一项。用例：`settings-values` 1 条解析、`webview` 2 条（mod 排队 / alt 兜底）；319 passed | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -242,3 +249,5 @@
 | 2026-12-01 | 回归一轮：309 passed、真实 pi 6/6、冒烟 activate 70ms；guard 体积因 T25 增长 22%，基线已更新 |
 | 2026-12-01 | 登记 T28：工具卡片缩略预览 + 图片缩略图 |
 | 2026-12-01 | T28 完成：read/edit/write 缩略 + 图片缩略图（按需读盘）；316 passed |
+| 2026-12-01 | 登记 T29：排队快捷键可配（Alt / Cmd-Ctrl） |
+| 2026-12-01 | T29 完成：queueModifier 设置 + 键位重写 + 提示行跟随；319 passed |

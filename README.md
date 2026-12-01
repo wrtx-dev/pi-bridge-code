@@ -162,6 +162,7 @@ All settings live under `piBridge.*` and are documented in the Settings UI. The 
 | `piBridge.maxIdleProcesses` | `2` | Background session processes kept alive (LRU) |
 | `piBridge.language` | `auto` | `auto` follows the VS Code display language |
 | `piBridge.sendKey` | `enter` | Send with `Enter` or with `⌘/Ctrl+Enter` |
+| `piBridge.queueModifier` | `alt` | While running, `⌥/Alt+Enter` (default) or `⌘/Ctrl+Enter` queues a follow-up; falls back to Alt when the send key is `⌘/Ctrl+Enter` |
 | `piBridge.notifyOnComplete` | `unfocused` | Notify when a run finishes: never / when VS Code is unfocused / always |
 | `piBridge.autoOpenDiffPanel` | `true` | Open the diff panel when the first proposal arrives |
 

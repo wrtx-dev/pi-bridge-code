@@ -375,6 +375,19 @@
           "default": "enter",
           "markdownDescription": "%config.sendKey.description%"
         },
+        "piBridge.queueModifier": {
+          "type": "string",
+          "enum": [
+            "alt",
+            "mod"
+          ],
+          "enumDescriptions": [
+            "%config.queueModifier.alt%",
+            "%config.queueModifier.mod%"
+          ],
+          "default": "alt",
+          "markdownDescription": "%config.queueModifier.description%"
+        },
         "piBridge.notifyOnComplete": {
           "type": "string",
           "enum": [

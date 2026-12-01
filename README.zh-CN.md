@@ -162,6 +162,7 @@ code --install-extension khChen.pi-bridge
 | `piBridge.maxIdleProcesses` | `2` | 后台保留的会话进程数（LRU） |
 | `piBridge.language` | `auto` | `auto` 跟随 VS Code 显示语言 |
 | `piBridge.sendKey` | `enter` | `Enter` 或 `⌘/Ctrl+Enter` 发送 |
+| `piBridge.queueModifier` | `alt` | 运行中排队后续用 `⌥/Alt+Enter`（默认）或 `⌘/Ctrl+Enter`；发送键是 `⌘/Ctrl+Enter` 时自动退回 Alt |
 | `piBridge.notifyOnComplete` | `unfocused` | 完成通知：从不 / VS Code 失焦时 / 总是 |
 | `piBridge.autoOpenDiffPanel` | `true` | 首个提案到达时自动打开 diff 面板 |
 

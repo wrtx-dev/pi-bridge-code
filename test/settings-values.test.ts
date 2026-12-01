@@ -17,6 +17,12 @@ function config(values: Record<string, unknown> = {}): ConfigReader {
 }
 
 describe("settings-values", () => {
+  it("排队修饰键：默认 alt，只接受 alt / mod", () => {
+    expect(readClientSettings(config()).queueModifier).toBe("alt");
+    expect(readClientSettings(config({ queueModifier: "mod" })).queueModifier).toBe("mod");
+    expect(readClientSettings(config({ queueModifier: "ctrl" })).queueModifier).toBe("alt");
+  });
+
   it("自动批复三开关默认全关，缺字段按关闭处理", () => {
     expect(readClientSettings(config()).autoApprove).toEqual({ write: false, bash: false, other: false });
   });

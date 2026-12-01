@@ -4,6 +4,10 @@
 
 ### 新增
 
+- 运行中「排队后续」的快捷键可配：`piBridge.queueModifier` 选 `alt`（默认，⌥/Alt+Enter）或 `mod`（⌘/Ctrl+Enter）；
+  发送键本身是 ⌘/Ctrl+Enter 时自动退回 Alt，提示行会显示当前生效的修饰键
+
+
 - 工具卡片显示缩略内容：`read` 前 3 行（其余「还有 N 行」）、`edit` 的 `−old` / `+new` 片段、
   `write` 的内容前 3 行；目标是图片时显示缩略图（按需由宿主读取，仅限工作区内 ≤400KB 的图片）
 

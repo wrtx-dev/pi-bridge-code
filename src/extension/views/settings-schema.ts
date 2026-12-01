@@ -89,6 +89,17 @@ function interactionFields(read: ConfigReader, locale: Locale): SettingField[] {
       value: read.get("streamingDefault", "steer"),
     },
     {
+      key: "queueModifier",
+      layer: "C",
+      kind: "enum",
+      options: [
+        { value: "alt", label: t(locale, "settings.queueModifier.alt") },
+        { value: "mod", label: t(locale, "settings.queueModifier.mod") },
+      ],
+      value: read.get("queueModifier", "alt"),
+      hint: t(locale, "settings.queueModifier.hint"),
+    },
+    {
       key: "language",
       layer: "C",
       kind: "enum",
