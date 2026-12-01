@@ -252,7 +252,7 @@ extension/dist/webview/assets/index-*.js  204 563 字节
 | P0-1 打包污染 | ✅ | `.vscodeignore` + `check:package` 白名单；vsix 183KB / 14 文件 |
 | P1-1 `$` 替换展开 | ✅ | `replace(oldText, () => newText)`；`$&`/`$1`/`$$` 用例 |
 | P1-2 异常击穿 | ✅ | data 回调与每个监听器独立 try/catch；用例覆盖 |
-| P1-3 无 timestamp 合并 | ✅ | 缺失时间戳追加序号；有 timestamp 保持幂等 |
+| P1-3 无 timestamp 合并 | ⚠️ 部分 | 缺失时间戳追加序号；有 timestamp 仍按“同 ts 即同一条”处理，见 §9 R2-1 |
 | P2-1 diff 4000 行阻塞 | ✅ | 上限降到 1200 |
 | P2-2 虚拟列表/2000 窗口/性能等级 | ✅（文档） | `performance.md` 标注为 M5 计划项 |
 | P2-3 bench 无基线 | ✅ | `bench-results.json` 对比 `bench-baseline.json`；体积 1.2x、时间 3x（机器差异） |
@@ -266,3 +266,180 @@ extension/dist/webview/assets/index-*.js  204 563 字节
 | P3-6 restarts 语义 | ✅ | 改为崩溃次数，不随握手清零 |
 
 **未完成（明确留给各自里程碑）**：P2-5 的 `host.ts` 拆分与多会话/审批/撤销的假 pi 集成测试；webview 抽屉拖拽键盘路径的独立用例。
+
+---
+
+# 第二轮审查（2026-12-01，基线 `d75988c`）
+
+> 触发：第一轮报告后代码被改过（`a2ac9d1` / `8586600` / `d75988c`）。这一轮做两件事：
+> **① 验证修复是否真的成立、有没有引入回归；② 补读上一轮没细看的模块（webview 全部 surface、views、completions、session-tree、session-index、settings-schema、测试替身）。**
+
+## 9.1 门禁与真机复跑
+
+| 检查项 | 结果 | 说明 |
+| --- | --- | --- |
+| `typecheck` / `lint` | ✅ | 无输出 |
+| `npm test` | ✅ 206 passed / 6 skipped | 比第一轮 +7 个用例 |
+| `npm run build` | ✅ | 139.8KB / 68.6KB，预算内 |
+| `npm run bench` | ✅ **带门槛** | `✓ 与基线对比通过（体积 ≤1.2x，时间 ≤3x）` |
+| `npm run check:package` | ✅ | `✓ vsix 白名单通过（12 个文件）` |
+| `PI_BRIDGE_LIVE=1`（真实 pi 1.7.0） | ✅ 6/6（9.3s） | 修复后真机链路仍然通，guard 也仍被 pi 加载 |
+
+**对第一轮三个高危修复的独立验证**
+
+- **P0-1 打包污染**：修得对。`.vscodeignore` 与 `.gitignore` 的职责差异被写进了注释，`check:package` 用 `vsce ls` 做白名单（根图片/源码/测试/map 都拦，缺文件也拦）。实测 vsix 从 643KB/18 文件降到 183KB/12 文件。
+- **P1-1 `$&` 替换**：修得对，`replace(oldText, () => newText)` 保持了"首个匹配替换"的原语义，且有用例。
+- **P1-2 异常击穿**：修得对，且比建议更细——`onData` 兜底 + 每个 listener `safeInvoke` + close 监听器也兜住。注意副作用：监听器异常现在会以 `ProtocolError` 形式进流（用户可见的警告条），这是可接受的取舍，但要让后面的人知道"界面偶尔出现协议警告"可能来自 UI 层 bug 而不是协议层。
+
+## 9.2 新增发现
+
+### R2-1 · P1-3 的修复只解决了一半：仍会静默丢消息（P1）
+
+`messageId()` 的判定是"id 已存在且内容相同 → 当作重复 start；助手消息只要带 timestamp → 直接复用 base"。两个后果都有复现：
+
+| 输入 | 实际结果 |
+| --- | --- |
+| 两条**内容相同**的无 `timestamp` 用户消息（经典场景：用户连发两次"继续"） | 只剩 1 条 |
+| 两条 **`timestamp` 相同**的助手消息（导入/导出会话、秒级时间戳、批量回放） | 后一条**覆盖**前一条（只看到"第二条"） |
+
+- **根因**：用"内容/时间戳相等"推断"同一条消息"，而这两者都不能证明同一性。
+- **影响**：第一轮 P1-3 的症状从"全量合并"缩小到"特定碰撞合并"，但仍是**静默数据丢失**，且新逻辑比旧逻辑更难察觉（旧规则至少只在缺时间戳时出错）。
+- **建议**：把幂等判定收窄到"紧邻配对"——维护 `lastStartId`/`lastEndId`，只有 `message_end` 紧跟同名 `start` 时才复用 id；其余情况一律用 `role-ts-fingerprint(内容前 32 字符哈希)-seq`。这样 `message_start`/`message_end` 能对上，不同消息不会互相吞。
+
+### R2-2 · `listSessions` 嘴上说"只读头部"，实际整文件读入（P2）
+
+`session-index.ts` 的 `MAX_PARSE_BYTES` 分支是 `raw = await readFile(file, "utf8")` 之后 `raw.slice(0, MAX_PARSE_BYTES)`——**整份文件已经进内存了**。
+
+实测（单个 19.5MB 会话文件，5000 条 assistant 记录）：
+
+```
+listSessions: 9.2ms, 会话 1 条, heapΔ=40.7MB
+```
+
+8KB 的 UTF-8 解码膨胀让 19.5MB 文件吃掉 40.7MB 堆。调用点是**每次新建会话**（`refreshRecentSessions`，limit 20）和**每次打开历史面板**（limit 30）——最坏情况是 30 个大会话文件连续读入，扩展宿主瞬时吃掉数百 MB，且全程同步阻塞在事件循环里（只 await 了 I/O，解析在主线程）。
+
+- **建议**：`const handle = await open(file); const buffer = Buffer.alloc(MAX_PARSE_BYTES); await handle.read(buffer, 0, len, 0)`，用 `read` 只取头部；解析器已经支持 `complete=false`（tokens 置 null），语义现成。
+
+### R2-3 · 修复引入了文档格式破坏 + 口径自相矛盾（P2）
+
+`performance.md §3` 的降级阶梯表被插入了一行 blockquote：
+
+```md
+| L0 正常 | — | — |
+
+> `piBridge.performance.level` 配置项是 M5 的计划项……
+
+| L1 | 工具输出默认折叠到 8 行 | 无 |
+```
+
+GFM 的表格遇到空行/引用块即终止，L1–L6 会渲染成没有表头的散行。**已在本轮修好**（blockquote 移到表前）。
+
+同一文件 §4 结尾仍写着"性能回归 > 20% 即阻断合并"，与新加的"时间 3x"相矛盾，也**已改**为以 `bench.mjs` 的口径为准（体积 1.2x / 时间 3x）。
+
+### R2-4 · RSS / CPU / RPC 计数仍是"文档要求、代码没有"（P2）
+
+`performance.md §1.3`「pi 子进程 … **必须在状态抽屉展示 RSS**，> 1.5GB 提示重启会话」与 §4「用户侧自检：显示 RSS、CPU 采样、RPC 计数」两条都在，但：
+
+- `StatusDrawer` 的行里没有 RSS（只有 pid / restarts / binary / capabilities）；
+- 全仓库 `rg "rss\(|memoryUsage|getrusage|cpuUsage"` 为空；
+- 没有「诊断」子面板。
+
+这是文档把"安全阀"写成了已交付能力，排查用户"卡"的工单时会立刻露馅。建议要么实现（`process.memoryUsage()` 只能看宿主，pi 的 RSS 需要 `ps`/`pidusage`），要么在 §1.3 标注"M5 计划项"。
+
+### R2-5 · 恢复会话后工具信息重复且退化（P3）
+
+`seedTranscript` 现在会从 `toolResult` 合成工具卡片（P3-5 的修复），但历史里的 assistant 消息**本身带着 `toolCall` 块**，而 `AssistantMessage` 会把 `toolcall` 块渲染成一行只有工具名的 `systemNotice`。结果（探针实测）：
+
+```
+节点: ["user", ["toolcall"], "tool"]      // 同一工具出现两次
+卡片 args: {}                            // 合成的卡片没有参数，摘要为空
+```
+
+卡片摘要退化成 `t("tool.empty")`，用户看到"bash + 空参数 + 输出"，比"只有一行 bash"信息量高不了多少。建议：`seedTranscript` 先按 `toolCallId` 收集 assistant 消息里的 `toolCall.arguments`，再据此合成卡片；`AssistantMessage` 对已存在对应工具卡的 `toolcall` 块不再单渲染。
+
+### R2-6 · 发送即清空输入：被拦截/被拒绝时文本丢失（P3）
+
+`Composer.send()` 里 `postToHost(...)` 之后无条件 `setValue("")` + `clearPills()`。而宿主这几条路径都不会把文本还回来：
+
+- `!` shell 被 `decideShellCommand` 拦成 `block`（直接 `addNotice` 后 return）；
+- `prompt` 被 pi 拒绝（`CommandRejected`）；
+- `/compact` 等本地命令失败。
+
+用户写了一段长命令，回车，被拦，文字没了。建议：宿主在这些分支里 post `composer/text` 回填（协议里已有这个消息），或 webview 在 `connection !== "ready"` / 出现错误 notice 时暂缓清空。
+
+### R2-7 · 含空格的路径无法用 `@` 补全（P3）
+
+`completions.filterFileCandidates` 的 `insertText` 是裸路径，`Composer.insertItem` 拼成 `@my file.ts`；而 `detectTrigger` 的正则是 `/(^|[\s(])@([^\s@]*)$/`——`@` 后不允许空白，所以插入后立刻失去补全上下文，发出去的也是坏 mention（pi 会看到 `@my` 和 ` file.ts`）。
+
+- **建议**：要么禁止/降权含空格路径，要么插入成 `@path-with-escaped-space` 并在文档里说明 pi 的解析规则；最省事的是把含空格的候选放到列表末尾并给 `detail` 提示"含空格，需手动处理"。
+
+### R2-8 · toast 的 dismiss 列表无上界、计时器被反复重置（P3）
+
+`Toasts` 用 `useState<string[]>` 记录已关闭 id，只增不减；`Toast` 的 `useEffect` 依赖 `[notice.level, onDismiss]`，而 `onDismiss` 是每次父渲染新建的箭头函数——长会话里只要 notices 有更新，8s 自动消失就会被重置，toast 可能永久停在屏幕上。建议 `useCallback` + 只保留最近 N 条 dismissed id。
+
+### R2-9 · `@` 补全不遵守用户的 `files.exclude`（P3）
+
+`file-index.ts` 注释写"遵守 `files.exclude` 与常见构建目录"，但实现是：
+
+```ts
+vscode.workspace.findFiles("**/*", HARD_EXCLUDES, MAX_FILES)
+```
+
+**显式传 `exclude` 会覆盖 VS Code 的默认排除**（`files.exclude` + `search.exclude`），所以用户隐藏的目录（`vendor/`、`tmp/`、自定义 build 输出）都会出现在 `@` 补全里，还会挤占 5000 条配额。建议：不传 `exclude`（走默认排除）或在文档里明确"HARD_EXCLUDES 是唯一排除来源"。
+
+### R2-10 · `flattenForkTree` 对环形树会栈溢出（P3）
+
+探针（自造环形 `children` + 不存在的 `leafId`）：
+
+```
+RangeError: Maximum call stack size exceeded （18ms）
+```
+
+`markActivePath` 没有 visited 集合。真实风险低（树来自 pi，且 `PiSession.fetchForkTree` 有 try/catch，最坏是历史面板树为空），但这是"输入即不可信"清单里唯一还没设防的递归。建议加 `visited = new Set()`。
+
+### R2-11 · 对话框的键盘路径会重复回包（P3）
+
+- `input` 卡片：`<input>` 自己处理 Esc（`preventDefault` 但没 `stopPropagation`），卡片根节点的 `onKeyDown` 又处理一次 → 第二次 `respond` 落到"忽略已失效的回包"日志；
+- 抽屉：`onKeyDown` 没有 `event.target === event.currentTarget` 判定，在选项按钮上按 Enter 会同时触发原生 click 与抽屉的 Enter 分支 → 两次回包（第二次被丢弃）。
+
+功能不坏，但会给日志制造噪声，也让"回包只发一次"的约定在代码里不成立。建议四处键盘处理器统一走同一个 `handleKey(event, { requireSelfFocus })`。
+
+### R2-12 · guard 写提案的路径校验不对称（P3）
+
+`approvals.readProposalDetail` 用 `isSafeProposalId` 白名单校验 `toolCallId`（防穿越），但写入侧 `pi-guard/extension.ts` 的 `writeProposal` 直接 `join(spoolRoot, `${sessionId}/${toolCallId}.json`)`，对 `sessionId` 不做任何校验。`sessionId` 来自 pi 的 `sessionManager.getSessionId()`，理论上可信，但这等于"读侧设防、写侧不设防"，一旦上游字段变成用户可控（例如 `--session` 文件名），写入就会逃出 spool 目录。建议写入侧复用同一套白名单，非法时落到 `session` 兜底目录。
+
+### R2-13 · 零散的一致性/风格问题（P3）
+
+| 位置 | 问题 |
+| --- | --- |
+| `views/settings-schema.ts` | `import` 出现在文件中部（`SettingOption` 之后），全仓库唯一的写法 |
+| `QueueBar.tsx` | `steer` / `follow-up` 标签硬编码英文，未走 i18n |
+| `Composer.tsx` | `aria-label="model"` / `"thinking"`、`Toasts` 的 `title="dismiss"`、`SelectDrawer` 的 `aria-label="resize"` 硬编码英文 |
+| `views/status-bar.ts` tooltip | `pending dialogs: N`、`点击打开 Pi Bridge` 中英混排且未走 i18n |
+| `views/output.ts` | `performance.md §1.8` 要求"日志滚动 3 份、每份 ≤5MB"，OutputChannel 无任何上限 |
+| `bench` 运行输出 | `MODULE_TYPELESS_PACKAGE_JSON` 警告仍在（`dist-bench` 缺 `{"type":"module"}`），第一轮已提过 |
+
+## 9.3 覆盖缺口更新
+
+| 缺口 | 第一轮 | 现在 |
+| --- | --- | --- |
+| `host.ts` 多会话/审批/撤销编排 | 无 | 仍无（已记入 roadmap 技术债） |
+| 命令注册清单校验 | 硬编码 6 个 | ✅ 改为读 `package.json` 逐一断言 |
+| 消息 id 碰撞 | 无用例 | ✅ 有（但只覆盖"内容不同"的碰撞，R2-1 的两类仍无） |
+| 监听器异常 | 无 | ✅ 有 |
+| 链接桥接 | 无 | ✅ 有 |
+| 工具卡片恢复 | 无 | ✅ 有（未断言"不重复"） |
+| 大文件会话扫描 | 无 | 无（R2-2） |
+| 环形/损坏树 | 无 | 无（R2-10） |
+| 抽屉拖拽与键盘 | 无 | 仍无 |
+
+## 9.4 第二轮建议顺序
+
+1. **R2-1**（id 碰撞）：仍是数据丢失，且新增的"有 ts 就复用"让症状更隐蔽——优先级高于任何新功能。
+2. **R2-2**（大文件整读）：一行改法的性能雷，触发点在新会话与历史面板这两个高频入口。
+3. **R2-4**（RSS 缺失）：文档承诺的安全阀。要么实现，要么收敛文档口径（10 分钟）。
+4. **R2-6 / R2-7**（输入丢失、含空格路径）：用户每天都会碰到的可用性缺口。
+5. **R2-5 / R2-8 / R2-9 / R2-10 / R2-11 / R2-12**：按模块顺手修，各自独立 commit。
+6. **R2-13**：随 i18n 收尾（M5）一起做。
+
+> 本轮探针（`test/review2-tmp/`）已删除，仓库 `npm test` 全绿。复现方式：R2-1 用 `seedTranscript` 喂两条同内容/同时间戳消息；R2-2 造一个 20MB `.jsonl` 后调 `listSessions`；R2-10 造环形 `children` + 不存在的 `leafId` 调 `flattenForkTree`。
