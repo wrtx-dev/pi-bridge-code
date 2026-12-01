@@ -34,3 +34,21 @@ jobs:
           name: pi-bridge-vsix
           path: "*.vsix"
           if-no-files-found: error
+
+  windows-gates:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      # Windows 路径/进程/CSI 分支的回归门；打包与 bench 仍只在 ubuntu 跑。
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test
+      - run: npm run build
