@@ -199,6 +199,7 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 | 排查开发宿主启动/扩展激活失败 | `docs/engineering.md §7.2` |
 | 提交、分支、发版、上架市场 | `docs/git-workflow.md` |
 | 规划/验收/查进度 | `docs/roadmap.md` |
+| 查最近一轮代码审查与测试结论、已知问题分级 | `docs/review-0.0.1.md` |
 | 改图标 | `assets/README.md` |
 | 改原型 | `docs/prototypes/README.md` |
 | 理解进程模型与审批机制 | `docs/architecture.md` |
