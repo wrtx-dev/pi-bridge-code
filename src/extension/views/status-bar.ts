@@ -49,10 +49,10 @@ export class StatusBar implements vscode.Disposable {
 
     const lines = [label];
     if (state.model) lines.push(`${state.model.provider}/${state.model.id}`);
-    if (state.thinking.current) lines.push(`thinking: ${state.thinking.current}`);
-    if (state.dialogs.length > 0) lines.push(`pending dialogs: ${state.dialogs.length}`);
+    if (state.thinking.current) lines.push(`${t(locale, "status.thinking")}: ${state.thinking.current}`);
+    if (state.dialogs.length > 0) lines.push(t(locale, "status.dialogs", { count: state.dialogs.length }));
     if (state.process.pid) lines.push(`pid: ${state.process.pid}`);
-    lines.push("点击打开 Pi Bridge");
+    lines.push(t(locale, "status.open"));
     this.item.tooltip = lines.join("\n");
   }
 

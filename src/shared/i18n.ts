@@ -6,6 +6,9 @@ import type { Locale } from "./protocol";
  */
 export const MESSAGES = {
   "app.connecting": { en: "Connecting to pi…", "zh-CN": "正在连接 pi…" },
+  "status.thinking": { en: "thinking", "zh-CN": "推理等级" },
+  "status.dialogs": { en: "pending dialogs: {count}", "zh-CN": "待处理交互：{count}" },
+  "status.open": { en: "Click to open Pi Bridge", "zh-CN": "点击打开 Pi Bridge" },
   "state.ready": { en: "Ready", "zh-CN": "就绪" },
   "state.running": { en: "Running…", "zh-CN": "运行中…" },
   "state.waiting": { en: "Waiting for you", "zh-CN": "等待你操作" },
@@ -77,6 +80,9 @@ export const MESSAGES = {
   "composer.fromExtension": { en: "from extension", "zh-CN": "来自扩展" },
   "message.images": { en: "🖼 {count} image(s)", "zh-CN": "🖼 {count} 张图片" },
   "queue.clear": { en: "Clear", "zh-CN": "清空" },
+  "queue.steer": { en: "steer", "zh-CN": "插话" },
+  "queue.followUp": { en: "follow-up", "zh-CN": "后续" },
+  "queue.aria": { en: "queued messages", "zh-CN": "排队消息" },
   "composer.imageLimit": { en: "At most {count} images per message", "zh-CN": "一条消息最多 {count} 张图片" },
   "composer.imageTooLarge": { en: "Image over 5MB: {name}", "zh-CN": "图片超过 5MB：{name}" },
   "composer.selectionOnly": {
@@ -110,6 +116,7 @@ export const MESSAGES = {
   "guide.copy": { en: "Copy", "zh-CN": "复制" },
   "guide.copied": { en: "Copied", "zh-CN": "已复制" },
 
+  "dialog.resize": { en: "resize", "zh-CN": "调整高度" },
   "dialog.heading": { en: "Extension request", "zh-CN": "扩展请求" },
   "dialog.pending": { en: "{count} more pending", "zh-CN": "还有 {count} 个待处理" },
   "dialog.confirm.yes": { en: "Yes", "zh-CN": "是" },
@@ -262,6 +269,7 @@ export const MESSAGES = {
     en: "compaction / retry / packages are read by pi itself; this panel only links to the file.",
     "zh-CN": "compaction / retry / packages 等高级项由 pi 读取，面板只提供跳转。",
   },
+  "drawer.aria": { en: "status details", "zh-CN": "状态详情" },
   "drawer.name": { en: "name", "zh-CN": "会话名" },
   "drawer.session": { en: "session", "zh-CN": "会话 ID" },
   "drawer.file": { en: "file", "zh-CN": "会话文件" },

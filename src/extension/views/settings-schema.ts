@@ -4,6 +4,8 @@
  * 面板只负责转发意图，真正的读写由宿主用 `workspace.getConfiguration` 完成；
  * 这里保持纯函数，便于单测分组与类型。
  */
+import { t } from "../../shared/i18n";
+import type { ChatState, Locale } from "../../shared/protocol";
 
 export type SettingLayer = "C" | "L1" | "L2" | "L3";
 export type SettingKind = "boolean" | "number" | "string" | "enum" | "stringArray";
@@ -12,9 +14,6 @@ export interface SettingOption {
   value: string;
   label: string;
 }
-
-import { t } from "../../shared/i18n";
-import type { ChatState, Locale } from "../../shared/protocol";
 
 export interface SettingField {
   key: string;

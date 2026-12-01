@@ -401,7 +401,7 @@ export function Composer(): ReactNode {
           {state.models.length > 0 ? (
             <select
               className={`${styles.select} ${styles.composerModel}`}
-              aria-label="model"
+              aria-label={t("drawer.model")}
               title={model ? `${model.provider}/${model.id}` : t("header.model.none")}
               value={model ? `${model.provider}/${model.id}` : ""}
               onChange={(event) => {
@@ -423,7 +423,7 @@ export function Composer(): ReactNode {
           {state.thinking.available.length > 0 ? (
             <select
               className={`${styles.select} ${styles.composerThinking}`}
-              aria-label="thinking"
+              aria-label={t("drawer.thinking")}
               title={
                 state.thinking.available.length <= 1
                   ? t("notice.noThinking")

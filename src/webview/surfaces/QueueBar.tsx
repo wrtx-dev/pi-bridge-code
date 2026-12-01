@@ -12,13 +12,13 @@ export function QueueBar(): ReactNode {
   const queue = useAppStore((store) => store.state.queue);
   const t = useT();
   const rows = [
-    { label: "steer", items: queue.steering },
-    { label: "follow-up", items: queue.followUp },
+    { label: t("queue.steer"), items: queue.steering },
+    { label: t("queue.followUp"), items: queue.followUp },
   ].filter((row) => row.items.length > 0);
   if (rows.length === 0) return null;
 
   return (
-    <div className={styles.queueBar} aria-label="queued messages">
+    <div className={styles.queueBar} aria-label={t("queue.aria")}>
       {rows.map((row) => (
         <div className={styles.queueRow} key={row.label}>
           <span className={styles.queueTag}>

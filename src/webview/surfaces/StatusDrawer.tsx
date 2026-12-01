@@ -34,7 +34,7 @@ export function StatusDrawer(): ReactNode {
     : "—";
 
   return (
-    <div className={styles.statusDrawer} aria-label="status details">
+    <div className={styles.statusDrawer} aria-label={t("drawer.aria")}>
       <Row label={t("drawer.name")} value={state.identity.name ?? t("header.session.untitled")} />
       <Row label={t("drawer.session")} value={state.identity.sessionId ?? "—"} />
       <Row label={t("drawer.file")} value={state.identity.sessionFile ?? "—"} />

@@ -452,7 +452,7 @@ describe("webview App", () => {
     );
 
     expect(screen.getByText("🖼 2 张图片")).toBeTruthy();
-    expect(screen.getByText(/steer/)).toBeTruthy();
+    expect(screen.getByText(/插话/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "清空" }));
     expect(postMessage).toHaveBeenCalledWith({ kind: "queue/clear" });
   });
@@ -460,13 +460,13 @@ describe("webview App", () => {
   it("模型与 thinking 下拉在输入区，切换时回传意图（D20）", async () => {
     await mountWith(readyState());
 
-    const modelSelect = screen.getByRole("combobox", { name: "model" }) as HTMLSelectElement;
+    const modelSelect = screen.getByRole("combobox", { name: "模型" }) as HTMLSelectElement;
     expect(modelSelect.value).toBe("test/claude-test");
     expect(within(modelSelect).getByText("Other Model")).toBeTruthy();
     fireEvent.change(modelSelect, { target: { value: "test/other" } });
     expect(postMessage).toHaveBeenCalledWith({ kind: "set-model", provider: "test", modelId: "other" });
 
-    const thinkingSelect = screen.getByRole("combobox", { name: "thinking" }) as HTMLSelectElement;
+    const thinkingSelect = screen.getByRole("combobox", { name: "推理等级" }) as HTMLSelectElement;
     expect(thinkingSelect.value).toBe("high");
     fireEvent.change(thinkingSelect, { target: { value: "low" } });
     expect(postMessage).toHaveBeenCalledWith({ kind: "set-thinking", level: "low" });

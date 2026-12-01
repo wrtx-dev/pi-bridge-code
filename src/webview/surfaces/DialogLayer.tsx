@@ -327,7 +327,7 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
         className={styles.drawerHandle}
         role="separator"
         aria-orientation="horizontal"
-        aria-label="resize"
+        aria-label={t("dialog.resize")}
         tabIndex={0}
         onPointerDown={(event) => {
           dragRef.current = { startY: event.clientY, startHeight: height };
