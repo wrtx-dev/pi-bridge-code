@@ -271,9 +271,21 @@ type Block =
 ## 6. 可访问性与 i18n
 
 - 所有图标按钮 `aria-label` + `title`（悬停显示快捷键）。
-- 消息流 `aria-live="polite"`；运行状态变化用 `aria-live="assertive"` 的隐藏区域播报。
-- 焦点顺序：头部 → 消息流 → 输入框，`F6` 在面板间切换（VS Code 惯例）。
+- 消息流 `aria-live="polite"`；运行状态变化用 `aria-live="assertive"` 的隐藏区域播报（`StatusAnnouncer`）。
+- 焦点顺序：banner → 消息流 → 交互层 → 队列/抽屉 → 输入框；`F6` 在面板间切换（VS Code 惯例）。
 - i18n：`package.nls.json`（en）/ `package.nls.zh-cn.json`（zh-CN）覆盖扩展命令与配置描述；webview 用 `src/webview/i18n/{en,zh-CN}.ts`。新增语言 = 加一个资源文件 + 在 `settings-mapping.md` 的语言枚举里加一项，不改代码逻辑。
+
+### 6.1 可访问性巡检（M5）
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| 图标按钮有无障碍名 | ✅ | 附件/发送/停止/详情/关闭等均走 i18n aria-label |
+| 消息流播报 | ✅ | `role="log"` + polite；运行态 assertive 播报 |
+| 对话框键盘 | ✅ | Esc/Enter/方向键；input Esc 不冒泡；抽屉选项 Enter 不重复 |
+| 补全键盘 | ✅ | ↑↓ / Tab / Enter / Esc |
+| 抽屉拖拽键盘 | ✅ | 手柄 ↑↓ 8px、Shift ↑↓ 32px |
+| 不用鼠标完成一次对话 | ⏳ | 需在真实 VS Code 走 Tab 顺序并记录 |
+| 亮/暗对比度 | ⏳ | 需人工截图检查（主题变量已统一） |
 
 ## 7. 空态与边界态
 

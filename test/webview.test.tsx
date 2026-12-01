@@ -341,6 +341,17 @@ describe("webview App", () => {
     expect(screen.queryByText("内存 (RSS)")).toBeNull();
   });
 
+  it("运行态变化通过 assertive 区域播报", async () => {
+    await mountWith(readyState({ run: "running" }));
+    const live = document.querySelector('[aria-live="assertive"]');
+    expect(live?.textContent).toBe("运行中…");
+
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "state", state: readyState({ run: "waiting-user" }) } }));
+    });
+    expect(document.querySelector('[aria-live="assertive"]')?.textContent).toBe("等待你操作");
+  });
+
   it("挂载后向宿主报到一次", async () => {
     await mountWith(readyState());
     expect(postMessage).toHaveBeenCalledWith({ kind: "webview/ready" });

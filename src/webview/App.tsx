@@ -6,6 +6,7 @@
 import { useEffect, type ReactNode } from "react";
 import type { HostToWebview } from "../shared/protocol";
 import { onHostMessage, postToHost } from "./bridge";
+import { useT } from "./i18n";
 import { useAppStore } from "./state/store";
 import { Guide } from "./surfaces/Guide";
 import { SIDEBAR_SURFACES } from "./surfaces/registry";
@@ -39,6 +40,25 @@ function applyHostMessage(message: HostToWebview): void {
   }
 }
 
+/** 运行态变化用 assertive 区域播报；视觉上隐藏，读屏器可听到。 */
+function StatusAnnouncer(): ReactNode {
+  const run = useAppStore((store) => store.state.run);
+  const t = useT();
+  const text =
+    run === "running"
+      ? t("state.running")
+      : run === "waiting-user"
+        ? t("state.waiting")
+        : run === "aborted"
+          ? t("state.aborted")
+          : "";
+  return (
+    <div className={styles.srOnly} aria-live="assertive" aria-atomic="true">
+      {text}
+    </div>
+  );
+}
+
 export function App(): ReactNode {
   const connection = useAppStore((store) => store.state.connection);
   const guide = useAppStore((store) => store.state.guide);
@@ -54,6 +74,7 @@ export function App(): ReactNode {
 
   return (
     <div className={styles.app}>
+      <StatusAnnouncer />
       {showGuide ? (
         <Guide />
       ) : (
