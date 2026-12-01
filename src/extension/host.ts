@@ -1196,9 +1196,11 @@ export class PiBridgeHost implements vscode.Disposable {
       extraEnv,
       loadProposal: (toolCallId) => readProposal(this.guardSpoolDir, toolCallId),
       onProposalAttached: (id) => {
-        if (vscode.workspace.getConfiguration("piBridge").get<boolean>("autoOpenDiffPanel", true)) {
-          void this.openDiff(id);
-        }
+        if (!vscode.workspace.getConfiguration("piBridge").get<boolean>("autoOpenDiffPanel", true)) return;
+        // 只有带文件的提案才有 diff 可看；MCP / 未知工具的提案只有参数摘要（F03），别弹空面板。
+        const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
+        if (dialog?.method !== "select" || !dialog.proposal || dialog.proposal.files.length === 0) return;
+        void this.openDiff(id);
       },
       autoDecide: (request) => this.autoApproveRequest(request),
       onToolExecutionEnd: (toolCallId, toolName) => this.onToolExecutionEnd(vm, toolCallId, toolName),

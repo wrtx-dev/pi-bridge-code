@@ -543,6 +543,7 @@
     "vscode:prepublish": "npm run build",
     "record:fixture": "node scripts/record-fixture.mjs",
     "smoke:vscode": "node scripts/smoke-vscode.mjs",
+    "smoke:installed": "node scripts/smoke-installed.mjs",
     "dev:host": "node scripts/dev-host.mjs",
     "build:debug": "npm run typecheck && node scripts/build-extension.mjs --sourcemap && vite build --sourcemap && npm run check:size",
     "dev:host:debug": "npm run build:debug && node scripts/dev-host.mjs --inspect --wait",

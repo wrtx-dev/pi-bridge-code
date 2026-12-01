@@ -39,6 +39,16 @@ exports.run = async () => {
     }
   }
 
+  // 干净环境（M03）：要求没有 pi 时"重新检测"也不能抛异常——
+  // 引导页本身是界面，这里能自动化的是"路径不炸"。
+  if (process.env.PI_BRIDGE_EXPECT_MISSING_PI === "1") {
+    try {
+      await vscode.commands.executeCommand("piBridge.detectPi");
+    } catch (error) {
+      problems.push(`无 pi 时 detectPi 抛错：${error.message}`);
+    }
+  }
+
   const result = { ok: problems.length === 0, problems, activationMs };
   fs.writeFileSync(process.env.PI_BRIDGE_SMOKE_RESULT, JSON.stringify(result));
   if (!result.ok) throw new Error(problems.join("; "));

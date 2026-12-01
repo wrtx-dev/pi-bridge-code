@@ -28,11 +28,14 @@ export interface DiffPanelRequest {
 export class DiffPanel implements vscode.Disposable {
   private panel: vscode.WebviewPanel | null = null;
   private currentId: string | null = null;
+  /** 当前面板是不是只读快照（F01）：只读时不接受 decision。 */
+  private readOnly = false;
 
   constructor(private readonly deps: DiffPanelDeps) {}
 
   /** 打开（或复用）面板并渲染当前提案。 */
   show(request: DiffPanelRequest): void {
+    this.readOnly = request.readOnly === true;
     if (this.panel) {
       this.panel.title = request.title;
       this.panel.webview.html = this.render(request, this.panel.webview.cspSource);
@@ -62,6 +65,8 @@ export class DiffPanel implements vscode.Disposable {
           return;
         }
         if (payload.type !== "decision") return;
+        // 只读快照下没有动作行；即使收到迟到的 decision 也不回包，避免误批。
+        if (this.readOnly) return;
 
         const comment = typeof payload.comment === "string" ? payload.comment.trim() : "";
         let response: DialogResponse;

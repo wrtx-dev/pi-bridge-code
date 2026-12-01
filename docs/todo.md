@@ -258,6 +258,15 @@
 | --- | --- | --- | --- | --- |
 | T43 | 0.0.5 stable 收口：发布前多轮回归、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.5` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 冒烟 / 打包）；② main 上 tag 与 release 分支同一提交；③ 市场发布走 `publish.yml`（`pre_release=false`） | — | ⬜ | 两轮回归全绿：typecheck / lint / test（355 passed）/ build（gzip 75.3KB）/ bench / bench:render（137.4ms、3.57ms）/ 真实 pi 6/6 / package（0.0.5，15 文件 218KB）/ check:package（15 ≤ 40）/ smoke:vscode（14 条命令、activate 55ms）；版本 0.0.5，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.5` tag 与 `release/v0.0.5` 同提交；市场发布走 `publish.yml`（pre_release=false）。**已上架**：市场 latest = 0.0.5，pre-release 标记为无，发布时间 2026-12-01 14:25Z（workflow run 46665517931 / release/v0.0.5 / `af2f94f`） | ✅ |
 
+
+## 1.32 批次三十三：0.0.5 后自查（M03 / 第四轮审查 / F02 评估）
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T44 | M03 自动化：干净环境安装 0.0.5 冒烟（安装 vsix → 洗掉 PATH 与 pi 变量 → 启动并激活） | ① `npm run smoke:installed` 可重复执行；② 断言视图/命令/activate 正常且 `detectPi` 不抛错；③ 结果写进 review 文档 | `scripts/smoke-installed.mjs`（临时 profile + 空壳 harness 触发测试运行器）、`test/smoke/extension-smoke.cjs` 增 `PI_BRIDGE_EXPECT_MISSING_PI` 分支；实测 0.0.5 → activate 77ms | ✅ |
+| T45 | 第四轮代码审查（0.0.2 之后的新模块） | 发现的问题逐条修复并补用例；结论写进 `docs/review-0.0.1.md §11` | R4-1 空 diff 面板、R4-2 只读面板迟到回包、R4-3 快速修复诊断来源、R4-4 等待时空转、R4-5 新建文件 diff；用例 +1（无文件提案不显示审阅入口） | ✅ |
+| T46 | F02 评估（工具输出全文落盘） | 给出"做/不做"的结论与理由，写进 todo §3 | 结论：不做。理由：截断提示已表达"输出过长"；落盘引入临时文件生命周期/清理/隐私成本；无用户反馈支撑 | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -302,6 +311,7 @@
 | 首屏只渲染可视区 / 虚拟列表 | 2000 条窗口 + 行级 memo 实测达标（`performance.md §1.5`） | 不再承诺虚拟列表，见 T02 |
 | `host.ts` 继续拆 `SettingsWriter` | 无回归驱动；拆分本身不产生用户价值（技术债已记档） | 触发条件写下，见 `roadmap.md § 技术债` |
 | 工具卡片内联 diff | 400px 宽度放不下 hunk，且与 `DiffPanel` 职责重复 | 改为按需重开面板，见 `F01` |
+| F02 工具输出「全文落临时文件」 | 截断提示已表达"输出过长"；落盘引入临时文件生命周期、清理与隐私成本；无用户反馈支撑 | 不做（T46 结论） |
 | 市场页界面截图 | 原型图不是产品截图，贴上去会误导；真实截图需要人开窗口拍，且每改一次 UI 就过期 | 两版 README 不贴图（T27）；将来若要加，按真实截图放，不回退到原型 |
 
 ---
@@ -378,3 +388,4 @@
 | 2026-12-01 | 收口前审查又发现：新建文件 diff 被误判成「已截断」，抽成 `diffFileFromProposal` 并补用例 |
 | 2026-12-01 | 登记 T43：0.0.5 stable 收口 |
 | 2026-12-01 | T43 完成：两轮回归全绿，0.0.5 合入 main 并打 tag；市场已可见 0.0.5（stable） |
+| 2026-12-01 | 按用户要求自动执行：M03 自动化（T44）、第四轮审查（T45）、F02 评估（T46） |
