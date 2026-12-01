@@ -43,7 +43,17 @@ jobs:
       - run: npm run lint
       - run: npm run test
       - run: npm run build
-      - run: npm run package
+
+      # 产物必须自己带 pre-release 标记：`vsce publish --packagePath` 会校验
+      # vsixmanifest 里的 Microsoft.VisualStudio.Code.PreRelease，不匹配直接报错。
+      - name: Package pre-release
+        if: ${{ inputs.pre_release }}
+        run: npx vsce package --no-dependencies --pre-release
+
+      - name: Package stable
+        if: ${{ !inputs.pre_release }}
+        run: npm run package
+
       - run: npm run check:package
 
       # 发布前真实 VS Code 冒烟：视图容器注册、6 条命令、activate() 路径。
@@ -75,9 +85,14 @@ jobs:
         id: vsix
         run: |
           path=$(ls -t ./*.vsix | head -1)
+          entries=$(unzip -Z1 "$path" | wc -l | tr -d ' ')
           echo "path=$path" >> "$GITHUB_OUTPUT"
-          echo "publishing $path"
+          echo "publishing $path ($entries entries)"
           unzip -l "$path" | tail -3
+          if [ "$entries" -gt 40 ]; then
+            echo "vsix 有 $entries 个条目，超过上限 40（发布被拒）"
+            exit 1
+          fi
 
       - name: Publish pre-release
         if: ${{ inputs.pre_release }}
