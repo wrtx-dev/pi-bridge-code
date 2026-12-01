@@ -52,7 +52,7 @@
 | 流式刷新合并 | 最多 16ms 一帧（`requestAnimationFrame`） |
 | 流式帧率 | ≥ 50fps（单条消息 5000 字符时） |
 | 1000 条消息滚动 | ≥ 50fps（基准脚本） |
-| 长列表渲染 | 2000 条窗口 + 行级 memo；不使用 `content-visibility`（实测会造成滚动条抖动），真实滚动用 VS Code DevTools 复测 |
+| 长列表渲染 | 2000 条窗口 + 行级 memo；不使用 `content-visibility`（实测会造成滚动条抖动） |
 | 首屏渲染 | 只渲染可视区，不渲染全量历史 |
 
 ### 1.6 RPC 与带宽
@@ -159,3 +159,11 @@
 - [ ] M3：1000 条滚动 ≥ 50fps、内存 ≤ 120MB、无未释放监听器（`dispose` 断言）
 - [ ] M4：进程数受 LRU 约束、空闲 10 分钟 CPU ≤ 0.5%
 - [ ] M5：`npm run bench` 纳入 CI、性能回归 > 20% 阻断
+
+
+### 1.9 2000 条长列表实测（2026-12-01）
+
+- 数据：2000 条 assistant 消息，每条约 5 行 Markdown；滚动活跃窗口 9.65s。
+- `content-visibility` 版本：DrawFrame 59.2fps、p95 帧间隔 22.5ms、主线程最长任务 10.2ms；但滚动条 thumb 明显上下抖动。
+- 回退 `content-visibility` 后：人工确认无空白、无跳位；保留 2000 条窗口 + 行级 memo。
+- 结论：A2 视觉验收通过；回退后的 FPS trace 未重录，必要时用 `npm run bench:render` + DevTools 复测。
