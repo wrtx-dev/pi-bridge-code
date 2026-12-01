@@ -420,8 +420,8 @@ type Block =
 
 | 归类 | 规则 | 例子（i18n key） |
 | --- | --- | --- |
-| **一次性反馈（transient）** | 动作已成功/被拒绝，结果在界面自明；8s 后自动消失，不占流 | `history.switched`、`history.forked`、`revert.done`、`settings.saved`、`settings.restart`、`settings.restartNotice`、`shell.cancelled`、`composer.bashEmpty`、`composer.bashPillsIgnored`、`composer.selectionOnly`、`notice.imageTooMany`、`notice.imageTooLarge`、`notice.singleModel`、`notice.noThinking`、`session.alreadyRunning`、`settings.openPi`、`link.blocked` |
-| **流内记录（永久）** | 事后还要查、或者说明"为什么没有反应"；时间线本身就是信息 | 全部 `error`（协议失败、guard 拦截、撤销失败、崩溃）；`transcript.trimmed`（丢了消息）；`dialog.timedOut` / `dialog.cancelled`（交互被自动结束）；`history.exported`（导出路径要能复制）；`notice.allowUnsafe`（安全告警必须常驻）；崩溃重启/退避重启（`session.ts` 内的生命周期提示） |
+| **一次性反馈（transient）** | 动作已成功/被拒绝，结果在界面自明；8s 后自动消失，不占流 | `history.switched`、`history.forked`、`revert.done`、`settings.saved`、`settings.restart`、`settings.restartNotice`、`shell.cancelled`、`composer.bashEmpty`、`composer.bashPillsIgnored`、`composer.selectionOnly`、`notice.imageTooMany`、`notice.imageTooLarge`、`notice.singleModel`、`notice.noThinking`、`session.alreadyRunning`、`settings.openPi`、`link.blocked`、`transcript.trimmed`（丢消息的提示，按 200 条一批） |
+| **流内记录（永久）** | 事后还要查、或者说明"为什么没有反应"；时间线本身就是信息 | 全部 `error`（协议失败、guard 拦截、撤销失败、崩溃）；`dialog.timedOut` / `dialog.cancelled`（交互被自动结束）；`history.exported`（导出路径要能复制）；`notice.allowUnsafe`（安全告警必须常驻）；崩溃重启/退避重启（`session.ts` 内的生命周期提示） |
 
 实现：`Notice.transient`（`shared/protocol.ts`）+ `SessionViewModel.flash()`；`Transcript` 过滤 `transient`，
 `Toasts` 照常渲染（info/warn 8s 自动消失，error 留到用户点掉）。

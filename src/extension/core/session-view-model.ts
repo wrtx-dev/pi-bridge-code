@@ -139,7 +139,9 @@ export class SessionViewModel {
     this.transcript = reduceTranscript(this.transcript, event);
     const trimmed = before.length - this.transcript.messages.length;
     if (trimmed > 0) {
-      this.addNotice("info", t(this.chat.locale, "transcript.trimmed", { count: trimmed }));
+      // 按 200 条一批裁剪，所以这条提示不会每来一条消息就弹；用一次性 toast，
+      // 不把"丢了消息"写成流里的常驻行（T51）。
+      this.flash("info", t(this.chat.locale, "transcript.trimmed", { count: trimmed }));
     }
 
     switch (event.type) {

@@ -289,6 +289,13 @@
 | --- | --- | --- | --- | --- |
 | T50 | 图标重做：去掉桥拱、放大 π、按像素网格重绘（主图标 + 活动栏图标同构） | ① `icon.svg` 单一路径、8px 网格、台阶边缘，无桥拱；② `icon-activity.svg` 24×24、纯 `#000000`、单一路径、2px 网格、四周 ≥2px；③ PNG 由脚本派生且尺寸/alpha 正确；④ `assets/README.md §3/§4` 同步 | — | ⬜ | `assets/icon.svg`：单条 `<path>`（13×11 的 8px 网格、横梁顶行两端内缩一格）、图形 104×88、四周 12px；`assets/icon-activity.svg`：24×24、纯 `#000000`、2px 网格、单条 path、2px 安全区；`sh scripts/render-icons.sh` 重新派生 128/256/512（尺寸与 alpha 正确）；`assets/README.md §3.2/§4` 改写设计说明。验证：lint / test（365 passed）/ build / package（15 文件 195KB，含新图标） | ✅ | `assets/icon.svg`：16px 单元 × 6×6 网格，横梁 32px 厚、腿 32px 宽、间距 16px，每块 `objectBoundingBox` 渐变（#FFFFFF→#E2ECFF），四周 16px；`assets/icon-activity.svg`：3px 单元、6×6、纯 `#000000`、3px 安全区、与主图标同构；`sh scripts/render-icons.sh` 重新派生 128/256/512；`assets/README.md §4` 重写。验证：lint / test（365 passed）/ build / package（15 文件，含新图标） | ✅ |
 
+
+## 1.36 批次三十七：消息裁剪提示改为一次性
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T51 | 「已丢弃最早的 N 条消息」常驻消息流，占位置且无法消除 | ① 改为一次性 toast（8s 自动消失，不进流内记录）；② 按 200 条一批裁剪，所以不会每来一条消息就弹一次；③ §6.3 判定表同步把 `transcript.trimmed` 移到 transient | — | ⬜ | `SessionViewModel.applyEvent` 里 `transcript.trimmed` 从 `addNotice` 改为 `flash`（一次性 toast）；裁剪仍按 `TRIM_BATCH=200` 批量进行，不会逐条弹；`ui-and-state §6.3` 判定表把它移到 transient 组；用例 `view-model.test.ts` 改为断言 `transient === true` | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -422,3 +429,5 @@
 | 2026-12-01 | T49 完成：hotfix 演练走通，`v0.0.6` 已打 tag，CI 全绿（未发布到市场） |
 | 2026-12-01 | 分支 `feature/icon-redesign`：登记 T50（像素 π 图标） |
 | 2026-12-01 | T50 完成：图标改为像素 π（去桥拱、放大、单路径），PNG 重新派生 |
+| 2026-12-01 | 登记 T51：消息裁剪提示改为一次性 toast |
+| 2026-12-01 | T51 完成：裁剪提示走 flash，不再占流 |
