@@ -1,17 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" role="img" aria-label="Pi Bridge">
   <title>Pi Bridge</title>
   <!--
-    活动栏 / 视图容器图标（VS Code 规范）：
-    - 24×24，viewBox 0 0 24 24，无背景、无圆角底板
-    - 纯单色 #000000；VS Code 把该 SVG 当作 mask 使用，只有 alpha 生效，
-      颜色本身会被主题前景色替换，因此不得依赖任何颜色语义
-    - 不使用渐变 / 半透明 / 多色 / 文字；半透明会变成半透明的遮罩
-    - 图形四周留 ≥ 2px 安全区，避免被活动栏边缘裁切
-    本图标是 assets/icon.svg 的简化版（去掉桥拱，只留 π），因为 24px 下拱与梁会糊在一起。
+    活动栏 / 视图容器图标（assets/README.md §3.2）：
+    - 24×24、无背景、纯单色 #000000（VS Code 按 mask 使用，只有 alpha 生效）
+    - 无渐变 / 半透明 / 多色 / 文字 / currentColor
+    - 与主图标同构的像素 π：2px 单元，10 列 × 10 行，四周 2px 安全区
   -->
-  <g fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round">
-    <path d="M5.5 7.5 H18.5"/>
-    <path d="M9 7.5 V18.5"/>
-    <path d="M15 7.5 V18.5"/>
-  </g>
+  <path fill="#000000" d="M4 2h16v2h-16z M2 4h20v2h-20z M6 6h4v2h-4z M14 6h4v2h-4z M6 8h4v2h-4z M14 8h4v2h-4z M6 10h4v2h-4z M14 10h4v2h-4z M6 12h4v2h-4z M14 12h4v2h-4z M6 14h4v2h-4z M14 14h4v2h-4z M6 16h4v2h-4z M14 16h4v2h-4z M6 18h4v2h-4z M14 18h4v2h-4z M6 20h4v2h-4z M14 20h4v2h-4z"/>
 </svg>
