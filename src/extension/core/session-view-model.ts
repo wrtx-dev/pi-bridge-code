@@ -90,6 +90,19 @@ export class SessionViewModel {
   /** 应用一条归一化事件。 */
   applyEvent(event: PiEvent): void {
     const before = this.transcript.messages;
+
+    // 重试条什么时候该消失（T42）：重试一旦真的跑起来或本轮结束就立刻清掉，
+    // 不能只等 `auto_retry_end`——不同上游发事件的时机并不一致，条子会挂着不走。
+    if (
+      this.chat.retry !== null &&
+      (event.type === "agent_start" ||
+        event.type === "agent_settled" ||
+        event.type === "auto_retry_end" ||
+        event.type === "message_start")
+    ) {
+      this.chat = { ...this.chat, retry: null };
+    }
+
     if (event.type === "agent_start") {
       this.transcript = resetAbortMarker(this.transcript);
       this.agentState = "running";
@@ -108,6 +121,17 @@ export class SessionViewModel {
       this.phase = { kind: "thinking" };
     } else if (event.type === "auto_retry_start") {
       this.phase = { kind: "retrying", attempt: event.attempt, maxAttempts: event.maxAttempts };
+      // 重试条的写入也放这里：开始与结束在同一个地方维护，避免"结束事件没来就一直挂"（T42）。
+      this.chat = {
+        ...this.chat,
+        retry: {
+          attempt: event.attempt,
+          maxAttempts: event.maxAttempts,
+          delayMs: event.delayMs,
+          errorMessage: event.errorMessage,
+          startedAt: Date.now(),
+        },
+      };
     } else if (event.type === "auto_retry_end" && this.agentState === "running") {
       this.phase = { kind: "thinking" };
     }

@@ -174,17 +174,9 @@ export class PiSession {
       if (event.type === "agent_settled") {
         this.deps.onAgentSettled?.();
       }
-      if (event.type === "auto_retry_start") {
-        this.deps.vm.setRetry({
-          attempt: event.attempt,
-          maxAttempts: event.maxAttempts,
-          delayMs: event.delayMs,
-          errorMessage: event.errorMessage,
-          startedAt: this.clock.now(),
-        });
-      }
+      // 重试条的开始/结束都由 SessionViewModel.applyEvent 统一维护（T42）。
       if (event.type === "auto_retry_end") {
-        this.deps.vm.setRetry(null);
+        // 清理由 VM 统一处理（agent_start / auto_retry_end / agent_settled / message_start 都会清）。
         if (!event.success && event.finalError) {
           this.deps.vm.addNotice("error", event.finalError);
         }

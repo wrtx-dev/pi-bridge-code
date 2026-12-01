@@ -2,6 +2,12 @@
 
 ## 未发布
 
+### 修复
+
+- 重试条在重试成功后有时不消失：此前只等 `auto_retry_end`，上游事件顺序不一致时就一直挂着。
+  现在开始/结束都收敛到 `SessionViewModel`，`agent_start` / `auto_retry_end` / `agent_settled` /
+  `message_start` 任一到达即清；失败仍保留 `finalError` 通知
+
 ### 新增
 
 - 队列条列出**全部**排队消息（steering 在前、followUp 在后，每行带标签；头部是分组计数 + 清空；

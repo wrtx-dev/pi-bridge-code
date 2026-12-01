@@ -244,6 +244,13 @@
 | --- | --- | --- | --- | --- |
 | T41 | 队列条只显示"首条摘要 + 计数"，看不到后面排了什么 | ① 每条排队消息单独一行，steering 在前、followUp 在后，各带标签；② 头部是分组计数 + 清空；③ 超过 5 行在列表内滚动；④ 空队列不渲染 | — | ⬜ | `QueueBar` 改为「头部计数 + 逐条列表」：`queueBar` 增加 `queueHead`/`queueList`，列表 `max-height:96px` 内部滚动；每行 `queueTag` + 原文（`title` 悬停看全文）。用例：`webview` 1 条（4 条消息全部渲染 + 分组计数 + 每行标签） | ✅ |
 
+
+## 1.30 批次三十一：重试条消失时机
+
+| ID | 项 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- |
+| T42 | 重试条在重试成功后会延迟消失（只等 `auto_retry_end`，上游事件顺序不一致时就挂着） | ① 重试的开始与结束都收敛到 `SessionViewModel.applyEvent`；② `agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 任一到达即清；③ 失败时仍保留 `finalError` 通知 | — | ⬜ | `SessionViewModel.applyEvent`：`auto_retry_start` 写入 `retry`，`agent_start` / `auto_retry_end` / `agent_settled` / `message_start` 清空；`session.ts` 删掉重复的 `setRetry` 调用（只留 `finalError` 通知）。用例：`view-model` 4 条（成功/开始跑/本轮结束或新消息/失败） | ✅ |
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -360,3 +367,4 @@
 | 2026-12-01 | 0.0.4 反馈：自动批复开关失效（消息被白名单丢弃）、重试条按钮竖排；登记 T40.1/T40.2 |
 | 2026-12-01 | T40.1/T40.2 完成：白名单补齐 + 消息守卫用例；重试条按钮独立样式 |
 | 2026-12-01 | T41 完成：队列条逐条列出全部排队消息 |
+| 2026-12-01 | T42 完成：重试条消失时机收敛到 VM |

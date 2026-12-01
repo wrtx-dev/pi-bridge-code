@@ -179,3 +179,48 @@ describe("运行计时回收（T31）", () => {
     expect(vm.getState().runStartedAt).toBeNull();
   });
 });
+
+describe("重试条何时消失（T42）", () => {
+  const start = {
+    type: "auto_retry_start" as const,
+    attempt: 1,
+    maxAttempts: 3,
+    delayMs: 2000,
+    errorMessage: "529",
+  };
+
+  it("重试成功后（auto_retry_end）立刻清掉", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.applyEvent(start);
+    expect(vm.getState().retry).not.toBeNull();
+
+    vm.applyEvent({ type: "auto_retry_end", success: true, attempt: 2 });
+    expect(vm.getState().retry).toBeNull();
+  });
+
+  it("重试真的开始跑（agent_start）就清掉，不必等结束事件", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.applyEvent(start);
+    vm.applyEvent({ type: "agent_start" });
+    expect(vm.getState().retry).toBeNull();
+  });
+
+  it("本轮结束或来了新消息也清掉（上游事件顺序不一致时兜底）", () => {
+    const first = new SessionViewModel("zh-CN");
+    first.applyEvent(start);
+    first.applyEvent({ type: "agent_settled", aborted: false } as never);
+    expect(first.getState().retry).toBeNull();
+
+    const second = new SessionViewModel("zh-CN");
+    second.applyEvent(start);
+    second.applyEvent({ type: "message_start", message: { role: "assistant", content: "" } } as never);
+    expect(second.getState().retry).toBeNull();
+  });
+
+  it("重试失败时也清掉条子，并保留最终错误（session 侧写 notice）", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.applyEvent(start);
+    vm.applyEvent({ type: "auto_retry_end", success: false, attempt: 3, finalError: "boom" });
+    expect(vm.getState().retry).toBeNull();
+  });
+});
