@@ -465,3 +465,131 @@ RangeError: Maximum call stack size exceeded （18ms）
 | R2-13 零散一致性 | ✅（除文件轮转） | import/aria/QueueBar/tooltip 已改；bench 加 type:module；日志改为"只进 OutputChannel，不落盘"（文档收敛，不做文件轮转） |
 
 **P2-5 已处理**：`SessionPool` 与 `ApprovalLedger` 从 `host.ts` 拆出，端口注入；新增假 pi 双会话切换集成测试与真实 git 仓库的审批→撤销集成测试。`host.ts` 仍保留设置写入/命令/视图编排（`SettingsWriter` 未拆，读取与归一化已到 `settings-values`），已更新 roadmap 技术债。日志文件轮转明确不在本版范围。
+
+---
+
+# 第三轮审查（2026-12-01，基线 `a812e76`）
+
+> 第二轮后又落地 8 个提交（R2-1…R2-13 的修复 + `SessionPool`/`ApprovalLedger`/`settings-values` 拆分 + 两组集成测试）。
+> 这一轮：**① 逐项验收第二轮修复；② 审这套重构本身（新模块 + 折叠掉的 host 分支）；③ 补齐前两轮没看的 webview 组件、面板、CSS、脚本。**
+
+## 10.1 门禁与真机（本轮实测）
+
+| 检查项 | 结果 |
+| --- | --- |
+| `typecheck` / `lint` | ✅ |
+| `npm test` | ✅ **242 passed** / 6 skipped（31 个文件；上一轮 206） |
+| `npm run build` | ✅ 144.3KB（较上轮 +4.5KB，新增 RSS/拆分模块）/ webview gzip 69.1KB |
+| `npm run check:package` | ✅ 12 个文件白名单通过 |
+| `npm run bench` | ✅ `✓ 与基线对比通过（体积 ≤1.2x，时间 ≤3x）` |
+| `PI_BRIDGE_LIVE=1`（真实 pi 1.7.0） | ✅ 6/6（11.5s） |
+
+**第二轮修复的验收结论**：R2-1…R2-13 **全部成立**，且都补了用例。几处修得比建议更好：
+
+- R2-1：用户消息 id 用"内容指纹"，助手消息 `message_start` 先占 `assistant-pending-*`、`message_end` 按 `ts+内容指纹` 重命名并做节点重定位（`reindex`）——这条路径比"追加序号"的幂等更严格，且旧节点会被正确合并而不是留两条。
+- R2-4：RSS 真的接了 OS（`ps -o rss=`），不是拿宿主内存糊弄。
+- R2-9：删掉自造 `exclude` 是关键判断（显式传参会覆盖 `files.exclude`/`search.exclude`）。
+- P2-5：`host.ts` 1209 → **1089 行**，`SessionPool`（162 行）/`ApprovalLedger`（110 行）/`settings-values`（89 行）端口化，并配了**真实假 pi 双会话**与**真实临时 git 仓库**的集成测试——比"拆了但没人测"强得多。
+
+## 10.2 新增发现
+
+### R3-1 · `SessionPool.rekey` 冲突直接覆盖：并发打开同一会话会让 pi 进程永久泄漏（P2）
+
+`rekey()` 的实现是 `entries.delete(entry.key); entry.key = key; entries.set(key, entry)`——**不检查 `key` 是否已被别的 entry 占用**。
+
+探针（构造两个 parallel 启动的会话，握手后 rekey 到同一个 `sessionFile`）：
+
+```
+池内条目: [ 'second(new-2)' ]  size = 1
+被 dispose 的: [ 'second(new-2)' ]     ← 第一个 entry 与它的进程永远不会被回收
+```
+
+触发路径真实存在：`openSessionFile()` → `createSession(file)` **没有 in-flight 去重**（只有 `initialize/detect` 走的 `start()` 有 `startInFlight`）。空态"最近会话"双击、或历史面板里对同一会话在 pi 启动完成前（~500ms）点两次，就会并行起两个进程。
+
+**连锁更糟**：若第二个会话启动失败，`createSession` 的失败分支执行 `pool.delete(entry.key)`——此时 `entry.key` 已被 rekey 成共享的 `sessionFile`，于是**把第一个健康会话从池里删掉**，它同样变成孤儿进程。
+
+- **建议**：`rekey` 检测冲突（`existing && existing !== entry` → 保留旧 entry，新进程走 `disposeEntry` 并提示"该会话已在运行"）；`openSessionFile` 加按 file 的 in-flight 表（复用 `startInFlight` 的模式）。
+
+### R3-2 · 每个流式 delta 重渲染并重新解析整条消息流（P2）
+
+jsdom 实测（10 次取平均，单次 `upsert` 补丁）：
+
+| 节点数 | 单次补丁渲染 |
+| --- | --- |
+| 100 | 0.77ms |
+| 400 | 2.26ms |
+| 1000 | **4.50ms** |
+
+线性增长意味着**每次补丁都在重做全部历史**：`Transcript` 订阅 `messages` 后重建全部子节点，`AssistantMessage` / `Markdown` 没有 `React.memo`，`Markdown` 每次重新跑 `parseMarkdownBlocks` + `tokenizeInline`。reducer 明明保持了未变节点的引用相等（`projector` 就靠这个算补丁），但渲染层把这个优势浪费了。
+
+外推：2000 节点 ≈ 9ms/帧，占 `performance.md` 16ms 帧预算的 55%，而 pi 一帧内常有多条 delta。虚拟列表是 M5 欠账，但**低成本 memo 现在就能做**。
+
+另外，R2-5 的修复给 `AssistantMessage` 加了 `useAppStore((store) => store.messages)` 并每次 `filter+map` 建 `Set`——这让"以后给单条消息加 memo"直接失效（所有 AssistantMessage 都会因 messages 换引用而重渲染）。
+
+- **建议**：`const MessageRow = memo(function MessageRow({ node }) {...})`；`toolCallIds` 在 `Transcript` 里算一次经 props/context 下传（或在 store 里派生）；`Markdown` 按 `text` memo。
+
+### R3-3 · `PiSession.prompt()` 上方堆了两份 JSDoc（P3）
+
+R2-6 引入 `Promise<boolean>` 时新增了一段注释，旧的"发送消息。"块没删：
+
+```ts
+  /**
+   * 发送消息。
+   * @param text …（旧）
+   */
+  /** 发送 prompt；返回是否成功交给 pi（失败时由宿主把文本还给输入框）。 */
+  async prompt(
+```
+
+读的时候两份文档互相打断（R7 要求注释准确，这属于注释腐坏）。
+
+### R3-4 · RSS 安全阀只有数字，没有"可以怎么做"（P3）
+
+`performance.md §1.3` 的原话是 "> 1.5GB 时**提示用户重启会话**"。当前实现：抽屉里显示 `1.4 GB`，超阈值时后面加一个 `⚠ 内存偏高`，**没有重启入口**，也没有"采样不可用"的说明。
+
+- Windows 上 `ps` 不存在 → `readProcessRss` 恒返回 `null` → 抽屉恒显示 `—`，用户会以为是 bug。
+- **建议**：`⚠` 旁挂一个"重启会话"按钮（面板已有 restart 命令，一行 `postToHost`）；不可用的平台隐藏该行而不是显示 `—`；Windows 补 `tasklist /fi "PID eq <pid>" /fo csv`。
+
+### R3-5 · `readHead` 会在多字节字符中间截断（P3）
+
+`session-index.readHead` 在 2MB 处硬切 `Buffer`，再 `toString("utf8")`：切点落在 UTF-8 序列中间时尾部会产生 U+FFFD，最后一条记录 `JSON.parse` 失败被 `continue` 跳过。当前只取元信息，无害；但注释写的是"只读头部"，将来有人从这里解析 token 就会拿到坏数据。
+
+- **建议**：用 `StringDecoder`，或回退到最后一个 `\n` 之后再 `toString`。
+
+### R3-6 · 观测自身开销没记账（P3）
+
+`readProcessRss` 每次 `agent_settled` **spawn 一个 `ps` 进程**。事件驱动、空闲零轮询（符合 §1.2），但连续多轮任务时等于"每轮 1 个额外进程"，而 `performance.md §1.4` 的进程预算表只列了 pi 进程数。建议在 §1.3/§1.4 记一行采样方式与开销，避免下一个人把它当成"免费的观测"。
+
+## 10.3 本轮复核通过的项（不构成发现，记录以免重复审）
+
+| 项 | 结论 |
+| --- | --- |
+| CSS 颜色纪律（AGENTS：除 diff 语义色外禁止硬编码） | ✅ 全仓仅 2 处 `rgba()`，且都是 `var(--vscode-widget-shadow, …)` 的兜底值 |
+| CSS Modules 类名完整性 | ✅ 脚本比对 100+ 个 `styles.*` 引用，**无缺失类** |
+| HTML 面板转义（diff/history/settings/editor） | ✅ 所有外部字符串都过 `escapeHtml`；CSP 均为 `default-src 'none'` + nonce |
+| webview 硬编码文案 | ✅ 仅剩 `main.tsx` 的开发者错误信息；`QueueBar`/`StatusDrawer`/`Toasts`/aria 全走 i18n |
+| `flattenForkTree` 环形树 | ✅ 两处递归都按对象身份去重 |
+| 对话框键盘双回包 | ✅ `input` Esc 加了 `stopPropagation`；抽屉加了 `target === currentTarget` |
+| guard 写提案路径 | ✅ 读写共用 `shared/safe-id` + `proposal-path` |
+| 文案表完整性 | ✅ `i18n.test.ts` 守住中英占位符与空值 |
+| 集成测试真实性 | ✅ 双会话用**真子进程**假 pi；审批撤销用**真实临时 git 仓库**（不是 mock 端口） |
+| 协议 `link/open` 两端 | ✅ webview 发、sidebar 校验、host `openExternal`（仅 http(s)） |
+
+## 10.4 覆盖缺口（更新）
+
+| 缺口 | 状态 |
+| --- | --- |
+| `SessionPool` 并发 rekey | 无用例（R3-1 的复现就是缺这条） |
+| 流式渲染性能 | 无基准（`bench` 只测 reducer/diff，没有 webview 渲染） |
+| Windows 分支（`ps`/`path`/SIGTERM 阶梯） | 无覆盖，CI 只有 ubuntu |
+| `smoke:vscode` | 仍在 CI 之外 |
+| 审批 → 撤销的 UI 回环（宿主侧 `respondDialog` → 面板 → 撤销按钮） | 只有 `ApprovalLedger` 的端口级集成测试，没有 webview 侧 |
+
+## 10.5 第三轮结论
+
+两轮修下来，**"会丢数据/会崩宿主/会发出脏包"这一类问题已经清空**，剩下的都是"规模上来了才会疼"和"细节没打磨完"：进程池的并发边界（R3-1）、渲染层的 memo（R3-2）、安全阀的可操作性（R3-4）。这三项都不难，但都应该在"多会话 + 长会话"这个 v1 卖点上先做掉，再谈 M5 的虚拟列表。
+
+建议顺序：**R3-1 → R3-2 → R3-4 → R3-3/R3-5/R3-6**。
+
+> 本轮探针（`test/review3-tmp/`）已删除，仓库 `npm test` 全绿。复现：R3-1 用两个 entry rekey 到同一 key 后看 `pool.all()`；R3-2 用 `@testing-library/react` mount N 组 assistant+tool 节点后连续发 `upsert` 补丁测单次耗时。
+> 未验证项（环境限制，不计入结论）：`smoke:vscode`（需下载 Electron）、Windows 行为、Marketplace 实际包装载。
