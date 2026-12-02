@@ -1,0 +1,129 @@
+/**
+ * `/pi-agent` 子进程：参数拼装、正常输出、超时与取消。
+ */
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  buildSubagentArgs,
+  resolveSubagentTimeout,
+  SubagentRun,
+  SUBAGENT_TIMEOUT_MS,
+  SUBAGENT_TOOLS,
+} from "../src/extension/core/subagent";
+
+const FAKE = fileURLToPath(new URL("./fixtures/fake-subagent.mjs", import.meta.url));
+/** 会按 RPC 回放事件的假 pi（用于"正常完成 + 执行过程"用例）。 */
+const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
+const FAKE_MANY = fileURLToPath(new URL("./fixtures/fake-subagent-many.mjs", import.meta.url));
+
+function config(overrides: Partial<Parameters<typeof buildSubagentArgs>[0]> = {}) {
+  return {
+    executable: process.execPath,
+    cwd: process.cwd(),
+    script: FAKE,
+    ...overrides,
+  };
+}
+
+describe("buildSubagentArgs", () => {
+  it("RPC 模式、只读工具、隔离资源", () => {
+    const args = buildSubagentArgs(config({ agentDir: "/tmp/agent", script: undefined }));
+    expect(args).toEqual([
+      "--mode",
+      "rpc",
+      "--no-session",
+      "--no-extensions",
+      "--no-mcp",
+      "--no-skills",
+      "--no-context-files",
+      "--no-prompt-templates",
+      "--tools",
+      SUBAGENT_TOOLS.join(","),
+      "--agent-dir",
+      "/tmp/agent",
+    ]);
+  });
+
+  it("provider/model 成对出现才拼", () => {
+    expect(buildSubagentArgs(config({ provider: "p" }))).not.toContain("--provider");
+    const args = buildSubagentArgs(config({ provider: "p", model: "m" }));
+    expect(args.slice(-4)).toEqual(["--provider", "p", "--model", "m"]);
+  });
+
+  it("测试脚本参数插在 pi 参数之前", () => {
+    const args = buildSubagentArgs(config({ scriptArgs: ["__hang__"] }));
+    expect(args[0]).toBe(FAKE);
+    expect(args[1]).toBe("__hang__");
+    expect(args[2]).toBe("--mode");
+  });
+});
+
+describe("resolveSubagentTimeout", () => {
+  it("0 保持 0（不超时），负数/非数字回退默认", () => {
+    expect(resolveSubagentTimeout(0)).toBe(0);
+    expect(resolveSubagentTimeout(30_000)).toBe(30_000);
+    expect(resolveSubagentTimeout(-1)).toBe(SUBAGENT_TIMEOUT_MS);
+    expect(resolveSubagentTimeout(undefined)).toBe(SUBAGENT_TIMEOUT_MS);
+    expect(resolveSubagentTimeout(Number.NaN)).toBe(SUBAGENT_TIMEOUT_MS);
+  });
+});
+
+describe("SubagentRun", () => {
+  it("正常结束：输出只取助手文本，过程含工具与文字", async () => {
+    const updates: number[] = [];
+    const run = new SubagentRun(config({ script: FAKE_PI }), "列出文件", 8_000, (trace) => {
+      updates.push(trace.length);
+    });
+    const result = await run.promise;
+    expect(result.status).toBe("ok");
+    // 只认 assistant 消息：不能把 toolResult（文件内容）当成子代理结论。
+    expect(result.output).toContain("当前目录");
+    expect(result.output.startsWith("/**")).toBe(false);
+    expect(result.trace.some((step) => step.kind === "tool")).toBe(true);
+    expect(result.trace.some((step) => step.kind === "text")).toBe(true);
+    expect(result.error).toBeUndefined();
+    // 运行中至少推送过一次过程。
+    expect(updates.length).toBeGreaterThan(0);
+  }, 20_000);
+
+  it("非零退出：error 并保留 stderr", async () => {
+    const run = new SubagentRun(config({ scriptArgs: ["__fail__"] }), "x", 5_000);
+    const result = await run.promise;
+    expect(result.status).toBe("error");
+    expect(result.stderr).toContain("boom");
+    // 失败原因单独给出，不能是空串或文件内容。
+    expect(result.error).toContain("boom");
+  });
+
+  it("超时：status=timeout", async () => {
+    const run = new SubagentRun(config({ scriptArgs: ["__hang__"] }), "x", 300);
+    const result = await run.promise;
+    expect(result.status).toBe("timeout");
+    expect(result.error).toContain("timed out");
+  }, 10_000);
+
+  it("超过 120 步时 trace 截断且下标不错位（无空洞）", async () => {
+    const run = new SubagentRun(config({ script: FAKE_MANY }), "x", 10_000);
+    const result = await run.promise;
+    expect(result.status).toBe("ok");
+    expect(result.trace.length).toBeLessThanOrEqual(120);
+    // 截断后仍必须是紧凑数组，且最后一步是已完成的工具调用（不是 running）。
+    expect(result.trace.every((step) => step !== undefined)).toBe(true);
+    const lastTool = result.trace.filter((step) => step.kind === "tool").at(-1);
+    expect(lastTool?.status).toBe("ok");
+  }, 20_000);
+
+  it("timeout=0 表示不超时：正常任务仍然完成", async () => {
+    const run = new SubagentRun(config({ script: FAKE_PI }), "列出文件", 0);
+    const result = await run.promise;
+    expect(result.status).toBe("ok");
+  }, 20_000);
+
+  it("取消：status=cancelled", async () => {
+    const run = new SubagentRun(config({ scriptArgs: ["__hang__"] }), "x", 30_000);
+    setTimeout(() => run.cancel(), 100);
+    const result = await run.promise;
+    expect(result.status).toBe("cancelled");
+    expect(result.error).toContain("cancelled");
+  }, 10_000);
+});

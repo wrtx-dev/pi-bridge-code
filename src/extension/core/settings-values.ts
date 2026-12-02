@@ -7,6 +7,12 @@
 import type { AutoApprovePolicy, ChatState, Locale } from "../../shared/protocol";
 import type { LaunchConfig } from "./launch-args";
 import type { PromptLimits } from "./prompt-builder";
+import {
+  DEFAULT_BASH_DENY_PATTERNS,
+  DEFAULT_MAX_BEFORE_BYTES,
+  DEFAULT_PROTECTED_GLOBS,
+  DEFAULT_TIMEOUT_MS,
+} from "../../pi-guard/guard-core";
 
 export interface ConfigReader {
   get<T>(key: string, fallback: T): T;
@@ -84,11 +90,12 @@ export function readGuardSettings(config: ConfigReader, spoolDir: string, locale
     bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
     otherApproval: config.get<string>("otherApproval", "off") === "confirm" ? "confirm" : "off",
     allowUnsafe: config.get<boolean>("allowUnsafe", false),
-    protectedGlobs: config.get<string[]>("protectedGlobs", []),
-    bashDenyPatterns: config.get<string[]>("bashDenyPatterns", []),
+    // 空数组 = 回到默认规则：这两项只能放宽，不能静默关掉（rpc-adapter.md §4.4）。
+    protectedGlobs: withDefaults(config.get<string[]>("protectedGlobs", []), DEFAULT_PROTECTED_GLOBS),
+    bashDenyPatterns: withDefaults(config.get<string[]>("bashDenyPatterns", []), DEFAULT_BASH_DENY_PATTERNS),
     spoolDir,
-    timeoutMs: 120_000,
-    maxBeforeBytes: 512 * 1024,
+    timeoutMs: DEFAULT_TIMEOUT_MS,
+    maxBeforeBytes: DEFAULT_MAX_BEFORE_BYTES,
     locale,
   };
 }
@@ -100,4 +107,10 @@ export function readPromptLimits(config: ConfigReader): PromptLimits {
     maxImages: config.get<number>("maxPromptImages", 4),
     maxImageBytes: 5 * 1024 * 1024,
   };
+}
+
+/** 空/全空白的配置数组回退默认规则；否则按用户给的来（可以放宽）。 */
+function withDefaults(value: readonly string[], defaults: readonly string[]): string[] {
+  const kept = value.map((item) => item.trim()).filter(Boolean);
+  return kept.length > 0 ? kept : [...defaults];
 }

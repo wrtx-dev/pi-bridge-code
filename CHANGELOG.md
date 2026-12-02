@@ -1,5 +1,79 @@
 # Changelog
 
+## 0.0.12 — 2026-12-02
+
+### 新增
+
+- **`/pi-goal`（实验性，默认关闭，需开启 `piBridge.goalEnabled` 并重启 pi）**：设置完成条件后跨轮推进到达成。命令通过 `-e` 每进程加载的命令 shim 注入 pi
+  （`get_commands` 返回 `source:"extension"`，不安装、不写 pi 的安装/扩展/配置目录）；执行在宿主状态机
+- **完成判定对齐 opencode**：每轮结束跑一次独立 `pi --print --no-tools` 评审进程，只看证据摘要并回
+  一行 JSON（`done`/`continue`/`blocked`/`paused`）；干活的模型自称完成不算数
+- **轮次预算**：`rounds` 自设置或 `resume` 起算，`piBridge.goalMaxRounds`（默认 50）兜底；
+  同理由或无工具调用连续 3 轮判定"没进展"并暂停
+- **目标横幅**：objective / 状态 / 轮次 / 暂停·继续·清除；`reason` 在 tooltip；kickoff 与续跑在消息流里折叠成一行
+
+### 修复
+
+- **全量审查（0.0.11）P1/P2 修复**：
+  - guard 配置改为原子写；写失败发系统通知（不再静默退回旧安全策略）
+  - `editApproval=auto` 也写只读提案：卡片 diff 可回看；撤销按 `existed` 归类，未跟踪旧文件不再被 `git clean` 删除
+  - 审批账本与子代理单飞状态改为按会话隔离；切换会话同步 locale/settings/trust/git 并关闭旧面板
+  - `webview/resync` 真正重发快照；`auto_retry_*` 触发 UI 更新；纯图片 prompt 可发送；空历史 replay 会清空旧消息树
+  - 跨会话提案按 sessionId 读取并校验 toolCallId；关停前先回 `cancelled`；`agent_settled` 收尾流式节点
+  - `/pi-goal` 评审使用会话自己的模型；状态行 chips 不再被隐藏
+  - git 撤销拒绝 Windows 绝对路径/路径穿越/pathspec magic，并启用 `GIT_LITERAL_PATHSPECS`
+  - toast 语义落地：只有 `transient` 自动消失；图片读取失败/旧候选/FileReader 竞态修复
+- 工具卡片对 MCP / 扩展工具通用：MCP 只有 `structuredContent` 时退化为 JSON 输出（不再空白），
+  摘要附首个字符串参数；历史重放同样保留 `toolCallId/toolName/isError/details`
+
+
+- 主 agent 调用 `pi_subagent` 时，工具卡片现在保留在消息流里，并能展开「执行过程」
+  （工具/参数/输出/文字）与「失败原因」；此前只显示报告正文，没有过程
+
+
+- Markdown 现在渲染 GFM 表格：表头、分隔行对齐（左/中/右）、单元格行内格式、列数不齐自动补空；
+  无分隔行的 `a | b` 文本仍按段落处理
+
+
+- **开了自动批复后仍弹出带 Apply 的 diff 面板**：自动批复判定提前到打开面板之前，成功即不再开面板
+  （写入卡片仍可「审阅 diff ↗」）；未自动批复时不变。OutputChannel 会记录 skip 原因
+- **安装/更新扩展后写设置报「没有注册配置」**：设置面板不再抛原始错误，而是提示"窗口注册表还是旧的"
+  并给出「重载窗口」按钮（仍失败则完全退出重开 VS Code）
+- **危险 shell 选「运行」后卡片误显示「已拒绝」**：`Run` / `Run anyway` 现在映射为「已批准」；
+  shell 审批的 `Apply`（无文件提案）也显示「已批准」，写入审批仍显示「已应用」
+
+### 新增（实验性）
+
+- **`/pi-agent`（默认关闭，需开启 `piBridge.subagentEnabled` 并重启 pi）**：一次性只读子代理
+  （`--tools read,grep,find,ls`），单飞、120s 超时（`piBridge.subagentTimeoutMs`）、可取消；
+  结果以卡片进消息流，**不自动进主会话上下文**，需要时点「发给 pi」手动回注
+- **主 agent 的 `pi_subagent` 工具**（同一开关）：模型可主动调用只读子代理，结果作为工具结果回到当前轮
+  （回给模型的文本上限 32k 字符，超出截断并标注，避免挤爆上下文）
+- **子代理角色**：内置 `explore` / `review` / `test`，可用 `piBridge.subagentRoles` 覆盖
+  （title / instructions / tools，工具强制收窄到只读集）；`/pi-agent --role <id> <任务>`
+
+- **子代理可见性**：`/pi-agent` 改为 `pi --mode rpc` 采集执行过程——**运行中直接铺开**「执行中 · 已完成 N 步」
+  （约 250ms 刷新），结束后折叠可回看；失败原因改为结构化 `agentError`（stderr / 退出码 / 超时），
+  且只把助手文本当结论，`toolResult` 的文件内容不会再冒充输出
+- 子代理超时 `piBridge.subagentTimeoutMs` 支持 `0`（不超时）；过程区可「查看/隐藏」，
+  工具调用按普通工具卡片渲染，文字按 Markdown 渲染
+- 子代理审查修复：trace 超过 120 步后下标错位（可能崩溃并卡住单飞锁）、
+  stdin EPIPE、退出后重复 kill、超时错误绕过 32k 上限、自动批复对 shell 回错值、
+  审批标记大小写漂移、结束后过程未自动折叠
+- 子代理设置统一 `subagent` 前缀：`subagentEnabled` / `subagentTimeoutMs` / `subagentRoles`
+  （旧 `agent*` 键不再读取，需在设置里改过来）
+- 修：宿主侧的 `Math.max(5000, …)` 把 `0` 改成了 5s（"timed out after 5s"）；
+  统一走 `resolveSubagentTimeout`（0 保持 0，负数回退默认）
+
+### 工程
+
+- 新增交付流程红线 R13：每个功能/修复批次在合并前必须用只读 subagent 跑一次干净 review
+  （`docs/engineering.md §4.1`），结论与证据写进 TODO 板
+
+- 命令 shim 与 guard 一样以 `-e` 显式注入，缺失时只降级为"命令不进补全"
+- 评审提示词对 objective 做 4000 字上限与 `<untrusted_objective>` 转义（opencode 同款）
+- 目标写入用 `id/updatedAt/status` CAS，评审期间的用户 pause/clear 不会被旧结果覆盖
+
 ## 0.0.7 — 2026-12-01
 
 （0.0.6 是未发布的 hotfix tag，内容并入本版。）
@@ -32,6 +106,29 @@
 
 hotfix（补丁版本）：重试条倒计时归零后仍显示「0s 后重试」，改为「正在重试」。
 
+### 新增（实验性）
+
+- **`/pi-agent`（默认关闭，需开启 `piBridge.subagentEnabled` 并重启 pi）**：一次性只读子代理
+  （`--tools read,grep,find,ls`），单飞、120s 超时（`piBridge.subagentTimeoutMs`）、可取消；
+  结果以卡片进消息流，**不自动进主会话上下文**，需要时点「发给 pi」手动回注
+- **主 agent 的 `pi_subagent` 工具**（同一开关）：模型可主动调用只读子代理，结果作为工具结果回到当前轮
+  （回给模型的文本上限 32k 字符，超出截断并标注，避免挤爆上下文）
+- **子代理角色**：内置 `explore` / `review` / `test`，可用 `piBridge.subagentRoles` 覆盖
+  （title / instructions / tools，工具强制收窄到只读集）；`/pi-agent --role <id> <任务>`
+
+- **子代理可见性**：`/pi-agent` 改为 `pi --mode rpc` 采集执行过程——**运行中直接铺开**「执行中 · 已完成 N 步」
+  （约 250ms 刷新），结束后折叠可回看；失败原因改为结构化 `agentError`（stderr / 退出码 / 超时），
+  且只把助手文本当结论，`toolResult` 的文件内容不会再冒充输出
+- 子代理超时 `piBridge.subagentTimeoutMs` 支持 `0`（不超时）；过程区可「查看/隐藏」，
+  工具调用按普通工具卡片渲染，文字按 Markdown 渲染
+- 子代理审查修复：trace 超过 120 步后下标错位（可能崩溃并卡住单飞锁）、
+  stdin EPIPE、退出后重复 kill、超时错误绕过 32k 上限、自动批复对 shell 回错值、
+  审批标记大小写漂移、结束后过程未自动折叠
+- 子代理设置统一 `subagent` 前缀：`subagentEnabled` / `subagentTimeoutMs` / `subagentRoles`
+  （旧 `agent*` 键不再读取，需在设置里改过来）
+- 修：宿主侧的 `Math.max(5000, …)` 把 `0` 改成了 5s（"timed out after 5s"）；
+  统一走 `resolveSubagentTimeout`（0 保持 0，负数回退默认）
+
 ### 修复
 
 - 自动重试条的倒计时归零后，文案从 `0s 后重试` 改为「正在重试」，避免看起来像卡住
@@ -49,6 +146,29 @@ hotfix（补丁版本）：重试条倒计时归零后仍显示「0s 后重试�
   用只读面板打开同一份提案（无 Apply/Reject/评论）；提案过期（24h）时有明确提示
 - **队列条列出全部排队消息**：steering 在前、followUp 在后，每行带标签；头部是分组计数 + 清空；
   超过 5 行在列表内滚动
+
+### 新增（实验性）
+
+- **`/pi-agent`（默认关闭，需开启 `piBridge.subagentEnabled` 并重启 pi）**：一次性只读子代理
+  （`--tools read,grep,find,ls`），单飞、120s 超时（`piBridge.subagentTimeoutMs`）、可取消；
+  结果以卡片进消息流，**不自动进主会话上下文**，需要时点「发给 pi」手动回注
+- **主 agent 的 `pi_subagent` 工具**（同一开关）：模型可主动调用只读子代理，结果作为工具结果回到当前轮
+  （回给模型的文本上限 32k 字符，超出截断并标注，避免挤爆上下文）
+- **子代理角色**：内置 `explore` / `review` / `test`，可用 `piBridge.subagentRoles` 覆盖
+  （title / instructions / tools，工具强制收窄到只读集）；`/pi-agent --role <id> <任务>`
+
+- **子代理可见性**：`/pi-agent` 改为 `pi --mode rpc` 采集执行过程——**运行中直接铺开**「执行中 · 已完成 N 步」
+  （约 250ms 刷新），结束后折叠可回看；失败原因改为结构化 `agentError`（stderr / 退出码 / 超时），
+  且只把助手文本当结论，`toolResult` 的文件内容不会再冒充输出
+- 子代理超时 `piBridge.subagentTimeoutMs` 支持 `0`（不超时）；过程区可「查看/隐藏」，
+  工具调用按普通工具卡片渲染，文字按 Markdown 渲染
+- 子代理审查修复：trace 超过 120 步后下标错位（可能崩溃并卡住单飞锁）、
+  stdin EPIPE、退出后重复 kill、超时错误绕过 32k 上限、自动批复对 shell 回错值、
+  审批标记大小写漂移、结束后过程未自动折叠
+- 子代理设置统一 `subagent` 前缀：`subagentEnabled` / `subagentTimeoutMs` / `subagentRoles`
+  （旧 `agent*` 键不再读取，需在设置里改过来）
+- 修：宿主侧的 `Math.max(5000, …)` 把 `0` 改成了 5s（"timed out after 5s"）；
+  统一走 `resolveSubagentTimeout`（0 保持 0，负数回退默认）
 
 ### 修复
 
@@ -97,6 +217,29 @@ hotfix（补丁版本）：重试条倒计时归零后仍显示「0s 后重试�
 - **工具卡片缩略**：`read` 前 3 行、`edit` 的 `−old` / `+new`、`write` 的内容前 3 行；目标是图片时显示缩略图
   （按需由宿主读取，仅限工作区内 ≤400KB 的图片）
 - **排队快捷键可配**：`piBridge.queueModifier` 选 `alt` 或 `mod`（⌘/Ctrl）；发送键本身是 ⌘/Ctrl+Enter 时自动退回 Alt
+
+### 新增（实验性）
+
+- **`/pi-agent`（默认关闭，需开启 `piBridge.subagentEnabled` 并重启 pi）**：一次性只读子代理
+  （`--tools read,grep,find,ls`），单飞、120s 超时（`piBridge.subagentTimeoutMs`）、可取消；
+  结果以卡片进消息流，**不自动进主会话上下文**，需要时点「发给 pi」手动回注
+- **主 agent 的 `pi_subagent` 工具**（同一开关）：模型可主动调用只读子代理，结果作为工具结果回到当前轮
+  （回给模型的文本上限 32k 字符，超出截断并标注，避免挤爆上下文）
+- **子代理角色**：内置 `explore` / `review` / `test`，可用 `piBridge.subagentRoles` 覆盖
+  （title / instructions / tools，工具强制收窄到只读集）；`/pi-agent --role <id> <任务>`
+
+- **子代理可见性**：`/pi-agent` 改为 `pi --mode rpc` 采集执行过程——**运行中直接铺开**「执行中 · 已完成 N 步」
+  （约 250ms 刷新），结束后折叠可回看；失败原因改为结构化 `agentError`（stderr / 退出码 / 超时），
+  且只把助手文本当结论，`toolResult` 的文件内容不会再冒充输出
+- 子代理超时 `piBridge.subagentTimeoutMs` 支持 `0`（不超时）；过程区可「查看/隐藏」，
+  工具调用按普通工具卡片渲染，文字按 Markdown 渲染
+- 子代理审查修复：trace 超过 120 步后下标错位（可能崩溃并卡住单飞锁）、
+  stdin EPIPE、退出后重复 kill、超时错误绕过 32k 上限、自动批复对 shell 回错值、
+  审批标记大小写漂移、结束后过程未自动折叠
+- 子代理设置统一 `subagent` 前缀：`subagentEnabled` / `subagentTimeoutMs` / `subagentRoles`
+  （旧 `agent*` 键不再读取，需在设置里改过来）
+- 修：宿主侧的 `Math.max(5000, …)` 把 `0` 改成了 5s（"timed out after 5s"）；
+  统一走 `resolveSubagentTimeout`（0 保持 0，负数回退默认）
 
 ### 修复
 
@@ -151,6 +294,29 @@ hotfix（补丁版本）：重试条倒计时归零后仍显示「0s 后重试�
   三个开关（默认全关，不设次数上限）。开启后 guard 仍照常生成提案，宿主直接回 `Apply`，
   因此 diff、`git` 撤销与卡片审计全部保留；扩展自己的确认/输入/编辑器请求**永不**自动批复。
   设置面板可即时切换，状态抽屉显示当前策略，卡片显示「自动应用」
+
+### 新增（实验性）
+
+- **`/pi-agent`（默认关闭，需开启 `piBridge.subagentEnabled` 并重启 pi）**：一次性只读子代理
+  （`--tools read,grep,find,ls`），单飞、120s 超时（`piBridge.subagentTimeoutMs`）、可取消；
+  结果以卡片进消息流，**不自动进主会话上下文**，需要时点「发给 pi」手动回注
+- **主 agent 的 `pi_subagent` 工具**（同一开关）：模型可主动调用只读子代理，结果作为工具结果回到当前轮
+  （回给模型的文本上限 32k 字符，超出截断并标注，避免挤爆上下文）
+- **子代理角色**：内置 `explore` / `review` / `test`，可用 `piBridge.subagentRoles` 覆盖
+  （title / instructions / tools，工具强制收窄到只读集）；`/pi-agent --role <id> <任务>`
+
+- **子代理可见性**：`/pi-agent` 改为 `pi --mode rpc` 采集执行过程——**运行中直接铺开**「执行中 · 已完成 N 步」
+  （约 250ms 刷新），结束后折叠可回看；失败原因改为结构化 `agentError`（stderr / 退出码 / 超时），
+  且只把助手文本当结论，`toolResult` 的文件内容不会再冒充输出
+- 子代理超时 `piBridge.subagentTimeoutMs` 支持 `0`（不超时）；过程区可「查看/隐藏」，
+  工具调用按普通工具卡片渲染，文字按 Markdown 渲染
+- 子代理审查修复：trace 超过 120 步后下标错位（可能崩溃并卡住单飞锁）、
+  stdin EPIPE、退出后重复 kill、超时错误绕过 32k 上限、自动批复对 shell 回错值、
+  审批标记大小写漂移、结束后过程未自动折叠
+- 子代理设置统一 `subagent` 前缀：`subagentEnabled` / `subagentTimeoutMs` / `subagentRoles`
+  （旧 `agent*` 键不再读取，需在设置里改过来）
+- 修：宿主侧的 `Math.max(5000, …)` 把 `0` 改成了 5s（"timed out after 5s"）；
+  统一走 `resolveSubagentTimeout`（0 保持 0，负数回退默认）
 
 ### 修复
 

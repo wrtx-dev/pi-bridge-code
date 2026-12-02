@@ -67,9 +67,11 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
             {t(
               node.approval === "applied"
                 ? "tool.approval.applied"
-                : node.approval === "rejected"
-                  ? "tool.approval.rejected"
-                  : "tool.approval.auto",
+                : node.approval === "approved"
+                  ? "tool.approval.approved"
+                  : node.approval === "rejected"
+                    ? "tool.approval.rejected"
+                    : "tool.approval.auto",
             )}
           </span>
         ) : null}

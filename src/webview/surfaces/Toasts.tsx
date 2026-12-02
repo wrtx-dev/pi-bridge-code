@@ -39,10 +39,11 @@ export function Toasts(): ReactNode {
 function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: (id: string) => void }): ReactNode {
   const t = useT();
   useEffect(() => {
-    if (notice.level === "error") return;
+    // 只有 transient（一次性确认）自动消失；需要用户注意的通知留到手动关闭。
+    if (!notice.transient || notice.level === "error") return;
     const timer = setTimeout(() => onDismiss(notice.id), AUTO_DISMISS_MS);
     return () => clearTimeout(timer);
-  }, [notice.id, notice.level, onDismiss]);
+  }, [notice.id, notice.level, notice.transient, onDismiss]);
 
   return (
     <div

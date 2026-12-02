@@ -32,7 +32,10 @@ export interface BuiltPrompt {
 
 /** 围栏长度至少 3，并比内容里最长的连续反引号更长，避免提前闭合。 */
 function fenceFor(code: string): string {
-  const longest = Math.max(0, ...(code.match(/`+/g) ?? []).map((run) => run.length));
+  // 用循环而不是 Math.max(...spread)：压缩过的 JS/Markdown 可能有一行几万个反引号片段，
+  // 展开成参数会直接 RangeError。
+  let longest = 0;
+  for (const match of code.matchAll(/`+/g)) longest = Math.max(longest, match[0].length);
   return "`".repeat(Math.max(3, longest + 1));
 }
 

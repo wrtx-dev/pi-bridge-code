@@ -34,6 +34,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
   private rawHtml: string | null = null;
   private pendingOps: TranscriptOp[] = [];
   private stateDirty = true;
+  /** 消息补丁的单调序号（webview 用来发现跳号）。 */
+  private transcriptRev = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribe: () => void;
   private readonly disposables: vscode.Disposable[] = [];
@@ -89,7 +91,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
           this.log(`[webview] 忽略无法识别的消息: ${JSON.stringify(message).slice(0, 200)}`);
           return;
         }
-        if (parsed.kind === "webview/ready") {
+        // ready 与 resync 都表示"给我一份完整快照"：后者由补丁跳号/越界触发。
+        if (parsed.kind === "webview/ready" || parsed.kind === "webview/resync") {
           this.postSnapshot();
           return;
         }
@@ -143,7 +146,13 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     this.pendingOps = [];
     this.stateDirty = false;
     this.post({ kind: "state", state: snapshot.state });
-    this.post({ kind: "transcript", ops: [{ kind: "reset", nodes: [...snapshot.messages] }] });
+    this.postTranscript([{ kind: "reset", nodes: [...snapshot.messages] }]);
+  }
+
+  /** 发一次消息补丁；`rev` 单调递增，webview 用它发现丢失。 */
+  private postTranscript(ops: TranscriptOp[]): void {
+    this.transcriptRev += 1;
+    this.post({ kind: "transcript", ops, rev: this.transcriptRev });
   }
 
   /** 把状态变更和消息补丁在 16ms 窗口内合并成一次发送。 */
@@ -157,7 +166,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
         this.stateDirty = false;
       }
       if (this.pendingOps.length > 0) {
-        this.post({ kind: "transcript", ops: this.pendingOps });
+        this.postTranscript(this.pendingOps);
         this.pendingOps = [];
       }
     }, FLUSH_INTERVAL_MS);
@@ -213,6 +222,8 @@ export function parseWebviewMessage(message: unknown): WebviewToHost | null {
   switch (obj.kind) {
     case "webview/ready":
       return { kind: "webview/ready" };
+    case "webview/resync":
+      return { kind: "webview/resync" };
     case "prompt": {
       if (typeof obj.text !== "string") return null;
       const mode: PromptMode = obj.mode === "steer" || obj.mode === "followUp" ? obj.mode : "send";
@@ -245,6 +256,22 @@ export function parseWebviewMessage(message: unknown): WebviewToHost | null {
       return typeof obj.toolCallId === "string" ? { kind: "tool/open-diff", toolCallId: obj.toolCallId } : null;
     case "queue/clear":
       return { kind: "queue/clear" };
+    case "agent/action": {
+      const action = obj.action;
+      const allowed = ["cancel", "resend"] as const;
+      return typeof action === "string" &&
+        (allowed as readonly string[]).includes(action) &&
+        typeof obj.toolCallId === "string"
+        ? { kind: "agent/action", action: action as (typeof allowed)[number], toolCallId: obj.toolCallId }
+        : null;
+    }
+    case "goal/control": {
+      const action = obj.action;
+      const allowed = ["stop", "pause", "resume"] as const;
+      return typeof action === "string" && (allowed as readonly string[]).includes(action)
+        ? { kind: "goal/control", action: action as (typeof allowed)[number] }
+        : null;
+    }
     case "retry/abort":
       return { kind: "retry/abort" };
     case "session/open":

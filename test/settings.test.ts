@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSettingsGroups, writableKeys, type ConfigReader } from "../src/extension/views/settings-schema";
+import { buildSettingsGroups, writableKeys, type ConfigReader, isUnregisteredSettingError } from "../src/extension/views/settings-schema";
 import { renderSettingsPanelHtml } from "../src/extension/views/settings-panel-html";
 
 /** 用一个内存 map 模拟 VS Code 配置。 */
@@ -22,6 +22,13 @@ describe("settings schema", () => {
     expect(keys).toContain("autoApproveOther");
     expect(fields.find((field) => field.key === "autoApproveWrite")?.value).toBe(true);
     expect(writableKeys(groups).has("autoApproveBash")).toBe(true);
+    // 实验性开关在交互组，默认关闭。
+    const all = groups.flatMap((group) => group.fields);
+    const goal = all.find((field) => field.key === "goalEnabled");
+    expect(goal?.layer).toBe("C");
+    expect(goal?.value).toBe(false);
+    expect(all.find((field) => field.key === "subagentEnabled")?.value).toBe(false);
+    expect(all.find((field) => field.key === "subagentTimeoutMs")?.value).toBe(120000);
   });
 
   it("分组覆盖 C / L2 / L1 / L3，且读出当前值", () => {
@@ -135,5 +142,23 @@ describe("renderSettingsPanelHtml", () => {
     });
     expect(html).not.toContain("<script>alert(1)");
     expect(html).toContain("&lt;script&gt;");
+  });
+});
+
+describe("未注册配置的写入错误", () => {
+  it("中英文两种提示都能识别", () => {
+    expect(
+      isUnregisteredSettingError("没有注册配置 piBridge.goalEnabled，因此无法写入 用户设置。"),
+    ).toBe(true);
+    expect(
+      isUnregisteredSettingError(
+        "Unable to write to User Settings because piBridge.goalEnabled is not a registered configuration.",
+      ),
+    ).toBe(true);
+  });
+
+  it("其它写入错误不当成注册表问题", () => {
+    expect(isUnregisteredSettingError("EACCES: permission denied")).toBe(false);
+    expect(isUnregisteredSettingError("")).toBe(false);
   });
 });

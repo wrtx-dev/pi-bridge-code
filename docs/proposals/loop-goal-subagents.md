@@ -60,7 +60,8 @@
 → 因此 `/pi-goal` 的预算改为：
 
 - **默认不限步数**（`steps = 0` 表示不限）：由用户/模型产生停止信号；
-- 可设上限：`/pi-goal --steps 10 …`（单次目标）或设置项 `piBridge.goalMaxSteps`（默认 `0`）；
+- 预算按**轮次**（opencode goal 插件的 `rounds`）：`maxRounds` 默认 50 兜底，设置项 `piBridge.goalMaxRounds`，
+  普通用户不需要关心；`resume` 后 `rounds` 重置为 1；
 - 到达上限那一步时（我们无法真的移除工具）用 prompt 明确要求"本轮不调用工具，只输出总结"；
 - token/耗时只展示，不阻断。
 
@@ -200,7 +201,7 @@ spawn 前：写模板 → pi 启动 → get_commands 返回 pi-goal / pi-agent�
 
 ```text
 /pi-goal 让 npm test 全绿
-/pi-goal --steps 10 把 README 的安装章节补齐
+/pi-goal 把 README 的安装章节补齐   （预算：rounds，默认 50 兜底）
 /pi-goal stop        # 暂停
 /pi-goal             # 查看当前目标/轮次/token 增量
 ```
@@ -239,7 +240,7 @@ interface GoalState {
 ### 4.4 验收标准
 
 - [ ] `/pi-goal 让 npm test 绿`（不设上限）→ 连续多轮直到模型给出 `<goal-met>` 或用户停止，状态不会是 `step-limit`；
-- [ ] `/pi-goal --steps 3 …` → 第 3 步停止，状态 `step-limit` 且不标记达成；
+- [ ] `/pi-goal …` 跑满 `maxRounds` → 暂停并写 `reason`（"Reached the limit of N rounds"），不标记达成；
 - [ ] 模型输出 `<goal-met>…</goal-met>` → 状态 `achieved`、横幅转绿、给出总结；
 - [ ] 最后一步 prompt 里明确"禁止调用工具"，且该轮确实没有工具调用（用假 pi 断言 prompt 文本）；
 - [ ] 运行中点「暂停」→ 不再自动发 prompt；点「继续」从 `used+1` 续跑；
@@ -351,9 +352,9 @@ pi --print --no-session --tools read,grep,find,ls --model <m> "<system prompt>\n
 | # | 问题 | 结论 |
 | --- | --- | --- |
 | 1 | 命令名 | ✅ 已定：**`/pi-goal`、`/pi-agent`** |
-| 2 | `/goal` 默认预算 | ✅ 已定：**默认不限**（`steps=0`），可用 `/pi-goal --steps N` 或 `piBridge.goalMaxSteps` 限定 |
+| 2 | `/goal` 默认预算 | ✅ 已改为 opencode 口径：`rounds` 计数 + `maxRounds=50` 兜底（`resume` 重置为 1）；不再有"不限步数"模式 |
 | 3 | 写入位置 | ✅ 不需要写任何文件（`-e` 每进程加载，零写入） |
-| 4 | 命令注入方式 | ⚠️ 待确认：用 `-e` 加载我们的命令 shim（**不是安装**，与 guard 同机制）；若你连"JS 进 pi 进程"也拒绝，则退回宿主自声明 |
+| 4 | 命令注入方式 | ✅ 已定：用 `-e` 加载命令 shim（每进程加载、零写入，与 guard 同机制；硬约束 = 不碰 pi 安装/扩展/配置目录） |
 | 5 | 发版节奏 | 待定：P1（注入 + goal）与 P2（subagents）各发一版（0.0.8 / 0.0.9）？ |
 
 > 无限步数下的安全网：连续 3 步无工具调用 → 暂停；用户 `/pi-goal stop`、`Esc`、断连、切会话都能停；

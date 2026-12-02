@@ -1,8 +1,8 @@
 {
-  "framingMs": 0.07666700000000048,
-  "transcriptMs": 0.03375000000000128,
-  "diffMs": 3.4970839999999974,
-  "extensionBytes": 161495,
-  "guardBytes": 37415,
-  "webviewGzipBytes": 74639
+  "framingMs": 0.07566700000000104,
+  "transcriptMs": 0.03362500000000068,
+  "diffMs": 3.6409170000000017,
+  "extensionBytes": 196047,
+  "guardBytes": 43263,
+  "webviewGzipBytes": 78612
 }

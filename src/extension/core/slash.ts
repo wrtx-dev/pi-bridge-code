@@ -11,11 +11,16 @@ export const LOCAL_COMMANDS: readonly SlashCommandInfo[] = [
   { name: "new", description: "新建会话（重启 pi 进程）", source: "local" },
   { name: "stop", description: "中止当前运行", source: "local" },
   { name: "compact", description: "压缩上下文，可跟自定义说明", source: "local" },
+  // 兜底项：注入 shim 正常时以 pi 的 `extension` 条目为准（mergeCommands 会让位）。
+  { name: "pi-goal", description: "设置完成条件，跨轮推进到达成（Pi Bridge 处理）", source: "local" },
+  { name: "pi-agent", description: "只读子代理：跑一个探索任务（Pi Bridge 处理）", source: "local" },
 ];
 
 export type SlashIntent =
   | { kind: "local"; action: "new" | "stop" }
   | { kind: "compact"; instructions: string }
+  | { kind: "goal"; rest: string }
+  | { kind: "agent"; rest: string }
   | { kind: "passthrough" };
 
 /** 解析本地命令；其余（包括未知命令）一律透传给 pi。 */
@@ -30,6 +35,9 @@ export function parseSlashIntent(text: string): SlashIntent {
 
   if (name === "new" || name === "stop") return { kind: "local", action: name };
   if (name === "compact") return { kind: "compact", instructions: rest };
+  // `/pi-goal` 必须由宿主处理：pi 侧只有一条兜底通知的 handler（shim）。
+  if (name === "pi-goal") return { kind: "goal", rest };
+  if (name === "pi-agent") return { kind: "agent", rest };
   return { kind: "passthrough" };
 }
 

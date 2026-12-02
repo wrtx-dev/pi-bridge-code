@@ -5,6 +5,7 @@
  * 解析器在 `markdown-parser.ts`（纯函数、可单测）；这里只负责映射成组件。
  */
 import { memo, type ReactNode } from "react";
+import { useT } from "../i18n";
 import styles from "../styles/app.module.css";
 import { postToHost } from "../bridge";
 import { CodeBlock } from "./CodeBlock";
@@ -66,6 +67,7 @@ function headingClass(level: number): string {
  * memo 按 `text` 比较：流式 delta 只让当前变化的那一段重新解析（R3-2）。
  */
 export const Markdown = memo(function Markdown({ text }: { text: string }): ReactNode {
+  const t = useT();
   const blocks = parseMarkdownBlocks(text);
   return (
     <>
@@ -103,6 +105,34 @@ export const Markdown = memo(function Markdown({ text }: { text: string }): Reac
             );
           case "hr":
             return <hr key={index} className={styles.mdHr} />;
+          case "table":
+            return (
+              <div key={index} className={styles.mdTableWrap}>
+                <table className={styles.mdTable}>
+                  <thead>
+                    <tr>
+                      {block.header.map((cell, cellIndex) => (
+                        <th key={cellIndex} scope="col" style={{ textAlign: block.align[cellIndex] ?? "left" }}>
+                          <Inline text={cell} />
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, rowIndex) => (
+                      <tr key={rowIndex}>
+                        {row.map((cell, cellIndex) => (
+                          <td key={cellIndex} style={{ textAlign: block.align[cellIndex] ?? "left" }}>
+                            <Inline text={cell} />
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {block.truncated ? <div className={styles.mdTableNote}>{t("markdown.tableTruncated")}</div> : null}
+              </div>
+            );
           default:
             return (
               <div key={index} className={styles.markdownText}>

@@ -44,6 +44,19 @@ describe("SessionViewModel 工具审批状态", () => {
     expect(patches).toEqual(["upsert"]);
   });
 
+  it("auto_retry_start/end 会触发 onChange（重试条需要即时更新）", () => {
+    const vm = new SessionViewModel("zh-CN");
+    let stateChanges = 0;
+    vm.onChange((change) => {
+      if (change.stateChanged) stateChanges += 1;
+    });
+    vm.applyEvent({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 1000, errorMessage: "529" });
+    expect(vm.getState().retry).not.toBeNull();
+    expect(stateChanges).toBe(1);
+    vm.applyEvent({ type: "auto_retry_end", success: false, attempt: 1, finalError: "boom" });
+    expect(stateChanges).toBe(2);
+  });
+
   it("超过消息窗口时发提示并用 reset 补丁同步", () => {
     const vm = new SessionViewModel("zh-CN");
     const kinds: string[] = [];

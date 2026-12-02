@@ -246,6 +246,17 @@ describe("transcript reducer（边界）", () => {
     expect(state.messages.some((node) => node.kind === "divider" && node.variant === "aborted")).toBe(true);
   });
 
+  it("非 aborted 的 agent_settled 也会把流式节点收尾", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 7, stopReason: "pending" },
+    });
+    state = reduceTranscript(state, { type: "agent_settled", aborted: false });
+    const assistant = state.messages.find((node) => node.kind === "assistant");
+    expect(assistant?.kind === "assistant" ? assistant.streaming : true).toBe(false);
+  });
+
   it("工具输出超过 200KB 时截断并标记", () => {
     let state = createTranscriptState();
     state = reduceTranscript(state, {
@@ -267,6 +278,339 @@ describe("transcript reducer（边界）", () => {
     if (tool?.kind !== "tool") throw new Error("expected tool");
     expect(tool.output?.length).toBe(200_000);
     expect(tool.outputTruncated).toBe(true);
+  });
+
+  it("tool_execution_end 带上 details.trace / error 时写进卡片", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "call-sub",
+      toolName: "pi_subagent",
+      args: { task: "找入口", role: "review" },
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "call-sub",
+      toolName: "pi_subagent",
+      text: "报告正文",
+      isError: true,
+      details: {
+        error: "pi exited with code 1",
+        trace: [
+          { kind: "text", text: "先看路由" },
+          { kind: "tool", id: "t1", tool: "grep", args: { pattern: "login" }, status: "ok", output: "hit" },
+        ],
+      },
+    });
+
+    const tool = state.messages[0];
+    expect(tool?.kind).toBe("tool");
+    if (tool?.kind !== "tool") throw new Error("expected tool");
+    expect(tool.output).toBe("报告正文");
+    expect(tool.agentError).toBe("pi exited with code 1");
+    expect(tool.trace?.map((step) => step.kind)).toEqual(["text", "tool"]);
+    expect(tool.trace?.at(1)).toMatchObject({ tool: "grep", status: "ok" });
+  });
+
+  it("非法 details.trace 不会写进卡片", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "call-bad",
+      toolName: "pi_subagent",
+      text: "",
+      isError: false,
+      details: { trace: [{ kind: "tool", id: 1 }, "x"] },
+    });
+    const tool = state.messages[0];
+    expect(tool?.kind === "tool" ? tool.trace : []).toBeUndefined();
+  });
+
+  it("MCP 工具：content 与 structuredContent-only 都能取到输出", () => {
+    const withContent = toPiEvent({
+      type: "tool_execution_end",
+      toolCallId: "mcp-1",
+      toolName: "mcp__mock__echo",
+      result: { content: [{ type: "text", text: "echo: hi" }], details: { server: "mock", tool: "echo" } },
+      isError: false,
+    });
+    if (withContent.type !== "tool_execution_end") throw new Error("expected end");
+    expect(withContent.text).toBe("echo: hi");
+
+    const structured = toPiEvent({
+      type: "tool_execution_end",
+      toolCallId: "mcp-2",
+      toolName: "mcp__mock__echo",
+      result: { content: [], structuredContent: { echoed: "hi" } },
+      isError: false,
+    });
+    if (structured.type !== "tool_execution_end") throw new Error("expected end");
+    expect(structured.text).toContain('"echoed":"hi"');
+  });
+
+  it("MCP 图片-only 结果给出占位；structuredContent 超限被截断", () => {
+    const imageOnly = toPiEvent({
+      type: "tool_execution_end",
+      toolCallId: "mcp-img",
+      toolName: "mcp__mock__shot",
+      result: { content: [{ type: "image", data: "AAAA", mimeType: "image/png" }] },
+      isError: false,
+    });
+    if (imageOnly.type !== "tool_execution_end") throw new Error("expected end");
+    expect(imageOnly.text).toBe("(1 image block)");
+
+    const huge = toPiEvent({
+      type: "tool_execution_end",
+      toolCallId: "mcp-huge",
+      toolName: "mcp__mock__big",
+      result: { content: [], structuredContent: { blob: "x".repeat(60_000) } },
+      isError: false,
+    });
+    if (huge.type !== "tool_execution_end") throw new Error("expected end");
+    expect(huge.text.length).toBeLessThan(21_000);
+    expect(huge.text).toContain("已截断");
+  });
+
+  it("structuredContent 的边界：原始值包一层、output 超限截断、空对象不输出", () => {
+    const primitive = toPiEvent({
+      type: "tool_execution_end",
+      toolCallId: "mcp-p",
+      toolName: "mcp__mock__echo",
+      result: { content: [], structuredContent: "hi" },
+      isError: false,
+    });
+    if (primitive.type !== "tool_execution_end") throw new Error("expected end");
+    expect(primitive.text).toBe('{"value":"hi"}');
+
+    const bigOutput = toPiEvent({
+      type: "tool_execution_end",
+      toolCallId: "mcp-o",
+      toolName: "mcp__mock__echo",
+      result: { content: [], structuredContent: { output: "y".repeat(40_000) } },
+      isError: false,
+    });
+    if (bigOutput.type !== "tool_execution_end") throw new Error("expected end");
+    expect(bigOutput.text.length).toBeLessThan(21_000);
+    expect(bigOutput.text).toContain("已截断");
+
+    const empty = toPiEvent({
+      type: "tool_execution_end",
+      toolCallId: "mcp-e",
+      toolName: "mcp__mock__echo",
+      result: { content: [], structuredContent: {} },
+      isError: false,
+    });
+    if (empty.type !== "tool_execution_end") throw new Error("expected end");
+    expect(empty.text).toBe("");
+  });
+
+  it("重放 structuredContent-only 的 MCP 结果不空白；字符串 args 会被解析", () => {
+    const state = seedTranscript([
+      {
+        role: "assistant",
+        timestamp: 1,
+        content: [{ type: "toolCall", id: "mcp-s", name: "mcp__mock__echo", arguments: '{"text":"hi"}' }],
+      },
+      {
+        role: "toolResult",
+        timestamp: 2,
+        toolCallId: "mcp-s",
+        toolName: "mcp__mock__echo",
+        isError: false,
+        content: [],
+        structuredContent: { echoed: "hi" },
+      },
+    ] as unknown as PiMessage[]);
+    const card = state.messages.find((node) => node.kind === "tool");
+    if (card?.kind !== "tool") throw new Error("expected tool");
+    expect(card.args).toEqual({ text: "hi" });
+    expect(card.output).toContain('"echoed":"hi"');
+  });
+
+  it("MCP 工具在消息树里同样生成卡片（含重放）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "mcp-1",
+      toolName: "mcp__mock__echo",
+      args: { text: "hello" },
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "mcp-1",
+      toolName: "mcp__mock__echo",
+      text: "echo: hello",
+      isError: false,
+      durationMs: 5,
+    });
+    const card = state.messages[0];
+    if (card?.kind !== "tool") throw new Error("expected tool");
+    expect(card.toolName).toBe("mcp__mock__echo");
+    expect(card.output).toBe("echo: hello");
+
+    const replay = seedTranscript([
+      {
+        role: "assistant",
+        timestamp: 1,
+        content: [{ type: "toolCall", id: "mcp-1", name: "mcp__mock__echo", arguments: { text: "hello" } }],
+      },
+      {
+        role: "toolResult",
+        timestamp: 2,
+        toolCallId: "mcp-1",
+        toolName: "mcp__mock__echo",
+        isError: false,
+        content: [{ type: "text", text: "echo: hello" }],
+      },
+    ] as unknown as PiMessage[]);
+    const replayCard = replay.messages.find((node) => node.kind === "tool");
+    if (replayCard?.kind !== "tool") throw new Error("expected tool");
+    expect(replayCard.args).toEqual({ text: "hello" });
+    expect(replayCard.output).toBe("echo: hello");
+  });
+
+  it("toPiEvent 解析扩展工具的 result.content 与 details", () => {
+    const event = toPiEvent({
+      type: "tool_execution_end",
+      toolCallId: "call-x",
+      toolName: "pi_subagent",
+      result: {
+        content: [{ type: "text", text: "子代理报告" }],
+        details: { role: "review", trace: [] },
+      },
+      isError: false,
+      durationMs: 12,
+    });
+    expect(event).toMatchObject({
+      type: "tool_execution_end",
+      text: "子代理报告",
+      details: { role: "review" },
+      durationMs: 12,
+    });
+  });
+
+  it("message_end 解析 toolResult 的 toolCallId/toolName/details", () => {
+    const event = toPiEvent({
+      type: "message_end",
+      message: {
+        role: "toolResult",
+        toolCallId: "c1",
+        toolName: "pi_subagent",
+        isError: true,
+        durationMs: 9,
+        content: [{ type: "text", text: "报告" }],
+        details: { trace: [{ kind: "text", text: "x" }], error: "boom" },
+      },
+    });
+    expect(event.type).toBe("message_end");
+    if (event.type !== "message_end") throw new Error("expected message_end");
+    expect(event.message).toMatchObject({
+      role: "toolResult",
+      toolCallId: "c1",
+      toolName: "pi_subagent",
+      isError: true,
+      durationMs: 9,
+    });
+    expect(event.message.details).toMatchObject({ error: "boom" });
+  });
+
+  it("历史重放（经 message_end 窄化）：子代理卡片保留 trace/error", () => {
+    const assistant = toPiEvent({
+      type: "message_end",
+      message: {
+        role: "assistant",
+        timestamp: 1,
+        content: [{ type: "toolCall", id: "c9", name: "pi_subagent", arguments: { task: "x" } }],
+      },
+    });
+    const result = toPiEvent({
+      type: "message_end",
+      message: {
+        role: "toolResult",
+        toolCallId: "c9",
+        toolName: "pi_subagent",
+        isError: true,
+        content: [{ type: "text", text: "报告" }],
+        details: { error: "pi exited with code 1", trace: [{ kind: "text", text: "先看路由" }] },
+      },
+    });
+    if (assistant.type !== "message_end" || result.type !== "message_end") throw new Error("expected message_end");
+    const state = seedTranscript([assistant.message, result.message]);
+    const tool = state.messages.find((node) => node.kind === "tool");
+    if (tool?.kind !== "tool") throw new Error("expected tool");
+    expect(tool.agentError).toBe("pi exited with code 1");
+    expect(tool.trace?.[0]).toEqual({ kind: "text", text: "先看路由" });
+  });
+
+  it("历史重放：toolResult 的 details 也转发到卡片", () => {
+    const messages = [
+      {
+        role: "assistant",
+        timestamp: 1,
+        content: [{ type: "toolCall", id: "c1", name: "pi_subagent", arguments: { task: "x" } }],
+      },
+      {
+        role: "toolResult",
+        timestamp: 2,
+        toolCallId: "c1",
+        toolName: "pi_subagent",
+        content: [{ type: "text", text: "报告" }],
+        details: { trace: [{ kind: "text", text: "先看路由" }], error: "boom" },
+      },
+    ] as unknown as PiMessage[];
+    const state = seedTranscript(messages);
+    const tool = state.messages.find((node) => node.kind === "tool");
+    expect(tool?.kind).toBe("tool");
+    if (tool?.kind !== "tool") throw new Error("expected tool");
+    expect(tool.trace?.length).toBe(1);
+    expect(tool.agentError).toBe("boom");
+  });
+
+  it("details 字段过长时截断，体积过大时整体忽略", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "c-long",
+      toolName: "pi_subagent",
+      text: "",
+      isError: false,
+      details: {
+        trace: [{ kind: "text", text: "x".repeat(2_000) }],
+        error: "e".repeat(2_000),
+      },
+    });
+    const tool = state.messages[0];
+    if (tool?.kind !== "tool") throw new Error("expected tool");
+    expect(tool.trace?.[0]?.kind === "text" ? tool.trace[0].text.length : 0).toBeLessThanOrEqual(400);
+    expect(tool.agentError?.length).toBeLessThanOrEqual(400);
+
+    state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "c-huge",
+      toolName: "pi_subagent",
+      text: "",
+      isError: false,
+      details: { trace: [{ kind: "text", text: "y".repeat(70_000) }] },
+    });
+    const huge = state.messages[0];
+    if (huge?.kind !== "tool") throw new Error("expected tool");
+    expect(huge.trace).toBeUndefined();
+
+    // 体积过大只丢 trace，error 仍然保留（失败原因比过程重要）。
+    state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "c-huge-err",
+      toolName: "pi_subagent",
+      text: "",
+      isError: true,
+      details: { trace: [{ kind: "text", text: "z".repeat(70_000) }], error: "pi exited with code 1" },
+    });
+    const hugeErr = state.messages[0];
+    if (hugeErr?.kind !== "tool") throw new Error("expected tool");
+    expect(hugeErr.trace).toBeUndefined();
+    expect(hugeErr.agentError).toBe("pi exited with code 1");
   });
 
   it("bash 直通：start 建卡片，bash_delta 追加输出", () => {

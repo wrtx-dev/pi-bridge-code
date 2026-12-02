@@ -30,6 +30,7 @@ import {
   reduceTranscript,
   resetAbortMarker,
   seedTranscript,
+  upsertTranscriptNode,
   type TranscriptState,
 } from "./transcript";
 import type { PiMessage } from "../rpc/records";
@@ -136,8 +137,10 @@ export class SessionViewModel {
       this.phase = { kind: "thinking" };
     }
 
+    const droppedBefore = this.transcript.dropped;
     this.transcript = reduceTranscript(this.transcript, event);
-    const trimmed = before.length - this.transcript.messages.length;
+    // 只认 commit 的裁剪计数：去重/重放也会缩短数组，用长度差会误报"丢弃"。
+    const trimmed = this.transcript.dropped - droppedBefore;
     if (trimmed > 0) {
       // 按 200 条一批裁剪，所以这条提示不会每来一条消息就弹；用一次性 toast，
       // 不把"丢了消息"写成流里的常驻行（T51）。
@@ -176,7 +179,10 @@ export class SessionViewModel {
       event.type === "agent_settled" ||
       event.type === "queue_update" ||
       event.type === "session_info_changed" ||
-      event.type === "thinking_level_changed"
+      event.type === "thinking_level_changed" ||
+      // 重试条只改 chat.retry、不产生 transcript ops；必须显式 emit。
+      event.type === "auto_retry_start" ||
+      event.type === "auto_retry_end"
     );
   }
 
@@ -213,7 +219,7 @@ export class SessionViewModel {
   }
 
   /** 给工具卡片标审批结果（applied / rejected / auto）。 */
-  markToolApproval(toolCallId: string, approval: "applied" | "rejected" | "auto"): void {
+  markToolApproval(toolCallId: string, approval: "applied" | "approved" | "rejected" | "auto"): void {
     const id = `tool-${toolCallId}`;
     const index = this.transcript.indexes.get(id);
     if (index === undefined) return;
@@ -295,6 +301,12 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
+  /** 当前目标（`/pi-goal`）；null 清空横幅。 */
+  setGoal(goal: ChatState["goal"]): void {
+    this.chat = { ...this.chat, goal };
+    this.emit({ ops: [], stateChanged: true });
+  }
+
   /** 可用斜杠命令（本地内置 + `get_commands`）。 */
   setCommands(commands: SlashCommandInfo[]): void {
     this.chat = { ...this.chat, commands };
@@ -367,6 +379,18 @@ export class SessionViewModel {
    */
   flash(level: Notice["level"], text: string): void {
     this.addNotice(level, text, { transient: true });
+  }
+
+  /**
+   * 插入/更新一个本地节点（子代理卡片）。
+   *
+   * 这类节点不属于 pi 的事件流，但和工具卡片同构：用同一棵消息树，
+   * 切换会话/重建 webview 时随快照一起恢复。
+   */
+  upsertLocalNode(node: MessageNode): void {
+    const before = this.transcript.messages;
+    this.transcript = upsertTranscriptNode(this.transcript, node);
+    this.emit({ ops: diffMessages(before, this.transcript.messages), stateChanged: false });
   }
 
   /** 用历史消息整份替换消息树（恢复会话 / webview 重建 / 进程重启后重放）。 */

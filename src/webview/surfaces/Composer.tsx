@@ -79,6 +79,8 @@ export function Composer(): ReactNode {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const requestIdRef = useRef(0);
   const pendingRequestRef = useRef<string | null>(null);
+  /** 图片读取的代数：发送/清空/卸载后旧的 FileReader 结果必须丢弃。 */
+  const imageGenRef = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [trigger, setTrigger] = useState<Trigger | null>(null);
@@ -148,6 +150,8 @@ export function Composer(): ReactNode {
       const text = value.trim();
       if (state.connection !== "ready") return;
       if (!text && pills.length === 0) return;
+      // 发送后，还在读的图片不能落进下一次输入。
+      imageGenRef.current += 1;
       postToHost({ kind: "prompt", text, pills, mode });
       setValue("");
       clearPills();
@@ -185,6 +189,8 @@ export function Composer(): ReactNode {
     const detected = detectTrigger(next, caret);
     setTrigger(detected);
     setSelected(0);
+    // 新查询到达前先清空旧候选：否则 Enter 可能插入上一条查询的结果。
+    setItems([]);
     if (!detected) {
       setItems([]);
       return;
@@ -321,6 +327,7 @@ export function Composer(): ReactNode {
   const addImages = async (files: readonly File[]): Promise<void> => {
     const images = files.filter((file) => file.type.startsWith("image/"));
     if (images.length === 0) return;
+    const gen = ++imageGenRef.current;
 
     const max = state.settings.maxPromptImages;
     let remaining = Math.max(0, max - pills.filter((pill) => pill.kind === "image").length);
@@ -335,12 +342,22 @@ export function Composer(): ReactNode {
         setImageError(t("composer.imageTooLarge", { name: file.name || "image" }));
         continue;
       }
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result ?? ""));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(file);
-      });
+      let dataUrl: string;
+      try {
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result ?? ""));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+      } catch {
+        if (gen === imageGenRef.current) {
+          // 读文件失败只提示，不冒未处理的 Promise rejection。
+          setImageError(t("composer.imageReadFailed", { name: file.name || "image" }));
+        }
+        continue;
+      }
+      if (gen !== imageGenRef.current) return;
       const comma = dataUrl.indexOf(",");
       if (comma < 0) continue;
       addPill({

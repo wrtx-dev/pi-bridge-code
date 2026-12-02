@@ -445,7 +445,7 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
             onMouseEnter={() => setSelected(index)}
             onClick={() => respond({ value: option })}
           >
-            {option}
+            {request.proposal ? optionLabel(option, t) : option}
           </button>
         ))}
       </div>

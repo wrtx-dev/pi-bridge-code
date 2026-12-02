@@ -27,7 +27,7 @@ function assistant(index: number, text = `内容 ${index} `.repeat(20)): Message
 describe.skipIf(process.env.PI_BRIDGE_RENDER_BENCH !== "1")("长列表渲染基准", () => {
   it("2000 条初始渲染与连续 upsert", () => {
     const nodes = Array.from({ length: COUNT }, (_, index) => assistant(index));
-    useAppStore.setState({ messages: nodes });
+    useAppStore.setState({ messages: nodes, transcriptRev: 0 });
 
     const started = performance.now();
     render(<Transcript />);
@@ -38,7 +38,7 @@ describe.skipIf(process.env.PI_BRIDGE_RENDER_BENCH !== "1")("长列表渲染基�
       const node = assistant(COUNT - 1, `更新 ${index} `.repeat(20));
       const patchStarted = performance.now();
       act(() => {
-        useAppStore.getState().applyOps([{ kind: "upsert", index: COUNT - 1, node }]);
+        useAppStore.getState().applyOps([{ kind: "upsert", index: COUNT - 1, node }], index + 1);
       });
       total += performance.now() - patchStarted;
     }

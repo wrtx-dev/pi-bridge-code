@@ -20,6 +20,37 @@ async function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<vo
 }
 
 describe("fake pi 集成", () => {
+  it("纯图片 prompt 可以发送；空历史会清空旧消息树", async () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.seedMessages([{ role: "user", content: "stale", timestamp: 1 }]);
+    const session = new PiSession({
+      vm,
+      executable: process.execPath,
+      cwd: process.cwd(),
+      args: [FAKE_PI, "--mode", "rpc", "--no-session"],
+      getLocale: () => "zh-CN",
+      log: () => undefined,
+      logPi: () => undefined,
+      report: () => undefined,
+      notify: () => undefined,
+      onComposerText: () => undefined,
+      getDialogTimeoutMs: () => 0,
+      getNotifyToast: () => true,
+      onLocalNewSession: () => undefined,
+    });
+    try {
+      expect(await session.start()).toBe(true);
+      // fake pi 的 get_messages 返回 []：旧消息必须被清掉。
+      expect(vm.getMessages()).toHaveLength(0);
+      expect(await session.prompt("", {})).toBe(false);
+      expect(
+        await session.prompt("", { images: [{ type: "image", data: "AAAA", mimeType: "image/png" }] }),
+      ).toBe(true);
+    } finally {
+      await session.dispose();
+    }
+  }, 30_000);
+
   it("启动、握手、prompt 回放与空闲", async () => {
     const vm = new SessionViewModel("zh-CN");
     const session = new PiSession({

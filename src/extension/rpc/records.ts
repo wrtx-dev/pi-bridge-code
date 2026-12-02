@@ -65,6 +65,15 @@ export interface PiMessage {
   stopReason?: string;
   errorMessage?: string;
   usage?: PiUsage;
+  /** toolResult 专用：工具标识与结果（重建卡片需要，见 seedTranscript）。 */
+  toolCallId?: string;
+  toolName?: string;
+  isError?: boolean;
+  durationMs?: number;
+  /** toolResult 消息可能带 details（扩展工具的执行过程/失败原因）。 */
+  details?: unknown;
+  /** MCP 的结构化结果；没有正文文本时用它兜底渲染。 */
+  structuredContent?: unknown;
 }
 
 /** `message_update.assistantMessageEvent`：线上记录只带 delta（json.md）。 */
@@ -111,6 +120,8 @@ export type PiEvent =
       durationMs?: number;
       /** 历史重建时补的参数（实时事件没有）；用于恢复卡片摘要。 */
       args?: Record<string, unknown>;
+      /** 扩展工具返回的 details（如子代理的执行过程）；只保留对象。 */
+      details?: Record<string, unknown>;
     }
   | { type: "bash_delta"; id: string; delta: string }
   | { type: "auto_retry_start"; attempt: number; maxAttempts: number; delayMs: number; errorMessage: string }
@@ -194,14 +205,53 @@ export function contentToText(content: unknown): string {
  * `tool_execution_*` 的 result 里既有 `content` 也有 `structuredContent`；
  * 优先用 content 的文本块，空时回退到 structuredContent.output（pi 1.7.0 的 bash 结果）。
  */
+/** structuredContent 序列化上限（字符）。 */
+const MAX_STRUCTURED_CHARS = 20_000;
+
 export function toolResultText(result: unknown): string {
   const obj = asObject(result);
   if (!obj) return "";
   const fromContent = contentToText(obj.content);
   if (fromContent) return fromContent;
-  const structured = asObject(obj.structuredContent);
-  const output = structured ? asString(structured.output) : undefined;
-  return output ?? "";
+
+  // 图片-only 的 MCP 结果：正文为空，但要让用户知道"有东西回来了"。
+  if (Array.isArray(obj.content)) {
+    const images = obj.content.filter((block) => asObject(block)?.type === "image").length;
+    if (images > 0) return `(${images} image block${images === 1 ? "" : "s"})`;
+  }
+
+  // MCP 工具常见"只有 structuredContent"（如 {echoed:"hi"}）：退化成 JSON，别让卡片空白。
+  // 非对象（字符串/数字/布尔）也包一层，避免直接返回空。
+  const raw = obj.structuredContent;
+  if (raw === undefined || raw === null) return "";
+  const structured = Array.isArray(raw)
+    ? { items: raw }
+    : typeof raw === "object"
+      ? (raw as Record<string, unknown>)
+      : { value: raw };
+  if (Object.keys(structured).length === 0) return "";
+  const output = asString(structured.output);
+  if (output) return clipStructured(output);
+  try {
+    const json = JSON.stringify(structured);
+    return json === undefined ? "" : clipStructured(json);
+  } catch {
+    return "";
+  }
+}
+
+/** structuredContent 序列化上限（字符）；超限截断并标注。 */
+function clipStructured(text: string): string {
+  return text.length > MAX_STRUCTURED_CHARS
+    ? `${text.slice(0, MAX_STRUCTURED_CHARS)}…（structuredContent 已截断）`
+    : text;
+}
+
+/** details 归一：对象原样；数组包成 items（部分扩展工具直接返回数组）。 */
+export function toDetails(value: unknown): Record<string, unknown> | null {
+  const obj = asObject(value);
+  if (obj) return obj;
+  return Array.isArray(value) ? { items: value } : null;
 }
 
 /** 消息窄化：只接受带 `role` 的对象。 */
@@ -222,6 +272,18 @@ function toPiMessage(value: unknown): PiMessage | null {
     stopReason: asString(obj.stopReason),
     errorMessage: asString(obj.errorMessage),
   };
+  if (obj.role === "toolResult") {
+    const toolCallId = asString(obj.toolCallId);
+    const toolName = asString(obj.toolName);
+    const durationMs = asNumber(obj.durationMs);
+    if (toolCallId) message.toolCallId = toolCallId;
+    if (toolName) message.toolName = toolName;
+    if (asBoolean(obj.isError) !== undefined) message.isError = asBoolean(obj.isError);
+    if (durationMs !== undefined) message.durationMs = durationMs;
+    const details = toDetails(obj.details);
+    if (details) message.details = details;
+    if (obj.structuredContent !== undefined) message.structuredContent = obj.structuredContent;
+  }
   if (usage) {
     message.usage = {
       input: asNumber(usage.input) ?? 0,
@@ -351,13 +413,15 @@ export function toPiEvent(record: Record<string, unknown>): PiEvent {
       const toolCallId = asString(record.toolCallId);
       const toolName = asString(record.toolName);
       if (!toolCallId || !toolName) return { type: "unknown", raw: record };
+      const result = asObject(record.result);
       return {
         type: "tool_execution_end",
         toolCallId,
         toolName,
         text: toolResultText(record.result),
-        isError: asBoolean(record.isError) ?? false,
+        isError: asBoolean(record.isError) ?? asBoolean(result?.isError) ?? false,
         durationMs: asNumber(record.durationMs),
+        ...(toDetails(result?.details) ? { details: toDetails(result?.details) ?? {} } : {}),
       };
     }
     case "bash_execution_update": {

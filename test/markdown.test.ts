@@ -32,6 +32,84 @@ describe("parseMarkdownBlocks", () => {
   });
 });
 
+describe("GFM 表格", () => {
+  it("表头 + 分隔行 + 数据行", () => {
+    const blocks = parseMarkdownBlocks("| 名称 | 值 |\n| --- | --- |\n| a | 1 |\n| b | 2 |");
+    expect(blocks).toEqual([
+      {
+        kind: "table",
+        align: ["left", "left"],
+        header: ["名称", "值"],
+        rows: [
+          ["a", "1"],
+          ["b", "2"],
+        ],
+      },
+    ]);
+  });
+
+  it("对齐标记与无首尾竖线", () => {
+    const blocks = parseMarkdownBlocks("a | b | c\n:-- | :-: | --:\n1 | 2 | 3");
+    expect(blocks[0]).toMatchObject({
+      kind: "table",
+      align: ["left", "center", "right"],
+      header: ["a", "b", "c"],
+    });
+  });
+
+  it("列数不齐时按表头补空，不渲染歪表", () => {
+    const blocks = parseMarkdownBlocks("| a | b |\n| --- | --- |\n| 1 |");
+    expect(blocks[0]).toMatchObject({ kind: "table", rows: [["1", ""]] });
+  });
+
+  it("没有分隔行的竖线文本仍是段落", () => {
+    const blocks = parseMarkdownBlocks("a | b\njust text");
+    expect(blocks[0]?.kind).toBe("paragraph");
+  });
+
+  it("转义竖线留在单元格里；字面反斜杠后的竖线仍是分隔符", () => {
+    const blocks = parseMarkdownBlocks("| a |\n| --- |\n| x \\| y |");
+    expect(blocks[0]).toMatchObject({ kind: "table", rows: [["x | y"]] });
+
+    const slashes = parseMarkdownBlocks("| a | b |\n| --- | --- |\n| x \\\\| y |");
+    // `\\` 是字面反斜杠（留在单元格里），后面的 `|` 仍是分隔符。
+    expect(slashes[0]).toMatchObject({ kind: "table", rows: [["x \\", "y"]] });
+  });
+
+  it("表格后面的引用/标题/列表不会被当成数据行", () => {
+    const blocks = parseMarkdownBlocks(
+      "| a | b |\n| --- | --- |\n| 1 | 2 |\n> 引用 | 还有竖线\n- 列表 | 项",
+    );
+    expect(blocks[0]).toMatchObject({ kind: "table", rows: [["1", "2"]] });
+    expect(blocks.slice(1).map((block) => block.kind)).toEqual(["quote", "list"]);
+  });
+
+  it("围栏代码块里的竖线不触发表格", () => {
+    const blocks = parseMarkdownBlocks("```text\n| a | b |\n| --- | --- |\n```");
+    expect(blocks).toEqual([{ kind: "code", lang: "text", code: "| a | b |\n| --- | --- |" }]);
+  });
+
+  it("分隔行列数不匹配时不当作表格", () => {
+    const blocks = parseMarkdownBlocks("| a | b |\n| --- |\n| 1 | 2 |");
+    expect(blocks[0]?.kind).toBe("paragraph");
+  });
+
+  it("流式：分隔行还没到时先按段落，到达后变表格", () => {
+    expect(parseMarkdownBlocks("| a | b |")[0]?.kind).toBe("paragraph");
+    expect(parseMarkdownBlocks("| a | b |\n| --- | --- |")[0]?.kind).toBe("table");
+  });
+
+  it("超宽行按表头截断，超量行标注 truncated", () => {
+    const wide = parseMarkdownBlocks("| a | b |\n| --- | --- |\n| 1 | 2 | 3 |");
+    expect(wide[0]).toMatchObject({ kind: "table", rows: [["1", "2"]] });
+
+    const header = Array.from({ length: 25 }, (_, index) => `h${index}`).join(" | ");
+    const separator = Array.from({ length: 25 }, () => "---").join(" | ");
+    const many = parseMarkdownBlocks(`| ${header} |\n| ${separator} |`);
+    expect(many[0]).toMatchObject({ kind: "table", truncated: true });
+  });
+});
+
 describe("tokenizeInline", () => {
   it("粗体 / 斜体 / 删除线 / 行内代码 / 链接", () => {
     expect(tokenizeInline("a **b** *c* ~~d~~ `e` [f](https://x.y)")).toEqual([

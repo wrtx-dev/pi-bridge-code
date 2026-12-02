@@ -112,7 +112,75 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
 | `set_session_name` | 重命名 | 标题双击 / `/name` | 成功后等 `session_info_changed` 回填 |
 | `export_html` | 导出 | 菜单 + `/export` | 默认输出到 `.pi-bridge/exports/<sessionId>.html` |
 
-### 3.6 扩展 UI（反向请求，摘要）
+### 3.6 命令注入：`-e` 命令 shim（D26）
+
+`get_commands` 的命令只来自三类：扩展注册 / prompt 模板 / skills。Pi Bridge 需要
+`/pi-goal`（以及后续 `/pi-agent`）出现在 pi 的 `get_commands` 里，但**不允许**安装扩展、
+也不允许写 pi 的安装目录、扩展目录或配置目录。
+
+做法：启动时用**第二个 `-e`** 加载 `dist/pi-bridge-agent.js`：
+- 注册 `/pi-goal`、`/pi-agent` 命令（只有声明，状态机在宿主）；
+- agent 开启时额外 `registerTool("pi_subagent")`：工具会 spawn 一个**只读**子进程
+  （`--tools read,grep,find,ls`、`--no-extensions` 防递归、`--no-session` 不落盘）。
+  这是 shim 唯一会执行动作的地方，仍不写 pi 的安装/扩展/配置目录。`-e` 是"每进程加载一次"，不是安装：
+进程退出即消失，`~/.pi/agent` 不会发生任何文件变化（探针实测 0 新增/0 变更）。
+
+| 项 | 约定 |
+| --- | --- |
+| 命令来源 | `get_commands` 返回 `source: "extension"` |
+| 执行 | **宿主拦截**：`/pi-goal …` 在发往 pi 之前被 `parseSlashIntent` 截获，走宿主状态机 |
+| 其它客户端 | pi TUI / 别的 RPC 客户端执行时只收到一条 `notify`（"请在 Pi Bridge 面板使用"），无副作用 |
+| 顺序 | `--mode rpc` → 模型/thinking → 资源目录 → `-e guard` → `-e agent` → 用户额外参数 |
+| 缺失降级 | `dist/pi-bridge-agent.js` 不存在时只是命令不进补全；guard 不受影响 |
+| 审批超时 | guard 的 `select` 带 `timeout`（与 guard 自身一致）；宿主在超时前 500ms 主动取消，避免 `waiting-user` 卡死 |
+| spool 清理 | 激活时清一次：超过 24h 或单会话超过 20MB 的提案删除（performance.md §1.3） |
+
+**评审请求（`/pi-goal` 的完成判定）**：RPC 没有"同会话、不变更历史、禁用工具"的生成接口，
+因此用**一次性子进程**代替：
+
+```
+pi --print --no-session --no-tools --no-extensions --no-mcp --no-skills \
+   --no-context-files --no-prompt-templates [--agent-dir <dir>] [--provider p --model m] <评审提示词>
+```
+
+输入是"objective + 证据摘要"（`buildEvidenceDigest`：用户/助手文本 + 工具名/参数/输出，按总预算从最早丢弃），
+输出一行 JSON verdict（`done`/`continue`/`blocked`/`paused`）。解析失败重试一次，仍失败按"无法判定"暂停。
+代价：每轮多一次带摘要的请求（约 3s）；收益：完成判定不依赖模型自证。
+
+**命令开关**：宿主用环境变量 `PI_BRIDGE_COMMANDS`（如 `goal,agent`）告诉 shim 只注册已启用的实验项；
+两个开关都为 false 时根本不注入 `-e`。手工加载（无该变量）时两个都注册。
+
+**`/pi-agent` 子进程**（一次性只读子代理，D27）：
+
+```
+pi --mode rpc --no-session --no-extensions --no-mcp --no-skills \
+   --no-context-files --no-prompt-templates --tools read,grep,find,ls \
+   [--agent-dir <dir>] [--provider p --model m]
+# 任务经 stdin: {"id":"pi-agent-prompt","type":"prompt","message":"<prompt>"}
+```
+
+- 用 RPC 而不是 `--print`：读取 `tool_execution_start/end`、`message_end`、`agent_settled`，
+  生成「执行过程」（工具 + 参数 + 结果 + 中间文字）并**在运行中节流推送**（约 250ms）到卡片；
+  只取 `role:"assistant"` 的 `message_end` 作为结论（`toolResult` 的文件内容不算输出）；结束主动关子进程；
+- 失败原因：prompt 响应 `success:false`、提前退出（含退出码）、超时、取消，都有明确文案，
+  不会只剩一个空输出；
+- 单飞：同一时间只有一个；`/pi-agent cancel` 或卡片按钮取消（SIGTERM → 3s → SIGKILL 进程组）；
+- 超时：`piBridge.subagentTimeoutMs`（默认 120s，**`0` = 不超时**），超时保留已产生的输出；
+- 结果：本地卡片进消息流（`status`/耗时/输出），**不进主会话上下文**；卡片上「发给 pi」才作为用户消息回注。
+- **主 agent 工具**：agent 开启时 shim 额外 `registerTool("pi_subagent")`（普通 JSON Schema 参数 `{task, role?}`），
+  让模型主动调用同一套只读子代理；输出作为工具结果回到当前轮。配置走 `PI_BRIDGE_SUBAGENT`
+  （executable/cwd/agentDir/provider/model/timeoutMs/roles），缺失则不注册工具。
+  工具结果的 `details` 里带 `trace`（压缩到 60 步）与 `error`；失败时返回 `isError: true` 的结果而不是抛错，
+  这样 details 不会被 pi 丢掉。宿主从 `tool_execution_end.result.details` 取出写进卡片（历史重放也转发），
+  因此工具调用同样能展开执行过程、失败原因也能显示；details 超过 64KB 或字段超长会被截断/忽略。
+- **角色**：`explore`（默认）/`review`/`test` + `piBridge.subagentRoles` 覆盖；角色只能收窄只读工具集，
+  不能引入 bash/edit/write（`clampTools` 强制）。
+- **回给模型的文本上限**：32k 字符（超出截断并标注）；`/pi-agent` 的卡片仍保留完整输出（上限 200k）。
+
+**不做**：不写 `settings.json`、不往 prompts 目录放模板、不跑 `pi install`、不注册写盘/命令类工具。
+手风琴式的"模板文件"方案已被否决：它会在用户其它 pi 会话里出现，且属于写用户配置。
+
+### 3.7 扩展 UI（反向请求，摘要）
 
 完整协议、字段、串行化与验收清单见 **§5**。这里只列与命令表并列的一行摘要：
 
@@ -219,6 +287,8 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
   这样“改一版再跑”不会多一轮模型往返，也不会让修改版悄悄绕过审批。
 - 审批卡显示**命中规则**（提案里的 `reason`），用户能看到“为什么被拦”而不是一句“危险”。
 - 选项值是稳定的线上字符串（`Run` / `Run anyway` / `Edit & run` / `Reject`），界面负责本地化。
+- 回包到卡片标记：`Apply`/`Apply all` → 已应用（写入）；`Run`/`Run anyway` → **已批准**（shell，提案 `files` 为空）；
+  `Reject…` → 已拒绝。不能把所有非 `Apply` 的回答都当拒绝（曾因此出现"允许运行却显示已拒绝"）。
 
 边界：
 
@@ -469,7 +539,7 @@ UI 必须区分的四个状态：`running`（可中止）、`queued`（有 steer
 | `summarization_retry_*` | 归入压缩条的子状态 |
 | `entry_appended` | 若 `entry` 类型可渲染则插入（扩展自定义 entry） |
 | `extension_error` | 黄条：`<extensionPath> 在 <event> 出错: <error>` |
-| `extension_ui_request` | 见 §5（全量协议）与 §3.6（摘要） |
+| `extension_ui_request` | 见 §5（全量协议）与 §3.7（摘要） |
 
 未知 `type` → 渲染“未知记录”折叠卡片（含原始 JSON），**不抛错**。
 

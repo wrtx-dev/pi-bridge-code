@@ -4,9 +4,13 @@
  * 新增一种工具 = 在这里注册一个摘要函数，**不改** ToolCard 或 transcript。
  * 未知工具走兜底卡片，永不抛错。
  */
+import type { AgentTraceStep } from "../../shared/protocol";
 import type { ReactNode } from "react";
 import type { MessageNode } from "../../shared/protocol";
+import { postToHost } from "../bridge";
 import type { TFn } from "../i18n";
+import { AgentTrace } from "./AgentTrace";
+import styles from "../styles/app.module.css";
 
 export type ToolNode = Extract<MessageNode, { kind: "tool" }>;
 
@@ -105,6 +109,9 @@ export function isImagePath(path: string): boolean {
 
 const registry = new Map<string, ToolRenderer>();
 
+/** 稳定的空过程引用：避免每次渲染都造新数组，破坏 memo。 */
+const EMPTY_TRACE: AgentTraceStep[] = [];
+
 /** 注册一个渲染器；同名后者覆盖，便于将来用户自定义。 */
 export function registerToolRenderer(names: readonly string[], renderer: ToolRenderer): void {
   for (const name of names) registry.set(name, renderer);
@@ -150,5 +157,83 @@ registerToolRenderer(["ls"], {
 });
 
 registerToolRenderer(["mcp__*"], {
-  summary: (node) => node.toolName,
+  // MCP 工具名 `mcp__server__tool` 已是最好标识；再附上第一个字符串参数，便于扫流。
+  summary: (node) => {
+    const args = typeof node.args === "object" && node.args !== null && !Array.isArray(node.args) ? node.args : {};
+    const asText = (value: unknown): string | null =>
+      typeof value === "string" && value.length > 0
+        ? value
+        : Array.isArray(value) && value.every((item) => typeof item === "string") && value.length > 0
+          ? value.join(" ")
+          : null;
+    const preferred = ["query", "text", "path", "url", "name"]
+      .map((key) => asText(args[key]))
+      .find((value) => value !== null);
+    const first = preferred ?? Object.values(args).map(asText).find((value) => value !== null) ?? null;
+    return first ? `${node.toolName} · ${first.length > 60 ? `${first.slice(0, 60)}…` : first}` : node.toolName;
+  },
+});
+
+/**
+ * `/pi-agent` 的只读子代理卡片。
+ *
+ * 输出不进主会话上下文；需要时点「发给 pi」手动回注（决策见 docs/ui-and-state.md §4.0.2）。
+ */
+registerToolRenderer(["pi_subagent"], {
+  summary: (node) => [arg(node, "role"), arg(node, "task").split("\n")[0]].filter(Boolean).join(" · "),
+  output: true,
+  // 主 agent 调用的子代理也保留在消息流里，并且能展开执行过程（与 /pi-agent 一致）。
+  extra: (node, t) => {
+    const trace = node.trace ?? EMPTY_TRACE;
+    return (
+      <div className={styles.agentPanel}>
+        {node.isError ? (
+          <div className={styles.agentFailure}>
+            <span className={styles.agentFailureLabel}>{t("agent.failure")}</span>
+            <span className={styles.agentFailureText}>{node.agentError ?? node.output?.split("\n")[0] ?? ""}</span>
+          </div>
+        ) : null}
+        <AgentTrace trace={trace} live={node.status === "running"} />
+      </div>
+    );
+  },
+});
+
+registerToolRenderer(["pi-agent"], {
+  summary: (node) => arg(node, "task").split("\n")[0] ?? "",
+  output: true,
+  extra: (node, t) => {
+    const trace = node.trace ?? EMPTY_TRACE;
+    return (
+      <div className={styles.agentPanel}>
+        {/* 失败原因单独列一行：输出可能只有 stderr，用户要能一眼看到为什么失败。 */}
+        {node.isError ? (
+          <div className={styles.agentFailure}>
+            <span className={styles.agentFailureLabel}>{t("agent.failure")}</span>
+            <span className={styles.agentFailureText}>{node.agentError ?? node.output?.split("\n")[0] ?? ""}</span>
+          </div>
+        ) : null}
+        <AgentTrace trace={trace} live={node.status === "running"} />
+        <div className={styles.agentActions}>
+          {node.status === "running" ? (
+            <button
+              type="button"
+              className={styles.bannerLink}
+              onClick={() => postToHost({ kind: "agent/action", action: "cancel", toolCallId: node.toolCallId })}
+            >
+              {t("agent.cancel")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={styles.bannerLink}
+              onClick={() => postToHost({ kind: "agent/action", action: "resend", toolCallId: node.toolCallId })}
+            >
+              {t("agent.resend")}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  },
 });

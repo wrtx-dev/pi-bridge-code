@@ -31,7 +31,12 @@ interface GuardExtensionApi {
 interface GuardContext {
   cwd?: string;
   ui: {
-    select(title: string, options: string[]): Promise<string | undefined>;
+    /** pi 的 select 支持超时；带上它，宿主才能在超时前主动取消（rpc-adapter §5.4）。 */
+    select(
+      title: string,
+      options: string[],
+      opts?: { timeout?: number; blockedKind?: "permission" | "question" | "auth" },
+    ): Promise<string | undefined>;
   };
   sessionManager?: {
     getSessionId?: () => string;
@@ -86,7 +91,11 @@ export default function piBridgeGuard(pi: GuardExtensionApi): void {
         await writeFile(target, contents, { encoding: "utf8", mode: 0o600 });
       },
 
-      askSelect: (title, options) => ctx.ui.select(title, [...options]),
+      askSelect: (title, options) =>
+        ctx.ui.select(title, [...options], {
+          timeout: config.timeoutMs,
+          blockedKind: "permission",
+        }),
     };
 
     return handleToolCall(event, config, host, allowlist);

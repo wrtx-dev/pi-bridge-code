@@ -52,5 +52,13 @@ describe("git 撤销", () => {
 
   it("safePaths 保留嵌套相对路径", () => {
     expect(safePaths(["a/b/c.ts", "d.ts"])).toEqual(["a/b/c.ts", "d.ts"]);
+    // `..foo` 是合法文件名，不是 `..` 段。
+    expect(safePaths(["..foo", "a/..bar"])).toEqual(["..foo", "a/..bar"]);
+  });
+
+  it("safePaths 拒绝 Windows 绝对路径/反斜杠穿越", () => {
+    expect(safePaths(["C:\\Windows\\x", "C:foo", "\\\\server\\share\\x", "..\\..\\x", "\\abs"])).toEqual([]);
+    // git pathspec magic：按字面路径拒绝。
+    expect(safePaths([":(top)**", ":/*", "*"])).toEqual(["*"]);
   });
 });

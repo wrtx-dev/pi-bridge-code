@@ -126,6 +126,21 @@ function interactionFields(read: ConfigReader, locale: Locale): SettingField[] {
     { key: "maxPromptImages", layer: "C", kind: "number", value: read.get("maxPromptImages", 4) },
     { key: "dialogTimeoutMs", layer: "C", kind: "number", value: read.get("dialogTimeoutMs", 0) },
     { key: "extensionUiNotices", layer: "C", kind: "boolean", value: read.get("extensionUiNotices", true) },
+    {
+      key: "goalEnabled",
+      layer: "C",
+      kind: "boolean",
+      value: read.get("goalEnabled", false),
+      hint: t(locale, "settings.goalEnabled.hint"),
+    },
+    {
+      key: "subagentEnabled",
+      layer: "C",
+      kind: "boolean",
+      value: read.get("subagentEnabled", false),
+      hint: t(locale, "settings.subagentEnabled.hint"),
+    },
+    { key: "subagentTimeoutMs", layer: "C", kind: "number", value: read.get("subagentTimeoutMs", 120000) },
   ];
 }
 
@@ -223,4 +238,15 @@ export function writableKeys(groups: readonly SettingsGroup[]): Map<string, Sett
     }
   }
   return map;
+}
+
+/**
+ * 是否是"配置项没注册"的写入错误。
+ *
+ * 典型场景：扩展刚安装/更新，窗口的配置注册表还是旧的，`config.update` 会抛
+ * "没有注册配置 piBridge.xxx" / "is not a registered configuration"。
+ * 这不是用户操作错误，重载窗口即可；界面应给出可操作的提示而不是原始报错。
+ */
+export function isUnregisteredSettingError(message: string): boolean {
+  return /没有注册配置|not a registered configuration|is not registered/i.test(message);
 }

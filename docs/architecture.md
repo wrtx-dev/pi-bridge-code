@@ -161,7 +161,7 @@ pi stdout ──► Framing(LF) ──► RpcClient
 
 ```ts
 type HostToWebview =
-  | { kind: "transcript/patch"; ops: TranscriptOp[] }
+  | { kind: "transcript/patch"; ops: TranscriptOp[]; rev: number }
   | { kind: "state/sync"; state: ChatState }
   | { kind: "proposal/offer"; proposal: EditProposal }
   | { kind: "ui/dialog"; request: DialogRequest }
@@ -196,8 +196,8 @@ pi: 模型请求调用 edit(src/auth.ts, oldText, newText)
 1. **阻塞发生在工具执行之前**，所以“先审后写”是真实的，不是事后回滚。
 2. **提案内容由 guard 落盘**（而不是塞进 `extension_ui_request`），因为该记录只有 `title` / `options` / `timeout` 字段，放不下 diff；`select` 的 `title` 里只带 `toolCallId`，客户端据此取提案。
 3. **撤销靠 git**（D4）：被放行的写入已经在盘上，撤销 = `git restore -- <path>`。非 git 仓库时禁用撤销按钮并提示原因。
-4. **auto 模式**：`piBridge.editApproval = "auto"` 时 guard 直接放行，不写提案，卡片仍显示 diff（只读），撤销仍可用。
-5. **perTool 模式**：每个工具一次确认，不看 diff，仅 `ctx.ui.confirm`。
+4. **auto 模式**：`piBridge.editApproval = "auto"` 时 guard 直接放行，但仍写**只读提案**（不询问），用于卡片 diff 回看与撤销时的 existed 判断；撤销仍走 git。
+5. **perTool 模式**：每个工具一次确认（沿用提案与文件摘要，`ctx.ui.select` 的 Apply/Reject），不再按文件逐个问。
 6. **fail-safe**：guard 内部异常一律 `block`，绝不“出错了就放行”。
 
 细节协议见 `rpc-adapter.md §4`。

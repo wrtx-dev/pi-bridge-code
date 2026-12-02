@@ -87,6 +87,19 @@ const editEvent = (input: Record<string, unknown>, toolName = "edit"): ToolCallE
   input,
 });
 
+describe("配置解析", () => {
+  it("protectedGlobs / bashDenyPatterns 为空数组时回退默认规则", () => {
+    const config = parseGuardConfig(JSON.stringify({ protectedGlobs: [], bashDenyPatterns: ["  "] }));
+    expect(config.protectedGlobs.length).toBeGreaterThan(0);
+    expect(config.bashDenyPatterns.length).toBeGreaterThan(0);
+  });
+
+  it("显式放宽（非空）时按用户配置生效", () => {
+    const config = parseGuardConfig(JSON.stringify({ protectedGlobs: ["secrets/**"] }));
+    expect(config.protectedGlobs).toEqual(["secrets/**"]);
+  });
+});
+
 describe("路径与规则匹配", () => {
   it("把目标路径限制在 cwd 内", () => {
     // Windows 上 join 会产出反斜杠：用 join 构造期望值，别硬编码 POSIX 路径。
@@ -287,6 +300,8 @@ describe("handleToolCall", () => {
       ),
     ).resolves.toBeUndefined();
     expect(auto.asks).toHaveLength(0);
+    // 仍写只读提案：diff 回看/撤销需要 existed。
+    expect(auto.proposals).toHaveLength(1);
 
     const unsafe = makeHarness();
     const config = makeConfig({ allowUnsafe: true });

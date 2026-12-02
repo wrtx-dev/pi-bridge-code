@@ -273,6 +273,30 @@ describe("webview App", () => {
     expect(screen.getByText("export const x = 1;")).toBeTruthy();
   });
 
+  it("Markdown 表格渲染成 table（含表头与对齐）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "assistant",
+        id: "a-table",
+        ts: 1,
+        streaming: false,
+        blocks: [
+          {
+            kind: "text",
+            done: true,
+            text: "| 名称 | 值 |\n| --- | ---: |\n| a | **1** |",
+          },
+        ],
+      },
+    ]);
+    expect(screen.getByRole("table")).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "名称" })).toBeTruthy();
+    const cell = screen.getByRole("cell", { name: "1" });
+    // 右对齐来自分隔行 `---:`；加粗由 Inline 渲染。
+    expect(cell.getAttribute("style")).toContain("right");
+    expect(cell.querySelector("strong")?.textContent).toBe("1");
+  });
+
   it("图片工具卡片请求缩略图，回包后渲染 img", async () => {
     await mountWith(readyState(), [
       {
@@ -417,6 +441,193 @@ describe("webview App", () => {
     expect(screen.getByText("已应用")).toBeTruthy();
   });
 
+  it("危险 shell 允许运行后显示「已批准」，不是「已拒绝」", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-bash",
+        toolCallId: "tc-bash",
+        toolName: "bash",
+        args: { command: "rm -rf build" },
+        status: "ok",
+        output: "done",
+        approval: "approved",
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("已批准")).toBeTruthy();
+    expect(screen.queryByText("已拒绝")).toBeNull();
+  });
+
+  it("MCP 工具卡片：显示工具名 + 首个字符串参数与输出", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-mcp",
+        toolCallId: "tc-mcp",
+        toolName: "mcp__mock__echo",
+        args: { text: "hello" },
+        status: "ok",
+        output: "echo: hello",
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("mcp__mock__echo · hello")).toBeTruthy();
+    expect(screen.getByText("echo: hello")).toBeTruthy();
+  });
+
+  it("MCP 摘要支持数组参数并截断", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-mcp-arr",
+        toolCallId: "tc-mcp-arr",
+        toolName: "mcp__mock__search",
+        args: { query: ["a", "b"] },
+        status: "ok",
+        output: "ok",
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("mcp__mock__search · a b")).toBeTruthy();
+  });
+
+  it("非内置的未知工具也走兜底卡片（参数摘要 + 输出）", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-web",
+        toolCallId: "tc-web",
+        toolName: "web_search",
+        args: { query: "pi bridge" },
+        status: "ok",
+        output: "results",
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("web_search")).toBeTruthy();
+    expect(screen.getByText('{"query":"pi bridge"}')).toBeTruthy();
+    expect(screen.getByText("results")).toBeTruthy();
+  });
+
+  it("主 agent 的 pi_subagent 工具卡片：显示角色与任务摘要", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-sub",
+        toolCallId: "tc-sub",
+        toolName: "pi_subagent",
+        args: { task: "审一下这个 diff", role: "review" },
+        status: "ok",
+        output: "发现一处边界条件缺失",
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("review · 审一下这个 diff")).toBeTruthy();
+    expect(screen.getByText("发现一处边界条件缺失")).toBeTruthy();
+  });
+
+  it("子代理失败：卡片显示失败原因与执行过程", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "pi-agent-fail",
+        toolCallId: "pi-agent-fail",
+        toolName: "pi-agent",
+        args: { task: "找出登录入口", role: "explore" },
+        status: "error",
+        isError: true,
+        output: "pi exited with code 1 before finishing",
+        agentError: "pi exited with code 1 before finishing",
+        trace: [
+          { kind: "text", text: "先看 **路由入口**" },
+          { kind: "tool", id: "t1", tool: "grep", args: { pattern: "login" }, status: "error", output: "no matches" },
+        ],
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("失败原因")).toBeTruthy();
+    // 失败原因块与输出区各出现一次，都属于"能看见原因"。
+    expect(screen.getAllByText("pi exited with code 1 before finishing").length).toBeGreaterThan(0);
+    // 结束态默认折叠，点开回看。
+    fireEvent.click(screen.getByText("执行过程（2 步）"));
+    expect(screen.getByText("隐藏执行过程")).toBeTruthy();
+    // 文字步骤按 Markdown 渲染。
+    expect(screen.getByText("路由入口").tagName).toBe("STRONG");
+  });
+
+  it("主 agent 的 pi_subagent 卡片也能展开执行过程与失败原因", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-sub2",
+        toolCallId: "tc-sub2",
+        toolName: "pi_subagent",
+        args: { task: "审一下", role: "review" },
+        status: "error",
+        isError: true,
+        output: "子代理报告",
+        agentError: "pi exited with code 1",
+        trace: [
+          { kind: "text", text: "先看 **路由**" },
+          { kind: "tool", id: "t1", tool: "grep", args: { pattern: "login" }, status: "ok", output: "hit" },
+        ],
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("失败原因")).toBeTruthy();
+    fireEvent.click(screen.getByText("执行过程（2 步）"));
+    expect(screen.getByText("grep")).toBeTruthy();
+    expect(screen.getByText("路由").tagName).toBe("STRONG");
+  });
+
+  it("子代理运行中直接展开过程，点按钮可隐藏/再看", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "pi-agent-live",
+        toolCallId: "pi-agent-live",
+        toolName: "pi-agent",
+        args: { task: "找入口" },
+        status: "running",
+        trace: [{ kind: "tool", id: "t1", tool: "grep", args: { pattern: "login" }, status: "running" }],
+        ts: 1,
+      },
+    ]);
+    // 运行中默认展开，工具调用按普通卡片渲染。
+    expect(screen.getByText("隐藏执行过程")).toBeTruthy();
+    expect(screen.getByText("grep")).toBeTruthy();
+    fireEvent.click(screen.getByText("隐藏执行过程"));
+    expect(screen.queryByText("grep")).toBeNull();
+    expect(screen.getByText("执行过程（1 步）")).toBeTruthy();
+  });
+
+  it("子代理卡片：完成后可「发给 pi」，运行中可取消", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "pi-agent-1",
+        toolCallId: "pi-agent-1",
+        toolName: "pi-agent",
+        args: { task: "找出登录入口" },
+        status: "ok",
+        output: "入口在 src/auth.ts",
+        ts: 1,
+      },
+      {
+        kind: "tool",
+        id: "pi-agent-2",
+        toolCallId: "pi-agent-2",
+        toolName: "pi-agent",
+        args: { task: "看看测试" },
+        status: "running",
+        ts: 2,
+      },
+    ]);
+    expect(screen.getByText("发给 pi")).toBeTruthy();
+    expect(screen.getByText("取消")).toBeTruthy();
+  });
+
   it("重试倒计时归零后显示「正在重试」，不再显示 0s", async () => {
     const base = readyState();
     await mountWith({
@@ -501,13 +712,22 @@ describe("webview App", () => {
     expect(screen.getAllByText("bash")).toHaveLength(1);
   });
 
-  it("info toast 8 秒后自动消失，error 保留", async () => {
+  it("transient toast 8 秒后自动消失；非 transient 保留到手动关闭", async () => {
     vi.useFakeTimers();
     try {
-      await mountWith(readyState({ notices: [{ id: "n-info", level: "info", text: "已保存", ts: 1 }] }));
-      expect(screen.getByRole("status").textContent).toBe("已保存");
+      await mountWith(
+        readyState({
+          notices: [
+            { id: "n-flash", level: "info", text: "已保存", ts: 1, transient: true },
+            { id: "n-perm", level: "warn", text: "需要处理", ts: 2 },
+          ],
+        }),
+      );
+      expect(screen.getByText("已保存")).toBeTruthy();
       act(() => vi.advanceTimersByTime(8000));
-      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByText("已保存")).toBeNull();
+      // 非 transient 的通知留给用户看，不被计时器带走。
+      expect(screen.getByText("需要处理")).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

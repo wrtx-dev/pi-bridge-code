@@ -68,14 +68,19 @@ export default tseslint.config(
     },
   },
   {
-    // 测试用假 pi：独立 Node 进程，需要 Node 全局。
-    files: ["test/fixtures/fake-pi.mjs"],
+    // 测试用假 pi / 假子代理：独立 Node 进程，需要 Node 全局。
+    files: [
+      "test/fixtures/fake-pi.mjs",
+      "test/fixtures/fake-subagent.mjs",
+      "test/fixtures/fake-subagent-many.mjs",
+    ],
     languageOptions: {
       globals: {
         process: "readonly",
         URL: "readonly",
         console: "readonly",
         setTimeout: "readonly",
+        setInterval: "readonly",
       },
     },
   },

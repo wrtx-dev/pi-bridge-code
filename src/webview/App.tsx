@@ -20,7 +20,8 @@ function applyHostMessage(message: HostToWebview): void {
       store.setState(message.state);
       return;
     case "transcript":
-      store.applyOps(message.ops);
+      // 跳号/越界说明补丁丢了：立刻要一份全量，避免消息流永久少一条。
+      if (!store.applyOps(message.ops, message.rev)) postToHost({ kind: "webview/resync" });
       return;
     case "composer/pill":
       store.addPill(message.pill);

@@ -1,0 +1,39 @@
+/**
+ * webview 补丁应用：跳号/越界必须返回 false（交给 App 请求 resync），不能静默丢消息。
+ */
+import { beforeEach, describe, expect, it } from "vitest";
+import type { MessageNode, TranscriptOp } from "../src/shared/protocol";
+import { useAppStore } from "../src/webview/state/store";
+
+const user = (id: string): MessageNode => ({ kind: "user", id, text: id, ts: 1 });
+const upsert = (index: number, node: MessageNode): TranscriptOp => ({ kind: "upsert", index, node });
+
+describe("applyOps rev", () => {
+  beforeEach(() => {
+    useAppStore.setState({ messages: [], transcriptRev: 0, revision: 0 });
+  });
+
+  it("连续 rev 正常应用", () => {
+    expect(useAppStore.getState().applyOps([upsert(0, user("a"))], 1)).toBe(true);
+    expect(useAppStore.getState().messages).toHaveLength(1);
+    expect(useAppStore.getState().applyOps([upsert(1, user("b"))], 2)).toBe(true);
+    expect(useAppStore.getState().messages).toHaveLength(2);
+  });
+
+  it("跳号拒绝应用，消息保持原样", () => {
+    expect(useAppStore.getState().applyOps([upsert(0, user("a"))], 3)).toBe(false);
+    expect(useAppStore.getState().messages).toHaveLength(0);
+  });
+
+  it("越界 index 拒绝应用", () => {
+    expect(useAppStore.getState().applyOps([upsert(0, user("a"))], 1)).toBe(true);
+    expect(useAppStore.getState().applyOps([upsert(5, user("x"))], 2)).toBe(false);
+    expect(useAppStore.getState().messages).toHaveLength(1);
+  });
+
+  it("reset 是权威快照，任意 rev 都接受", () => {
+    expect(useAppStore.getState().applyOps([{ kind: "reset", nodes: [user("r")] }], 9)).toBe(true);
+    expect(useAppStore.getState().messages[0]?.id).toBe("r");
+    expect(useAppStore.getState().transcriptRev).toBe(9);
+  });
+});
