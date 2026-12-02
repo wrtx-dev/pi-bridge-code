@@ -124,6 +124,8 @@ export class PiBridgeHost implements vscode.Disposable {
   private guardWriteChain: Promise<boolean> = Promise.resolve(true);
   /** 最近一次 guard 写失败的通知（同文 5s 内只报一次，避免面板与监听器各报一次）。 */
   private lastGuardError = { text: "", at: 0 };
+  /** 面板刚写过的设置键：监听器用它避免同一保存弹两条重启提示。 */
+  private readonly panelWrites = new Map<string, number>();
 
   /** 正在跑的只读子代理：按会话单飞（后台会话互不影响）。 */
   private readonly subagents = new Map<SessionViewModel, { run: SubagentRun; toolCallId: string }>();
@@ -938,6 +940,7 @@ export class PiBridgeHost implements vscode.Disposable {
         this.settingsPanel.syncValues(this.settingsGroups(), [key]);
         return;
       }
+      this.panelWrites.set(key, Date.now());
       await config.update(key, value, vscode.ConfigurationTarget.Global);
       // 重新取 configuration，避免用 update 前的快照判断 effective。
       const effective = vscode.workspace.getConfiguration("piBridge").get(key);
@@ -2225,7 +2228,16 @@ export class PiBridgeHost implements vscode.Disposable {
     ) {
       // 这些项进入 argv/env（模型、--agent-dir、-e shim 开关）。按契约不静默重启，
       // 只提示；`restartPi` 现在会重新组装参数，所以点"重启"是真的生效。
-      this.vm.flash("warn", t(this.vm.getState().locale, "settings.restartNotice"));
+      const now = Date.now();
+      for (const [key, at] of this.panelWrites) {
+        if (now - at > 1500) this.panelWrites.delete(key);
+      }
+      const fromPanel = [...this.panelWrites].some(
+        ([key, at]) => now - at <= 1500 && event.affectsConfiguration(`piBridge.${key}`),
+      );
+      if (!fromPanel) {
+        this.vm.flash("warn", t(this.vm.getState().locale, "settings.restartNotice"));
+      }
     }
   }
 
