@@ -1112,7 +1112,7 @@ export class PiBridgeHost implements vscode.Disposable {
       if (this.pool?.active === displaced) this.pool?.activate(entry);
       await this.pool?.disposeEntry(displaced, "duplicate-session");
       if (!this.pool?.active) this.pool?.activate(entry);
-      this.vm.flash("warn", t(this.vm.getState().locale, "session.duplicateReaped"));
+      vm.flash("warn", t(vm.getState().locale, "session.duplicateReaped"));
     }
   }
 

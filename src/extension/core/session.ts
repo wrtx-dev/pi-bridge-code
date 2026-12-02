@@ -196,6 +196,8 @@ export class PiSession {
   private async doStart(): Promise<boolean> {
     if (this.disposed) return false;
     this.tearingDown = false;
+    // 每次尝试只参考本次进程的退出原因，避免旧 ENOENT 污染诊断/重试判定。
+    this.lastCloseReason = "";
     this.clearRestartTimer();
     this.deps.vm.setConnection("starting");
     this.deps.vm.setGuide(null);

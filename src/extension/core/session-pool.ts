@@ -33,8 +33,8 @@ export interface SessionPoolPorts<E extends SessionPoolEntry> {
 export class SessionPool<E extends SessionPoolEntry> {
   private readonly entries = new Map<string, E>();
   private current: E | null = null;
-  /** 正在异步关闭的 key，避免 LRU 重入时重复 dispose。 */
-  private readonly disposing = new Set<string>();
+  /** 正在异步关闭的 entry（按身份，不按 key，避免 rekey 后共享 key 互相阻塞）。 */
+  private readonly disposing = new Set<E>();
 
   constructor(private readonly ports: SessionPoolPorts<E>) {}
 
@@ -79,7 +79,7 @@ export class SessionPool<E extends SessionPoolEntry> {
     if (!key || key === entry.key) return null;
     const existing = this.entries.get(key);
     if (existing && existing !== entry) return existing;
-    this.entries.delete(entry.key);
+    if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
     entry.key = key;
     this.entries.set(key, entry);
     return null;
@@ -95,7 +95,7 @@ export class SessionPool<E extends SessionPoolEntry> {
     if (!key || key === entry.key) return null;
     const existing = this.entries.get(key);
     if (existing === entry) return null;
-    this.entries.delete(entry.key);
+    if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
     entry.key = key;
     this.entries.set(key, entry);
     return existing ?? null;
@@ -156,9 +156,8 @@ export class SessionPool<E extends SessionPoolEntry> {
       max,
     );
     for (const key of victims) {
-      if (this.disposing.has(key)) continue;
       const victim = this.entries.get(key);
-      if (!victim) continue;
+      if (!victim || this.disposing.has(victim)) continue;
       this.ports.log(`[session] LRU 回收 ${key}（上限 ${max}）`);
       await this.disposeEntry(victim, "lru");
     }
@@ -166,8 +165,8 @@ export class SessionPool<E extends SessionPoolEntry> {
 
   /** 关闭一个会话；若它是活跃会话则先回退到空态。 */
   async disposeEntry(entry: E, reason: string): Promise<void> {
-    if (this.disposing.has(entry.key)) return;
-    this.disposing.add(entry.key);
+    if (this.disposing.has(entry)) return;
+    this.disposing.add(entry);
     this.clearIdle(entry);
     // 身份安全：rekeyForce 后 displaced.key 可能与存活 entry 相同，不能按 key 误删。
     if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
@@ -178,7 +177,7 @@ export class SessionPool<E extends SessionPoolEntry> {
     try {
       await this.ports.dispose(entry, reason);
     } finally {
-      this.disposing.delete(entry.key);
+      this.disposing.delete(entry);
     }
   }
 

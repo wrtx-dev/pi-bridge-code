@@ -137,6 +137,23 @@ describe("SessionPool", () => {
     expect(pool.get("/sessions/shared.jsonl")).toBe(second);
   });
 
+  it("rekey 冲突回收时先激活新 entry，旧活跃会话只 deactivate 一次", async () => {
+    const { pool, deactivated, noActive } = makePool();
+    const first = entry("new-1");
+    const second = entry("new-2");
+    pool.add(first);
+    pool.add(second);
+    pool.activate(first);
+    pool.rekeyForce(second, "/sessions/shared.jsonl");
+    pool.activate(second);
+    await pool.disposeEntry(first, "duplicate");
+
+    expect(deactivated).toEqual(["new-1"]);
+    expect(noActive()).toBe(0);
+    expect(pool.active).toBe(second);
+    expect(pool.get("/sessions/shared.jsonl")).toBe(second);
+  });
+
   it("remove 按身份删除，不会误删共享 key 上的健康会话", () => {
     const { pool } = makePool();
     const healthy = entry("shared");
