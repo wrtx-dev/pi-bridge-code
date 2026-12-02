@@ -145,6 +145,8 @@ export class PiSession {
    * 用 promise 链排队而不是"忙则丢弃"，否则会漏掉一轮结算。
    */
   private goalQueue: Promise<void> = Promise.resolve();
+  /** pi 侧命令名（优先级高于宿主命令，D28）。 */
+  private readonly remoteCommandNames = new Set<string>();
 
   constructor(private readonly deps: SessionDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -637,7 +639,7 @@ export class PiSession {
    *
    * 注意：pi 会把结果放进下一次 prompt 的上下文（见 rpc-commands.md 的 bash 说明）。
    */
-  async runBash(command: string): Promise<void> {
+  async runBash(command: string, excludeFromContext = false): Promise<void> {
     const trimmed = command.trim();
     if (!trimmed) return;
     const client = this.client;
@@ -656,7 +658,7 @@ export class PiSession {
     });
 
     try {
-      const result = await client.bash(trimmed, { id });
+      const result = await client.bash(trimmed, { id, excludeFromContext });
       const output = typeof result.output === "string" ? result.output : "";
       const exitCode = typeof result.exitCode === "number" ? result.exitCode : 0;
       const cancelled = result.cancelled === true;
@@ -772,15 +774,47 @@ export class PiSession {
     }
   }
 
-  /** 导出当前会话为 HTML；返回文件路径。 */
-  async exportSession(): Promise<string | null> {
+  /** pi 侧是否已有同名命令（宿主命令让位）。 */
+  hasRemoteCommand(name: string): boolean {
+    return this.remoteCommandNames.has(name.toLowerCase());
+  }
+
+  /** 最后一条助手文本（/copy）。 */
+  async readLastAssistantText(): Promise<string> {
+    const client = this.client;
+    if (!client) return "";
+    try {
+      return await client.getLastAssistantText();
+    } catch (error) {
+      this.deps.log(`[get_last_assistant_text] 失败: ${errorText(error)}`);
+      return "";
+    }
+  }
+
+  /** 导出当前会话为 HTML；可指定输出路径。 */
+  async exportSession(outputPath?: string): Promise<string | null> {
     const client = this.client;
     if (!client) return null;
     try {
-      return await client.exportHtml();
+      return await client.exportHtml(outputPath);
     } catch (error) {
       this.deps.vm.addNotice("error", errorText(error));
       return null;
+    }
+  }
+
+  /** 切换到某个会话文件（进程内），成功后重新握手/重放。 */
+  async switchSession(sessionPath: string): Promise<boolean> {
+    const client = this.client;
+    if (!client) return false;
+    try {
+      const result = await client.switchSession(sessionPath);
+      if (result.cancelled) return false;
+      await this.refreshAfterSwitch();
+      return true;
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+      return false;
     }
   }
 
@@ -1030,6 +1064,8 @@ export class PiSession {
         source: command.source === "skill" ? ("skill" as const) : command.source === "extension" ? ("extension" as const) : ("prompt" as const),
       }))
       .filter((command) => command.name.length > 0);
+    this.remoteCommandNames.clear();
+    for (const command of remoteCommands) this.remoteCommandNames.add(command.name.toLowerCase());
     this.deps.vm.setCommands(mergeCommands(remoteCommands));
   }
 

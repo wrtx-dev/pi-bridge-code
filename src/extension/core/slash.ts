@@ -5,6 +5,7 @@
  * 也不替用户改写命令文本。
  */
 import type { SlashCommandInfo } from "../../shared/protocol";
+import { HOST_COMMANDS } from "../../shared/host-commands";
 
 /** 本地命令（不发给 pi），与 `get_commands` 的结果合并后展示。 */
 export const LOCAL_COMMANDS: readonly SlashCommandInfo[] = [
@@ -14,6 +15,12 @@ export const LOCAL_COMMANDS: readonly SlashCommandInfo[] = [
   // 兜底项：注入 shim 正常时以 pi 的 `extension` 条目为准（mergeCommands 会让位）。
   { name: "pi-goal", description: "设置完成条件，跨轮推进到达成（Pi Bridge 处理）", source: "local" },
   { name: "pi-agent", description: "只读子代理：跑一个探索任务（Pi Bridge 处理）", source: "local" },
+  // TUI 内置命令的宿主补齐（D28）；同名时 pi 优先（mergeCommands 会让位）。
+  ...HOST_COMMANDS.map((command): SlashCommandInfo => ({
+    name: command.name,
+    description: command.description,
+    source: "local",
+  })),
 ];
 
 export type SlashIntent =

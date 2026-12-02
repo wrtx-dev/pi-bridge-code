@@ -20,6 +20,7 @@ import {
   type MessageNode,
   type DialogResponse,
   type PromptMode,
+  type ThinkingLevel,
   type WebviewToHost,
 } from "../shared/protocol";
 import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
@@ -46,6 +47,7 @@ import {
 } from "../shared/agent-roles";
 import { buildPrompt } from "./core/prompt-builder";
 import { parseSlashIntent } from "./core/slash";
+import { matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
 import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
 import { autoApproveCategory, planAutoApproval } from "./core/auto-approve";
 import { registerEditorActions } from "./editor-actions";
@@ -621,10 +623,20 @@ export class PiBridgeHost implements vscode.Disposable {
       }
     }
 
+    // 宿主命令（D28）：只拦截 pi 侧没有同名命令的项，绝不发给 pi。
+    if (mode === "send" && trimmed.startsWith("/")) {
+      const match = matchHostCommand(trimmed);
+      if (match && !session.hasRemoteCommand(match.command.name)) {
+        await this.runHostCommand(match.command, match.args);
+        return;
+      }
+    }
+
     // `!` 前缀 → 直接跑 shell，输出进入 pi 的上下文。
     // RPC 的 bash 不经过 guard 的 tool_call，所以这里用同一套策略先过一遍。
     if (mode === "send" && trimmed.startsWith("!")) {
-      const command = trimmed.slice(1).trim();
+      const excludeFromContext = trimmed.startsWith("!!");
+      const command = trimmed.slice(excludeFromContext ? 2 : 1).trim();
       const locale = this.vm.getState().locale;
       if (!command) {
         this.vm.flash("warn", t(locale, "composer.bashEmpty"));
@@ -650,7 +662,7 @@ export class PiBridgeHost implements vscode.Disposable {
         }
         if (choice === "edit") {
           const edited = await this.editShellCommand(command, locale);
-          if (!edited || !(await this.runCheckedShell(edited, locale))) {
+          if (!edited || !(await this.runCheckedShell(edited, locale, 0, excludeFromContext))) {
             this.vm.flash("info", t(locale, "shell.cancelled"));
             this.restoreComposer(text);
           }
@@ -669,7 +681,7 @@ export class PiBridgeHost implements vscode.Disposable {
           return;
         }
       }
-      await session.runBash(command);
+      await session.runBash(command, excludeFromContext);
       return;
     }
 
@@ -1060,6 +1072,132 @@ export class PiBridgeHost implements vscode.Disposable {
     if (data) this.historyPanel.refresh(data);
   }
 
+  /**
+   * 宿主命令执行（D28）。
+   *
+   * 只做 RPC / 本地文件能实现的事：不模拟 TUI，不把命令发给 pi。
+   */
+  private async runHostCommand(command: HostCommandInfo, args: string): Promise<void> {
+    const session = this.session;
+    if (!session) {
+      this.vm.flash("error", t(this.vm.getState().locale, "composer.disabled.crashed"));
+      return;
+    }
+    const locale = this.vm.getState().locale;
+    if (command.requiresIdle && this.vm.getState().run !== "idle") {
+      this.vm.flash("warn", t(locale, "command.busy"));
+      return;
+    }
+
+    switch (command.name) {
+      case "model": {
+        const models = this.vm.getState().models;
+        if (models.length === 0) {
+          this.vm.flash("warn", t(locale, "command.noModels"));
+          return;
+        }
+        let target = undefined as (typeof models)[number] | undefined;
+        if (args) {
+          const [provider, id] = args.includes("/") ? (args.split("/", 2) as [string, string]) : [undefined, args];
+          target = models.find(
+            (model) => (provider ? model.provider === provider : true) && (model.id === id || model.name === args),
+          );
+          if (!target) {
+            this.vm.flash("warn", t(locale, "command.modelNotFound", { model: args }));
+            return;
+          }
+        } else {
+          const pick = await vscode.window.showQuickPick(
+            models.map((model) => ({ label: model.id, description: model.provider, detail: model.name })),
+            { placeHolder: t(locale, "command.model.pick") },
+          );
+          if (!pick) return;
+          target = models.find((model) => model.id === pick.label && model.provider === pick.description);
+          if (!target) return;
+        }
+        await session.setModel(target.provider, target.id);
+        this.vm.flash("info", t(locale, "command.modelSet", { model: target.id }));
+        return;
+      }
+      case "thinking": {
+        const available = this.vm.getState().thinking.available;
+        if (available.length === 0) {
+          this.vm.flash("warn", t(locale, "command.noThinking"));
+          return;
+        }
+        let level = args.toLowerCase() as ThinkingLevel | "";
+        if (!level) {
+          const pick = await vscode.window.showQuickPick(
+            available.map((item) => ({ label: item })),
+            { placeHolder: t(locale, "command.thinking.pick") },
+          );
+          if (!pick) return;
+          level = pick.label as ThinkingLevel;
+        }
+        if (!available.includes(level as ThinkingLevel)) {
+          this.vm.flash("warn", t(locale, "command.thinkingInvalid", { levels: available.join(", ") }));
+          return;
+        }
+        await session.setThinking(level as ThinkingLevel);
+        this.vm.flash("info", t(locale, "command.thinkingSet", { level }));
+        return;
+      }
+      case "name": {
+        let name = args;
+        if (!name) {
+          const current = this.vm.getState().identity.name ?? "";
+          const input = await vscode.window.showInputBox({
+            prompt: t(locale, "command.name.prompt"),
+            value: current,
+          });
+          if (input === undefined) return;
+          name = input.trim();
+        }
+        if (!name) {
+          this.vm.flash("warn", t(locale, "command.nameEmpty"));
+          return;
+        }
+        await session.renameSession(name);
+        this.vm.flash("info", t(locale, "command.nameSet", { name }));
+        return;
+      }
+      case "copy": {
+        const text = await session.readLastAssistantText();
+        if (!text.trim()) {
+          this.vm.flash("warn", t(locale, "command.nothingToCopy"));
+          return;
+        }
+        try {
+          await vscode.env.clipboard.writeText(text);
+          this.vm.flash("info", t(locale, "command.copied"));
+        } catch (error) {
+          this.report("error", error instanceof Error ? error.message : String(error));
+        }
+        return;
+      }
+      case "settings":
+        this.openSettingsPanel();
+        return;
+      case "fork":
+      case "resume":
+      case "tree":
+        await this.openHistoryPanel();
+        return;
+      case "clone": {
+        const confirm = await vscode.window.showWarningMessage(
+          t(locale, "command.clone.confirm"),
+          { modal: true },
+          t(locale, "command.clone.run"),
+        );
+        if (confirm !== t(locale, "command.clone.run")) return;
+        if (await session.cloneSession()) this.vm.flash("info", t(locale, "command.cloned"));
+        return;
+      }
+      default:
+        this.vm.flash("warn", t(locale, "command.notImplemented", { name: command.name }));
+    }
+  }
+
   /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
   private respondDialog(id: string, response: DialogResponse): void {
     const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
@@ -1207,7 +1345,12 @@ export class PiBridgeHost implements vscode.Disposable {
    * 没有这一步，"把危险命令改一版再跑"就成了绕过策略的后门（T25 的安全边界）。
    * 改出来的命令若仍然危险，就再问一次；最多回环 3 次，之后按取消处理。
    */
-  private async runCheckedShell(command: string, locale: Locale, depth = 0): Promise<boolean> {
+  private async runCheckedShell(
+    command: string,
+    locale: Locale,
+    depth = 0,
+    excludeFromContext = false,
+  ): Promise<boolean> {
     const session = this.session;
     if (!session) return false;
 
@@ -1221,7 +1364,7 @@ export class PiBridgeHost implements vscode.Disposable {
       const choice = await this.confirmDangerousShell(command, decision, locale);
       if (choice === "edit") {
         const edited = await this.editShellCommand(command, locale);
-        return edited ? this.runCheckedShell(edited, locale, depth + 1) : false;
+        return edited ? this.runCheckedShell(edited, locale, depth + 1, excludeFromContext) : false;
       }
       if (choice !== "run") return false;
     } else if (decision.kind === "confirm") {

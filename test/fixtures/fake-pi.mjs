@@ -76,6 +76,9 @@ function handle(command) {
     case "get_available_thinking_levels":
       respond("get_available_thinking_levels", command.id, { levels: ["low", "high"] });
       return;
+    case "switch_session":
+      respond("switch_session", command.id, { cancelled: false });
+      return;
     case "get_commands":
       respond("get_commands", command.id, { commands: [] });
       return;
@@ -102,7 +105,7 @@ function handle(command) {
       respond("prompt", command.id, { disposition: "started" });
       streaming = true;
       replay();
-      if (process.env.FAKE_PI_GOAL_DONE === "1") lastAssistantText = "GOAL_DONE";
+      lastAssistantText = process.env.FAKE_PI_GOAL_DONE === "1" ? "GOAL_DONE" : "fake assistant reply";
       return;
     }
     case "abort":
