@@ -31,6 +31,10 @@ interface CommandExtensionApi {
   /** 会话恢复后会按 transcript 还原工具表，需要在会话/轮次开始时补回本工具。 */
   on?(event: "session_start", handler: (event: { reason?: unknown }) => void): void;
   on?(
+    event: "before_provider_request",
+    handler: (event: { request?: { tools?: Array<{ name?: unknown }> } }) => void,
+  ): void;
+  on?(
     event: "before_agent_start",
     handler: (event: { messageType?: unknown; systemPromptOptions?: { selectedTools?: string[] } }) => void,
   ): void;
@@ -156,6 +160,10 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
      * 恢复会话时仅 setActiveTools 不足以让模型看到新工具：system prompt 的 selectedTools
      * 仍来自 transcript。before_agent_start 里把它补进去，pi 会同时更新工具声明与提示词。
      */
+    // 临时诊断：记录真正发给 provider 的工具名（不是 active 列表）。
+    pi.on?.("before_provider_request", (event) => {
+      diag("provider", (event.request?.tools ?? []).map((tool) => tool.name));
+    });
     pi.on?.("before_agent_start", (event) => {
       const reason = event.messageType;
       diag("before_agent_start:before", reason);

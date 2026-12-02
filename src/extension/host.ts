@@ -1815,11 +1815,9 @@ export class PiBridgeHost implements vscode.Disposable {
           .get<number>("subagentTimeoutMs", SUBAGENT_TIMEOUT_MS),
         roles: vscode.workspace.getConfiguration("piBridge").get<unknown>("subagentRoles", {}),
       });
-      // 诊断只在显式开启时写（避免生产环境持续写 globalStorage）。
-      if (process.env.PI_BRIDGE_DIAGNOSTICS === "1") {
-        extraEnv.PI_BRIDGE_AGENT_DIAG = "1";
-        extraEnv.PI_BRIDGE_DIAG_DIR = this.context.globalStorageUri.fsPath;
-      }
+      // 临时诊断（定位恢复会话工具问题）：先固定开启，确认后改回显式开关。
+      extraEnv.PI_BRIDGE_AGENT_DIAG = "1";
+      extraEnv.PI_BRIDGE_DIAG_DIR = this.context.globalStorageUri.fsPath;
     }
     this.outputs.log(
       `[commands] shim=${commandAvailable ? commandScript : "off"} flags=${commandFlags || "-"} subagentEnv=${agentEnabled ? "on" : "off"}`,
