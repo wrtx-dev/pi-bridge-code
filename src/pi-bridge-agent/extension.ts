@@ -126,12 +126,12 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     }
   };
 
-  const ensureToolActive = (): void => {
+  const ensureToolActive = (reregister: boolean): void => {
     if (!toolRegistered || !subagentConfig) return;
     try {
-      // 重新 register 同名工具会替换并触发扩展工具表刷新；恢复会话时旧的
-      // transcript loadout 可能把工具判定为 removed，只 setActiveTools 不够。
-      pi.registerTool?.(createSubagentTool(subagentConfig));
+      // 恢复会话时旧 transcript loadout 可能把工具判定为 removed；只在会话开始时
+      // 重新 register（替换）强制刷新，避免每轮都替换工具造成提示词抖动。
+      if (reregister) pi.registerTool?.(createSubagentTool(subagentConfig));
       const all = new Set((pi.getAllTools?.() ?? []).map((tool) => tool.name).filter((name): name is string => typeof name === "string"));
       if (!all.has("pi_subagent")) {
         // 工具被 --tools/--no-tools 过滤或注册失败：留一行可检索的诊断。
@@ -150,7 +150,7 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     diag("load");
     pi.on?.("session_start", (event) => {
       diag("session_start:before", event.reason);
-      ensureToolActive();
+      ensureToolActive(true);
       diag("session_start:after", event.reason);
     });
     /**
@@ -168,7 +168,7 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     pi.on?.("before_agent_start", (event) => {
       const reason = event.messageType;
       diag("before_agent_start:before", reason);
-      ensureToolActive();
+      ensureToolActive(false);
       const selected = event.systemPromptOptions?.selectedTools;
       if (Array.isArray(selected) && !selected.includes("pi_subagent")) selected.push("pi_subagent");
       diag("before_agent_start:after", reason);
