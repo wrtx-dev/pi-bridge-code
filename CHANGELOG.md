@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.0.13 — 2026-12-02
+
+### 新增
+
+- **TUI 内置命令的宿主补齐（D28，只做 RPC 可实现的两类）**：`/model` `/thinking` `/name` `/copy`
+  `/session` `/export` `/fork` `/clone` `/resume` `/tree` `/import` `/settings` `/!!`；
+  命令由宿主拦截执行，不把斜杠命令当消息发给 pi；`get_commands` 同名时 pi 优先
+- `/session` 只读信息面板（名称/文件/模型/用量/上下文/进程）；`/export` 支持 HTML（RPC）与 JSONL（会话文件）；
+  `/import` 校验 session 头 + cwd 不匹配确认；`/fork` `/clone` `/resume` `/tree` 复用历史/fork 面板
+- `/model` `/thinking` 使用 QuickPick；`/name` InputBox；`!!` 走 `bash excludeFromContext`
+- 会话替换（fork/clone/switch/import）统一清理：暂停 goal、取消待决对话框、重置账本/子代理/面板，并重拉命令
+
+### 工程
+
+- `docs/proposals/tui-commands.md` 落定；`/session` 面板 HTML 与 session 文件头校验抽成纯函数并单测
+- R13 三轮只读 subagent 审查（19→6 次工具调用后无阻断项）
+
 ## 0.0.12 — 2026-12-02
 
 ### 新增
