@@ -863,25 +863,25 @@ export class PiBridgeHost implements vscode.Disposable {
     if (key === "steeringMode" || key === "followUpMode") {
       if (typeof raw !== "string" || (raw !== "all" && raw !== "one-at-a-time")) return;
       if (!this.session) {
-        this.report("warn", t(this.vm.getState().locale, "composer.disabled.connecting"));
-        this.settingsPanel.syncValues(this.settingsGroups());
+        this.flashConnectionIssue();
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
         return;
       }
       if (key === "steeringMode") await this.session.setSteeringMode(raw);
       else await this.session.setFollowUpMode(raw);
-      this.settingsPanel.syncValues(this.settingsGroups());
+      this.settingsPanel.syncValues(this.settingsGroups(), [key]);
       return;
     }
     if (key === "autoCompaction" || key === "autoRetry") {
       if (typeof raw !== "boolean") return;
       if (!this.session) {
-        this.report("warn", t(this.vm.getState().locale, "composer.disabled.connecting"));
-        this.settingsPanel.syncValues(this.settingsGroups());
+        this.flashConnectionIssue();
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
         return;
       }
       if (key === "autoCompaction") await this.session.setAutoCompaction(raw);
       else await this.session.setAutoRetry(raw);
-      this.settingsPanel.syncValues(this.settingsGroups());
+      this.settingsPanel.syncValues(this.settingsGroups(), [key]);
       return;
     }
 
@@ -925,12 +925,25 @@ export class PiBridgeHost implements vscode.Disposable {
 
     try {
       const config = vscode.workspace.getConfiguration("piBridge");
+      // 写入前先查覆盖：被 workspace/folder 覆盖时绝不污染 Global。
+      const inspected =
+        typeof config.inspect === "function" ? config.inspect<unknown>(key) : undefined;
+      if (
+        inspected?.workspaceFolderValue !== undefined ||
+        inspected?.workspaceValue !== undefined ||
+        inspected?.workspaceFolderLanguageValue !== undefined ||
+        inspected?.workspaceLanguageValue !== undefined
+      ) {
+        this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key }));
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
+        return;
+      }
       await config.update(key, value, vscode.ConfigurationTarget.Global);
-      // 工作区/folder 设置优先级更高：Global 写入不会改变 effective 值，不能假装已保存。
-      const effective = config.get(key);
+      // 重新取 configuration，避免用 update 前的快照判断 effective。
+      const effective = vscode.workspace.getConfiguration("piBridge").get(key);
       if (JSON.stringify(effective) !== JSON.stringify(value)) {
         this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key }));
-        this.settingsPanel.syncValues(this.settingsGroups());
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
         return;
       }
       // 设置面板保存后立刻刷新 guard 配置：只依赖 onConfigurationChanged 的异步写入，
@@ -948,10 +961,7 @@ export class PiBridgeHost implements vscode.Disposable {
       }
       if (clamped) {
         this.report("warn", t(locale, "settings.clamped", { key, value: String(value) }));
-        this.settingsPanel.syncValues(this.settingsGroups());
-      }
-      if (field.layer === "L2") {
-        this.vm.flash("warn", t(locale, "settings.restartNotice"));
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
       }
       // 不整页重渲染：否则每次修改都会丢焦点/滚动位置，并覆盖正在输入的另一项。
     } catch (error) {
@@ -1577,7 +1587,11 @@ export class PiBridgeHost implements vscode.Disposable {
       this.fallbackVm.setSettings(settings);
       for (const entry of this.pool?.all() ?? []) entry.vm.setSettings(settings);
       // 快捷条改了配置：设置面板若开着要同步，否则两边显示不一致。
-      this.settingsPanel.syncValues(this.settingsGroups());
+      this.settingsPanel.syncValues(this.settingsGroups(), [
+        "editApproval",
+        "bashApproval",
+        "otherApproval",
+      ]);
       this.vm.flash("info", t(this.vm.getState().locale, "approval.modeSet", { mode: message.value }));
     } catch (error) {
       this.vm.addNotice("error", error instanceof Error ? error.message : String(error));
@@ -1839,6 +1853,18 @@ export class PiBridgeHost implements vscode.Disposable {
     };
     this.provider.post({ kind: "composer/pill", pill });
     await vscode.commands.executeCommand("piBridge.chat.focus");
+  }
+
+  /** 没有会话时按连接状态给出准确提示（不是永远"正在连接"）。 */
+  private flashConnectionIssue(): void {
+    const state = this.vm.getState();
+    const key =
+      state.connection === "missing"
+        ? "composer.disabled.missing"
+        : state.connection === "crashed"
+          ? "composer.disabled.crashed"
+          : "composer.disabled.connecting";
+    this.vm.flash("warn", t(state.locale, key));
   }
 
   /** 是否影响 guard 配置（C 层，每次 tool_call 从文件读取）。 */

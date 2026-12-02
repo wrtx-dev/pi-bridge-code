@@ -132,6 +132,13 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       ) as { editApproval?: string };
       expect(guardConfig.editApproval).toBe("auto");
 
+      // 工作区覆盖时不再写 Global，避免"提示未生效但用户设置已被改"。
+      vscode.__stub.config.set("workspace:editApproval", "preview");
+      await (host as unknown as {
+        applySetting: (key: string, kind: string, value: unknown) => Promise<void>;
+      }).applySetting("editApproval", "enum", "autoApprove");
+      expect(vscode.__stub.config.get("editApproval")).toBe("auto");
+
       // 宿主命令（D28）：/model /thinking /name 必须由宿主执行，不能作为消息发给 pi。
       send({ kind: "prompt", text: "/model fake/fake-model", pills: [], mode: "send" });
       await waitFor(

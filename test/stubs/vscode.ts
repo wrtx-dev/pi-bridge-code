@@ -173,6 +173,10 @@ export const workspace = {
       async update(key: string, value: unknown): Promise<void> {
         __stub.config.set(key, value);
       },
+      inspect<T>(key: string): { workspaceValue?: T; workspaceFolderValue?: T } {
+        const workspaceValue = __stub.config.get(`workspace:${key}`) as T | undefined;
+        return workspaceValue === undefined ? {} : { workspaceValue };
+      },
     };
   },
   onDidChangeConfiguration: () => disposable(),
