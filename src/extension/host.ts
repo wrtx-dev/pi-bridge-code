@@ -867,7 +867,8 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
     if (key === "autoCompaction" || key === "autoRetry") {
-      const enabled = raw === true;
+      if (typeof raw !== "boolean") return;
+      const enabled = raw;
       if (key === "autoCompaction") await this.session?.setAutoCompaction(enabled);
       else await this.session?.setAutoRetry(enabled);
       return;
@@ -889,6 +890,20 @@ export class PiBridgeHost implements vscode.Disposable {
       if (typeof raw !== "string") return;
       if (kind === "enum" && !(field.options ?? []).some((option) => option.value === raw)) return;
       value = raw;
+    }
+    if (kind === "number" && typeof value === "number") {
+      const range: Record<string, [number, number]> = {
+        maxToolOutputLines: [1, 200],
+        maxSelectionLines: [1, 5000],
+        maxPromptImages: [1, 20],
+        subagentTimeoutMs: [0, 3_600_000],
+        idleTimeoutMs: [0, 86_400_000],
+        maxIdleProcesses: [0, 20],
+        drawerHeight: [10, 90],
+        goalMaxRounds: [1, 1000],
+      };
+      const limits = range[key];
+      if (limits) value = Math.min(limits[1], Math.max(limits[0], value));
     }
 
     try {

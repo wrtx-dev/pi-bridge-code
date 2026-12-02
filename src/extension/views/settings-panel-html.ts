@@ -139,10 +139,16 @@ ${groupsHtml}
     if (!message || message.type !== "sync" || typeof message.values !== "object") return;
     document.querySelectorAll("[data-key]").forEach((control) => {
       const key = control.dataset.key;
-      if (!(key in message.values) || document.activeElement === control) return;
+      if (!(key in message.values)) return;
       const value = message.values[key];
-      if (control.type === "checkbox") control.checked = value === true;
-      else control.value = Array.isArray(value) ? value.join("\n") : String(value ?? "");
+      const next = control.type === "checkbox" ? value === true : Array.isArray(value) ? value.join("\n") : String(value ?? "");
+      // 聚焦中的控件只在值确实被拒绝/纠正时回写，避免覆盖正在输入的内容。
+      if (document.activeElement === control) {
+        const current = control.type === "checkbox" ? control.checked : control.value;
+        if (current === next) return;
+      }
+      if (control.type === "checkbox") control.checked = next === true;
+      else control.value = String(next);
     });
   });
 </script>

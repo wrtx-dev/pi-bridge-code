@@ -202,7 +202,10 @@ export class DialogBridge {
     if (request.method === "editor") this.ports.openEditor?.(request);
     // 写盘审批：先读提案再发布，避免自动批复时先闪一帧审批卡/等待态。
     if (request.method === "select" && request.title.startsWith(PROPOSAL_TITLE_PREFIX)) {
-      void this.attachProposal(item);
+      void this.attachProposal(item).catch((error) => {
+        this.ports.log(`[extension-ui] 提案读取失败: ${String(error)}`);
+        this.respond(item.wire.id, { cancelled: true });
+      });
       return;
     }
     this.syncQueue();
@@ -236,8 +239,9 @@ export class DialogBridge {
       this.respond(current.request.id, { value: accept });
       return;
     }
-    this.ports.onProposalAttached?.(current.request.id);
+    // 先发布提案再通知宿主：宿主按 vm.dialogs 查找，顺序反了就拿不到提案。
     this.syncQueue();
+    this.ports.onProposalAttached?.(current.request.id);
   }
 
   /** 把队列投影成 VM 的可渲染形态（队首 + 计数）。 */

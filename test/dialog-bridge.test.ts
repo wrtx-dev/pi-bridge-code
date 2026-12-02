@@ -291,6 +291,7 @@ describe("DialogBridge", () => {
   it("不自动批复时仍然触发 onProposalAttached（用户需要审阅）", async () => {
     const { vm, sent } = setup();
     const attached: string[] = [];
+    let proposalVisible = false;
     const bridge = new DialogBridge(vm, {
       clock: createFakeClock().clock,
       getLocale: () => "zh-CN",
@@ -303,7 +304,11 @@ describe("DialogBridge", () => {
       notifyToast: true,
       loadProposal: async () => ({ toolName: "write", command: null, files: [] }),
       autoDecide: () => false,
-      onProposalAttached: (id) => attached.push(id),
+      onProposalAttached: (id) => {
+        attached.push(id);
+        // 宿主回调里要能通过 vm.dialogs 找到提案；否则 diff 面板永远打不开。
+        proposalVisible = vm.getState().dialogs.some((dialog) => dialog.method === "select" && dialog.proposal);
+      },
     });
 
     bridge.handleRequest(
@@ -313,6 +318,7 @@ describe("DialogBridge", () => {
 
     expect(sent).toEqual([]);
     expect(attached).toEqual(["ui-manual"]);
+    expect(proposalVisible).toBe(true);
     bridge.dispose();
   });
 
