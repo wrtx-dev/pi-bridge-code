@@ -127,7 +127,9 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
       const all = new Set((pi.getAllTools?.() ?? []).map((tool) => tool.name).filter((name): name is string => typeof name === "string"));
       if (!all.has("pi_subagent")) return;
       const active = pi.getActiveTools?.() ?? [];
-      if (!active.includes("pi_subagent")) pi.setActiveTools?.([...new Set([...active, "pi_subagent"])]);
+      // 即使 active 已包含也重新 set：这会触发 pi 重建 system prompt 的 tools 段；
+      // 只改 active 不动 rebuild 时，模型看到的工具声明仍是旧的。
+      pi.setActiveTools?.([...new Set([...active, "pi_subagent"])]);
     } catch {
       // 工具补激活失败不影响 pi；用户仍可通过新会话获得工具。
     }
