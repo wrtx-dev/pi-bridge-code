@@ -1,7 +1,7 @@
 # Pi Bridge
 
-[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/khChen.pi-bridge?label=marketplace&color=2f7bd6)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/khChen.pi-bridge)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Marketplace](https://vsmarketplacebadges.dev/version-short/khChen.pi-bridge.svg?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Installs](https://vsmarketplacebadges.dev/installs-short/khChen.pi-bridge.svg)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 **在 VS Code 侧边栏里使用 [`pi`](https://github.com/earendil-works/pi) coding agent，并且看得见它在做什么。**
