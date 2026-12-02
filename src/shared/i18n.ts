@@ -449,6 +449,10 @@ export const MESSAGES = {
     "zh-CN": "图片 {name} 超过 {mb}MB，已忽略",
   },
 
+  "settings.clamped": {
+    en: "{key} was out of range; saved as {value}",
+    "zh-CN": "{key} 超出允许范围，已保存为 {value}",
+  },
   "settings.scopeOverride": {
     en: "{key} is overridden by workspace/folder settings; change it there",
     "zh-CN": "{key} 被工作区/文件夹设置覆盖，请到对应设置中修改",

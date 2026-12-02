@@ -862,15 +862,26 @@ export class PiBridgeHost implements vscode.Disposable {
   ): Promise<void> {
     if (key === "steeringMode" || key === "followUpMode") {
       if (typeof raw !== "string" || (raw !== "all" && raw !== "one-at-a-time")) return;
-      if (key === "steeringMode") await this.session?.setSteeringMode(raw);
-      else await this.session?.setFollowUpMode(raw);
+      if (!this.session) {
+        this.report("warn", t(this.vm.getState().locale, "composer.disabled.connecting"));
+        this.settingsPanel.syncValues(this.settingsGroups());
+        return;
+      }
+      if (key === "steeringMode") await this.session.setSteeringMode(raw);
+      else await this.session.setFollowUpMode(raw);
+      this.settingsPanel.syncValues(this.settingsGroups());
       return;
     }
     if (key === "autoCompaction" || key === "autoRetry") {
       if (typeof raw !== "boolean") return;
-      const enabled = raw;
-      if (key === "autoCompaction") await this.session?.setAutoCompaction(enabled);
-      else await this.session?.setAutoRetry(enabled);
+      if (!this.session) {
+        this.report("warn", t(this.vm.getState().locale, "composer.disabled.connecting"));
+        this.settingsPanel.syncValues(this.settingsGroups());
+        return;
+      }
+      if (key === "autoCompaction") await this.session.setAutoCompaction(raw);
+      else await this.session.setAutoRetry(raw);
+      this.settingsPanel.syncValues(this.settingsGroups());
       return;
     }
 
@@ -879,7 +890,10 @@ export class PiBridgeHost implements vscode.Disposable {
     if (!field || kind !== field.kind) return;
 
     let value: string | number | boolean | string[];
-    if (kind === "boolean") value = raw === true;
+    if (kind === "boolean") {
+      if (typeof raw !== "boolean") return;
+      value = raw;
+    }
     else if (kind === "number") {
       if (typeof raw !== "number" || !Number.isFinite(raw)) return;
       value = raw;
@@ -891,20 +905,23 @@ export class PiBridgeHost implements vscode.Disposable {
       if (kind === "enum" && !(field.options ?? []).some((option) => option.value === raw)) return;
       value = raw;
     }
+    const beforeClamp = value;
     if (kind === "number" && typeof value === "number") {
       const range: Record<string, [number, number]> = {
         maxToolOutputLines: [1, 200],
         maxSelectionLines: [1, 5000],
         maxPromptImages: [1, 20],
-        subagentTimeoutMs: [0, 3_600_000],
-        idleTimeoutMs: [0, 86_400_000],
-        maxIdleProcesses: [0, 20],
-        drawerHeight: [10, 90],
-        goalMaxRounds: [1, 1000],
+        subagentTimeoutMs: [0, 600_000],
+        idleTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
+        maxIdleProcesses: [0, 10],
+        drawerHeight: [30, 80],
+        goalMaxRounds: [1, 500],
+        dialogTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
       };
       const limits = range[key];
       if (limits) value = Math.min(limits[1], Math.max(limits[0], value));
     }
+    const clamped = JSON.stringify(beforeClamp) !== JSON.stringify(value);
 
     try {
       const config = vscode.workspace.getConfiguration("piBridge");
@@ -928,6 +945,10 @@ export class PiBridgeHost implements vscode.Disposable {
             ? t(locale, "settings.restart", { key })
             : t(locale, "settings.saved", { key }),
         );
+      }
+      if (clamped) {
+        this.report("warn", t(locale, "settings.clamped", { key, value: String(value) }));
+        this.settingsPanel.syncValues(this.settingsGroups());
       }
       if (field.layer === "L2") {
         this.vm.flash("warn", t(locale, "settings.restartNotice"));

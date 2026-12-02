@@ -141,7 +141,7 @@ ${groupsHtml}
       const key = control.dataset.key;
       if (!(key in message.values)) return;
       const value = message.values[key];
-      const next = control.type === "checkbox" ? value === true : Array.isArray(value) ? value.join("\n") : String(value ?? "");
+      const next = control.type === "checkbox" ? value === true : Array.isArray(value) ? value.join("\\n") : String(value ?? "");
       // 聚焦中的控件只在值确实被拒绝/纠正时回写，避免覆盖正在输入的内容。
       if (document.activeElement === control) {
         const current = control.type === "checkbox" ? control.checked : control.value;
