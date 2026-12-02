@@ -1397,6 +1397,21 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "做完再看这个", pills: [], mode: "followUp" });
   });
 
+  it("运行中提示按实际键位显示，不把 Enter 和 Ctrl+Enter 都说成排队", async () => {
+    await mountWith(readyState({ run: "running" }));
+    expect(screen.getAllByText(/运行中：Enter 插入引导 · ⌥\/Alt\+Enter 排队后续/).length).toBeGreaterThan(0);
+
+    await mountWith(
+      readyState({
+        run: "running",
+        settings: { ...readyState().settings, streamingDefault: "followUp", queueModifier: "mod" },
+      }),
+    );
+    expect(
+      screen.getAllByText(/运行中：Enter 排队后续 · ⌘\/Ctrl\+Enter 插入引导/).length,
+    ).toBeGreaterThan(0);
+  });
+
   it("运行中按 Esc 回 abort（宿主负责 clear_queue）", async () => {
     await mountWith(readyState({ run: "running" }));
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });

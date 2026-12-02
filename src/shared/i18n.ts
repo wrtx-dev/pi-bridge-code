@@ -45,8 +45,8 @@ export const MESSAGES = {
   "composer.mode.steer": { en: "steer", "zh-CN": "插入引导" },
   "composer.mode.followUp": { en: "queue a follow-up", "zh-CN": "排队后续" },
   "composer.runningHint": {
-    en: "Running — Enter {mode} · {mod}+Enter queues a follow-up · Esc stops",
-    "zh-CN": "运行中：Enter {mode} · {mod}+Enter 排队后续 · Esc 停止",
+    en: "Running — {primaryKey} {mode} · {altKey} {altMode} · Esc stops",
+    "zh-CN": "运行中：{primaryKey} {mode} · {altKey} {altMode} · Esc 停止",
   },
   "composer.removePill": { en: "Remove context", "zh-CN": "移除上下文" },
   "composer.attach": { en: "Attach file", "zh-CN": "添加文件" },

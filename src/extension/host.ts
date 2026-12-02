@@ -2112,6 +2112,7 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.streamingDefault") ||
       event.affectsConfiguration("piBridge.maxPromptImages") ||
       event.affectsConfiguration("piBridge.sendKey") ||
+      event.affectsConfiguration("piBridge.queueModifier") ||
       event.affectsConfiguration("piBridge.notifyOnComplete") ||
       event.affectsConfiguration("piBridge.extensionUiLayout") ||
       event.affectsConfiguration("piBridge.drawerHeight") ||
