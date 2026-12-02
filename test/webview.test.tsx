@@ -141,6 +141,26 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/dismiss", id: "ui-drawer" });
   });
 
+  it("input 的长标题折叠：输入框不被整段问题/预览顶出视口", async () => {
+    const longTitle = [
+      "[界面形态] 界面主形态选哪种？",
+      "",
+      "1. 单轨波形编辑器 — 推荐",
+      "2. 多轨",
+      "--- 1. 单轨预览 ---",
+      "| | | | |",
+      "Type your answer:",
+    ].join("\n");
+    await mountWith(readyState({ dialogs: [{ id: "ui-long", method: "input", title: longTitle }] }));
+    expect(screen.getByText("展开完整问题与选项")).toBeTruthy();
+    expect(screen.getByText("[界面形态] 界面主形态选哪种？")).toBeTruthy();
+    // 输入框仍然存在且可输入。
+    const input = document.querySelector("input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "自定义" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/respond", id: "ui-long", response: { value: "自定义" } });
+  });
+
   it("input 卡片 Esc 只回一次 dismiss", async () => {
     await mountWith(
       readyState({ dialogs: [{ id: "ui-input", method: "input", title: "补充说明", placeholder: "输入" }] }),

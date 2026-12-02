@@ -34,3 +34,6 @@ vite.config.ts
 vitest.config.ts
 eslint.config.mjs
 package-lock.json
+
+# 单张误放的根目录截图
+bug.png

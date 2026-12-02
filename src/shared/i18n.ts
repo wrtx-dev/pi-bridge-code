@@ -137,6 +137,10 @@ export const MESSAGES = {
     en: "Check any that apply; a custom answer is also accepted",
     "zh-CN": "勾选所有适用项；也可以直接填自定义答案",
   },
+  "dialog.title.showFull": {
+    en: "Show full question and options",
+    "zh-CN": "展开完整问题与选项",
+  },
   "dialog.input.emptyConfirm": { en: "Send empty text?", "zh-CN": "确认提交空文本？" },
   "dialog.editor.submit": { en: "Submit", "zh-CN": "提交" },
   "dialog.editor.open": { en: "Open in editor", "zh-CN": "在编辑器中打开" },

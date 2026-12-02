@@ -114,9 +114,21 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
       </div>
 
       <div className={styles.dialogTitle} id={`dialog-title-${request.id}`}>
-        {request.method === "select" && request.proposal
-          ? `${t("approval.title")} · ${request.proposal.toolName}`
-          : request.title}
+        {request.method === "select" && request.proposal ? (
+          `${t("approval.title")} · ${request.proposal.toolName}`
+        ) : request.method === "input" && request.title.split("\n").length > 3 ? (
+          // 扩展会把整段问题 + 选项 + preview 塞进 input 的 title（ask_user_question
+          // 的"自定义答案"）。整段铺开会把输入框顶出视口，这里只留首行，其余折叠。
+          <>
+            <div>{request.title.split("\n")[0]}</div>
+            <details className={styles.dialogTitleMore}>
+              <summary>{t("dialog.title.showFull")}</summary>
+              <div className={styles.dialogTitleBody}>{request.title}</div>
+            </details>
+          </>
+        ) : (
+          request.title
+        )}
       </div>
 
       {request.method === "select" && request.proposal ? (
