@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, stat } from "node:fs/promises";
 import { promisify } from "node:util";
 import { dirname, join } from "node:path";
 import * as vscode from "vscode";
@@ -38,6 +38,7 @@ import { buildPiArgs } from "./core/launch-args";
 import { DEFAULT_MAX_ROUNDS } from "./core/goal";
 import { pruneProposalSpool } from "./core/spool";
 import { writeFileAtomic } from "./core/atomic-write";
+import { readSessionFileHeader } from "./core/session-file";
 import { resolveSubagentTimeout, SubagentRun, SUBAGENT_TIMEOUT_MS } from "./core/subagent";
 import {
   buildSubagentPrompt,
@@ -1180,6 +1181,76 @@ export class PiBridgeHost implements vscode.Disposable {
         } catch (error) {
           this.report("error", error instanceof Error ? error.message : String(error));
         }
+        return;
+      }
+      case "export": {
+        const identity = this.vm.getState().identity;
+        let target = args.trim();
+        if (!target) {
+          const picked = await vscode.window.showSaveDialog({
+            title: t(locale, "command.export.pick"),
+            saveLabel: t(locale, "command.export.save"),
+            defaultUri: vscode.Uri.file(
+              join(
+                this.workspaceCwd ?? process.cwd(),
+                `pi-bridge-${identity.sessionId ?? "session"}.html`,
+              ),
+            ),
+            filters: { HTML: ["html"], JSONL: ["jsonl"] },
+          });
+          if (!picked) return;
+          target = picked.fsPath;
+        }
+        if (target.endsWith(".jsonl")) {
+          if (!identity.sessionFile) {
+            this.vm.flash("warn", t(locale, "command.export.noSessionFile"));
+            return;
+          }
+          try {
+            await copyFile(identity.sessionFile, target);
+            this.vm.flash("info", t(locale, "command.exported", { path: target }));
+          } catch (error) {
+            this.report("error", `export jsonl: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          return;
+        }
+        const path = await session.exportSession(target);
+        if (path) this.vm.flash("info", t(locale, "command.exported", { path }));
+        else this.vm.flash("warn", t(locale, "command.export.failed"));
+        return;
+      }
+      case "import": {
+        let source = args.trim();
+        if (!source) {
+          const picked = await vscode.window.showOpenDialog({
+            title: t(locale, "command.import.pick"),
+            canSelectMany: false,
+            filters: { JSONL: ["jsonl"] },
+            openLabel: t(locale, "command.import.open"),
+          });
+          source = picked?.[0]?.fsPath ?? "";
+          if (!source) return;
+        }
+        let header = null as Awaited<ReturnType<typeof readSessionFileHeader>>;
+        try {
+          header = await readSessionFileHeader(source);
+        } catch (error) {
+          this.report("error", t(locale, "command.import.readFailed", {
+            reason: error instanceof Error ? error.message : String(error),
+          }));
+          return;
+        }
+        if (!header) {
+          this.vm.flash("warn", t(locale, "command.import.invalid"));
+          return;
+        }
+        const confirm = await vscode.window.showWarningMessage(
+          t(locale, "command.import.confirm", { path: source }),
+          { modal: true },
+          t(locale, "command.import.run"),
+        );
+        if (confirm !== t(locale, "command.import.run")) return;
+        if (await session.switchSession(source)) this.vm.flash("info", t(locale, "command.imported"));
         return;
       }
       case "settings":
