@@ -126,7 +126,6 @@ function interactionFields(read: ConfigReader, locale: Locale): SettingField[] {
     { key: "maxPromptImages", layer: "C", kind: "number", value: read.get("maxPromptImages", 4) },
     { key: "dialogTimeoutMs", layer: "C", kind: "number", value: read.get("dialogTimeoutMs", 0) },
     { key: "extensionUiNotices", layer: "C", kind: "boolean", value: read.get("extensionUiNotices", true) },
-    { key: "subagentTimeoutMs", layer: "C", kind: "number", value: read.get("subagentTimeoutMs", 120000) },
   ];
 }
 
@@ -150,6 +149,7 @@ function launchFields(read: ConfigReader, locale: Locale): SettingField[] {
     { key: "agentDir", layer: "L2", kind: "string", value: read.get("agentDir", "") },
     { key: "sessionPersistence", layer: "L2", kind: "boolean", value: read.get("sessionPersistence", true) },
     { key: "extraArgs", layer: "L2", kind: "stringArray", value: read.get("extraArgs", []) },
+    { key: "subagentTimeoutMs", layer: "L2", kind: "number", value: read.get("subagentTimeoutMs", 120000) },
     {
       key: "goalEnabled",
       layer: "L2",

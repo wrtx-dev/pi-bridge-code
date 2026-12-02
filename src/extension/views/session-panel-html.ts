@@ -54,7 +54,7 @@ export function renderSessionPanelHtml(data: SessionPanelData, cspSource: string
     .map(([key, value]) => `<tr><th>${esc(key)}</th><td>${esc(value)}</td></tr>`)
     .join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource};">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource} 'unsafe-inline';">
 <style>
 body{font:12px var(--vscode-font-family);color:var(--vscode-foreground);padding:12px;}
 table{border-collapse:collapse;min-width:60%;}

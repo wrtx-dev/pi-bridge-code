@@ -126,24 +126,28 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     }
   };
 
-  const ensureToolActive = (reregister: boolean): void => {
-    if (!toolRegistered || !subagentConfig) return;
+  const ensureToolActive = (reregister: boolean): boolean => {
+    if (!toolRegistered || !subagentConfig) return false;
     try {
       // 恢复会话时旧 transcript loadout 可能把工具判定为 removed；只在会话开始时
       // 重新 register（替换）强制刷新，避免每轮都替换工具造成提示词抖动。
       if (reregister) pi.registerTool?.(createSubagentTool(subagentConfig));
-      const all = new Set((pi.getAllTools?.() ?? []).map((tool) => tool.name).filter((name): name is string => typeof name === "string"));
-      if (!all.has("pi_subagent")) {
+      const all = pi.getAllTools?.();
+      if (all && !all.some((tool) => tool.name === "pi_subagent")) {
         // 工具被 --tools/--no-tools 过滤或注册失败：留一行可检索的诊断。
         process.stderr.write("[agent] pi_subagent is not registered (check --tools/--no-tools or extension load errors)\n");
-        return;
+        return false;
       }
       const active = pi.getActiveTools?.() ?? [];
-      // 即使 active 已包含也重新 set：这会触发 pi 重建 system prompt 的 tools 段；
-      // 只改 active 不动 rebuild 时，模型看到的工具声明仍是旧的。
-      pi.setActiveTools?.([...new Set([...active, "pi_subagent"])]);
+      if (!active.includes("pi_subagent")) {
+        if (!pi.setActiveTools) return false;
+        pi.setActiveTools([...new Set([...active, "pi_subagent"])]);
+      }
+      // 拿不到 getAllTools 的旧版 pi 视为"无法确认"，但主动 set 成功即认为可用。
+      return true;
     } catch {
       // 工具补激活失败不影响 pi；用户仍可通过新会话获得工具。
+      return false;
     }
   };
   if (toolRegistered) {
@@ -168,9 +172,10 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     pi.on?.("before_agent_start", (event) => {
       const reason = event.messageType;
       diag("before_agent_start:before", reason);
-      ensureToolActive(false);
+      const activeNow = ensureToolActive(false);
       const selected = event.systemPromptOptions?.selectedTools;
-      if (Array.isArray(selected) && !selected.includes("pi_subagent")) selected.push("pi_subagent");
+      // 工具被 --tools 过滤时不能再写进 selectedTools，否则模型会看到不可调用的声明。
+      if (activeNow && Array.isArray(selected) && !selected.includes("pi_subagent")) selected.push("pi_subagent");
       diag("before_agent_start:after", reason);
     });
   }

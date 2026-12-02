@@ -32,6 +32,7 @@ let streaming = false;
 let aborted = false;
 /** 模拟"模型最后一条回复"：默认空串（视为未完成），`FAKE_PI_GOAL_DONE=1` 时返回完成标记。 */
 let lastAssistantText = "";
+let sessionFile = process.env.FAKE_PI_SESSION_FILE || undefined;
 let sessionName;
 const promptLog = process.env.FAKE_PI_PROMPT_LOG ?? "";
 
@@ -63,6 +64,7 @@ function handle(command) {
         steeringMode: "one-at-a-time",
         followUpMode: "one-at-a-time",
         sessionId: "fake-session",
+        sessionFile,
         sessionName,
         autoCompactionEnabled: true,
         messageCount: 0,
@@ -87,9 +89,6 @@ function handle(command) {
         exitCode: 0,
         cancelled: false,
       });
-      return;
-    case "switch_session":
-      respond("switch_session", command.id, { cancelled: false });
       return;
     case "get_commands": {
       const commands = process.env.FAKE_PI_COMMANDS ? JSON.parse(process.env.FAKE_PI_COMMANDS) : [];
@@ -147,8 +146,13 @@ function handle(command) {
     case "abort_bash":
       respond(command.type, command.id, undefined);
       return;
+    case "switch_session":
+      if (typeof command.sessionPath === "string") sessionFile = command.sessionPath;
+      respond("switch_session", command.id, { cancelled: false });
+      return;
     case "fork":
     case "clone":
+      sessionFile = `${sessionFile ?? "/tmp/fake-session"}.${command.type}`;
       respond(command.type, command.id, { cancelled: false });
       return;
     case "export_html":

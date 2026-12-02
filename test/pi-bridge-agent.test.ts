@@ -62,6 +62,16 @@ describe("pi-bridge-agent shim", () => {
     expect(options.selectedTools).toContain("pi_subagent");
   });
 
+  it("工具被 --tools 过滤时不把 pi_subagent 写进 selectedTools", () => {
+    process.env.PI_BRIDGE_COMMANDS = "agent";
+    process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;
+    const { api, calls } = fakePi({ active: ["read"], all: ["read"] });
+    piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
+    const options: { selectedTools?: string[] } = { selectedTools: ["read"] };
+    calls.handlers.get("before_agent_start")?.({ systemPromptOptions: options });
+    expect(options.selectedTools).toEqual(["read"]);
+  });
+
   it("agent 开启时注册 pi-agent 与 pi_subagent，不注册 pi-goal", () => {
     process.env.PI_BRIDGE_COMMANDS = "agent";
     process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;

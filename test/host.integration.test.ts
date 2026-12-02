@@ -4,7 +4,7 @@
  * 覆盖 activate 之后的首个会话：启动 → 握手 → webview ready → prompt → 工具卡片 → 空闲。
  * 不启动真实 VS Code，但走的是宿主真实的 SidebarViewProvider/VM/PiSession 路径。
  */
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +37,8 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
 
     const temp = await mkdtemp(join(tmpdir(), "pi-bridge-host-"));
     dirs.push(temp);
+    const promptLog = join(temp, "prompts.log");
+    process.env.FAKE_PI_PROMPT_LOG = promptLog;
     const wrapper = join(temp, "fake-pi.sh");
     await writeFile(wrapper, `#!/bin/sh\nexec '${process.execPath}' '${FAKE_PI}' "$@"\n`);
     await chmod(wrapper, 0o755);
@@ -129,19 +131,18 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
             (message) => message.kind === "state" && message.state.model?.id === "fake-model",
           ),
       );
-      send({ kind: "prompt", text: "/thinking high", pills: [], mode: "send" });
+      // 运行中 Composer 用 steer/followUp：同样必须拦截，不能把斜杠命令发给 pi。
+      send({ kind: "prompt", text: "/name 运行中改名", pills: [], mode: "steer" });
       await waitFor(
-        () => posted.some((message) => message.kind === "state" && message.state.thinking.current === "high"),
+        () => posted.some((message) => message.kind === "state" && message.state.identity.name === "运行中改名"),
       );
       send({ kind: "prompt", text: "/name 测试会话", pills: [], mode: "send" });
       await waitFor(
         () => posted.some((message) => message.kind === "state" && message.state.identity.name === "测试会话"),
       );
-      expect(
-        [...nodes.values()].some(
-          (node) => node.kind === "user" && /^\/(model|thinking|name)\b/.test(node.text),
-        ),
-      ).toBe(false);
+      // fake pi 真正收到的 prompt 才能证明命令没被转发（transcript 里的节点不算）。
+      const prompts = await readFile(promptLog, "utf8").catch(() => "");
+      expect(prompts).not.toMatch(/^.*\/(model|thinking|name)\b/m);
 
       // `!!`：命令直通、结果进卡片（excludeFromContext 由 RPC 负载保证）。
       send({ kind: "prompt", text: "!!echo hi", pills: [], mode: "send" });

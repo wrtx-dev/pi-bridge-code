@@ -88,7 +88,9 @@ export interface SessionDeps {
    *
    * 宿主在进程创建时冻结参数会导致"改开关/重启 pi 仍用旧参数"；这里由 host 现读配置。
    */
-  buildLaunch?: () => Promise<{ args: string[]; extraEnv?: Record<string, string> }>;
+  buildLaunch?: () => Promise<{ args: string[]; extraEnv?: Record<string, string>; executable?: string }>;
+  /** 首次 start 复用 createSession 已组装好的参数，避免重复读配置/写 guard 文件。 */
+  initialLaunch?: { args: string[]; extraEnv?: Record<string, string>; executable?: string };
   /** 读取 guard 提案摘要（写盘审批卡片用）。 */
   loadProposal?: (toolCallId: string) => Promise<ProposalSummary | null>;
   /** 当前会话是否是活跃会话（后台会话的阻塞交互直接取消）。 */
@@ -111,6 +113,8 @@ export interface SessionDeps {
   bootId?: string;
   /** 会话被替换（fork/clone/switch/import）后的宿主清理（账本/面板/子代理）。 */
   onSessionReplaced?: () => void;
+  /** 进程内换会话后 sessionFile 变了：宿主据此重排进程池 key。 */
+  onSessionFileChanged?: (previousFile: string | null) => void;
   /** 目标达成时回调：宿主按完成通知策略弹系统通知。 */
   onGoalFinished?: (goal: GoalState) => void;
   /** 目标暂停时回调（评审判 blocked/paused、无进展、预算用尽）。 */
@@ -144,6 +148,10 @@ export class PiSession {
   private bashSeq = 0;
   /** 当前目标（null = 没有目标）；`used` 只统计续跑轮数。 */
   private goal: GoalState | null = null;
+  /** 单飞：避免重启按钮与崩溃定时器同时 start，产生两个 supervisor。 */
+  private startInFlight: Promise<boolean> | null = null;
+  /** 最近一次实际启动的可执行文件（RSS 刷新不能写回旧值）。 */
+  private launchExecutable: string | null = null;
   /** 本轮是否有工具调用（评审的停顿信号之一）。 */
   private toolCallsThisTurn = 0;
   /** 本会话的宿主进程标识（目标在此进程内设置）。 */
@@ -178,17 +186,29 @@ export class PiSession {
    * @returns 握手是否成功；失败时 VM 已经是 `crashed` 或 `missing`，由 UI 呈现
    */
   async start(): Promise<boolean> {
+    if (this.startInFlight) return this.startInFlight;
+    this.startInFlight = this.doStart().finally(() => {
+      this.startInFlight = null;
+    });
+    return this.startInFlight;
+  }
+
+  private async doStart(): Promise<boolean> {
     if (this.disposed) return false;
     this.tearingDown = false;
     this.clearRestartTimer();
     this.deps.vm.setConnection("starting");
     this.deps.vm.setGuide(null);
 
-    const launch = this.deps.buildLaunch
-      ? await this.deps.buildLaunch()
-      : { args: this.deps.args, extraEnv: this.deps.extraEnv };
+    const initial = this.deps.initialLaunch;
+    this.deps.initialLaunch = undefined;
+    const launch = initial ?? (this.deps.buildLaunch ? await this.deps.buildLaunch() : { args: this.deps.args, extraEnv: this.deps.extraEnv });
+    // buildLaunch 里有 await；期间可能被 dispose，不能再拉起一个没人管理的进程。
+    if (this.disposed) return false;
+    const executable = launch.executable ?? this.deps.executable;
+    this.launchExecutable = executable;
     this.supervisor = new PiSupervisor({
-      executable: this.deps.executable,
+      executable,
       args: launch.args,
       cwd: this.deps.cwd,
       env: { ...process.env, ...launch.extraEnv },
@@ -207,7 +227,7 @@ export class PiSession {
     this.deps.vm.setProcess({
       pid: this.supervisor.pid,
       restarts: this.crashCount,
-      executable: this.deps.executable,
+      executable,
       rssBytes: null,
     });
 
@@ -311,7 +331,7 @@ export class PiSession {
   }
 
   /** 执行本地斜杠命令（不发给 pi）；failed 表示宿主应把文本还给输入框。 */
-  async runLocalCommand(text: string): Promise<"not-handled" | "handled" | "failed"> {
+  async runLocalCommand(text: string, mode: PromptMode = "send"): Promise<"not-handled" | "handled" | "failed"> {
     const intent = parseSlashIntent(text);
     if (intent.kind === "passthrough") return "not-handled";
 
@@ -324,6 +344,11 @@ export class PiSession {
     }
 
     if (intent.kind === "goal") {
+      // 运行中不抢跑：/pi-goal 的首轮 prompt 需要空闲（steer/followUp 语义不同）。
+      if (mode !== "send" && this.deps.vm.getState().run !== "idle") {
+        this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
+        return "failed";
+      }
       return this.runGoalCommand(intent.rest);
     }
 
@@ -331,6 +356,10 @@ export class PiSession {
     if (intent.kind === "agent") return "not-handled";
 
     if (this.hasRemoteCommand("compact")) return "not-handled";
+    if (mode !== "send" && this.deps.vm.getState().run !== "idle") {
+      this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
+      return "failed";
+    }
     const client = this.client;
     if (!client) return "failed";
     try {
@@ -839,6 +868,13 @@ export class PiSession {
     }
   }
 
+  /** 切到后台前暂停活动目标（避免后台会话继续自动推进/评审）。 */
+  suspendBackground(): void {
+    if (this.goal?.status === "active") {
+      this.setGoal(pauseGoal(this.goal, "Session backgrounded", this.clock.now()));
+    }
+  }
+
   /** 手动压缩（历史面板用，与 `/compact` 同一实现）。 */
   async compactSession(instructions: string): Promise<void> {
     await this.runLocalCommand(`/compact${instructions.trim() ? ` ${instructions.trim()}` : ""}`);
@@ -858,11 +894,16 @@ export class PiSession {
     this.remoteCommandNames.clear();
     this.commandsProbed = false;
     this.deps.onSessionReplaced?.();
+    const previousFile = this.deps.vm.getState().identity.sessionFile;
 
     const state = await client.getState();
     this.applyState(state);
+    // 进程内换会话后 sessionFile 变了：宿主据此重排进程池的 key（否则旧路径会命中错误进程）。
+    this.deps.onSessionFileChanged?.(previousFile);
     await this.replayMessages(client);
     await this.refreshStats(true);
+    // 新会话的模型/thinking 能力可能不同，下拉与 /model 不能沿用旧列表。
+    await this.probeCapabilities(client);
     // 新会话的 extension/prompt/skill 命令可能不同：重新探测，保持"pi 优先"。
     // 探测失败一次时重试一次，避免一次网络/扩展抖动让宿主命令永久不可用。
     await this.refreshCommands(client);

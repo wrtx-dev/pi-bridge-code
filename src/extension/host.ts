@@ -164,9 +164,14 @@ export class PiBridgeHost implements vscode.Disposable {
       isBusy: (entry) => entry.vm.getState().run !== "idle",
       onDeactivate: (entry) => {
         entry.session.cancelDialogs();
+        // 后台会话不能继续自动推进目标/跑子代理；否则切走后仍在花 token。
+        entry.session.suspendBackground();
+        this.subagents.get(entry.vm)?.run.cancel();
+        this.subagents.delete(entry.vm);
         // 面板属于某个会话的提案/对话框：切走就关，避免 Apply 落到新会话。
         this.editorPanel.close();
         this.diffPanel.close();
+        this.sessionPanel.close();
       },
       onActivate: (entry) => {
         this.bindActiveVm(entry.vm);
@@ -623,7 +628,8 @@ export class PiBridgeHost implements vscode.Disposable {
     const trimmed = text.trim();
 
     // `/pi-agent` 由宿主执行（spawn 只读子进程 + 本地卡片），不发给 pi。
-    if (mode === "send" && trimmed.startsWith("/")) {
+    // 运行中 Composer 发的是 steer/followUp，同样要拦截，否则斜杠命令会变成 prompt 文本。
+    if (trimmed.startsWith("/")) {
       const intent = parseSlashIntent(trimmed);
       if (intent.kind === "agent") {
         void this.runAgentCommand(intent.rest);
@@ -632,7 +638,7 @@ export class PiBridgeHost implements vscode.Disposable {
     }
 
     // 宿主命令（D28）：只拦截 pi 侧没有同名命令的项，绝不发给 pi。
-    if (mode === "send" && trimmed.startsWith("/")) {
+    if (trimmed.startsWith("/")) {
       const match = matchHostCommand(trimmed);
       if (match && session.canDispatchHostCommands() && !session.hasRemoteCommand(match.command.name)) {
         await this.runHostCommand(match.command, match.args);
@@ -693,9 +699,9 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
 
-    // 本地命令只在普通发送时生效，避免运行中被 `/stop` 之类钻空子。
-    if (mode === "send" && trimmed.startsWith("/") && session.canDispatchHostCommands()) {
-      const result = await session.runLocalCommand(text);
+    // 本地命令在所有模式都拦截：运行中 `/stop`、`/model` 等不应作为 steer 文本发给 pi。
+    if (trimmed.startsWith("/") && session.canDispatchHostCommands()) {
+      const result = await session.runLocalCommand(text, mode);
       if (result !== "not-handled") {
         if (result === "failed") this.restoreComposer(text);
         return;
@@ -1091,6 +1097,32 @@ export class PiBridgeHost implements vscode.Disposable {
     this.ledgerFor(vm)?.reset();
   }
 
+  /** 进程内换会话后重排池 key；冲突时先回收占位进程，再把当前 entry 挪过去。 */
+  private async rekeySessionEntry(vm: SessionViewModel, previousFile: string | null): Promise<void> {
+    const entry = this.pool?.all().find((item) => item.vm === vm);
+    const next = vm.getState().identity.sessionFile;
+    if (!entry || !next || next === entry.key) return;
+    const conflict = this.pool?.rekey(entry, next);
+    if (conflict && conflict !== entry) {
+      // 池里已有同一会话文件：保留先到的，回收这一个，避免两个进程写同一份 transcript。
+      this.diagnostics("session:duplicate", { key: next, previous: previousFile ?? null });
+      await this.pool?.disposeEntry(conflict, "duplicate-session");
+      this.pool?.rekey(entry, next);
+      this.vm.flash("warn", t(this.vm.getState().locale, "session.alreadyRunning"));
+    }
+  }
+
+  /** 用户输入路径：去引号、展开 `~`，其余原样（绝对/相对由调用方处理）。 */
+  private userPath(raw: string): string {
+    let value = raw.trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (value === "~") return homedir();
+    if (value.startsWith("~/") || value.startsWith("~\\")) return join(homedir(), value.slice(2));
+    return value;
+  }
+
   /**
    * 宿主命令执行（D28）。
    *
@@ -1118,13 +1150,18 @@ export class PiBridgeHost implements vscode.Disposable {
         }
         let target = undefined as (typeof models)[number] | undefined;
         if (args) {
-          const slash = args.indexOf("/");
-          const provider = slash > 0 ? args.slice(0, slash) : undefined;
-          const id = slash > 0 ? args.slice(slash + 1) : args;
-          target = models.find(
-            (model) =>
-              (provider ? model.provider === provider : true) && (model.id === id || model.name === args),
-          );
+          // 必须先按完整 provider/id 匹配，再退回 id/name；否则 id 自带 "/" 的模型会被截错。
+          target =
+            models.find((model) => `${model.provider}/${model.id}` === args) ??
+            models.find((model) => model.id === args || model.name === args);
+          if (!target) {
+            const slash = args.indexOf("/");
+            if (slash > 0) {
+              const provider = args.slice(0, slash);
+              const id = args.slice(slash + 1);
+              target = models.find((model) => model.provider === provider && (model.id === id || model.name === id));
+            }
+          }
           if (!target) {
             this.vm.flash("warn", t(locale, "command.modelNotFound", { model: args }));
             return;
@@ -1215,7 +1252,7 @@ export class PiBridgeHost implements vscode.Disposable {
       }
       case "export": {
         const identity = this.vm.getState().identity;
-        let target = args.trim();
+        let target = this.userPath(args);
         if (!target) {
           const picked = await vscode.window.showSaveDialog({
             title: t(locale, "command.export.pick"),
@@ -1259,7 +1296,7 @@ export class PiBridgeHost implements vscode.Disposable {
           const code = (error as NodeJS.ErrnoException).code;
           if (code !== "ENOENT") this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
         }
-        if (target.endsWith(".jsonl")) {
+        if (target.toLowerCase().endsWith(".jsonl")) {
           if (!identity.sessionFile) {
             this.vm.flash("warn", t(locale, "command.export.noSessionFile"));
             return;
@@ -1278,7 +1315,7 @@ export class PiBridgeHost implements vscode.Disposable {
         return;
       }
       case "import": {
-        let source = args.trim();
+        let source = this.userPath(args);
         if (source && !isAbsolute(source)) source = resolve(this.workspaceCwd ?? process.cwd(), source);
         if (!source) {
           const picked = await vscode.window.showOpenDialog({
@@ -1775,7 +1812,7 @@ export class PiBridgeHost implements vscode.Disposable {
     cwd: string,
     sessionFile: string | undefined,
     vm: SessionViewModel,
-  ): Promise<{ args: string[]; extraEnv: Record<string, string> }> {
+  ): Promise<{ args: string[]; extraEnv: Record<string, string>; executable: string }> {
     const config = this.readConfig();
     const guardScript = join(this.context.extensionUri.fsPath, "dist", "pi-guard.js");
     const guardAvailable = existsSync(guardScript);
@@ -1789,12 +1826,15 @@ export class PiBridgeHost implements vscode.Disposable {
     const commandFlags = [goalEnabled ? "goal" : "", agentEnabled ? "agent" : ""].filter(Boolean).join(",");
     const commandAvailable = commandFlags.length > 0 && existsSync(commandScript);
 
+    const liveModel = vm.getState().model;
     const args = buildPiArgs({
       ...config,
+      provider: liveModel?.provider || config.provider,
+      model: liveModel?.id || config.model,
       guardScript: guardAvailable ? guardScript : undefined,
       commandScript: commandAvailable ? commandScript : undefined,
     });
-    if (sessionFile) args.push("--session", sessionFile);
+    if (sessionFile && config.sessionPersistence !== false) args.push("--session", sessionFile);
 
     const extraEnv: Record<string, string> = {};
     if (guardAvailable) {
@@ -1824,7 +1864,7 @@ export class PiBridgeHost implements vscode.Disposable {
     this.outputs.log(
       `[commands] shim=${commandAvailable ? commandScript : "off"} flags=${commandFlags || "-"} subagentEnv=${agentEnabled ? "on" : "off"}`,
     );
-    return { args, extraEnv };
+    return { args, extraEnv, executable };
   }
 
   private async createSession(sessionFile?: string): Promise<void> {
@@ -1868,13 +1908,14 @@ export class PiBridgeHost implements vscode.Disposable {
     const launch = await this.buildSessionLaunch(probe.path, cwd, sessionFile, vm);
     const args = launch.args;
     const extraEnv = launch.extraEnv ?? {};
-    this.outputs.log(`[pi] argv=${JSON.stringify([probe.path, ...args])}`);
+    this.outputs.log(`[pi] argv=${JSON.stringify([launch.executable, ...args])}`);
 
     const session: PiSession = new PiSession({
       vm,
-      executable: probe.path,
+      executable: launch.executable,
       cwd,
       args,
+      initialLaunch: launch,
       getLocale: () => vm.getState().locale,
       log: (line) => this.outputs.log(line),
       logPi: (chunk) => this.outputs.logPi(chunk),
@@ -1887,9 +1928,10 @@ export class PiBridgeHost implements vscode.Disposable {
       openEditorDialog: (request) => this.editorPanel.open(request),
       extraEnv,
       buildLaunch: async () => {
-        // 重启/恢复时重新解析可执行文件与配置，避免沿用进程创建时的旧 argv/env。
+        // 重启/恢复时重新解析可执行文件与配置；sessionFile 取当前身份（fork/switch 后会变）。
         const current = await resolvePiExecutable({ configured: this.readConfig().executablePath });
-        return this.buildSessionLaunch(current?.path ?? probe.path, cwd, sessionFile, vm);
+        const file = vm.getState().identity.sessionFile ?? sessionFile;
+        return this.buildSessionLaunch(current?.path ?? probe.path, cwd, file, vm);
       },
       loadProposal: (toolCallId) =>
         readProposal(this.guardSpoolDir, toolCallId, vm.getState().identity.sessionId ?? undefined),
@@ -1909,6 +1951,7 @@ export class PiBridgeHost implements vscode.Disposable {
       runReview: (prompt) => this.runGoalReview(vm, prompt),
       onGoalFinished: () => this.notifyGoal(vm),
       onSessionReplaced: () => this.onSessionReplaced(vm),
+      onSessionFileChanged: (previousFile) => void this.rekeySessionEntry(vm, previousFile),
       isActive: (): boolean => this.active?.session === session,
     });
 
@@ -2035,7 +2078,8 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.sessionDir") ||
       event.affectsConfiguration("piBridge.sessionPersistence") ||
       event.affectsConfiguration("piBridge.goalEnabled") ||
-      event.affectsConfiguration("piBridge.subagentEnabled")
+      event.affectsConfiguration("piBridge.subagentEnabled") ||
+      event.affectsConfiguration("piBridge.subagentTimeoutMs")
     ) {
       // 这些项进入 argv/env（模型、--agent-dir、-e shim 开关）。按契约不静默重启，
       // 只提示；`restartPi` 现在会重新组装参数，所以点"重启"是真的生效。

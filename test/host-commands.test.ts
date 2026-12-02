@@ -86,6 +86,40 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
     }
   }, 30_000);
 
+  it("进程内切换会话后更新 sessionFile 并通知宿主重排 key", async () => {
+    const vm = new SessionViewModel("zh-CN");
+    const switched: Array<string | null> = [];
+    const previous = process.env.FAKE_PI_SESSION_FILE;
+    process.env.FAKE_PI_SESSION_FILE = "/tmp/old-session.jsonl";
+    const session = new PiSession({
+      vm,
+      executable: process.execPath,
+      cwd: process.cwd(),
+      args: [FAKE_PI, "--mode", "rpc", "--session", "/tmp/old-session.jsonl"],
+      getLocale: () => "zh-CN",
+      log: () => undefined,
+      logPi: () => undefined,
+      report: () => undefined,
+      notify: () => undefined,
+      onComposerText: () => undefined,
+      getDialogTimeoutMs: () => 0,
+      getNotifyToast: () => true,
+      onLocalNewSession: () => undefined,
+      onSessionFileChanged: (previousFile) => switched.push(previousFile),
+    });
+    try {
+      expect(await session.start()).toBe(true);
+      expect(vm.getState().identity.sessionFile).toBe("/tmp/old-session.jsonl");
+      expect(await session.switchSession("/tmp/new-session.jsonl")).toBe(true);
+      expect(vm.getState().identity.sessionFile).toBe("/tmp/new-session.jsonl");
+      expect(switched).toEqual(["/tmp/old-session.jsonl"]);
+    } finally {
+      await session.dispose();
+      if (previous === undefined) delete process.env.FAKE_PI_SESSION_FILE;
+      else process.env.FAKE_PI_SESSION_FILE = previous;
+    }
+  }, 30_000);
+
   it("命令探测前不抢命令；pi 同名时 /new 让位", async () => {
     const vm = new SessionViewModel("zh-CN");
     const previous = process.env.FAKE_PI_COMMANDS;

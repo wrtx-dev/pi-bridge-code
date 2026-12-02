@@ -28,6 +28,8 @@ describe("session panel html", () => {
     expect(html).toContain("15/1000");
     expect(html).toContain("$0.01");
     expect(html).toContain("本地");
+    // 内联 <style> 必须被 CSP 允许，否则面板无样式。
+    expect(html).toContain("style-src vscode-webview: 'unsafe-inline'");
   });
 
   it("缺 stats 时用占位符，不显示 0", () => {
