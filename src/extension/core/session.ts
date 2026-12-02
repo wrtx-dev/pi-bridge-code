@@ -103,6 +103,8 @@ export interface SessionDeps {
   runReview?: (prompt: string) => Promise<string>;
   /** 宿主进程标识：重启后旧目标只暂停，不自动续跑（对齐 opencode 的 boot）。 */
   bootId?: string;
+  /** 会话被替换（fork/clone/switch/import）后的宿主清理（账本/面板/子代理）。 */
+  onSessionReplaced?: () => void;
   /** 目标达成时回调：宿主按完成通知策略弹系统通知。 */
   onGoalFinished?: (goal: GoalState) => void;
   /** 目标暂停时回调（评审判 blocked/paused、无进展、预算用尽）。 */
@@ -147,6 +149,8 @@ export class PiSession {
   private goalQueue: Promise<void> = Promise.resolve();
   /** pi 侧命令名（优先级高于宿主命令，D28）。 */
   private readonly remoteCommandNames = new Set<string>();
+  /** `get_commands` 是否成功跑过：没跑过时宿主命令不抢 pi 的名字。 */
+  private commandsProbed = false;
 
   constructor(private readonly deps: SessionDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -303,6 +307,8 @@ export class PiSession {
     if (intent.kind === "passthrough") return "not-handled";
 
     if (intent.kind === "local") {
+      // pi 侧有同名命令时让位（D28）。
+      if (this.hasRemoteCommand(intent.action)) return "not-handled";
       if (intent.action === "stop") await this.abort();
       else this.deps.onLocalNewSession();
       return "handled";
@@ -315,6 +321,7 @@ export class PiSession {
     // `/pi-agent` 由宿主执行（要 spawn 子进程、写本地卡片）；这里退回让宿主接管。
     if (intent.kind === "agent") return "not-handled";
 
+    if (this.hasRemoteCommand("compact")) return "not-handled";
     const client = this.client;
     if (!client) return "failed";
     try {
@@ -779,6 +786,11 @@ export class PiSession {
     return this.remoteCommandNames.has(name.toLowerCase());
   }
 
+  /** 是否可以把命令交给宿主执行（未握手/没探测过命令时不抢）。 */
+  canDispatchHostCommands(): boolean {
+    return this.client !== null && this.commandsProbed;
+  }
+
   /** 最后一条助手文本（/copy）。 */
   async readLastAssistantText(): Promise<string> {
     const client = this.client;
@@ -827,10 +839,20 @@ export class PiSession {
   private async refreshAfterSwitch(): Promise<void> {
     const client = this.client;
     if (!client) return;
+    // 换会话前先收掉旧会话的副作用：目标暂停、待决对话框取消、工具计数清零。
+    if (this.goal?.status === "active") {
+      this.setGoal(pauseGoal(this.goal, "Session switched", this.clock.now()));
+    }
+    this.dialogs?.cancelAll(false);
+    this.toolCallsThisTurn = 0;
+    this.deps.onSessionReplaced?.();
+
     const state = await client.getState();
     this.applyState(state);
     await this.replayMessages(client);
     await this.refreshStats(true);
+    // 新会话的 extension/prompt/skill 命令可能不同：重新探测，保持"pi 优先"。
+    await this.refreshCommands(client);
   }
 
   /** 自动压缩开关（L1）。 */
@@ -1034,39 +1056,52 @@ export class PiSession {
 
   /** 能力探测：三个命令并发（models / thinking levels / commands），任一失败只禁用对应控件（rpc-adapter.md §9）。 */
   private async probeCapabilities(client: RpcClient): Promise<void> {
-    const [models, levels, commands] = await Promise.allSettled([
+    const [models, levels] = await Promise.allSettled([
       client.getAvailableModels(),
       client.getAvailableThinkingLevels(),
-      client.getCommands(),
     ]);
-
     const modelList = models.status === "fulfilled" ? models.value : [];
     const levelList = levels.status === "fulfilled" ? levels.value : [];
-    const commandList = commands.status === "fulfilled" ? commands.value : [];
-
-    for (const result of [models, levels, commands]) {
+    for (const result of [models, levels]) {
       if (result.status === "rejected") this.deps.log(`[capabilities] ${errorText(result.reason)}`);
     }
 
+    const commandCount = await this.refreshCommands(client);
     this.deps.vm.setCapabilities({
       models: modelList.length > 0,
       thinking: levelList.length > 1,
-      commands: commandList.length,
+      commands: commandCount,
     });
     this.deps.vm.setThinking(this.deps.vm.getState().thinking.current, levelList);
-
     const modelsMapped = modelList.map((model) => toModelInfo(model)).filter((model): model is NonNullable<typeof model> => model !== null);
     this.deps.vm.setModels(modelsMapped);
-    const remoteCommands = commandList
-      .map((command) => ({
-        name: typeof command.name === "string" ? command.name : "",
-        description: typeof command.description === "string" ? command.description : "",
-        source: command.source === "skill" ? ("skill" as const) : command.source === "extension" ? ("extension" as const) : ("prompt" as const),
-      }))
-      .filter((command) => command.name.length > 0);
-    this.remoteCommandNames.clear();
-    for (const command of remoteCommands) this.remoteCommandNames.add(command.name.toLowerCase());
-    this.deps.vm.setCommands(mergeCommands(remoteCommands));
+  }
+
+  /** 拉取 pi 侧命令并刷新补全/冲突集合；返回命令数。 */
+  private async refreshCommands(client: RpcClient): Promise<number> {
+    try {
+      const remoteRecords = await client.getCommands();
+      const remoteCommands = remoteRecords
+        .map((command) => ({
+          name: typeof command.name === "string" ? command.name : "",
+          description: typeof command.description === "string" ? command.description : "",
+          source:
+            command.source === "skill"
+              ? ("skill" as const)
+              : command.source === "extension"
+                ? ("extension" as const)
+                : ("prompt" as const),
+        }))
+        .filter((command) => command.name.length > 0);
+      this.commandsProbed = true;
+      this.remoteCommandNames.clear();
+      for (const command of remoteCommands) this.remoteCommandNames.add(command.name.toLowerCase());
+      this.deps.vm.setCommands(mergeCommands(remoteCommands));
+      return remoteCommands.length;
+    } catch (error) {
+      this.deps.log(`[get_commands] 失败: ${errorText(error)}`);
+      return 0;
+    }
   }
 
   /** 历史回放：用 `get_messages` 重建消息树（不重跑模型）。 */

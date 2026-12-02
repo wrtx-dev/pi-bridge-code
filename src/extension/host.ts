@@ -10,7 +10,7 @@ import { basename } from "node:path";
 import { execFile } from "node:child_process";
 import { copyFile, mkdir, readFile, stat } from "node:fs/promises";
 import { promisify } from "node:util";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
 import {
@@ -634,7 +634,7 @@ export class PiBridgeHost implements vscode.Disposable {
     // 宿主命令（D28）：只拦截 pi 侧没有同名命令的项，绝不发给 pi。
     if (mode === "send" && trimmed.startsWith("/")) {
       const match = matchHostCommand(trimmed);
-      if (match && !session.hasRemoteCommand(match.command.name)) {
+      if (match && session.canDispatchHostCommands() && !session.hasRemoteCommand(match.command.name)) {
         await this.runHostCommand(match.command, match.args);
         return;
       }
@@ -1080,6 +1080,17 @@ export class PiBridgeHost implements vscode.Disposable {
     if (data) this.historyPanel.refresh(data);
   }
 
+  /** 会话被替换后的宿主编排：关面板、停子代理、清账本（账本按 VM，必须显式重置）。 */
+  private onSessionReplaced(vm: SessionViewModel): void {
+    this.diffPanel.close();
+    this.editorPanel.close();
+    this.sessionPanel.close();
+    const running = this.subagents.get(vm);
+    running?.run.cancel();
+    this.subagents.delete(vm);
+    this.ledgerFor(vm)?.reset();
+  }
+
   /**
    * 宿主命令执行（D28）。
    *
@@ -1097,6 +1108,7 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
 
+    try {
     switch (command.name) {
       case "model": {
         const models = this.vm.getState().models;
@@ -1106,9 +1118,12 @@ export class PiBridgeHost implements vscode.Disposable {
         }
         let target = undefined as (typeof models)[number] | undefined;
         if (args) {
-          const [provider, id] = args.includes("/") ? (args.split("/", 2) as [string, string]) : [undefined, args];
+          const slash = args.indexOf("/");
+          const provider = slash > 0 ? args.slice(0, slash) : undefined;
+          const id = slash > 0 ? args.slice(slash + 1) : args;
           target = models.find(
-            (model) => (provider ? model.provider === provider : true) && (model.id === id || model.name === args),
+            (model) =>
+              (provider ? model.provider === provider : true) && (model.id === id || model.name === args),
           );
           if (!target) {
             this.vm.flash("warn", t(locale, "command.modelNotFound", { model: args }));
@@ -1124,7 +1139,11 @@ export class PiBridgeHost implements vscode.Disposable {
           if (!target) return;
         }
         await session.setModel(target.provider, target.id);
-        this.vm.flash("info", t(locale, "command.modelSet", { model: target.id }));
+        if (this.vm.getState().model?.id === target.id) {
+          this.vm.flash("info", t(locale, "command.modelSet", { model: target.id }));
+        } else {
+          this.vm.flash("warn", t(locale, "command.failed"));
+        }
         return;
       }
       case "thinking": {
@@ -1147,7 +1166,11 @@ export class PiBridgeHost implements vscode.Disposable {
           return;
         }
         await session.setThinking(level as ThinkingLevel);
-        this.vm.flash("info", t(locale, "command.thinkingSet", { level }));
+        if (this.vm.getState().thinking.current === level) {
+          this.vm.flash("info", t(locale, "command.thinkingSet", { level }));
+        } else {
+          this.vm.flash("warn", t(locale, "command.failed"));
+        }
         return;
       }
       case "name": {
@@ -1166,7 +1189,11 @@ export class PiBridgeHost implements vscode.Disposable {
           return;
         }
         await session.renameSession(name);
-        this.vm.flash("info", t(locale, "command.nameSet", { name }));
+        if (this.vm.getState().identity.name === name) {
+          this.vm.flash("info", t(locale, "command.nameSet", { name }));
+        } else {
+          this.vm.flash("warn", t(locale, "command.failed"));
+        }
         return;
       }
       case "copy": {
@@ -1200,6 +1227,23 @@ export class PiBridgeHost implements vscode.Disposable {
           });
           if (!picked) return;
           target = picked.fsPath;
+        } else if (!isAbsolute(target)) {
+          // 相对路径按工作区解析，避免交给 pi 后按它的 cwd 解析出另一个位置。
+          target = resolve(this.workspaceCwd ?? process.cwd(), target);
+        }
+        try {
+          await mkdir(dirname(target), { recursive: true });
+          const info = await stat(target);
+          if (info.isFile()) {
+            const overwrite = await vscode.window.showWarningMessage(
+              t(locale, "command.export.overwrite", { path: target }),
+              { modal: true },
+              t(locale, "command.export.overwriteRun"),
+            );
+            if (overwrite !== t(locale, "command.export.overwriteRun")) return;
+          }
+        } catch {
+          // 目标不存在：正常导出。
         }
         if (target.endsWith(".jsonl")) {
           if (!identity.sessionFile) {
@@ -1244,8 +1288,11 @@ export class PiBridgeHost implements vscode.Disposable {
           this.vm.flash("warn", t(locale, "command.import.invalid"));
           return;
         }
+        const mismatch = this.workspaceCwd !== null && header.cwd !== this.workspaceCwd;
         const confirm = await vscode.window.showWarningMessage(
-          t(locale, "command.import.confirm", { path: source }),
+          mismatch
+            ? t(locale, "command.import.cwdMismatch", { path: source, cwd: header.cwd })
+            : t(locale, "command.import.confirm", { path: source }),
           { modal: true },
           t(locale, "command.import.run"),
         );
@@ -1290,6 +1337,9 @@ export class PiBridgeHost implements vscode.Disposable {
       }
       default:
         this.vm.flash("warn", t(locale, "command.notImplemented", { name: command.name }));
+    }
+    } catch (error) {
+      this.report("error", `/${command.name}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -1821,6 +1871,7 @@ export class PiBridgeHost implements vscode.Disposable {
       isGoalEnabled: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false),
       runReview: (prompt) => this.runGoalReview(vm, prompt),
       onGoalFinished: () => this.notifyGoal(vm),
+      onSessionReplaced: () => this.onSessionReplaced(vm),
       isActive: (): boolean => this.active?.session === session,
     });
 

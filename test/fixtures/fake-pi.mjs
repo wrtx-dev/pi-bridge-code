@@ -78,12 +78,24 @@ function handle(command) {
     case "get_available_thinking_levels":
       respond("get_available_thinking_levels", command.id, { levels: ["low", "high"] });
       return;
+    case "bash":
+      if (process.env.FAKE_PI_BASH_LOG) {
+        appendFileSync(process.env.FAKE_PI_BASH_LOG, `${JSON.stringify(command)}\n`);
+      }
+      respond("bash", command.id, {
+        output: `ran: ${command.command}`,
+        exitCode: 0,
+        cancelled: false,
+      });
+      return;
     case "switch_session":
       respond("switch_session", command.id, { cancelled: false });
       return;
-    case "get_commands":
-      respond("get_commands", command.id, { commands: [] });
+    case "get_commands": {
+      const commands = process.env.FAKE_PI_COMMANDS ? JSON.parse(process.env.FAKE_PI_COMMANDS) : [];
+      respond("get_commands", command.id, { commands });
       return;
+    }
     case "get_last_assistant_text":
       respond("get_last_assistant_text", command.id, { text: lastAssistantText });
       return;

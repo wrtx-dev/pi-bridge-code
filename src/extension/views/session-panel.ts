@@ -1,7 +1,6 @@
 /**
  * 会话信息只读面板（`/session`）：打开/复用，不响应交互。
  */
-import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { t } from "../../shared/i18n";
 import type { Locale } from "../../shared/protocol";

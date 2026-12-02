@@ -142,6 +142,14 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
           (node) => node.kind === "user" && /^\/(model|thinking|name)\b/.test(node.text),
         ),
       ).toBe(false);
+
+      // `!!`：命令直通、结果进卡片（excludeFromContext 由 RPC 负载保证）。
+      send({ kind: "prompt", text: "!!echo hi", pills: [], mode: "send" });
+      await waitFor(() =>
+        [...nodes.values()].some(
+          (node) => node.kind === "tool" && node.toolName === "bash" && (node.output ?? "").includes("ran: echo hi"),
+        ),
+      );
     } finally {
       await host.dispose();
       vscode.__stub.config.clear();

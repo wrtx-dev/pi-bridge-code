@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { matchHostCommand, HOST_COMMANDS } from "../src/shared/host-commands";
@@ -78,6 +81,104 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
       expect(await session.switchSession("/tmp/fake-session.jsonl")).toBe(true);
       expect(await session.cloneSession()).toBe(true);
       expect(await session.forkFrom("entry-1")).toBe(true);
+    } finally {
+      await session.dispose();
+    }
+  }, 30_000);
+
+  it("命令探测前不抢命令；pi 同名时 /new 让位", async () => {
+    const vm = new SessionViewModel("zh-CN");
+    const previous = process.env.FAKE_PI_COMMANDS;
+    process.env.FAKE_PI_COMMANDS = JSON.stringify([{ name: "new", description: "pi new", source: "extension" }]);
+    const session = new PiSession({
+      vm,
+      executable: process.execPath,
+      cwd: process.cwd(),
+      args: [FAKE_PI, "--mode", "rpc", "--no-session"],
+      getLocale: () => "zh-CN",
+      log: () => undefined,
+      logPi: () => undefined,
+      report: () => undefined,
+      notify: () => undefined,
+      onComposerText: () => undefined,
+      getDialogTimeoutMs: () => 0,
+      getNotifyToast: () => true,
+      onLocalNewSession: () => undefined,
+    });
+    try {
+      expect(session.canDispatchHostCommands()).toBe(false);
+      expect(await session.start()).toBe(true);
+      expect(session.canDispatchHostCommands()).toBe(true);
+      expect(session.hasRemoteCommand("new")).toBe(true);
+      expect(await session.runLocalCommand("/new")).toBe("not-handled");
+    } finally {
+      await session.dispose();
+      if (previous === undefined) delete process.env.FAKE_PI_COMMANDS;
+      else process.env.FAKE_PI_COMMANDS = previous;
+    }
+  }, 30_000);
+
+  it("!! 把 excludeFromContext 传给 bash", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bash-log-"));
+    const log = join(dir, "bash.jsonl");
+    const previous = process.env.FAKE_PI_BASH_LOG;
+    process.env.FAKE_PI_BASH_LOG = log;
+    const vm = new SessionViewModel("zh-CN");
+    const session = new PiSession({
+      vm,
+      executable: process.execPath,
+      cwd: process.cwd(),
+      args: [FAKE_PI, "--mode", "rpc", "--no-session"],
+      getLocale: () => "zh-CN",
+      log: () => undefined,
+      logPi: () => undefined,
+      report: () => undefined,
+      notify: () => undefined,
+      onComposerText: () => undefined,
+      getDialogTimeoutMs: () => 0,
+      getNotifyToast: () => true,
+      onLocalNewSession: () => undefined,
+    });
+    try {
+      await session.start();
+      await session.runBash("echo hi", true);
+      const payload = JSON.parse(readFileSync(log, "utf8").trim().split("\n").at(-1) ?? "{}") as {
+        excludeFromContext?: boolean;
+      };
+      expect(payload.excludeFromContext).toBe(true);
+    } finally {
+      await session.dispose();
+      if (previous === undefined) delete process.env.FAKE_PI_BASH_LOG;
+      else process.env.FAKE_PI_BASH_LOG = previous;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("切换会话会暂停 goal", async () => {
+    const vm = new SessionViewModel("zh-CN");
+    const session = new PiSession({
+      vm,
+      executable: process.execPath,
+      cwd: process.cwd(),
+      args: [FAKE_PI, "--mode", "rpc", "--no-session"],
+      getLocale: () => "zh-CN",
+      log: () => undefined,
+      logPi: () => undefined,
+      report: () => undefined,
+      notify: () => undefined,
+      onComposerText: () => undefined,
+      getDialogTimeoutMs: () => 0,
+      getNotifyToast: () => true,
+      onLocalNewSession: () => undefined,
+      isGoalEnabled: () => true,
+      runReview: async () => new Promise<string>(() => undefined),
+    });
+    try {
+      await session.start();
+      await session.runLocalCommand("/pi-goal 切换测试");
+      expect(vm.getState().goal?.status).toBe("active");
+      expect(await session.switchSession("/tmp/fake-session.jsonl")).toBe(true);
+      expect(vm.getState().goal?.status).toBe("paused");
     } finally {
       await session.dispose();
     }
