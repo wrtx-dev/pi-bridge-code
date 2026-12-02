@@ -94,7 +94,7 @@ describe("settings schema", () => {
 describe("renderSettingsPanelHtml", () => {
   const base = { nonce: "n", cspSource: "vscode-webview://x", locale: "zh-CN" as const };
 
-  it("按类型渲染 checkbox / select / textarea，并带保存按钮", () => {
+  it("按类型渲染 checkbox / select / textarea，修改即生效（无逐项保存按钮）", () => {
     const html = renderSettingsPanelHtml({
       ...base,
       groups: [
@@ -122,11 +122,13 @@ describe("renderSettingsPanelHtml", () => {
     expect(html).toContain("checked");
     expect(html).toContain('<option value="preview" selected>');
     expect(html).toContain("--no-mcp");
-    expect(html).toContain("data-save=\"editApproval\"");
+    expect(html).not.toContain("data-save=");
+    expect(html).toContain('data-key="editApproval"');
+    expect(html).toContain('addEventListener("change"');
     expect(html).toContain("Content-Security-Policy");
   });
 
-  it("只读项不渲染保存按钮，并给出跳转", () => {
+  it("只读项不渲染控件，并给出跳转", () => {
     const html = renderSettingsPanelHtml({
       ...base,
       groups: [
@@ -138,7 +140,7 @@ describe("renderSettingsPanelHtml", () => {
         },
       ],
     });
-    expect(html).not.toContain("data-save=\"piSettings\"");
+    expect(html).not.toContain('data-key="piSettings"');
     expect(html).toContain("data-action=\"open-pi-settings\"");
   });
 

@@ -864,14 +864,12 @@ export class PiBridgeHost implements vscode.Disposable {
       if (typeof raw !== "string" || (raw !== "all" && raw !== "one-at-a-time")) return;
       if (key === "steeringMode") await this.session?.setSteeringMode(raw);
       else await this.session?.setFollowUpMode(raw);
-      this.settingsPanel.show(this.settingsGroups());
       return;
     }
     if (key === "autoCompaction" || key === "autoRetry") {
       const enabled = raw === true;
       if (key === "autoCompaction") await this.session?.setAutoCompaction(enabled);
       else await this.session?.setAutoRetry(enabled);
-      this.settingsPanel.show(this.settingsGroups());
       return;
     }
 
@@ -911,7 +909,7 @@ export class PiBridgeHost implements vscode.Disposable {
       if (field.layer === "L2") {
         this.vm.flash("warn", t(locale, "settings.restartNotice"));
       }
-      this.settingsPanel.show(this.settingsGroups());
+      // 不整页重渲染：否则每次修改都会丢焦点/滚动位置，并覆盖正在输入的另一项。
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // 扩展刚安装/更新时窗口的配置注册表可能还是旧的：给一个能立刻解决的动作，

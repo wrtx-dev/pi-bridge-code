@@ -520,7 +520,6 @@ export const MESSAGES = {
   "drawer.yes": { en: "yes", "zh-CN": "有" },
   "drawer.no": { en: "no", "zh-CN": "无" },
   "settings.title": { en: "Pi Bridge settings", "zh-CN": "Pi Bridge 设置" },
-  "settings.save": { en: "Save", "zh-CN": "保存" },
   "settings.openPi": { en: "Open pi settings.json", "zh-CN": "打开 pi settings.json" },
   "settings.openVscode": { en: "Open VS Code settings", "zh-CN": "打开 VS Code 设置" },
   "settings.saved": { en: "Saved {key}", "zh-CN": "已保存 {key}" },

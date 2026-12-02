@@ -1,7 +1,7 @@
 /**
  * 设置面板 HTML（纯函数）。
  *
- * 每个可写项一个「保存」按钮，提交 { type:"set", key, value, kind }；
+ * 可写项修改即提交 { type:"set", key, value, kind }，没有逐项保存按钮；
  * L1/L3 只展示提示与跳转，不通过面板写配置。
  */
 import { t } from "../../shared/i18n";
@@ -67,11 +67,7 @@ export function renderSettingsPanelHtml(options: SettingsPanelHtmlOptions): stri
             (field) => `<div class="row">
               <span class="label" title="${escapeHtml(field.key)}">${escapeHtml(field.key)}</span>
               <div class="control">${renderControl(field, locale)}</div>
-              ${!
-
-field.readOnly
-                ? `<button class="save" data-save="${escapeHtml(field.key)}">${escapeHtml(t(locale, "settings.save"))}</button>`
-                : `<span class="layer">${field.layer}</span>`}
+              <span class="layer">${field.layer}</span>
             </div>`,
           )
           .join("")}
@@ -116,13 +112,24 @@ ${groupsHtml}
     if (kind === "stringArray") return control.value.split("\\n").map((line) => line.trim()).filter(Boolean);
     return control.value;
   };
-  document.querySelectorAll("button[data-save]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const key = button.dataset.save;
-      const control = document.querySelector('[data-key="' + key + '"]');
-      if (!control) return;
-      vscode.postMessage({ type: "set", key, kind: control.dataset.kind, value: readValue(control, control.dataset.kind) });
-    });
+  // 修改即生效：change（失焦/选项变化）提交；文本输入额外做 500ms 防抖。
+  document.querySelectorAll("[data-key]").forEach((control) => {
+    const commit = () => {
+      const kind = control.dataset.kind;
+      // 空数字输入不能按 Number("")=0 提交（会写进低于 minimum 的值）。
+      if (kind === "number" && control.value.trim() === "") return;
+      const value = readValue(control, kind);
+      if (kind === "number" && !Number.isFinite(value)) return;
+      vscode.postMessage({ type: "set", key: control.dataset.key, kind, value });
+    };
+    control.addEventListener("change", commit);
+    if (control.tagName === "TEXTAREA" || control.type === "text") {
+      let timer;
+      control.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(commit, 500);
+      });
+    }
   });
   document.querySelectorAll("button[data-action]").forEach((button) => {
     button.addEventListener("click", () => vscode.postMessage({ type: button.dataset.action }));
