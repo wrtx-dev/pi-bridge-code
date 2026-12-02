@@ -16,7 +16,7 @@
  * - 任何异常都必须吞掉，加载失败最多是"命令/工具不出现"。
  */
 
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createSubagentTool, parseSubagentToolConfig } from "./subagent-tool";
 
 /** pi 扩展 API 的最小结构；不引入 pi 的包，避免运行时依赖（AGENTS §5）。 */
@@ -109,8 +109,15 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
       mkdirSync(dir, { recursive: true });
       const active = pi.getActiveTools?.() ?? [];
       const all = (pi.getAllTools?.() ?? []).map((tool) => tool.name);
+      const file = `${dir}/agent-diag.log`;
+      // 简单上限：>256KB 清空重建，避免诊断日志无限增长。
+      try {
+        if (statSync(file).size > 256 * 1024) writeFileSync(file, "");
+      } catch {
+        // 文件不存在。
+      }
       appendFileSync(
-        `${dir}/agent-diag.log`,
+        file,
         `${JSON.stringify({ ts: Date.now(), where, reason, registered: toolRegistered, active, all })}\n`,
       );
     } catch {
@@ -125,7 +132,11 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
       // transcript loadout 可能把工具判定为 removed，只 setActiveTools 不够。
       pi.registerTool?.(createSubagentTool(subagentConfig));
       const all = new Set((pi.getAllTools?.() ?? []).map((tool) => tool.name).filter((name): name is string => typeof name === "string"));
-      if (!all.has("pi_subagent")) return;
+      if (!all.has("pi_subagent")) {
+        // 工具被 --tools/--no-tools 过滤或注册失败：留一行可检索的诊断。
+        process.stderr.write("[agent] pi_subagent is not registered (check --tools/--no-tools or extension load errors)\n");
+        return;
+      }
       const active = pi.getActiveTools?.() ?? [];
       // 即使 active 已包含也重新 set：这会触发 pi 重建 system prompt 的 tools 段；
       // 只改 active 不动 rebuild 时，模型看到的工具声明仍是旧的。

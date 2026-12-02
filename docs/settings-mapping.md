@@ -10,6 +10,7 @@
 | **C 客户端** | 立即生效，与 pi 无关 | `settings.json`（VS Code） | 审批策略、快捷键、保护路径、语言 |
 
 L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即重启」按钮；不允许静默重启（会打断正在跑的任务）。
+`piBridge.goalEnabled` / `piBridge.subagentEnabled` 属于 L2（它们决定是否注入 `-e` 命令 shim）。
 
 ---
 

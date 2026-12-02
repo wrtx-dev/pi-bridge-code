@@ -350,6 +350,8 @@
 | T94 | TUI 命令补齐收尾：文档/i18n/R13 审查/回归 | ui-and-state、rpc-adapter 命令表、proposal 定稿；subagent 审查；四道门 + bench + package + smoke + live | 回归：vitest 512 passed / build / bench / package / smoke / live；R13 三轮审查（19→6→6）后无阻断项；文档/CHANGELOG/版本 0.0.13 同步 | ✅ |
 | T95 | 修复：恢复已有会话后 `pi_subagent` 工具不出现 | ① 复现：新会话工具在、`--session` 恢复后工具表缺；② 根因：pi 从 transcript 的 system message 还原 active tools，旧会话没有新工具；③ shim 在 `session_start` 补 `setActiveTools`、在 `before_agent_start` 补 `selectedTools`；④ 单测模拟 resume；⑤ 版本 0.0.14 | `src/pi-bridge-agent/extension.ts`、`test/pi-bridge-agent.test.ts`；debug 探针：恢复后 active 列表从缺少变为包含 `pi_subagent`；新会话/旧会话均验证注册 | ✅ |
 | T96 | 修复：`ask_user_question` 自定义答案输入框被长标题顶出视口 | ① 复现：扩展把问题 + 选项 + preview 全塞进 `input.title`，整段铺开后输入框不可见；② `DialogLayer` 对 >3 行的 input 标题只显示首行，其余折叠进 `<details>`；③ 输入框保持可见可提交；④ 单测覆盖长标题折叠 + 自定义答案回包 | `DialogLayer.tsx`、`app.module.css`、i18n；用例：webview「长标题折叠」；0.0.15 | ✅ |
+| T97 | 修复：启动参数/环境被冻结，改开关后"重启 pi"仍用旧参数 | ① `PiSession` 增加 `buildLaunch()`，每次 start/restart 现读配置重新组装 argv/env（含 `-e` shim、`PI_BRIDGE_*`）；② `buildSessionLaunch` 现读 goal/subagent 开关、guard 配置、模型/model；③ `subagentEnabled`/`goalEnabled` 归为 L2（面板提示重启）；④ 修 `createSession` 里误用 `this.vm`（应为局部 vm）取模型/对话框；⑤ 诊断日志仅 `PI_BRIDGE_DIAGNOSTICS=1` 时写并限 256KB；⑥ 工具被 allowlist 过滤时输出可检索诊断 | `session.ts`、`host.ts`、`settings-schema.ts`、`pi-bridge-agent/extension.ts`；用例：`fake-pi` restart 重新 buildLaunch、settings L2；真机 diag 验证 active/all 均含 `pi_subagent` | ✅ |
+
 
 
 

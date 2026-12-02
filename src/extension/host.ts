@@ -1763,6 +1763,70 @@ export class PiBridgeHost implements vscode.Disposable {
    *
    * @param sessionFile 要恢复的会话文件；省略则新建会话
    */
+  /**
+   * 组装一次 spawn 的 argv/env（每次 start/restart 都调用）。
+   *
+   * 关键：shim 注入、`PI_BRIDGE_*` 环境变量、guard 配置都必须在**每次启动时现读**，
+   * 不能在 createSession 里冻结——否则改开关后"重启 pi"仍用旧参数，恢复会话复用旧进程
+   * 时更是完全没有 shim。
+   */
+  private async buildSessionLaunch(
+    executable: string,
+    cwd: string,
+    sessionFile: string | undefined,
+    vm: SessionViewModel,
+  ): Promise<{ args: string[]; extraEnv: Record<string, string> }> {
+    const config = this.readConfig();
+    const guardScript = join(this.context.extensionUri.fsPath, "dist", "pi-guard.js");
+    const guardAvailable = existsSync(guardScript);
+    const guardConfig = this.readGuardConfig();
+    if (guardAvailable) await this.writeGuardConfig(guardConfig);
+    else this.outputs.log("[guard] dist/pi-guard.js 不存在，写入不受拦截");
+
+    const goalEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false);
+    const agentEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("subagentEnabled", false);
+    const commandScript = join(this.context.extensionUri.fsPath, "dist", "pi-bridge-agent.js");
+    const commandFlags = [goalEnabled ? "goal" : "", agentEnabled ? "agent" : ""].filter(Boolean).join(",");
+    const commandAvailable = commandFlags.length > 0 && existsSync(commandScript);
+
+    const args = buildPiArgs({
+      ...config,
+      guardScript: guardAvailable ? guardScript : undefined,
+      commandScript: commandAvailable ? commandScript : undefined,
+    });
+    if (sessionFile) args.push("--session", sessionFile);
+
+    const extraEnv: Record<string, string> = {};
+    if (guardAvailable) {
+      extraEnv.PI_BRIDGE_GUARD_CONFIG_FILE = this.guardConfigPath;
+      extraEnv.PI_BRIDGE_GUARD_CONFIG = JSON.stringify(guardConfig);
+    }
+    if (commandAvailable) extraEnv.PI_BRIDGE_COMMANDS = commandFlags;
+    if (commandAvailable && agentEnabled) {
+      const model = vm.getState().model;
+      extraEnv.PI_BRIDGE_SUBAGENT = JSON.stringify({
+        executable,
+        cwd,
+        agentDir: config.agentDir,
+        provider: model?.provider ?? config.provider,
+        model: model?.id ?? config.model,
+        timeoutMs: vscode.workspace
+          .getConfiguration("piBridge")
+          .get<number>("subagentTimeoutMs", SUBAGENT_TIMEOUT_MS),
+        roles: vscode.workspace.getConfiguration("piBridge").get<unknown>("subagentRoles", {}),
+      });
+      // 诊断只在显式开启时写（避免生产环境持续写 globalStorage）。
+      if (process.env.PI_BRIDGE_DIAGNOSTICS === "1") {
+        extraEnv.PI_BRIDGE_AGENT_DIAG = "1";
+        extraEnv.PI_BRIDGE_DIAG_DIR = this.context.globalStorageUri.fsPath;
+      }
+    }
+    this.outputs.log(
+      `[commands] shim=${commandAvailable ? commandScript : "off"} flags=${commandFlags || "-"} subagentEnv=${agentEnabled ? "on" : "off"}`,
+    );
+    return { args, extraEnv };
+  }
+
   private async createSession(sessionFile?: string): Promise<void> {
     this.diagnostics("session:create", { sessionFile: sessionFile ?? null });
     const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -1798,64 +1862,12 @@ export class PiBridgeHost implements vscode.Disposable {
     this.diagnostics("session:pi-found", { source: probe.source });
     this.outputs.log(`[pi] executable=${probe.path} (${probe.source})`);
 
-    // guard：显式 -e 注入；配置写独立文件，改审批策略时无需重启 pi。
-    const guardScript = join(this.context.extensionUri.fsPath, "dist", "pi-guard.js");
-    const guardAvailable = existsSync(guardScript);
+    // guard 配置在每次 spawn 前重建；shim 的注入与 env 由 buildSessionLaunch 现读配置。
     this.guardSpoolDir = join(this.context.globalStorageUri.fsPath, "spool");
     this.guardConfigPath = join(this.context.globalStorageUri.fsPath, "guard-config.json");
-    const guardConfig = this.readGuardConfig();
-    if (guardAvailable) {
-      await this.writeGuardConfig(guardConfig);
-    } else {
-      this.outputs.log("[guard] dist/pi-guard.js 不存在，写入不受拦截");
-    }
-
-    // 命令 shim：只注册 `/pi-goal`，让 get_commands 能返回它（零写入，不是安装）。
-    // 实验性功能默认关闭：关闭时连 shim 都不注入，pi 侧完全看不到这个命令。
-    const goalEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false);
-    const agentEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("subagentEnabled", false);
-    const commandScript = join(this.context.extensionUri.fsPath, "dist", "pi-bridge-agent.js");
-    const commandFlags = [goalEnabled ? "goal" : "", agentEnabled ? "agent" : ""].filter(Boolean).join(",");
-    const commandAvailable = commandFlags.length > 0 && existsSync(commandScript);
-    if (commandFlags.length === 0) {
-      this.outputs.log("[commands] goalEnabled/agentEnabled 均为 false，不注入命令 shim");
-    } else if (!existsSync(commandScript)) {
-      this.outputs.log("[commands] dist/pi-bridge-agent.js 不存在，/pi-goal 只在本扩展内可用");
-    }
-
-    const args = buildPiArgs({
-      ...config,
-      guardScript: guardAvailable ? guardScript : undefined,
-      commandScript: commandAvailable ? commandScript : undefined,
-    });
-    if (sessionFile) args.push("--session", sessionFile);
-    const extraEnv: Record<string, string> = {};
-    if (guardAvailable) {
-      extraEnv.PI_BRIDGE_GUARD_CONFIG_FILE = this.guardConfigPath;
-      extraEnv.PI_BRIDGE_GUARD_CONFIG = JSON.stringify(guardConfig);
-    }
-    // shim 只注册真正启用的命令：关掉的命令不出现在 get_commands / `/` 补全里。
-    if (commandAvailable) extraEnv.PI_BRIDGE_COMMANDS = commandFlags;
-    // 工具注册/恢复诊断：写到扩展自己的 globalStorage（不是 pi 目录），一行一次会话。
-    if (commandAvailable && agentEnabled) {
-      extraEnv.PI_BRIDGE_AGENT_DIAG = "1";
-      extraEnv.PI_BRIDGE_DIAG_DIR = this.context.globalStorageUri.fsPath;
-    }
-    if (commandAvailable && agentEnabled) {
-      // 主 agent 的 `pi_subagent` 工具配置：同一个 pi 可执行文件 + 当前模型/配置目录。
-      const model = this.vm.getState().model;
-      extraEnv.PI_BRIDGE_SUBAGENT = JSON.stringify({
-        executable: probe.path,
-        cwd: this.workspaceCwd ?? process.cwd(),
-        agentDir: config.agentDir,
-        provider: model?.provider,
-        model: model?.id,
-        timeoutMs: vscode.workspace
-          .getConfiguration("piBridge")
-          .get<number>("subagentTimeoutMs", SUBAGENT_TIMEOUT_MS),
-        roles: vscode.workspace.getConfiguration("piBridge").get<unknown>("subagentRoles", {}),
-      });
-    }
+    const launch = await this.buildSessionLaunch(probe.path, cwd, sessionFile, vm);
+    const args = launch.args;
+    const extraEnv = launch.extraEnv ?? {};
     this.outputs.log(`[pi] argv=${JSON.stringify([probe.path, ...args])}`);
 
     const session: PiSession = new PiSession({
@@ -1874,12 +1886,17 @@ export class PiBridgeHost implements vscode.Disposable {
       onLocalNewSession: () => void this.newSession(),
       openEditorDialog: (request) => this.editorPanel.open(request),
       extraEnv,
+      buildLaunch: async () => {
+        // 重启/恢复时重新解析可执行文件与配置，避免沿用进程创建时的旧 argv/env。
+        const current = await resolvePiExecutable({ configured: this.readConfig().executablePath });
+        return this.buildSessionLaunch(current?.path ?? probe.path, cwd, sessionFile, vm);
+      },
       loadProposal: (toolCallId) =>
         readProposal(this.guardSpoolDir, toolCallId, vm.getState().identity.sessionId ?? undefined),
       onProposalAttached: (id) => {
         if (!vscode.workspace.getConfiguration("piBridge").get<boolean>("autoOpenDiffPanel", true)) return;
         // 只有带文件的提案才有 diff 可看；MCP / 未知工具的提案只有参数摘要（F03），别弹空面板。
-        const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
+        const dialog = vm.getState().dialogs.find((item) => item.id === id);
         if (dialog?.method !== "select" || !dialog.proposal || dialog.proposal.files.length === 0) return;
         void this.openDiff(id);
       },
@@ -2020,6 +2037,8 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.goalEnabled") ||
       event.affectsConfiguration("piBridge.subagentEnabled")
     ) {
+      // 这些项进入 argv/env（模型、--agent-dir、-e shim 开关）。按契约不静默重启，
+      // 只提示；`restartPi` 现在会重新组装参数，所以点"重启"是真的生效。
       this.vm.flash("warn", t(this.vm.getState().locale, "settings.restartNotice"));
     }
   }

@@ -25,7 +25,7 @@ describe("settings schema", () => {
     // 实验性开关在交互组，默认关闭。
     const all = groups.flatMap((group) => group.fields);
     const goal = all.find((field) => field.key === "goalEnabled");
-    expect(goal?.layer).toBe("C");
+    expect(goal?.layer).toBe("L2");
     expect(goal?.value).toBe(false);
     expect(all.find((field) => field.key === "subagentEnabled")?.value).toBe(false);
     expect(all.find((field) => field.key === "subagentTimeoutMs")?.value).toBe(120000);

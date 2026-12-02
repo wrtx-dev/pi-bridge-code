@@ -83,6 +83,12 @@ export interface SessionDeps {
   openEditorDialog?: (request: Extract<DialogRequest, { method: "editor" }>) => void;
   /** 注入给 pi 进程的环境变量（guard 配置等）。 */
   extraEnv?: Record<string, string>;
+  /**
+   * 每次 start/restart 重新组装 argv/env。
+   *
+   * 宿主在进程创建时冻结参数会导致"改开关/重启 pi 仍用旧参数"；这里由 host 现读配置。
+   */
+  buildLaunch?: () => Promise<{ args: string[]; extraEnv?: Record<string, string> }>;
   /** 读取 guard 提案摘要（写盘审批卡片用）。 */
   loadProposal?: (toolCallId: string) => Promise<ProposalSummary | null>;
   /** 当前会话是否是活跃会话（后台会话的阻塞交互直接取消）。 */
@@ -178,11 +184,14 @@ export class PiSession {
     this.deps.vm.setConnection("starting");
     this.deps.vm.setGuide(null);
 
+    const launch = this.deps.buildLaunch
+      ? await this.deps.buildLaunch()
+      : { args: this.deps.args, extraEnv: this.deps.extraEnv };
     this.supervisor = new PiSupervisor({
       executable: this.deps.executable,
-      args: this.deps.args,
+      args: launch.args,
       cwd: this.deps.cwd,
-      env: { ...process.env, ...this.deps.extraEnv },
+      env: { ...process.env, ...launch.extraEnv },
       onStderr: this.deps.logPi,
     });
 
