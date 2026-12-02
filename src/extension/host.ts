@@ -49,7 +49,13 @@ import {
 import { buildPrompt } from "./core/prompt-builder";
 import { parseSlashIntent } from "./core/slash";
 import { matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
-import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
+import {
+  GUARD_SETTING_KEYS,
+  readClientSettings,
+  readGuardSettings,
+  readLaunchConfig,
+  readPromptLimits,
+} from "./core/settings-values";
 import { autoApproveCategory, planAutoApproval } from "./core/auto-approve";
 import { registerEditorActions } from "./editor-actions";
 import { loadThumbnail } from "./core/thumbnails";
@@ -114,6 +120,11 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly openInFlight = new SingleFlight<string>();
   private guardSpoolDir = "";
   private guardConfigPath = "";
+  /** guard 配置写入串行链（避免并发写同一原子临时文件）。 */
+  private guardWriteChain: Promise<boolean> = Promise.resolve(true);
+  /** 最近一次 guard 写失败的通知（同文 5s 内只报一次，避免面板与监听器各报一次）。 */
+  private lastGuardError = { text: "", at: 0 };
+
   /** 正在跑的只读子代理：按会话单飞（后台会话互不影响）。 */
   private readonly subagents = new Map<SessionViewModel, { run: SubagentRun; toolCallId: string }>();
   private subagentSeq = 0;
@@ -884,13 +895,19 @@ export class PiBridgeHost implements vscode.Disposable {
 
     try {
       await vscode.workspace.getConfiguration("piBridge").update(key, value, vscode.ConfigurationTarget.Global);
+      // 设置面板保存后立刻刷新 guard 配置：只依赖 onConfigurationChanged 的异步写入，
+      // 同一轮里紧接着的 tool_call 仍可能读到旧文件（表现为"turn 内不生效"）。
+      // 监听器可能也会写一次（同文错误 5s 去重），不能因为面板路径就跳过外部变更。
+      const guardWritten = this.isGuardSetting(key) ? await this.writeGuardConfig() : true;
       const locale = this.vm.getState().locale;
-      this.vm.flash(
-        "info",
-        field.layer === "L2"
-          ? t(locale, "settings.restart", { key })
-          : t(locale, "settings.saved", { key }),
-      );
+      if (guardWritten) {
+        this.vm.flash(
+          "info",
+          field.layer === "L2"
+            ? t(locale, "settings.restart", { key })
+            : t(locale, "settings.saved", { key }),
+        );
+      }
       if (field.layer === "L2") {
         this.vm.flash("warn", t(locale, "settings.restartNotice"));
       }
@@ -1760,23 +1777,50 @@ export class PiBridgeHost implements vscode.Disposable {
     await vscode.commands.executeCommand("piBridge.chat.focus");
   }
 
+  /** 是否影响 guard 配置（C 层，每次 tool_call 从文件读取）。 */
+  private isGuardSetting(key: string): boolean {
+    return (GUARD_SETTING_KEYS as readonly string[]).includes(key);
+  }
+
   /** 读 guard 配置（C 层）：审批策略、保护路径、危险命令、spool/超时。 */
   private readGuardConfig(): ReturnType<typeof readGuardSettings> {
     return readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale());
   }
 
-  /** 原子写 guard 配置；写失败只记日志（guard 会退回环境变量里的快照）。 */
-  private async writeGuardConfig(config = this.readGuardConfig()): Promise<void> {
-    try {
-      await mkdir(dirname(this.guardConfigPath), { recursive: true });
-      // 原子写：guard 可能正在读，不能让它看到半截 JSON 后静默退回旧配置。
-      await writeFileAtomic(this.guardConfigPath, `${JSON.stringify(config)}\n`);
-    } catch (error) {
-      const text = error instanceof Error ? error.message : String(error);
-      this.outputs.log(`[guard] 配置写入失败: ${text}`);
-      // 安全开关可能没生效：必须系统通知，不能只写日志。
-      this.report("error", t(this.currentLocale(), "guard.configWriteFailed", { reason: text }));
-    }
+  /** 原子写 guard 配置；写失败返回 false（guard 继续使用旧文件，调用方不得报"已保存"）。 */
+  private writeGuardConfig(config = this.readGuardConfig()): Promise<boolean> {
+    // 串行化：设置面板保存与 onConfigurationChanged 会同时触发，并发写同一文件会撞临时名。
+    const run = async (): Promise<boolean> => {
+      try {
+        const json = `${JSON.stringify(config)}\n`;
+        // 面板保存与配置监听会各触发一次；磁盘内容已相同就不重复写（也避免重复报错）。
+        // 必须读文件比较：多个窗口共享同一个 globalStorage，内存缓存会把别人的写当成自己的。
+        if (existsSync(this.guardConfigPath)) {
+          try {
+            if ((await readFile(this.guardConfigPath, "utf8")) === json) return true;
+          } catch {
+            // 读失败就继续走覆盖写。
+          }
+        }
+        await mkdir(dirname(this.guardConfigPath), { recursive: true });
+        // 原子写：guard 可能正在读，不能让它看到半截 JSON 后静默退回旧配置。
+        await writeFileAtomic(this.guardConfigPath, json);
+        this.lastGuardError = { text: "", at: 0 };
+        return true;
+      } catch (error) {
+        const text = error instanceof Error ? error.message : String(error);
+        this.outputs.log(`[guard] 配置写入失败: ${text}`);
+        // 安全开关可能没生效：必须系统通知，不能只写日志；面板保存与监听器会各写一次，同文去重。
+        const message = t(this.currentLocale(), "guard.configWriteFailed", { reason: text });
+        if (message !== this.lastGuardError.text || Date.now() - this.lastGuardError.at > 5000) {
+          this.lastGuardError = { text: message, at: Date.now() };
+          this.report("error", message);
+        }
+        return false;
+      }
+    };
+    this.guardWriteChain = this.guardWriteChain.then(run, run);
+    return this.guardWriteChain;
   }
 
   /** C 层设置里的输入限制（每次读取，改配置立即生效）。 */
@@ -2041,19 +2085,16 @@ export class PiBridgeHost implements vscode.Disposable {
       this.fallbackVm.setLocale(locale);
       for (const entry of this.pool?.all() ?? []) entry.vm.setLocale(locale);
     }
-    if (
-      event.affectsConfiguration("piBridge.editApproval") ||
-      event.affectsConfiguration("piBridge.bashApproval") ||
-      event.affectsConfiguration("piBridge.protectedGlobs") ||
-      event.affectsConfiguration("piBridge.bashDenyPatterns") ||
-      event.affectsConfiguration("piBridge.allowUnsafe") ||
-      event.affectsConfiguration("piBridge.language")
-    ) {
+    if (GUARD_SETTING_KEYS.some((key) => event.affectsConfiguration(`piBridge.${key}`))) {
       // guard 每次 tool_call 重新读这个文件，所以 C 层策略改完立即生效。
-      void this.writeGuardConfig();
-      if (this.readGuardConfig().allowUnsafe) {
-        this.report("warn", t(this.vm.getState().locale, "notice.allowUnsafe"));
-      }
+      // 设置面板自己已经 await 写入并报错，这里静默避免一次保存两条通知。
+      const nextGuard = this.readGuardConfig();
+      void this.writeGuardConfig(nextGuard).then((written) => {
+        // 写失败时 guard 仍在用旧策略，不能再报"守卫已关闭"。
+        if (written && nextGuard.allowUnsafe) {
+          this.report("warn", t(this.vm.getState().locale, "notice.allowUnsafe"));
+        }
+      });
     }
     if (
       event.affectsConfiguration("piBridge.showThinking") ||

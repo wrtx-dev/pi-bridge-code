@@ -81,7 +81,18 @@ export function readLaunchConfig(config: ConfigReader): LaunchConfig & { executa
   };
 }
 
-/** guard 配置；spoolDir 由宿主按 globalStorage 注入。 */
+/** 会影响 guard 配置文件的设置项（面板保存与配置变更监听共用一份清单）。 */
+export const GUARD_SETTING_KEYS = [
+  "editApproval",
+  "bashApproval",
+  "otherApproval",
+  "protectedGlobs",
+  "bashDenyPatterns",
+  "allowUnsafe",
+  "language",
+] as const;
+
+/** guard 配置；spoolDir 由宿主按 globalStorage 注入，locale 由宿主 currentLocale 传入。 */
 export function readGuardSettings(config: ConfigReader, spoolDir: string, locale: Locale): GuardSettings {
   const edit = config.get<string>("editApproval", "preview");
   const bash = config.get<string>("bashApproval", "deny-dangerous");

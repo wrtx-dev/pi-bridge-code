@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GUARD_SETTING_KEYS, readGuardSettings } from "../src/extension/core/settings-values";
 import { buildSettingsGroups, writableKeys, type ConfigReader, isUnregisteredSettingError } from "../src/extension/views/settings-schema";
 import { renderSettingsPanelHtml } from "../src/extension/views/settings-panel-html";
 
@@ -10,6 +11,16 @@ function reader(values: Record<string, unknown> = {}): ConfigReader {
     },
   };
 }
+
+describe("guard 设置清单", () => {
+  it("覆盖 readGuardSettings 的全部配置项与 language", () => {
+    const guard = readGuardSettings({ get: <T>(_key: string, fallback: T) => fallback }, "/tmp/spool", "zh-CN");
+    const keys = Object.keys(guard)
+      .filter((key) => !["spoolDir", "timeoutMs", "maxBeforeBytes"].includes(key))
+      .map((key) => (key === "locale" ? "language" : key));
+    expect(new Set(keys)).toEqual(new Set(GUARD_SETTING_KEYS));
+  });
+});
 
 describe("settings schema", () => {
   it("审批组包含自动批复三开关，且都是 C 层可写", () => {

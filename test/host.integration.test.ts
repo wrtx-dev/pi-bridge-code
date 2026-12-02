@@ -123,6 +123,15 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       );
       expect(vscode.__stub.config.get("autoApproveWrite")).toBe(true);
 
+      // 设置面板保存审批策略后必须立刻刷新 guard 文件，不能等 turn 结束。
+      await (host as unknown as {
+        applySetting: (key: string, kind: string, value: unknown) => Promise<void>;
+      }).applySetting("editApproval", "enum", "auto");
+      const guardConfig = JSON.parse(
+        await readFile(join(temp, "storage", "guard-config.json"), "utf8"),
+      ) as { editApproval?: string };
+      expect(guardConfig.editApproval).toBe("auto");
+
       // 宿主命令（D28）：/model /thinking /name 必须由宿主执行，不能作为消息发给 pi。
       send({ kind: "prompt", text: "/model fake/fake-model", pills: [], mode: "send" });
       await waitFor(
