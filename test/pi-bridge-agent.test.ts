@@ -50,9 +50,11 @@ describe("pi-bridge-agent shim", () => {
     // 模拟 resume：transcript 还原出的 active 里没有新注册的工具。
     const { api, calls } = fakePi({ active: ["read"], all: ["read", "pi_subagent"] });
     piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
-    expect(calls.tools).toEqual(["pi_subagent"]);
+    expect(calls.tools).toContain("pi_subagent");
 
     calls.handlers.get("session_start")?.({ reason: "resume" });
+    // 恢复会话时会重新注册同名工具以强制刷新扩展工具表。
+    expect(calls.tools.filter((name) => name === "pi_subagent").length).toBeGreaterThanOrEqual(2);
     expect(calls.active()).toContain("pi_subagent");
 
     const options: { selectedTools?: string[] } = { selectedTools: ["read"] };

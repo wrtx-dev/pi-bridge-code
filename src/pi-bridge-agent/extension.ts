@@ -78,11 +78,12 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
 
   // `pi_subagent`：让主 agent 主动调用只读子代理（实验项随 agent 开关一起启用）。
   let toolRegistered = false;
+  let subagentConfig: ReturnType<typeof parseSubagentToolConfig> = null;
   if (enabled.has("agent")) {
-    const config = parseSubagentToolConfig(process.env);
-    if (config) {
+    subagentConfig = parseSubagentToolConfig(process.env);
+    if (subagentConfig) {
       try {
-        pi.registerTool?.(createSubagentTool(config));
+        pi.registerTool?.(createSubagentTool(subagentConfig));
         toolRegistered = true;
       } catch {
         // 工具注册失败不影响命令与 pi 运行。
@@ -96,13 +97,15 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
    * 在 session_start / 每轮开始前把它补回去（只在确实注册成功时）。
    */
   const ensureToolActive = (): void => {
-    if (!toolRegistered) return;
+    if (!toolRegistered || !subagentConfig) return;
     try {
+      // 重新 register 同名工具会替换并触发扩展工具表刷新；恢复会话时旧的
+      // transcript loadout 可能把工具判定为 removed，只 setActiveTools 不够。
+      pi.registerTool?.(createSubagentTool(subagentConfig));
       const all = new Set((pi.getAllTools?.() ?? []).map((tool) => tool.name).filter((name): name is string => typeof name === "string"));
       if (!all.has("pi_subagent")) return;
       const active = pi.getActiveTools?.() ?? [];
-      if (active.includes("pi_subagent")) return;
-      pi.setActiveTools?.([...new Set([...active, "pi_subagent"])]);
+      if (!active.includes("pi_subagent")) pi.setActiveTools?.([...new Set([...active, "pi_subagent"])]);
     } catch {
       // 工具补激活失败不影响 pi；用户仍可通过新会话获得工具。
     }
