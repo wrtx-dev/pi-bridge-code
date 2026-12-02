@@ -198,6 +198,7 @@ export const MESSAGES = {
   },
   "command.import.readFailed": { en: "Could not read file: {reason}", "zh-CN": "读取文件失败：{reason}" },
   "command.imported": { en: "Session imported", "zh-CN": "会话已导入" },
+  "command.export.targetIsDirectory": { en: "Target is a directory: {path}", "zh-CN": "目标是一个目录：{path}" },
   "command.export.overwrite": { en: "Overwrite {path}?", "zh-CN": "覆盖 {path}？" },
   "command.export.overwriteRun": { en: "Overwrite", "zh-CN": "覆盖" },
   "command.export.pick": { en: "Export session", "zh-CN": "导出会话" },

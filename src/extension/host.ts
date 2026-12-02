@@ -694,7 +694,7 @@ export class PiBridgeHost implements vscode.Disposable {
     }
 
     // 本地命令只在普通发送时生效，避免运行中被 `/stop` 之类钻空子。
-    if (mode === "send" && trimmed.startsWith("/")) {
+    if (mode === "send" && trimmed.startsWith("/") && session.canDispatchHostCommands()) {
       const result = await session.runLocalCommand(text);
       if (result !== "not-handled") {
         if (result === "failed") this.restoreComposer(text);
@@ -1067,7 +1067,7 @@ export class PiBridgeHost implements vscode.Disposable {
             void vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(path));
           }
         } else {
-          this.vm.flash("info", t(locale, "history.exported", { path: "—" }));
+          this.vm.flash("warn", t(locale, "command.export.failed"));
         }
         break;
       }
@@ -1139,7 +1139,10 @@ export class PiBridgeHost implements vscode.Disposable {
           if (!target) return;
         }
         await session.setModel(target.provider, target.id);
-        if (this.vm.getState().model?.id === target.id) {
+        if (
+          this.vm.getState().model?.id === target.id &&
+          this.vm.getState().model?.provider === target.provider
+        ) {
           this.vm.flash("info", t(locale, "command.modelSet", { model: target.id }));
         } else {
           this.vm.flash("warn", t(locale, "command.failed"));
@@ -1233,7 +1236,16 @@ export class PiBridgeHost implements vscode.Disposable {
         }
         try {
           await mkdir(dirname(target), { recursive: true });
+        } catch (error) {
+          this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
+          return;
+        }
+        try {
           const info = await stat(target);
+          if (info.isDirectory()) {
+            this.vm.flash("warn", t(locale, "command.export.targetIsDirectory", { path: target }));
+            return;
+          }
           if (info.isFile()) {
             const overwrite = await vscode.window.showWarningMessage(
               t(locale, "command.export.overwrite", { path: target }),
@@ -1242,8 +1254,10 @@ export class PiBridgeHost implements vscode.Disposable {
             );
             if (overwrite !== t(locale, "command.export.overwriteRun")) return;
           }
-        } catch {
-          // 目标不存在：正常导出。
+        } catch (error) {
+          // 只有"目标不存在"可以继续；其它 fs 错误（权限/只读）必须报出来。
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== "ENOENT") this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
         }
         if (target.endsWith(".jsonl")) {
           if (!identity.sessionFile) {
@@ -1265,6 +1279,7 @@ export class PiBridgeHost implements vscode.Disposable {
       }
       case "import": {
         let source = args.trim();
+        if (source && !isAbsolute(source)) source = resolve(this.workspaceCwd ?? process.cwd(), source);
         if (!source) {
           const picked = await vscode.window.showOpenDialog({
             title: t(locale, "command.import.pick"),

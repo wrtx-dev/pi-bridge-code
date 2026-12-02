@@ -845,6 +845,9 @@ export class PiSession {
     }
     this.dialogs?.cancelAll(false);
     this.toolCallsThisTurn = 0;
+    // 旧会话的命令集合不能带到新会话：探测失败时也不能继续按旧集合让位。
+    this.remoteCommandNames.clear();
+    this.commandsProbed = false;
     this.deps.onSessionReplaced?.();
 
     const state = await client.getState();
@@ -852,7 +855,9 @@ export class PiSession {
     await this.replayMessages(client);
     await this.refreshStats(true);
     // 新会话的 extension/prompt/skill 命令可能不同：重新探测，保持"pi 优先"。
+    // 探测失败一次时重试一次，避免一次网络/扩展抖动让宿主命令永久不可用。
     await this.refreshCommands(client);
+    if (!this.commandsProbed) await this.refreshCommands(client);
   }
 
   /** 自动压缩开关（L1）。 */
