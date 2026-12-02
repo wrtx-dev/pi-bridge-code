@@ -108,10 +108,13 @@ export class SessionPool<E extends SessionPoolEntry> {
   }
 
   /** 激活会话；旧活跃会话转后台并开始空闲计时。 */
-  activate(entry: E): void {
-    if (this.current === entry) return;
+  activate(entry: E): boolean {
+    if (this.current === entry) return true;
     // 已从池中移除/正在关闭的 entry 不能再成为活跃会话（否则 current 不在 entries 里）。
-    if (this.disposing.has(entry) || this.entries.get(entry.key) !== entry) return;
+    if (this.disposing.has(entry) || this.entries.get(entry.key) !== entry) {
+      this.ports.log(`[session] 拒绝激活已移除/关闭中的会话 ${entry.key}`);
+      return false;
+    }
     const previous = this.current;
     if (previous) {
       this.ports.onDeactivate(previous);
@@ -123,6 +126,7 @@ export class SessionPool<E extends SessionPoolEntry> {
     this.clearIdle(entry);
     this.ports.onActivate(entry);
     void this.enforceLru();
+    return true;
   }
 
   clearIdle(entry: E): void {
@@ -152,15 +156,18 @@ export class SessionPool<E extends SessionPoolEntry> {
   /** 后台进程超过 `maxIdle` 时按 LRU 回收（跳过活跃会话）。 */
   async enforceLru(): Promise<void> {
     const max = this.ports.getMaxIdle();
+    // 快照保留 entry 身份：只按 key 复核会把"复用同一个 key 的新 entry"误当旧 victim。
+    const snapshot = new Map(this.all().map((entry) => [entry.key, entry] as const));
     const victims = selectLruVictims(
-      this.all().map((entry) => ({ key: entry.key, lastUsed: entry.lastUsed })),
+      [...snapshot.values()].map((entry) => ({ key: entry.key, lastUsed: entry.lastUsed })),
       this.current?.key ?? null,
       max,
     );
     for (const key of victims) {
+      const original = snapshot.get(key);
       const victim = this.entries.get(key);
-      // 列表是快照；await 期间用户可能切到某个 victim，必须重新确认它仍是后台空闲会话。
-      if (!victim || victim === this.current || this.disposing.has(victim)) continue;
+      // await 期间用户可能切走、rekey 或新会话占用了同一个 key，必须按身份复核。
+      if (!original || victim !== original || victim === this.current || this.disposing.has(victim)) continue;
       this.ports.log(`[session] LRU 回收 ${key}（上限 ${max}）`);
       await this.disposeEntry(victim, "lru");
     }

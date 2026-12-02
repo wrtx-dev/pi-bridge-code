@@ -159,8 +159,23 @@ describe("SessionPool", () => {
     const gone = entry("gone");
     pool.add(gone);
     await pool.disposeEntry(gone, "test");
-    pool.activate(gone);
+    expect(pool.activate(gone)).toBe(false);
     expect(pool.active).toBeNull();
+  });
+
+  it("dispose 挂起期间 activate 被拒绝（不会把已移除会话设为活跃）", async () => {
+    let release: () => void = () => undefined;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { pool } = makePool({ dispose: async () => blocked });
+    const gone = entry("gone");
+    pool.add(gone);
+    const disposing = pool.disposeEntry(gone, "test");
+    expect(pool.activate(gone)).toBe(false);
+    expect(pool.active).toBeNull();
+    release();
+    await disposing;
   });
 
   it("remove 按身份删除，不会误删共享 key 上的健康会话", () => {
