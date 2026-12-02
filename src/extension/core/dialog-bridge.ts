@@ -30,8 +30,8 @@ export interface DialogBridgePorts {
   sendResponse(id: string, response: DialogResponse): void;
   /** 展示 VS Code 通知（`notify` 方法）。 */
   notify(level: Notice["level"], text: string): void;
-  /** 追加流内通知。 */
-  appendNotice(level: Notice["level"], text: string): void;
+  /** 追加通知；transient 时只弹 toast（不长期留在消息流）。 */
+  appendNotice(level: Notice["level"], text: string, options?: { transient?: boolean }): void;
   /** 写入输入框（`set_editor_text`）。 */
   setComposerText(text: string): void;
   /** `editor` 请求：在编辑器区打开面板（关闭面板不取消请求）。 */
@@ -185,7 +185,8 @@ export class DialogBridge {
       // 在 pi 侧超时前 500ms 主动取消，避免两边同时动作（§5.4）。
       const localTimeout = Math.max(0, timeout - 500);
       item.timer = this.ports.clock.setTimeout(() => {
-        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"));
+        // 超时是一次性结果：只弹 toast，不留在消息流里等用户点掉。
+        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"), { transient: true });
         this.respond(wire.id, { cancelled: true });
       }, localTimeout);
     }

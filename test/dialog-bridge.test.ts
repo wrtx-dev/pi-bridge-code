@@ -19,7 +19,7 @@ function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean } = {}
     getLocale: () => "zh-CN",
     sendResponse: (id, response) => sent.push({ id, response }),
     notify: (level, text) => notified.push({ level, text }),
-    appendNotice: (level, text) => vm.addNotice(level, text),
+    appendNotice: (level, text, options) => vm.addNotice(level, text, options),
     setComposerText: (text) => {
       composerText = text;
     },
@@ -94,7 +94,8 @@ describe("DialogBridge", () => {
     fake.advance(1);
     expect(sent).toEqual([{ id: "ui-1", response: { cancelled: true } }]);
     expect(vm.getState().dialogs).toHaveLength(0);
-    expect(vm.getState().notices.some((notice) => notice.text.includes("超时"))).toBe(true);
+    const timeoutNotice = vm.getState().notices.find((notice) => notice.text.includes("超时"));
+    expect(timeoutNotice?.transient).toBe(true);
   });
 
   it("没有 timeout 时用 dialogTimeoutMs 兜底；0 表示一直等", () => {

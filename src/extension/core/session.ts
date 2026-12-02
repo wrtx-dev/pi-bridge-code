@@ -1067,7 +1067,7 @@ export class PiSession {
       getLocale: this.deps.getLocale,
       sendResponse: (id, response) => this.client?.respondUi(id, response),
       notify: (level, text) => this.deps.notify(level, text),
-      appendNotice: (level, text) => this.deps.vm.addNotice(level, text),
+      appendNotice: (level, text, options) => this.deps.vm.addNotice(level, text, options),
       setComposerText: (text) => this.deps.onComposerText(text),
       openEditor: (request) => this.deps.openEditorDialog?.(request),
       loadProposal: (toolCallId) => this.deps.loadProposal?.(toolCallId) ?? Promise.resolve(null),
