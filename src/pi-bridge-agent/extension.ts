@@ -30,10 +30,7 @@ interface CommandExtensionApi {
   ): void;
   /** 会话恢复后会按 transcript 还原工具表，需要在会话/轮次开始时补回本工具。 */
   on?(event: "session_start", handler: (event: { reason?: unknown }) => void): void;
-  on?(
-    event: "before_provider_request",
-    handler: (event: { request?: { tools?: Array<{ name?: unknown }> } }) => void,
-  ): void;
+  on?(event: "before_provider_request", handler: (event: { payload?: unknown }) => void): void;
   on?(
     event: "before_agent_start",
     handler: (event: { messageType?: unknown; systemPromptOptions?: { selectedTools?: string[] } }) => void,
@@ -162,7 +159,11 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
      */
     // 临时诊断：记录真正发给 provider 的工具名（不是 active 列表）。
     pi.on?.("before_provider_request", (event) => {
-      diag("provider", (event.request?.tools ?? []).map((tool) => tool.name));
+      const payload = (event.payload ?? {}) as { tools?: Array<{ name?: unknown; function?: { name?: unknown } }> };
+      const tools = Array.isArray(payload.tools)
+        ? payload.tools.map((tool) => tool.name ?? tool.function?.name ?? "?")
+        : [];
+      diag("provider", tools);
     });
     pi.on?.("before_agent_start", (event) => {
       const reason = event.messageType;
