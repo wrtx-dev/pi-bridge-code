@@ -4,7 +4,7 @@
  * 只依赖注入的配置读取端口，不碰 vscode；所有宽松输入都收敛成协议里的枚举，
  * 避免界面拿到配置里的任意字符串。
  */
-import type { AutoApprovePolicy, ChatState, Locale } from "../../shared/protocol";
+import type { ApprovalModes, ChatState, Locale } from "../../shared/protocol";
 import type { LaunchConfig } from "./launch-args";
 import type { PromptLimits } from "./prompt-builder";
 import {
@@ -23,10 +23,10 @@ export type ThinkingLevelValue = (typeof THINKING_LEVELS)[number];
 
 /** guard 配置快照（C 层）；locale 用于 guard 内部的拒因文案。 */
 export interface GuardSettings {
-  editApproval: "preview" | "auto" | "perTool";
-  bashApproval: "deny-dangerous" | "confirm" | "auto";
+  editApproval: "preview" | "auto" | "perTool" | "autoApprove";
+  bashApproval: "deny-dangerous" | "confirm" | "auto" | "autoApprove";
   /** MCP / 未知工具是否进审批链（F03，默认 off）。 */
-  otherApproval: "off" | "confirm";
+  otherApproval: "off" | "confirm" | "autoApprove";
   allowUnsafe: boolean;
   protectedGlobs: string[];
   bashDenyPatterns: string[];
@@ -36,12 +36,17 @@ export interface GuardSettings {
   locale: Locale;
 }
 
-/** 自动批复策略（C 层，D23）；缺字段一律按关闭处理。 */
-export function readAutoApprove(config: ConfigReader): AutoApprovePolicy {
+/** 审批模式（C 层）：非法/旧值回退保守档。 */
+export function readApprovalModes(config: ConfigReader): ApprovalModes {
+  const write = config.get<string>("editApproval", "preview");
+  const bash = config.get<string>("bashApproval", "deny-dangerous");
+  const other = config.get<string>("otherApproval", "off");
   return {
-    write: config.get<boolean>("autoApproveWrite", false) === true,
-    bash: config.get<boolean>("autoApproveBash", false) === true,
-    other: config.get<boolean>("autoApproveOther", false) === true,
+    write:
+      write === "perTool" || write === "autoApprove" || write === "auto" ? write : "preview",
+    bash:
+      bash === "confirm" || bash === "autoApprove" || bash === "auto" ? bash : "deny-dangerous",
+    other: other === "confirm" || other === "autoApprove" ? other : "off",
   };
 }
 
@@ -59,7 +64,7 @@ export function readClientSettings(config: ConfigReader): ChatState["settings"] 
     notifyOnComplete: notify === "always" ? "always" : notify === "never" ? "never" : "unfocused",
     extensionUiLayout: layout === "inline" ? "inline" : layout === "drawer" ? "drawer" : "auto",
     drawerHeight: Math.min(80, Math.max(30, config.get<number>("drawerHeight", 45))),
-    autoApprove: readAutoApprove(config),
+    approval: readApprovalModes(config),
   };
 }
 
@@ -97,9 +102,14 @@ export function readGuardSettings(config: ConfigReader, spoolDir: string, locale
   const edit = config.get<string>("editApproval", "preview");
   const bash = config.get<string>("bashApproval", "deny-dangerous");
   return {
-    editApproval: edit === "auto" || edit === "perTool" ? edit : "preview",
-    bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
-    otherApproval: config.get<string>("otherApproval", "off") === "confirm" ? "confirm" : "off",
+    editApproval:
+      edit === "auto" || edit === "perTool" || edit === "autoApprove" ? edit : "preview",
+    bashApproval:
+      bash === "confirm" || bash === "auto" || bash === "autoApprove" ? bash : "deny-dangerous",
+    otherApproval: (() => {
+      const other = config.get<string>("otherApproval", "off");
+      return other === "confirm" || other === "autoApprove" ? other : "off";
+    })(),
     allowUnsafe: config.get<boolean>("allowUnsafe", false),
     // 空数组 = 回到默认规则：这两项只能放宽，不能静默关掉（rpc-adapter.md §4.4）。
     protectedGlobs: withDefaults(config.get<string[]>("protectedGlobs", []), DEFAULT_PROTECTED_GLOBS),

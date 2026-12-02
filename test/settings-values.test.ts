@@ -17,9 +17,12 @@ function config(values: Record<string, unknown> = {}): ConfigReader {
 }
 
 describe("settings-values", () => {
-  it("guard 配置读 otherApproval：默认 off，只认 confirm", () => {
+  it("guard 配置读 otherApproval：off / confirm / autoApprove", () => {
     expect(readGuardSettings(config(), "/spool", "zh-CN").otherApproval).toBe("off");
     expect(readGuardSettings(config({ otherApproval: "confirm" }), "/spool", "zh-CN").otherApproval).toBe("confirm");
+    expect(readGuardSettings(config({ otherApproval: "autoApprove" }), "/spool", "zh-CN").otherApproval).toBe(
+      "autoApprove",
+    );
     expect(readGuardSettings(config({ otherApproval: "yes" }), "/spool", "zh-CN").otherApproval).toBe("off");
   });
 
@@ -29,15 +32,19 @@ describe("settings-values", () => {
     expect(readClientSettings(config({ queueModifier: "ctrl" })).queueModifier).toBe("alt");
   });
 
-  it("自动批复三开关默认全关，缺字段按关闭处理", () => {
-    expect(readClientSettings(config()).autoApprove).toEqual({ write: false, bash: false, other: false });
-  });
-
-  it("只认 true：写成字符串或 1 都不算开启", () => {
-    const policy = readClientSettings(
-      config({ autoApproveWrite: true, autoApproveBash: "yes", autoApproveOther: 1 }),
-    ).autoApprove;
-    expect(policy).toEqual({ write: true, bash: false, other: false });
+  it("审批模式默认保守档，非法值回退", () => {
+    expect(readClientSettings(config()).approval).toEqual({
+      write: "preview",
+      bash: "deny-dangerous",
+      other: "off",
+    });
+    expect(
+      readClientSettings(config({ editApproval: "autoApprove", bashApproval: "auto", otherApproval: "confirm" }))
+        .approval,
+    ).toEqual({ write: "autoApprove", bash: "auto", other: "confirm" });
+    expect(
+      readClientSettings(config({ editApproval: "yes", bashApproval: "nope", otherApproval: 1 })).approval,
+    ).toEqual({ write: "preview", bash: "deny-dangerous", other: "off" });
   });
 
   it("客户端设置收敛到协议枚举并夹紧抽屉高度", () => {

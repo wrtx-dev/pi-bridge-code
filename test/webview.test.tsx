@@ -1011,12 +1011,12 @@ describe("webview App", () => {
   it("状态抽屉显示自动批复策略（按档位显示有/—）", async () => {
     await mountWith(
       readyState({
-        settings: { ...readyState().settings, autoApprove: { write: true, bash: false, other: false } },
+        settings: { ...readyState().settings, approval: { write: "autoApprove", bash: "deny-dangerous", other: "off" } },
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "详情" }));
-    expect(screen.getByText(/写入\s有/)).toBeTruthy();
-    expect(screen.getByText(/shell\s—/)).toBeTruthy();
+    expect(screen.getByText(/写入\s自动批复/)).toBeTruthy();
+    expect(screen.getByText(/shell\s拒绝危险/)).toBeTruthy();
   });
 
   it("RSS 超过阈值时提供重启入口", async () => {
@@ -1229,17 +1229,12 @@ describe("webview App", () => {
     const write = screen.getByRole("button", { name: /写入/ });
     const bash = screen.getByRole("button", { name: /shell/ });
 
-    // 默认全关
-    expect(write.getAttribute("aria-pressed")).toBe("false");
-    expect(bash.getAttribute("aria-pressed")).toBe("false");
+    // 默认写盘=预览；点击循环到下一档（逐工具）。
+    expect(write.textContent).toContain("预览");
+    expect(bash.textContent).toContain("拒绝危险");
 
     fireEvent.click(write);
-    expect(postMessage).toHaveBeenCalledWith({
-      kind: "auto-approve/set",
-      write: true,
-      bash: false,
-      other: false,
-    });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "approval/mode", key: "write", value: "perTool" });
 
     // 宿主回写状态后按钮变成选中态
     await act(async () => {
@@ -1248,14 +1243,13 @@ describe("webview App", () => {
           data: {
             kind: "state",
             state: readyState({
-              settings: { ...readyState().settings, autoApprove: { write: true, bash: false, other: false } },
+              settings: { ...readyState().settings, approval: { write: "autoApprove", bash: "deny-dangerous", other: "off" } },
             }),
           },
         }),
       );
     });
-    expect(screen.getByRole("button", { name: /写入/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: /写入/ }).textContent).toContain("✓");
+    expect(screen.getByRole("button", { name: /写入/ }).textContent).toContain("自动批复");
   });
 
   it("输入提示在输入框上方", async () => {

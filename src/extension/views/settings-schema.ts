@@ -46,6 +46,7 @@ function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
       options: [
         { value: "preview", label: t(locale, "settings.editApproval.preview") },
         { value: "perTool", label: t(locale, "settings.editApproval.perTool") },
+        { value: "autoApprove", label: t(locale, "approval.mode.autoApprove") },
         { value: "auto", label: t(locale, "settings.editApproval.auto") },
       ],
       value: read.get("editApproval", "preview"),
@@ -57,6 +58,7 @@ function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
       options: [
         { value: "deny-dangerous", label: t(locale, "settings.bashApproval.deny") },
         { value: "confirm", label: t(locale, "settings.bashApproval.confirm") },
+        { value: "autoApprove", label: t(locale, "approval.mode.autoApprove") },
         { value: "auto", label: t(locale, "settings.bashApproval.auto") },
       ],
       value: read.get("bashApproval", "deny-dangerous"),
@@ -68,18 +70,10 @@ function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
       options: [
         { value: "off", label: t(locale, "settings.otherApproval.off") },
         { value: "confirm", label: t(locale, "settings.otherApproval.confirm") },
+        { value: "autoApprove", label: t(locale, "approval.mode.autoApprove") },
       ],
       value: read.get("otherApproval", "off"),
     },
-    {
-      key: "autoApproveWrite",
-      layer: "C",
-      kind: "boolean",
-      value: read.get<boolean>("autoApproveWrite", false),
-      hint: t(locale, "settings.autoApprove.hint"),
-    },
-    { key: "autoApproveBash", layer: "C", kind: "boolean", value: read.get<boolean>("autoApproveBash", false) },
-    { key: "autoApproveOther", layer: "C", kind: "boolean", value: read.get<boolean>("autoApproveOther", false) },
     { key: "allowUnsafe", layer: "C", kind: "boolean", value: read.get("allowUnsafe", false) },
     { key: "autoOpenDiffPanel", layer: "C", kind: "boolean", value: read.get("autoOpenDiffPanel", true) },
   ];

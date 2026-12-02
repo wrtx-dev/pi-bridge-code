@@ -21,7 +21,7 @@ const SAMPLES: { [K in WebviewToHost["kind"]]: ByKind<K> } = {
   "completion/request": { kind: "completion/request", requestId: "c1", completionKind: "file", query: "a" },
   "set-model": { kind: "set-model", provider: "p", modelId: "m" },
   "set-thinking": { kind: "set-thinking", level: "high" },
-  "auto-approve/set": { kind: "auto-approve/set", write: true, bash: false, other: false },
+  "approval/mode": { kind: "approval/mode", key: "write", value: "autoApprove" },
   "queue/clear": { kind: "queue/clear" },
   "goal/control": { kind: "goal/control", action: "pause" },
   "agent/action": { kind: "agent/action", action: "resend", toolCallId: "pi-agent-1" },

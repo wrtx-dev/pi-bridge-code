@@ -271,13 +271,15 @@
           "enum": [
             "preview",
             "auto",
-            "perTool"
+            "perTool",
+            "autoApprove"
           ],
           "default": "preview",
           "enumDescriptions": [
             "%config.editApproval.enum0%",
             "%config.editApproval.enum1%",
-            "%config.editApproval.enum2%"
+            "%config.editApproval.enum2%",
+            "%config.editApproval.enum3%"
           ],
           "markdownDescription": "%config.editApproval.description%"
         },
@@ -286,13 +288,15 @@
           "enum": [
             "deny-dangerous",
             "confirm",
-            "auto"
+            "auto",
+            "autoApprove"
           ],
           "default": "deny-dangerous",
           "enumDescriptions": [
             "%config.bashApproval.enum0%",
             "%config.bashApproval.enum1%",
-            "%config.bashApproval.enum2%"
+            "%config.bashApproval.enum2%",
+            "%config.bashApproval.enum3%"
           ],
           "markdownDescription": "%config.bashApproval.description%"
         },
@@ -300,29 +304,16 @@
           "type": "string",
           "enum": [
             "off",
-            "confirm"
+            "confirm",
+            "autoApprove"
           ],
           "enumDescriptions": [
             "%config.otherApproval.off%",
-            "%config.otherApproval.confirm%"
+            "%config.otherApproval.confirm%",
+            "%config.otherApproval.autoApprove%"
           ],
           "default": "off",
           "markdownDescription": "%config.otherApproval.description%"
-        },
-        "piBridge.autoApproveWrite": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "%config.autoApproveWrite.description%"
-        },
-        "piBridge.autoApproveBash": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "%config.autoApproveBash.description%"
-        },
-        "piBridge.autoApproveOther": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "%config.autoApproveOther.description%"
         },
         "piBridge.protectedGlobs": {
           "type": "array",

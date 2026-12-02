@@ -23,16 +23,17 @@ describe("guard 设置清单", () => {
 });
 
 describe("settings schema", () => {
-  it("审批组包含自动批复三开关，且都是 C 层可写", () => {
-    const groups = buildSettingsGroups(reader({ autoApproveWrite: true }), "zh-CN");
+  it("审批组只有三个模式项，且都是 C 层可写", () => {
+    const groups = buildSettingsGroups(reader({ editApproval: "autoApprove" }), "zh-CN");
     const approval = groups[0];
     const fields = approval?.fields ?? [];
     const keys = fields.map((field) => field.key);
-    expect(keys).toContain("autoApproveWrite");
-    expect(keys).toContain("autoApproveBash");
-    expect(keys).toContain("autoApproveOther");
-    expect(fields.find((field) => field.key === "autoApproveWrite")?.value).toBe(true);
-    expect(writableKeys(groups).has("autoApproveBash")).toBe(true);
+    expect(keys).toContain("editApproval");
+    expect(keys).toContain("bashApproval");
+    expect(keys).toContain("otherApproval");
+    expect(keys).not.toContain("autoApproveWrite");
+    expect(fields.find((field) => field.key === "editApproval")?.value).toBe("autoApprove");
+    expect(writableKeys(groups).has("bashApproval")).toBe(true);
     // 实验性开关在交互组，默认关闭。
     const all = groups.flatMap((group) => group.fields);
     const goal = all.find((field) => field.key === "goalEnabled");

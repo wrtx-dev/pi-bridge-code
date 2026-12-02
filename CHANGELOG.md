@@ -2,6 +2,12 @@
 
 ## 0.0.15 — 2026-12-02
 
+### 破坏性变更
+
+- 审批设置合并：删除 `piBridge.autoApproveWrite` / `autoApproveBash` / `autoApproveOther`，改用
+  `editApproval` / `bashApproval` / `otherApproval` 的 `autoApprove` 档（保留提案并自动应用）。
+  旧的 `true` 需改选对应枚举；`auto` 仍表示直接放行、不生成提案。
+
 ### 修复
 
 - **`ask_user_question` 选「自定义答案」时输入框被整段问题/预览顶出视口**：扩展把问题、选项和

@@ -10,10 +10,10 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { t } from "../shared/i18n";
 import { PROPOSAL_TITLE_PREFIX, type Locale } from "../shared/protocol";
 
-export type EditApproval = "preview" | "auto" | "perTool";
-export type BashApproval = "deny-dangerous" | "confirm" | "auto";
+export type EditApproval = "preview" | "auto" | "perTool" | "autoApprove";
+export type BashApproval = "deny-dangerous" | "confirm" | "auto" | "autoApprove";
 /** MCP / 未知工具是否进审批链（默认 off = 保持直接放行，F03）。 */
-export type OtherApproval = "off" | "confirm";
+export type OtherApproval = "off" | "confirm" | "autoApprove";
 
 export interface GuardConfig {
   editApproval: EditApproval;
@@ -162,9 +162,13 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
   const deny = nonEmptyStrings(obj.bashDenyPatterns) ?? defaults.bashDenyPatterns;
 
   return {
-    editApproval: edit === "auto" || edit === "perTool" ? edit : "preview",
-    bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
-    otherApproval: obj.otherApproval === "confirm" ? "confirm" : "off",
+    editApproval: edit === "auto" || edit === "perTool" || edit === "autoApprove" ? edit : "preview",
+    bashApproval:
+      bash === "confirm" || bash === "auto" || bash === "autoApprove" ? bash : "deny-dangerous",
+    otherApproval:
+      obj.otherApproval === "confirm" || obj.otherApproval === "autoApprove"
+        ? obj.otherApproval
+        : "off",
     allowUnsafe: obj.allowUnsafe === true,
     protectedGlobs: globs,
     bashDenyPatterns: deny,
@@ -430,7 +434,9 @@ export function decideShellCommand(
   const hit = matchDangerousCommand(command, config.bashDenyPatterns);
   if (hit) return { kind: "dangerous", level: "pattern", rule: hit };
 
-  if (config.bashApproval === "confirm") return { kind: "confirm" };
+  if (config.bashApproval === "confirm" || config.bashApproval === "autoApprove") {
+    return { kind: "confirm" };
+  }
   return { kind: "allow" };
 }
 
@@ -629,7 +635,7 @@ async function decide(
 
   // MCP / 未知工具（F03）：默认不拦；`otherApproval=confirm` 时进审批链，但没有文件 diff。
   if (event.toolName !== "edit" && event.toolName !== "write") {
-    if (config.otherApproval !== "confirm") return undefined;
+    if (config.otherApproval === "off") return undefined;
     if (allowlist.has(event.toolName)) return undefined;
 
     const proposal = await buildProposal(event, config, host);

@@ -110,18 +110,18 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       const tool = [...nodes.values()].find((node) => node.kind === "tool");
       expect(tool?.kind === "tool" ? tool.status : "").not.toBe("running");
 
-      // 输入框上方的自动批复开关：消息必须穿过滤白名单、写进配置、再回到状态里。
-      send({ kind: "auto-approve/set", write: true, bash: false, other: false });
+      // 输入框上方的审批快捷条：写的是设置页同一组枚举。
+      send({ kind: "approval/mode", key: "write", value: "autoApprove" });
       await waitFor(
         () =>
           posted.some(
             (message) =>
               message.kind === "state" &&
-              message.state.settings.autoApprove.write === true &&
-              message.state.settings.autoApprove.bash === false,
+              message.state.settings.approval.write === "autoApprove" &&
+              message.state.settings.approval.bash === "deny-dangerous",
           ),
       );
-      expect(vscode.__stub.config.get("autoApproveWrite")).toBe(true);
+      expect(vscode.__stub.config.get("editApproval")).toBe("autoApprove");
 
       // 设置面板保存审批策略后必须立刻刷新 guard 文件，不能等 turn 结束。
       await (host as unknown as {

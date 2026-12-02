@@ -46,7 +46,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 27 | 运行环境（本地 / `SSH: host` / devcontainer） | `vscode.env.remoteName` | 会话创建、切换 | 状态抽屉「环境」行 | 本地时显示 `本地` |
 | 28 | 目标（`/pi-goal` objective、`rounds/maxRounds`、状态、`reason`、`stalls`） | 宿主状态机（`goal.ts` + `session.ts`）+ 评审进程 | 设置 / 续跑 / 评审判定 / 暂停 / 达成时 | **消息流上方的目标横幅**（权威位置：objective、状态、轮次、暂停/继续/清除；`reason` 在 tooltip）；kickoff/续跑消息折叠成一行 | 仅在 `piBridge.goalEnabled` 开启时有目标可渲染；暂停/完成时状态与 `reason` 由评审或预算写入；宿主重启只暂停不自动续跑 |
 | 29 | 子代理任务（任务、角色、状态、耗时、输出、执行过程） | 宿主 `/pi-agent` 或 pi 内 `pi_subagent` 工具 spawn 的 `pi --mode rpc` 子进程（事件流） | 启动 / 工具步骤（运行中约 250ms 节流刷新）/ 结束 / 取消时 | **消息流里的子代理卡片**（权威位置，保留在流里）；`/pi-agent` 与 `pi_subagent` 卡片都可展开"执行过程" | 无任务不渲染；失败有独立「失败原因」行；超时/取消有明确状态 |
-| 26 | 自动批复策略（`write` / `bash` / `other`） | 配置读取（`piBridge.autoApprove*`） | 变更时 | **输入框上方的快捷开关**（权威可写位置，T26）+ 状态抽屉「审批」区（只读汇总） | 全关时三档都是空心；抽屉显示 `无`；卡片侧由「自动应用」chip 体现已生效 |
+| 26 | 审批模式（写盘 / shell / 其它） | 配置读取（`piBridge.editApproval` / `bashApproval` / `otherApproval`） | 变更时 | **输入框上方的快捷条**（权威可写位置，T26）+ 状态抽屉「审批」区（只读汇总） | 快捷条与设置页读写同一组枚举；`autoApprove` 档高亮；卡片侧由「自动应用」chip 体现已生效 |
 
 ## 3. 刷新与节流
 

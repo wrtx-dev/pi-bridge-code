@@ -416,8 +416,8 @@ export class PiBridgeHost implements vscode.Disposable {
       case "tool/thumbnail/request":
         void this.sendThumbnail(message.requestId, message.path);
         return;
-      case "auto-approve/set":
-        void this.setAutoApprove(message);
+      case "approval/mode":
+        void this.setApprovalMode(message);
         return;
       case "queue/clear":
         void this.session?.clearQueueToComposer();
@@ -1500,23 +1500,33 @@ export class PiBridgeHost implements vscode.Disposable {
    * 走 `workspace.getConfiguration().update`，与设置面板同一条路径；
    * 写完立刻刷新 VM，界面上的开关与状态抽屉读的是同一份状态（D16）。
    */
-  private async setAutoApprove(policy: { write: boolean; bash: boolean; other: boolean }): Promise<void> {
+  private async setApprovalMode(message: {
+    key: "write" | "bash" | "other";
+    value: string;
+  }): Promise<void> {
+    const configKey =
+      message.key === "write" ? "editApproval" : message.key === "bash" ? "bashApproval" : "otherApproval";
+    const allowed: Record<string, string[]> = {
+      editApproval: ["preview", "perTool", "autoApprove", "auto"],
+      bashApproval: ["deny-dangerous", "confirm", "autoApprove", "auto"],
+      otherApproval: ["off", "confirm", "autoApprove"],
+    };
+    if (!(allowed[configKey] ?? []).includes(message.value)) return;
     const config = vscode.workspace.getConfiguration("piBridge");
+    const previous = config.get<string>(configKey);
     try {
-      await Promise.all([
-        config.update("autoApproveWrite", policy.write === true, vscode.ConfigurationTarget.Global),
-        config.update("autoApproveBash", policy.bash === true, vscode.ConfigurationTarget.Global),
-        config.update("autoApproveOther", policy.other === true, vscode.ConfigurationTarget.Global),
-      ]);
-      this.vm.setSettings(this.readClientSettings());
-      const locale = this.vm.getState().locale;
-      this.vm.flash(
-        "info",
-        t(locale, policy.write || policy.bash || policy.other ? "autoApprove.on" : "autoApprove.off"),
-      );
+      await config.update(configKey, message.value, vscode.ConfigurationTarget.Global);
+      if (!(await this.writeGuardConfig())) {
+        // guard 没拿到新模式：回滚配置，不能只改 UI 让策略看起来生效。
+        await config.update(configKey, previous, vscode.ConfigurationTarget.Global);
+        return;
+      }
+      const settings = this.readClientSettings();
+      this.fallbackVm.setSettings(settings);
+      for (const entry of this.pool?.all() ?? []) entry.vm.setSettings(settings);
+      this.vm.flash("info", t(this.vm.getState().locale, "approval.modeSet", { mode: message.value }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.vm.addNotice("error", message);
+      this.vm.addNotice("error", error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -1627,11 +1637,11 @@ export class PiBridgeHost implements vscode.Disposable {
    * 之后 `onToolExecutionEnd` 用这份账本把卡片标成「自动应用」。
    */
   private autoApproveRequest(vm: SessionViewModel, request: DialogRequest): boolean {
-    const policy = this.readClientSettings().autoApprove;
+    const policy = this.readClientSettings().approval;
     const toolCallId = planAutoApproval(request, policy);
     if (!toolCallId) {
       // 只在确实开了自动批复时记录"为什么没批"，避免正常审批刷日志。
-      if (policy.write || policy.bash || policy.other) {
+      if (policy.write !== "preview" || policy.bash !== "deny-dangerous" || policy.other !== "off") {
         const proposal = request.method === "select" ? request.proposal : undefined;
         const why = !proposal
           ? "no proposal"
@@ -2105,9 +2115,9 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.notifyOnComplete") ||
       event.affectsConfiguration("piBridge.extensionUiLayout") ||
       event.affectsConfiguration("piBridge.drawerHeight") ||
-      event.affectsConfiguration("piBridge.autoApproveWrite") ||
-      event.affectsConfiguration("piBridge.autoApproveBash") ||
-      event.affectsConfiguration("piBridge.autoApproveOther")
+      event.affectsConfiguration("piBridge.editApproval") ||
+      event.affectsConfiguration("piBridge.bashApproval") ||
+      event.affectsConfiguration("piBridge.otherApproval")
     ) {
       const settings = this.readClientSettings();
       this.fallbackVm.setSettings(settings);

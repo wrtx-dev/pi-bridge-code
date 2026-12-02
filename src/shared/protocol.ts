@@ -308,18 +308,19 @@ export interface ClientSettings {
   extensionUiLayout: "auto" | "inline" | "drawer";
   /** 抽屉默认高度（百分比）。 */
   drawerHeight: number;
-  /** 自动批复策略（D23）：只作用于"会弹确认"的提案，`auto` 档不受影响。 */
-  autoApprove: AutoApprovePolicy;
+  /** 审批模式：写盘 / shell / 其它各一套（同一份配置，设置页与快捷条共用）。 */
+  approval: ApprovalModes;
 }
 
-/** 自动批复开关：按动作类型分别控制（参考 Cline 的 auto-approve）。 */
-export interface AutoApprovePolicy {
-  /** `edit` / `write` 的写盘提案。 */
-  write: boolean;
-  /** `bash` 的 shell 提案。 */
-  bash: boolean;
-  /** 其它工具的提案（guard 目前不拦 MCP，见 `docs/todo.md F03`）。 */
-  other: boolean;
+export type WriteApprovalMode = "preview" | "perTool" | "autoApprove" | "auto";
+export type BashApprovalMode = "deny-dangerous" | "confirm" | "autoApprove" | "auto";
+export type OtherApprovalMode = "off" | "confirm" | "autoApprove";
+
+/** 三档审批模式；`autoApprove` 保留提案并自动应用，`auto` 直接放行不弹提案。 */
+export interface ApprovalModes {
+  write: WriteApprovalMode;
+  bash: BashApprovalMode;
+  other: OtherApprovalMode;
 }
 
 /** 宿主侧持有的完整界面状态（不含 transcript，transcript 单独走增量补丁）。 */
@@ -396,8 +397,8 @@ export type WebviewToHost =
   | { kind: "set-model"; provider: string; modelId: string }
   | { kind: "set-thinking"; level: ThinkingLevel }
   /** 清空排队消息，把文本还回输入框（保留运行状态）。 */
-  /** 输入区上方的自动批复快捷开关（写 C 层三个布尔）。 */
-  | { kind: "auto-approve/set"; write: boolean; bash: boolean; other: boolean }
+  /** 输入区上方的审批模式快捷切换（写同一个 editApproval/bashApproval/otherApproval）。 */
+  | { kind: "approval/mode"; key: "write" | "bash" | "other"; value: string }
   | { kind: "queue/clear" }
   /** 目标横幅上的操作：停止（清空）/ 暂停 / 继续。 */
   | { kind: "goal/control"; action: "stop" | "pause" | "resume" }
@@ -473,7 +474,7 @@ export function createInitialChatState(locale: Locale): ChatState {
       notifyOnComplete: "unfocused",
       extensionUiLayout: "auto",
       drawerHeight: 45,
-      autoApprove: { write: false, bash: false, other: false },
+      approval: { write: "preview", bash: "deny-dangerous", other: "off" },
     },
     models: [],
     commands: [],
