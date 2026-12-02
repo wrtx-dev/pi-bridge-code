@@ -143,6 +143,12 @@ export const MESSAGES = {
   },
   "dialog.askForm.heading": { en: "Questions from pi", "zh-CN": "pi 的提问" },
   "dialog.askForm.custom": { en: "Or type an answer", "zh-CN": "或直接输入答案" },
+  "dialog.askForm.step": { en: "Question {current} / {total}", "zh-CN": "第 {current} / {total} 题" },
+  "dialog.askForm.back": { en: "Back", "zh-CN": "上一步" },
+  "dialog.askForm.next": { en: "Next", "zh-CN": "下一步" },
+  "dialog.askForm.review": { en: "Review", "zh-CN": "确认答案" },
+  "dialog.askForm.summary": { en: "Review answers", "zh-CN": "确认答案" },
+  "dialog.askForm.unanswered": { en: "Not answered", "zh-CN": "未回答" },
   "dialog.title.showFull": {
     en: "Show full question and options",
     "zh-CN": "展开完整问题与选项",

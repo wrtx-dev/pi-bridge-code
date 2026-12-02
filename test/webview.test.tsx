@@ -932,6 +932,45 @@ describe("webview App", () => {
     });
   });
 
+  it("3 题以上用向导：上一步保留答案，最后确认后提交", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-wizard",
+            method: "askForm",
+            title: "第一题",
+            questions: [
+              { id: "q1", question: "第一题", options: [{ label: "A1" }, { label: "A2" }] },
+              { id: "q2", question: "第二题", options: [{ label: "B1" }, { label: "B2" }] },
+              { id: "q3", question: "第三题", options: [], allowOther: true },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText("第 1 / 3 题")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /A1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    expect(screen.getByText("第 2 / 3 题")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "上一步" }));
+    expect((screen.getByRole("radio", { name: /A1/ }) as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    fireEvent.click(screen.getByRole("radio", { name: /B2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    fireEvent.change(screen.getByPlaceholderText("或直接输入答案"), { target: { value: "自由答案" } });
+    fireEvent.click(screen.getByRole("button", { name: "确认答案" }));
+    expect(screen.getByText("自由答案")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-wizard",
+      response: { value: JSON.stringify({ q1: "A1", q2: "B2", q3: "自由答案" }) },
+    });
+  });
+
   it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
     await mountWith(
       readyState({

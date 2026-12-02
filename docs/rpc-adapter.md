@@ -466,6 +466,7 @@ Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js
 `pi-bridge:ask:<JSON>` 标题。
 
 - 客户端 `decodeAskForm` 识别前缀，升级成内部的 `askForm` 卡片（1–4 题、单/多选、可选自由输入）；
+- 1–2 题单页展示；3 题以上切换成「上一题 / 下一题 / 确认答案」向导，保留已填答案；
 - 提交回包仍是 `{ value }`，内容是答案 JSON（`{ [id]: string | string[] }`）；
 - 扩展把答案 JSON 作为工具结果返回给模型；
 - 工具描述与 `before_agent_start` 的 `promptGuidelines` 都要求模型**优先**使用
@@ -515,6 +516,7 @@ Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js
 `pi-bridge:ask:<JSON>` 标题。
 
 - 客户端 `decodeAskForm` 识别前缀，升级成内部的 `askForm` 卡片（1–4 题、单/多选、可选自由输入）；
+- 1–2 题单页展示；3 题以上切换成「上一题 / 下一题 / 确认答案」向导，保留已填答案；
 - 提交回包仍是 `{ value }`，内容是答案 JSON（`{ [id]: string | string[] }`）；
 - 扩展把答案 JSON 作为工具结果返回给模型；
 - 工具描述与 `before_agent_start` 的 `promptGuidelines` 都要求模型**优先**使用
