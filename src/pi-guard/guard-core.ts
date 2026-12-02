@@ -157,17 +157,14 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
 
   const edit = obj.editApproval;
   const bash = obj.bashApproval;
-  const globs = Array.isArray(obj.protectedGlobs)
-    ? obj.protectedGlobs.filter((item): item is string => typeof item === "string")
-    : defaults.protectedGlobs;
-  const deny = Array.isArray(obj.bashDenyPatterns)
-    ? obj.bashDenyPatterns.filter((item): item is string => typeof item === "string")
-    : defaults.bashDenyPatterns;
+  // 空数组回退默认：这两项只能放宽，不能静默关掉（宿主侧同样处理，双保险）。
+  const globs = nonEmptyStrings(obj.protectedGlobs) ?? defaults.protectedGlobs;
+  const deny = nonEmptyStrings(obj.bashDenyPatterns) ?? defaults.bashDenyPatterns;
 
   return {
     editApproval: edit === "auto" || edit === "perTool" ? edit : "preview",
     bashApproval: bash === "confirm" || bash === "auto" ? bash : "deny-dangerous",
-  otherApproval: obj.otherApproval === "confirm" ? "confirm" : "off",
+    otherApproval: obj.otherApproval === "confirm" ? "confirm" : "off",
     allowUnsafe: obj.allowUnsafe === true,
     protectedGlobs: globs,
     bashDenyPatterns: deny,
@@ -184,12 +181,20 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
   };
 }
 
+/** 非空字符串数组；空数组/全空白视为"没有配置"，返回 null 让调用方回退默认。 */
+function nonEmptyStrings(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const kept = value.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean);
+  return kept.length > 0 ? kept : null;
+}
+
 /** 把相对路径解析到 cwd 内；越界（`..` 或工作区外的绝对路径）返回 null。 */
 export function resolveInsideCwd(cwd: string, target: string): { abs: string; rel: string } | null {
   if (!target) return null;
   const abs = isAbsolute(target) ? resolve(target) : resolve(cwd, target);
   const rel = relative(cwd, abs);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return null;
+  // `..foo` 是合法文件名；只有 `..` 本身或以 `../`（Windows `..\\`）开头才是越界。
+  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
   return { abs, rel: rel.split(sep).join("/") };
 }
 
@@ -451,7 +456,7 @@ export function matchProtectedShellTarget(
   for (const target of targets) {
     // 绝对路径：换算成相对 cwd 的路径再匹配，命中 glob 才算。
     const rel = cwd && isAbsolute(target) ? relative(cwd, target).split(sep).join("/") : target.replace(/^\.\//, "");
-    if (rel.startsWith("..")) continue;
+    if (rel === ".." || rel.startsWith("../")) continue;
     const rule = matchProtected(rel, globs);
     if (rule) return rule;
   }
@@ -486,7 +491,7 @@ async function decideDangerousShell(
   if (answer === "Edit & run") return { block: true, reason: t(config.locale, "guard.dangerous.edit") };
 
   const runnable = answer === "Run" || answer === "Run anyway";
-  if (!runnable) return rejectionFromAnswer(answer, config.locale, "shell");
+  if (!runnable) return rejectionFromAnswer(answer, config.locale);
 
   if (shell.level === "always") {
     // 不可逆：第二次确认，默认不执行。
@@ -502,21 +507,18 @@ async function decideDangerousShell(
   return undefined;
 }
 
-/** 把拒绝回答（可带 `Reject: <comment>`）映射成 block；shell 与写入各有一套文案。 */
-function rejectionFromAnswer(answer: string | undefined, locale: Locale, kind: "shell" | "write"): GuardDecision {
+/** 把 shell 的拒绝回答（可带 `Reject: <comment>`）映射成 block。 */
+function rejectionFromAnswer(answer: string | undefined, locale: Locale): GuardDecision {
   if (typeof answer === "string" && answer.startsWith("Reject")) {
     const comment = answer.slice("Reject".length).replace(/^:\s*/, "").trim();
-    if (kind === "shell") {
-      return {
-        block: true,
-        reason: comment
-          ? t(locale, "guard.reject.shellComment", { comment })
-          : t(locale, "guard.reject.shell"),
-      };
-    }
-    return { block: true, reason: comment ? t(locale, "guard.reject.writeComment", { target: "", comment }) : t(locale, "guard.reject.write", { target: "" }) };
+    return {
+      block: true,
+      reason: comment
+        ? t(locale, "guard.reject.shellComment", { comment })
+        : t(locale, "guard.reject.shell"),
+    };
   }
-  return { block: true, reason: t(locale, kind === "shell" ? "guard.cancel.shell" : "guard.cancel.write") };
+  return { block: true, reason: t(locale, "guard.cancel.shell") };
 }
 
 /** 参数摘要上限：审批卡只用来判断"它要干什么"，不需要全文。 */
@@ -599,24 +601,22 @@ async function decide(
     const command = typeof event.input.command === "string" ? event.input.command : "";
     const shell = decideShellCommand(command, { ...config, cwd: host.cwd });
     if (shell.kind === "allow") return undefined;
+
+    // 危险命令永远走审批：allowlist 必须在它之后判断，否则将来给 shell 加
+    // "Apply all" 就会绕过 `level: "always"` 的二次确认。
+    if (shell.kind === "dangerous") {
+      const proposal = await buildProposal(event, config, host);
+      if (!proposal) return { block: true, reason: t(config.locale, "guard.block.noShellProposal") };
+      proposal.reason = t(config.locale, "guard.dangerous.reason", { rule: shell.rule });
+      await writeProposal(proposal, host);
+      return decideDangerousShell(shell, event, config, host);
+    }
+
     if (allowlist.has("bash")) return undefined;
 
     const proposal = await buildProposal(event, config, host);
     if (!proposal) return { block: true, reason: t(config.locale, "guard.block.noShellProposal") };
-
-    // 危险命令：把命中规则写进提案，卡片上要能看见“为什么被拦”（T25）。
-    if (shell.kind === "dangerous") {
-      proposal.reason = t(config.locale, "guard.dangerous.reason", {
-        rule: shell.rule,
-        level: shell.level === "always" ? "always" : "normal",
-      });
-    }
     await writeProposal(proposal, host);
-
-    if (shell.kind === "dangerous") {
-      const decision = await decideDangerousShell(shell, event, config, host);
-      return decision;
-    }
 
     const answer = await askWithTimeout(
       host.askSelect(`${PROPOSAL_TITLE_PREFIX}${event.toolCallId}`, ["Apply", "Reject"]),
@@ -624,7 +624,7 @@ async function decide(
     );
     if (answer === TIMEOUT) return { block: true, reason: t(config.locale, "guard.timeout") };
     if (answer === "Apply") return undefined;
-    return rejectionFromAnswer(answer, config.locale, "shell");
+    return rejectionFromAnswer(answer, config.locale);
   }
 
   // MCP / 未知工具（F03）：默认不拦；`otherApproval=confirm` 时进审批链，但没有文件 diff。
@@ -659,12 +659,14 @@ async function decide(
     return { block: true, reason: t(config.locale, "guard.block.protected", { rule: protectedGlob }) };
   }
 
-  if (config.editApproval === "auto") return undefined;
   if (allowlist.has(event.toolName)) return undefined;
 
   const proposal = await buildProposal(event, config, host);
   if (!proposal) return { block: true, reason: t(config.locale, "guard.block.noProposal") };
   await writeProposal(proposal, host);
+
+  // auto：直接放行，但仍写只读提案（diff 回看 + auto 撤销需要 existed 判断）。
+  if (config.editApproval === "auto") return undefined;
 
   if (config.editApproval === "perTool") {
     const answer = await askWithTimeout(

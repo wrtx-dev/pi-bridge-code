@@ -255,8 +255,16 @@ def screen_chat(p, dark):
     e = [R(0, 0, W, H, p["frame"])]
     e += titlebar(p, W)
 
-    # 不再有会话名条：消息流直接从标题栏下方开始（会话名在状态抽屉）
-    e.append('<g transform="translate(0,-44)">')
+    # 目标横幅（/pi-goal）：状态条贴在标题栏下、消息流之上，不写进 transcript
+    e.append(R(0, 44, W, 24, p["panel"]))
+    e.append(R(0, 44, 2, 24, p["accent"]))
+    e.append(T(16, 60, "目标", 9.6, p["fg"], weight="600"))
+    e.append(T(48, 60, "让 auth 测试全绿", 10, p["fg_strong"]))
+    e.append(T(196, 60, "进行中 · 2/50 轮", 9, p["dim"]))
+    e.append(T(372, 60, "暂停 · 停止", 9, p["accent"], "end"))
+
+    # 不再有会话名条：消息流从目标横幅下方开始（会话名在状态抽屉）
+    e.append('<g transform="translate(0,-20)">')
 
     # user message
     e.append(T(16, 98, "你", 9.5, p["dim"]))
@@ -362,7 +370,7 @@ def screen_chat(p, dark):
     e.append(T(36, 863, "205k/1M · $0.07 · 3.1k tok", 9.5, p["dim"]))
     e.append(T(372, 863, "详情", 9.3, p["accent"], "end"))
 
-    pins = [(1, "l", 28), (2, "l", 220), (3, "l", 308), (4, "l", 516),
+    pins = [(1, "l", 28), (9, "l", 56), (2, "l", 220), (3, "l", 308), (4, "l", 516),
             (5, "l", 667), (6, "l", 859), (7, "l", 754), (8, "l", 814)]
     legend = [
         (1, "VS Code 视图标题栏（chrome）：容器标题 Pi Bridge（与辅助栏 tab 共用）+ 动作图标；会话名在状态抽屉"),
@@ -370,7 +378,7 @@ def screen_chat(p, dark):
         (3, "写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 tool_call 驱动"),
         (4, "@ / 补全弹层：只插入路径，文件内容交给 pi 展开"),
         (5, "队列条：steer / follow-up 分组显示，可单条清空"),
-        (9, "自动批复快捷开关：写入 / shell / 其它三档，点一下立即生效（与设置面板同一份配置）"),
+        (9, "目标横幅（/pi-goal，实验性开关默认关）：objective + 轮次（2/50）+ 暂停/清除；reason 在 tooltip"),
         (6, "输入框下方状态行：上下文图标 + used/window（如 205k/1M）、费用与 token，来自 get_session_stats"),
         (7, "上下文 pill：文件引用、编辑器选区、剪贴板截图"),
         (8, "动作行：模型与 thinking 下拉（唯一出现位置）、停止、发送"),

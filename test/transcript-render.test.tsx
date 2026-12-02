@@ -40,14 +40,14 @@ afterEach(() => {
 describe("Transcript 渲染范围", () => {
   it("流式 upsert 只重解析变化的消息", () => {
     const nodes = Array.from({ length: 60 }, (_, index) => assistant(index));
-    useAppStore.setState({ messages: nodes });
+    useAppStore.setState({ messages: nodes, transcriptRev: 1 });
 
     render(<Transcript />);
     expect(parse).toHaveBeenCalledTimes(60);
     parse.mockClear();
 
     act(() => {
-      useAppStore.getState().applyOps([{ kind: "upsert", index: 59, node: assistant(59, "更新后的内容") }]);
+      useAppStore.getState().applyOps([{ kind: "upsert", index: 59, node: assistant(59, "更新后的内容") }], 2);
     });
     expect(parse).toHaveBeenCalledTimes(1);
     expect(parse).toHaveBeenLastCalledWith("更新后的内容");
@@ -63,7 +63,8 @@ describe("Transcript 渲染范围", () => {
       usage: { input: 1, output: 2, total: 3, cost: 0.01 },
     };
     act(() => {
-      useAppStore.getState().applyOps([{ kind: "upsert", index: 1, node: sameText }]);
+      useAppStore.setState({ transcriptRev: 1 });
+      useAppStore.getState().applyOps([{ kind: "upsert", index: 1, node: sameText }], 2);
     });
     expect(parse).not.toHaveBeenCalled();
   });

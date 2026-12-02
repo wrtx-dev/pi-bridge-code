@@ -24,8 +24,11 @@ interface AppStore {
   thumbnails: Record<string, string | null>;
   /** 最近一次 patch 序号，用于丢弃乱序消息（防御性，宿主是单线程顺序发送）。 */
   revision: number;
+  /** 宿主补丁的 rev；与 store 不一致时 applyOps 返回 false，由 App 请求 resync。 */
+  transcriptRev: number;
   setState: (state: ChatState) => void;
-  applyOps: (ops: TranscriptOp[]) => void;
+  /** @returns false 表示补丁跳号/越界，调用方应请求全量重发。 */
+  applyOps: (ops: TranscriptOp[], rev: number) => boolean;
   setComposerText: (text: string) => void;
   addPill: (pill: ComposerPill) => void;
   removePill: (id: string) => void;
@@ -58,33 +61,40 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   pendingHostText: null,
   composerSource: null,
   revision: 0,
+  transcriptRev: 0,
 
   setState: (state) => set({ state }),
 
-  applyOps: (ops) => {
-    if (ops.length === 0) return;
+  applyOps: (ops, rev) => {
+    if (ops.length === 0) {
+      set({ transcriptRev: rev });
+      return true;
+    }
+    const reset = ops.some((op) => op.kind === "reset");
+    // reset 是权威快照，任何 rev 都接受；增量补丁必须严格 +1。
+    if (!reset && rev !== get().transcriptRev + 1) return false;
+
     let messages = get().messages;
     let changed = false;
-
     for (const op of ops) {
       if (op.kind === "reset") {
         messages = [...op.nodes];
         changed = true;
         continue;
       }
-      // upsert：同下标替换，越界视为追加（宿主只会按顺序发）。
-      if (op.index === messages.length) {
-        messages = [...messages, op.node];
-        changed = true;
-      } else if (op.index < messages.length) {
+      if (op.index > messages.length) return false; // 越界：宁可重发，不静默丢
+      if (op.index === messages.length) messages = [...messages, op.node];
+      else {
         const next = [...messages];
         next[op.index] = op.node;
         messages = next;
-        changed = true;
       }
+      changed = true;
     }
 
-    if (changed) set({ messages, revision: get().revision + 1 });
+    if (changed) set({ messages, revision: get().revision + 1, transcriptRev: rev });
+    else set({ transcriptRev: rev });
+    return true;
   },
 
   // 用户手动输入会清掉"来自扩展"标记，但不打断待确认的写入。

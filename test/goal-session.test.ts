@@ -1,0 +1,201 @@
+/**
+ * `/pi-goal` 宿主链路（假 pi + 桩评审）：命令拦截、评审续跑、预算、停顿、CAS。
+ */
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import { PiSession } from "../src/extension/core/session";
+import { SessionViewModel } from "../src/extension/core/session-view-model";
+import type { GoalState } from "../src/shared/protocol";
+
+const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
+
+/** 轮询等待条件成立。 */
+async function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error("等待超时");
+}
+
+/** 一段可以卡住的评审：测试据此在"评审进行中"做用户操作。 */
+function gate() {
+  let open: (() => void) | undefined;
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const started = { value: false };
+  return { opened, started, release: () => open?.() };
+}
+
+const cleanups: Array<() => Promise<void> | void> = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0)) await cleanup();
+});
+
+interface Setup {
+  session: PiSession;
+  vm: SessionViewModel;
+  prompts: () => string[];
+}
+
+/** 起一个假 pi 会话；`review` 是评审桩，返回原始文本。 */
+async function setup(
+  review: (prompt: string) => Promise<string>,
+  options: { maxRounds?: number; enabled?: boolean } = {},
+): Promise<Setup> {
+  const dir = mkdtempSync(join(tmpdir(), "pi-goal-"));
+  const logPath = join(dir, "prompts.jsonl");
+  const previous = process.env.FAKE_PI_PROMPT_LOG;
+  process.env.FAKE_PI_PROMPT_LOG = logPath;
+  const vm = new SessionViewModel("zh-CN");
+  const session = new PiSession({
+    vm,
+    executable: process.execPath,
+    cwd: process.cwd(),
+    args: [FAKE_PI, "--mode", "rpc", "--no-session"],
+    getLocale: () => "zh-CN",
+    log: () => undefined,
+    logPi: () => undefined,
+    report: () => undefined,
+    notify: () => undefined,
+    onComposerText: () => undefined,
+    getDialogTimeoutMs: () => 0,
+    getNotifyToast: () => true,
+    onLocalNewSession: () => undefined,
+    isGoalEnabled: () => options.enabled ?? true,
+    getGoalMaxRounds: () => options.maxRounds ?? 50,
+    runReview: review,
+    bootId: "test-boot",
+  });
+  expect(await session.start()).toBe(true);
+  cleanups.push(async () => {
+    await session.dispose();
+    if (previous === undefined) delete process.env.FAKE_PI_PROMPT_LOG;
+    else process.env.FAKE_PI_PROMPT_LOG = previous;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const prompts = (): string[] => {
+    try {
+      return readFileSync(logPath, "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => (JSON.parse(line) as { message?: string }).message ?? "");
+    } catch {
+      return [];
+    }
+  };
+  return { session, vm, prompts };
+}
+
+const goalOf = (vm: SessionViewModel): GoalState | null => vm.getState().goal;
+
+const done = (reason = "测试全绿") => `{"verdict":"done","reason":"${reason}"}`;
+const cont = (reason = "还差一个用例") => `{"verdict":"continue","reason":"${reason}"}`;
+
+describe("/pi-goal 宿主链路", () => {
+  it("实验性开关默认关闭：命令不执行、不发消息、不建目标", async () => {
+    const { session, vm, prompts } = await setup(async () => done(), { enabled: false });
+    expect(await session.runLocalCommand("/pi-goal 让测试全绿")).toBe("handled");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(goalOf(vm)).toBeNull();
+    expect(prompts()).toEqual([]);
+  }, 30_000);
+
+  it("评审 continue 后续跑，done 后结束；命令本身不发给 pi", async () => {
+    const verdicts = [cont("还差一个用例"), cont("还差文档"), done()];
+    const { session, vm, prompts } = await setup(async () => verdicts.shift() ?? done());
+    expect(await session.runLocalCommand("/pi-goal 让测试全绿")).toBe("handled");
+
+    await waitFor(() => goalOf(vm)?.status === "complete");
+    expect(goalOf(vm)).toMatchObject({ rounds: 2, reason: "测试全绿" });
+    // kickoff + 2 次续跑；命令原文没有进 prompt。
+    await waitFor(() => prompts().length === 3);
+    expect(prompts()[0]).not.toContain("/pi-goal");
+    expect(prompts()[0]).toContain("untrusted_objective");
+    expect(prompts()[2]).toContain("还差文档");
+  }, 30_000);
+
+  it("到 rounds 上限就暂停，不再花评审请求", async () => {
+    let reviews = 0;
+    const { session, vm, prompts } = await setup(
+      async () => {
+        reviews += 1;
+        return cont();
+      },
+      { maxRounds: 1 },
+    );
+    await session.runLocalCommand("/pi-goal 修 lint");
+    await waitFor(() => goalOf(vm)?.status === "paused");
+    expect(goalOf(vm)?.reason).toContain("limit of 1");
+    expect(reviews).toBe(1);
+    expect(prompts()).toHaveLength(2);
+  }, 30_000);
+
+  it("同一理由连续 3 轮 → 判定没进展并暂停", async () => {
+    const { session, vm } = await setup(async () => cont("同一个问题"));
+    await session.runLocalCommand("/pi-goal 修 flaky 测试");
+    await waitFor(() => goalOf(vm)?.status === "paused");
+    expect(goalOf(vm)?.reason).toContain("Not making progress");
+    expect(goalOf(vm)?.stalls).toBe(3);
+  }, 30_000);
+
+  it("用户插话不再暂停目标（交给评审）", async () => {
+    // 第一次评审正常返回，之后把评审挂起：模拟"评审还在跑"，同时避免假 pi
+    // 的秒回把 50 轮预算瞬间烧完。
+    let calls = 0;
+    const { session, vm } = await setup(async () => {
+      calls += 1;
+      if (calls === 1) return cont("还差一个用例");
+      return new Promise<string>(() => undefined);
+    });
+    await session.runLocalCommand("/pi-goal 重构 decode");
+    await waitFor(() => (goalOf(vm)?.rounds ?? 0) >= 1);
+
+    await session.prompt("顺便补一条过期用例");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(goalOf(vm)?.status).toBe("active");
+  }, 30_000);
+
+  it("评审期间用户 pause：旧评审结果不得把目标复活（CAS）", async () => {
+    const hold = gate();
+    const { session, vm, prompts } = await setup(async () => {
+      hold.started.value = true;
+      await hold.opened;
+      return cont();
+    });
+    await session.runLocalCommand("/pi-goal 改名");
+    await waitFor(() => hold.started.value);
+    await session.runLocalCommand("/pi-goal pause");
+    hold.release();
+    await waitFor(() => vm.getState().run === "idle");
+    expect(goalOf(vm)?.status).toBe("paused");
+    expect(prompts()).toHaveLength(1);
+  }, 30_000);
+
+  it("resume 把 rounds 重置为 1，并要求当前是 paused", async () => {
+    // 第一次评审正常返回，之后挂起：让续跑停在一个确定的时刻，避免秒回把预算/停顿刷满。
+    let calls = 0;
+    const { session, vm } = await setup(async () => {
+      calls += 1;
+      if (calls === 1) return cont("还差一个用例");
+      return new Promise<string>(() => undefined);
+    });
+    await session.runLocalCommand("/pi-goal resume");
+    // 没有目标时 resume 只提示，不创建。
+    expect(goalOf(vm)).toBeNull();
+    await session.runLocalCommand("/pi-goal 修测试");
+    await waitFor(() => (goalOf(vm)?.rounds ?? 0) >= 1);
+    await session.runLocalCommand("/pi-goal pause");
+    const paused = goalOf(vm);
+    expect(paused?.status).toBe("paused");
+    await session.runLocalCommand("/pi-goal resume");
+    // 续跑立刻发出，可能已经又推进了一轮；这里只验证状态与 stalls 归零，
+    // 「resume 后 rounds=1」由 goal.test.ts 的纯函数用例锁定。
+    expect(goalOf(vm)).toMatchObject({ status: "active", stalls: 0 });
+  }, 30_000);
+});

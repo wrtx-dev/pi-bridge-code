@@ -77,5 +77,10 @@
   "command.fixWithPiBridge.title": "用 Pi Bridge 修复",
   "config.otherApproval.description": "MCP 与未知工具是否需要审批。`off` 保持现在的直接放行；`confirm` 生成提案（无文件 diff）并等待 Apply。配合 `piBridge.autoApproveOther` 可自动批复。",
   "config.otherApproval.off": "off — 不询问，直接放行（默认）",
-  "config.otherApproval.confirm": "confirm — 运行 MCP / 未知工具前先询问"
+  "config.otherApproval.confirm": "confirm — 运行 MCP / 未知工具前先询问",
+  "config.goalMaxRounds.description": "`/pi-goal` 的兜底上限：自目标设置或恢复以来最多续跑多少轮。每轮包含一次评审请求。",
+  "config.goalEnabled.description": "**实验性。** 启用 `/pi-goal`：设置完成条件，让 pi 跨轮推进到达成。通过 `-e` 注入一个只注册命令的 shim（不安装、不写任何文件）；修改后需重启 pi 生效。",
+  "config.subagentEnabled.description": "**实验性。** 启用 `/pi-agent`：用一次性 `pi --print` 子进程跑只读子代理（`read`/`grep`/`find`/`ls`）。结果以卡片形式出现在对话里，需要时手动发回主会话。修改后需重启 pi。",
+  "config.subagentTimeoutMs.description": "单次子代理的超时（毫秒）。`0` 表示不超时。超时会停止子代理并保留已产生的输出。",
+  "config.subagentRoles.description": "`/pi-agent` 与 `pi_subagent` 工具的角色覆盖。形状：`{ \"<id>\": { \"title\": \"…\", \"instructions\": \"…\", \"tools\": [\"read\",\"grep\"] } }`。工具会被收窄到只读集合（`read`/`grep`/`find`/`ls`）。"
 }

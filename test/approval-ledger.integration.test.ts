@@ -120,7 +120,7 @@ describe.skipIf(!GIT)("审批账本 + git 撤销（集成）", () => {
     });
 
     await ledger.recordAuto("tracked.txt");
-    await ledger.recordAuto("auto-created.txt");
+    await ledger.recordAuto("auto-created.txt", false);
     expect(ledger.snapshot()).toEqual({ applied: ["tracked.txt"], created: ["auto-created.txt"] });
 
     await expect(ledger.revert()).resolves.toBe(2);

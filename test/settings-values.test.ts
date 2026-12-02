@@ -96,6 +96,16 @@ describe("settings-values", () => {
     ).toMatchObject({ editApproval: "auto", bashApproval: "deny-dangerous", locale: "en" });
   });
 
+  it("空的安全规则数组回退默认值（不能静默关闭）", () => {
+    const guard = readGuardSettings(
+      config({ protectedGlobs: [], bashDenyPatterns: ["  "] }),
+      "/spool",
+      "zh-CN",
+    );
+    expect(guard.protectedGlobs.length).toBeGreaterThan(0);
+    expect(guard.bashDenyPatterns.length).toBeGreaterThan(0);
+  });
+
   it("输入限制有默认值", () => {
     expect(readPromptLimits(config())).toEqual({
       maxSelectionLines: 400,

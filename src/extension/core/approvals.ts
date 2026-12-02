@@ -15,8 +15,12 @@ export function isSafeProposalId(toolCallId: string): boolean {
 }
 
 /** 读取提案摘要；文件缺失/损坏返回 null（UI 退化成普通 select）。 */
-export async function readProposal(spoolDir: string, toolCallId: string): Promise<ProposalSummary | null> {
-  const detail = await readProposalDetail(spoolDir, toolCallId);
+export async function readProposal(
+  spoolDir: string,
+  toolCallId: string,
+  sessionId?: string,
+): Promise<ProposalSummary | null> {
+  const detail = await readProposalDetail(spoolDir, toolCallId, sessionId);
   if (!detail) return null;
   return {
     toolName: detail.toolName,
@@ -58,14 +62,19 @@ export interface ProposalDetail {
 export async function readProposalDetail(
   spoolDir: string,
   toolCallId: string,
+  sessionId?: string,
 ): Promise<ProposalDetail | null> {
   if (!isSafeProposalId(toolCallId)) return null;
 
-  for (const path of await candidatePaths(spoolDir, toolCallId)) {
+  for (const path of await candidatePaths(spoolDir, toolCallId, sessionId)) {
     try {
       const parsed = JSON.parse(await readFile(path, "utf8")) as unknown;
       const detail = toDetail(parsed);
-      if (detail) return detail;
+      // scoped 必须严格匹配；unscoped 兼容旧提案（允许缺 id）。
+      const matches = sessionId
+        ? detail?.toolCallId === toolCallId
+        : Boolean(detail && (!detail.toolCallId || detail.toolCallId === toolCallId));
+      if (detail && matches) return detail;
     } catch {
       // 换下一个候选路径；全部失败则返回 null。
     }
@@ -115,8 +124,15 @@ function toDetail(value: unknown): ProposalDetail | null {
   };
 }
 
-/** 候选路径：优先 `<spool>/<session>/<id>.json`，再退回平铺结构。 */
-async function candidatePaths(spoolDir: string, toolCallId: string): Promise<string[]> {
+/**
+ * 候选路径：知道 sessionId 时只查自己的目录（避免跨会话同 id 串提案）；
+ * 不知道时退回全局扫描（旧调用/测试兼容）。
+ */
+async function candidatePaths(spoolDir: string, toolCallId: string, sessionId?: string): Promise<string[]> {
+  // 有 sessionId 时只查它自己的目录，不再回退平铺/别的会话。
+  if (sessionId && isSafeProposalId(sessionId)) {
+    return [join(spoolDir, sessionId, `${toolCallId}.json`)];
+  }
   const paths: string[] = [];
   try {
     const entries = await readdir(spoolDir, { withFileTypes: true });

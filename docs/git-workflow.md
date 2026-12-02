@@ -71,7 +71,7 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 
 | 时机 | 动作 |
 | --- | --- |
-| 一个 feature 分支的功能完成、本地自测通过 | squash 合入 `develop` |
+| 一个 feature 分支的功能完成、本地自测与四道门通过 | 先按 R13 用只读 subagent 跑一次干净 review（`docs/engineering.md §4.1`），再 squash 合入 `develop` |
 | 需要在别人的改动上继续做（避免长期分叉） | 把 `develop` merge 进自己的 feature 分支（不是反向） |
 | 该版本要发布 | `develop` → `main`，`--no-ff` 保留合并点 |
 | hotfix 完成 | `hotfix/*` → `release/*`，再同步 `develop` 与 `main` |

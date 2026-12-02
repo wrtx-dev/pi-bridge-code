@@ -15,6 +15,7 @@ type ByKind<K extends WebviewToHost["kind"]> = Extract<WebviewToHost, { kind: K 
 
 const SAMPLES: { [K in WebviewToHost["kind"]]: ByKind<K> } = {
   "webview/ready": { kind: "webview/ready" },
+  "webview/resync": { kind: "webview/resync" },
   prompt: { kind: "prompt", text: "hi", pills: [], mode: "send" },
   abort: { kind: "abort" },
   "completion/request": { kind: "completion/request", requestId: "c1", completionKind: "file", query: "a" },
@@ -22,6 +23,8 @@ const SAMPLES: { [K in WebviewToHost["kind"]]: ByKind<K> } = {
   "set-thinking": { kind: "set-thinking", level: "high" },
   "auto-approve/set": { kind: "auto-approve/set", write: true, bash: false, other: false },
   "queue/clear": { kind: "queue/clear" },
+  "goal/control": { kind: "goal/control", action: "pause" },
+  "agent/action": { kind: "agent/action", action: "resend", toolCallId: "pi-agent-1" },
   "retry/abort": { kind: "retry/abort" },
   "session/open": { kind: "session/open", file: "/tmp/s.jsonl" },
   "composer/attach": { kind: "composer/attach" },

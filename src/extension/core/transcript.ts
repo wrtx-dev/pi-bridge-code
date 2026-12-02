@@ -5,8 +5,24 @@
  * 归约规则见 docs/ui-and-state.md §3.1；流式重建见 docs/rpc-adapter.md §11 铁律 8。
  */
 import { formatTokens, truncateText } from "../../shared/format";
-import type { Block, MessageNode, UsageSummary } from "../../shared/protocol";
-import { contentToText, type PiContentBlock, type PiEvent, type PiMessage } from "../rpc/records";
+import type { AgentTraceStep, Block, MessageNode, UsageSummary } from "../../shared/protocol";
+import { toDetails, toolResultText, type PiContentBlock, type PiEvent, type PiMessage } from "../rpc/records";
+
+/** `details` 体积上限（按字符计）：超过只丢 trace，error 仍然保留。 */
+const MAX_DETAILS_CHARS = 64 * 1024;
+/** 失败原因长度上限。 */
+const MAX_AGENT_ERROR_CHARS = 400;
+/** 过程里单步文字/输出长度上限。 */
+const MAX_TRACE_TEXT_CHARS = 400;
+
+/** 粗略体积（只用于 details 的粗筛）。 */
+function sizeOf(value: unknown): number {
+  try {
+    return JSON.stringify(value)?.length ?? 0;
+  } catch {
+    return Number.MAX_SAFE_INTEGER;
+  }
+}
 
 /** 单条工具输出驻留上限（performance.md §1.3），超出截断并在卡片上标注。 */
 const MAX_TOOL_OUTPUT_CHARS = 200_000;
@@ -32,6 +48,8 @@ export interface TranscriptState {
   abortedDividerPending: boolean;
   /** 单调序号：给没有时间戳的事件造确定性 id / 时间，保证回放结果可复现。 */
   seq: number;
+  /** 因超出上限被丢弃的节点总数（只由 commit 的裁剪累加，去重不计）。 */
+  dropped: number;
 }
 
 /** 初始空消息树。 */
@@ -43,6 +61,7 @@ export function createTranscriptState(): TranscriptState {
     activeCompactionId: null,
     abortedDividerPending: false,
     seq: 0,
+    dropped: 0,
   };
 }
 
@@ -54,6 +73,7 @@ interface Draft {
   activeCompactionId: string | null;
   abortedDividerPending: boolean;
   seq: number;
+  dropped: number;
 }
 
 function draftOf(state: TranscriptState): Draft {
@@ -64,6 +84,7 @@ function draftOf(state: TranscriptState): Draft {
     activeCompactionId: state.activeCompactionId,
     abortedDividerPending: state.abortedDividerPending,
     seq: state.seq,
+    dropped: state.dropped,
   };
 }
 
@@ -72,6 +93,7 @@ function commit(draft: Draft): TranscriptState {
   if (overflow > 0) {
     const drop = Math.max(TRIM_BATCH, overflow);
     draft.messages.splice(0, drop);
+    draft.dropped += drop;
     reindex(draft);
   }
   return draft;
@@ -139,6 +161,19 @@ function assistantMessageId(state: TranscriptState, message: PiMessage, blocks: 
   );
   if (message.timestamp !== undefined) return `assistant-${message.timestamp}-${signature}`;
   return `assistant-no-ts-${signature}-${state.seq + state.messages.length + 1}`;
+}
+
+/** 写入一个本地节点（不属于 pi 事件，例如子代理卡片）；同 id 覆盖。 */
+export function upsertTranscriptNode(state: TranscriptState, node: MessageNode): TranscriptState {
+  const draft = draftOf(state);
+  const index = draft.indexes.get(node.id);
+  if (index === undefined) {
+    draft.indexes.set(node.id, draft.messages.length);
+    draft.messages.push(node);
+  } else {
+    draft.messages[index] = node;
+  }
+  return commit(draft);
 }
 
 /** 从头重建 index（只在删除节点导致下标位移时使用）。 */
@@ -478,6 +513,13 @@ function onToolEnd(
   const index = state.indexes.get(id);
   const truncated = truncateText(event.text, MAX_TOOL_OUTPUT_CHARS);
   const draft = draftOf(state);
+  // 扩展工具返回的 details 里可能带执行过程/失败原因（pi_subagent 走这条路径）。
+  // details 属于不可信输入：过大直接忽略，字段也要截断。
+  const details = event.details;
+  const agentError =
+    typeof details?.error === "string" ? truncateText(details.error, MAX_AGENT_ERROR_CHARS).text : undefined;
+  // 体积过大时只丢过程（trace 可能很大）；error 小且重要，仍然保留。
+  const trace = details && sizeOf(details) <= MAX_DETAILS_CHARS ? parseAgentTrace(details.trace) : undefined;
 
   // guard 拒绝时可能没有 tool_execution_start（工具未执行），这里补一张终态卡片，
   // 否则用户只看到助手文本，不知道"被拒绝"发生在哪一步。
@@ -494,6 +536,8 @@ function onToolEnd(
       isError: event.isError,
       ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
       ...(truncated.truncated ? { outputTruncated: true } : {}),
+      ...(trace ? { trace } : {}),
+      ...(agentError ? { agentError } : {}),
       ts: state.seq,
     });
     return commit(draft);
@@ -509,8 +553,48 @@ function onToolEnd(
     isError: event.isError,
     ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
     ...(truncated.truncated || node.outputTruncated ? { outputTruncated: true } : {}),
+    ...(trace ? { trace } : {}),
+    ...(agentError ? { agentError } : {}),
   };
   return commit(draft);
+}
+
+/** 参数的字符串值截断（嵌套深了不管，只防单值爆炸）。 */
+function clipArgs(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return {};
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+    result[key] = typeof item === "string" ? truncateText(item, 300).text : item;
+  }
+  return result;
+}
+
+/** 窄化 details.trace：只接受我们定义的两种步骤，最多 200 条。 */
+function parseAgentTrace(value: unknown): AgentTraceStep[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const steps: AgentTraceStep[] = [];
+  for (const raw of value.slice(0, 200)) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const item = raw as Record<string, unknown>;
+    if (item.kind === "text" && typeof item.text === "string") {
+      steps.push({ kind: "text", text: truncateText(item.text, MAX_TRACE_TEXT_CHARS).text });
+      continue;
+    }
+    if (item.kind !== "tool" || typeof item.id !== "string" || typeof item.tool !== "string") continue;
+    if (item.status !== "running" && item.status !== "ok" && item.status !== "error") continue;
+    steps.push({
+      kind: "tool",
+      id: item.id,
+      tool: item.tool,
+      args: clipArgs(item.args),
+      status: item.status,
+      ...(typeof item.output === "string"
+        ? { output: truncateText(item.output, MAX_TRACE_TEXT_CHARS).text }
+        : {}),
+      ...(typeof item.durationMs === "number" ? { durationMs: item.durationMs } : {}),
+    });
+  }
+  return steps.length > 0 ? steps : undefined;
 }
 
 /** `bash_execution_update`：追加到对应的 bash 卡片（不是整段替换）。 */
@@ -590,8 +674,15 @@ function onExtensionError(
  */
 function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptState {
   if (!aborted) {
-    if (state.activeAssistantId === null) return state;
+    const activeId = state.activeAssistantId;
+    if (activeId === null) return state;
     const draft = draftOf(state);
+    const index = draft.indexes.get(activeId);
+    const node = index === undefined ? undefined : draft.messages[index];
+    // message_end 可能缺失/迟到：settle 时也要收尾，否则节点永远 streaming。
+    if (index !== undefined && node && node.kind === "assistant" && node.streaming) {
+      draft.messages[index] = { ...node, streaming: false };
+    }
     draft.activeAssistantId = null;
     return commit(draft);
   }
@@ -636,8 +727,17 @@ export function seedTranscript(messages: readonly PiMessage[]): TranscriptState 
     if (message.role !== "assistant" || !Array.isArray(message.content)) continue;
     for (const block of message.content) {
       if (block.type !== "toolCall" || !block.id) continue;
-      if (typeof block.arguments === "object" && block.arguments !== null) {
-        argsById.set(block.id, block.arguments as Record<string, unknown>);
+      // 旧/外部 transcript 可能把 arguments 存成 JSON 字符串。
+      let parsed: unknown = block.arguments;
+      if (typeof parsed === "string") {
+        try {
+          parsed = JSON.parse(parsed);
+        } catch {
+          parsed = undefined;
+        }
+      }
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        argsById.set(block.id, parsed as Record<string, unknown>);
       }
     }
   }
@@ -651,10 +751,11 @@ export function seedTranscript(messages: readonly PiMessage[]): TranscriptState 
           type: "tool_execution_end",
           toolCallId: result.toolCallId,
           toolName: result.toolName,
-          text: contentToText(result.content),
+          text: toolResultText({ content: result.content, structuredContent: result.structuredContent }),
           isError: result.isError === true,
           durationMs: result.durationMs,
           ...(args ? { args } : {}),
+          ...(toDetails(result.details) ? { details: toDetails(result.details) ?? {} } : {}),
         });
       }
       continue;

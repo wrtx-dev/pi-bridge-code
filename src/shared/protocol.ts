@@ -53,6 +53,20 @@ export type Block =
   | { kind: "thinking"; text: string; done: boolean; redacted?: boolean }
   | { kind: "toolcall"; toolCallId: string; name: string; argsJson: string; done: boolean };
 
+/** 子代理执行过程的一步（`/pi-agent` 卡片展开可见）。 */
+export type AgentTraceStep =
+  | { kind: "text"; text: string }
+  | {
+      kind: "tool";
+      id: string;
+      tool: string;
+      /** 工具参数原样保留，过程里按普通工具卡片渲染。 */
+      args: Record<string, unknown>;
+      status: "running" | "ok" | "error";
+      output?: string;
+      durationMs?: number;
+    };
+
 /** 消息树节点（docs/ui-and-state.md §3.1）。 */
 export type MessageNode =
   | { kind: "user"; id: string; text: string; ts: number; imageCount?: number }
@@ -77,8 +91,13 @@ export type MessageNode =
       outputTruncated?: boolean;
       isError?: boolean;
       durationMs?: number;
+      /** 子代理执行过程（`/pi-agent`；工具入口不产生）。 */
+      trace?: AgentTraceStep[];
+      /** 子代理失败原因（独立一行显示）。 */
+      agentError?: string;
       /** 写入审批结果（由宿主在 tool_execution_end 时标注）。 */
-      approval?: "applied" | "rejected" | "auto";
+      /** 审批结果：写入=applied；shell=approved；自动批复=auto。 */
+      approval?: "applied" | "approved" | "rejected" | "auto";
       ts: number;
     }
   | { kind: "divider"; id: string; variant: "compaction" | "aborted" | "branch"; detail?: string }
@@ -154,6 +173,27 @@ export interface SlashCommandInfo {
   name: string;
   description: string;
   source: "prompt" | "skill" | "extension" | "local";
+}
+
+/** `/pi-goal` 的状态（对齐 opencode goal 插件的字段语义）。 */
+export interface GoalState {
+  /** 目标唯一 id：续跑结果只在 id/updatedAt/status 未变时写回（CAS）。 */
+  id: string;
+  /** 用户写的完成条件（原样保留；提示词里会转义后包裹）。 */
+  objective: string;
+  status: "active" | "paused" | "complete";
+  /** 为什么变成现在这个状态：评审意见，或暂停/完成的原因。 */
+  reason?: string;
+  /** 自设置或上次 resume 以来发出的续跑轮数。 */
+  rounds: number;
+  /** 兜底上限（默认 50），防止评审失灵时无限跑。 */
+  maxRounds: number;
+  /** 连续无进展轮数（同理由，或本轮没有工具调用）。 */
+  stalls: number;
+  /** 设置目标的宿主进程标识：重启后的旧目标只暂停、不自动续跑。 */
+  boot: string;
+  /** 最近一次写入时间（CAS 用）。 */
+  updatedAt: number;
 }
 
 /** 输入框里的上下文 pill：选区代码块或图片。 */
@@ -324,12 +364,15 @@ export interface ChatState {
   models: ModelInfo[];
   /** 可用 `/` 命令（本地内置 + `get_commands`）。 */
   commands: SlashCommandInfo[];
+  /** 当前目标（`/pi-goal`）；无目标为 null。 */
+  goal: GoalState | null;
 }
 
 /** 宿主 → webview。`state` 很小（不含 transcript），可以整份同步。 */
 export type HostToWebview =
   | { kind: "state"; state: ChatState }
-  | { kind: "transcript"; ops: TranscriptOp[] }
+  /** `rev` 单调递增：webview 发现跳号/越界会要求重发 reset（避免静默丢一条）。 */
+  | { kind: "transcript"; ops: TranscriptOp[]; rev: number }
   | { kind: "composer/text"; text: string }
   /** 宿主把文本追加到输入框（编辑器「Add to Pi Bridge」，D25）。 */
   | { kind: "composer/append"; text: string }
@@ -344,6 +387,8 @@ export type HostToWebview =
 /** webview → 宿主。webview 只发意图，不自己改业务状态。 */
 export type WebviewToHost =
   | { kind: "webview/ready" }
+  /** 补丁跳号/越界：让宿主重发一份完整消息树。 */
+  | { kind: "webview/resync" }
   | { kind: "prompt"; text: string; pills: ComposerPill[]; mode: PromptMode }
   | { kind: "abort" }
   | { kind: "completion/request"; requestId: string; completionKind: "file" | "command"; query: string }
@@ -354,6 +399,10 @@ export type WebviewToHost =
   /** 输入区上方的自动批复快捷开关（写 C 层三个布尔）。 */
   | { kind: "auto-approve/set"; write: boolean; bash: boolean; other: boolean }
   | { kind: "queue/clear" }
+  /** 目标横幅上的操作：停止（清空）/ 暂停 / 继续。 */
+  | { kind: "goal/control"; action: "stop" | "pause" | "resume" }
+  /** 子代理卡片：取消正在跑的，或把结果发回主会话。 */
+  | { kind: "agent/action"; action: "cancel" | "resend"; toolCallId: string }
   /** 停止自动重试（保留本次失败结果）。 */
   | { kind: "retry/abort" }
   /** 审批结束后回看 diff（F01）：按 toolCallId 读 spool，不依赖待决 dialog。 */
@@ -428,5 +477,6 @@ export function createInitialChatState(locale: Locale): ChatState {
     },
     models: [],
     commands: [],
+    goal: null,
   };
 }

@@ -6,7 +6,7 @@
  * - prompt 后回放录制的真实 fixture 事件（agent_start → ... → agent_settled）
  * - 退出由 stdin EOF 触发
  */
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const FIXTURE = fileURLToPath(new URL("./rpc/pi-1.7.0-bash-ls.jsonl", import.meta.url));
@@ -30,6 +30,9 @@ const model = {
 
 let streaming = false;
 let aborted = false;
+/** 模拟"模型最后一条回复"：默认空串（视为未完成），`FAKE_PI_GOAL_DONE=1` 时返回完成标记。 */
+let lastAssistantText = "";
+const promptLog = process.env.FAKE_PI_PROMPT_LOG ?? "";
 
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const respond = (command, id, data) => send({ id, type: "response", command, success: true, data });
@@ -76,6 +79,9 @@ function handle(command) {
     case "get_commands":
       respond("get_commands", command.id, { commands: [] });
       return;
+    case "get_last_assistant_text":
+      respond("get_last_assistant_text", command.id, { text: lastAssistantText });
+      return;
     case "get_session_stats":
       respond("get_session_stats", command.id, {
         tokens: { input: 100, output: 20, cacheRead: 0, cacheWrite: 0, total: 120 },
@@ -90,11 +96,15 @@ function handle(command) {
     case "get_tree":
       respond("get_tree", command.id, { tree: [], leafId: null });
       return;
-    case "prompt":
+    case "prompt": {
+      // 记录收到的 prompt，测试用来断言"续跑真的发了 / 命令没有被发给 pi"。
+      if (promptLog) appendFileSync(promptLog, `${JSON.stringify({ message: command.message })}\n`);
       respond("prompt", command.id, { disposition: "started" });
       streaming = true;
       replay();
+      if (process.env.FAKE_PI_GOAL_DONE === "1") lastAssistantText = "GOAL_DONE";
       return;
+    }
     case "abort":
       aborted = true;
       streaming = false;

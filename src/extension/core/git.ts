@@ -5,9 +5,13 @@
  * 只允许提案里的工作区相对路径。
  */
 import { execFile } from "node:child_process";
+import { isAbsolute, win32 } from "node:path";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
+
+/** 所有 git 调用都按字面 pathspec：提案路径是不可信输入，不能被当成 glob/magic。 */
+const GIT_ENV = { ...process.env, GIT_LITERAL_PATHSPECS: "1" };
 
 export interface GitResult {
   stdout: string;
@@ -22,6 +26,7 @@ export const runGit: GitRunner = async (cwd, args) => {
     cwd,
     timeout: 10_000,
     maxBuffer: 1024 * 1024,
+    env: GIT_ENV,
   });
   return { stdout, stderr };
 };
@@ -36,15 +41,19 @@ export async function isGitRepo(cwd: string, run: GitRunner = runGit): Promise<b
   }
 }
 
-/** 过滤不安全的路径：绝对路径、`..` 段、选项样式的以 `-` 开头。 */
+/**
+ * 过滤不安全的路径：绝对路径（POSIX / Windows 盘符 / UNC）、`..` 段、选项样式的 `-` 开头。
+ *
+ * 同时按 `/` 与 `\` 归一化：Windows 上的 `..\..\x` 不能绕过检查。
+ */
 export function safePaths(paths: readonly string[]): string[] {
-  return paths.filter(
-    (path) =>
-      path.length > 0 &&
-      !path.startsWith("/") &&
-      !path.startsWith("-") &&
-      !path.split("/").includes(".."),
-  );
+  return paths.filter((path) => {
+    // `:` 开头是 git pathspec magic（如 `:(top)**`），必须按字面路径拒绝。
+    if (path.length === 0 || path.startsWith("-") || path.startsWith(":")) return false;
+    if (isAbsolute(path) || win32.isAbsolute(path) || /^[A-Za-z]:/.test(path)) return false;
+    const normalized = path.replace(/\\/g, "/");
+    return !normalized.split("/").includes("..");
+  });
 }
 
 /** 判断文件是否被 git 跟踪（auto 模式下决定用 restore 还是 clean）。 */

@@ -214,12 +214,19 @@ export class DialogBridge {
     if (!current || current.request.method !== "select") return;
     current.request = { ...current.request, proposal };
     this.syncQueue();
-    this.ports.onProposalAttached?.(current.request.id);
     // 自动批复放在提案就绪之后：没有 proposal 就没有可审计的目标，不能盲批（§4.5）。
+    // 顺序很重要：先自动批复再开 diff 面板。反过来会让"已经自动应用"的写盘
+    // 仍然弹出一个带 Apply/Reject 的面板，用户点了却因为请求已结束而被忽略。
     if (this.ports.autoDecide?.(current.request)) {
       this.ports.log(`[auto-approve] ${proposal.toolName} ${toolCallId}`);
-      this.respond(current.request.id, { value: "Apply" });
+      // 用请求自己的"接受值"：写入是 Apply，shell 是 Run（没有就退回 Apply）。
+      const accept = current.request.options.includes("Apply")
+        ? "Apply"
+        : (current.request.options.find((option) => !option.startsWith("Reject")) ?? "Apply");
+      this.respond(current.request.id, { value: accept });
+      return;
     }
+    this.ports.onProposalAttached?.(current.request.id);
   }
 
   /** 把队列投影成 VM 的可渲染形态（队首 + 计数）。 */

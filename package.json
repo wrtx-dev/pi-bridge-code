@@ -2,7 +2,7 @@
   "name": "pi-bridge",
   "displayName": "Pi Bridge",
   "description": "Run the pi coding agent in your VS Code sidebar: auditable tool calls, review-before-write diffs, interruptible sessions.",
-  "version": "0.0.7",
+  "version": "0.0.12",
   "publisher": "khChen",
   "license": "MIT",
   "engines": {
@@ -447,6 +447,44 @@
           "minimum": 30,
           "maximum": 80,
           "markdownDescription": "%config.drawerHeight.description%"
+        },
+        "piBridge.goalMaxRounds": {
+          "type": "number",
+          "default": 50,
+          "minimum": 1,
+          "maximum": 500,
+          "markdownDescription": "%config.goalMaxRounds.description%"
+        },
+        "piBridge.goalEnabled": {
+          "type": "boolean",
+          "default": false,
+          "tags": [
+            "experimental"
+          ],
+          "markdownDescription": "%config.goalEnabled.description%"
+        },
+        "piBridge.subagentEnabled": {
+          "type": "boolean",
+          "default": false,
+          "tags": [
+            "experimental"
+          ],
+          "markdownDescription": "%config.subagentEnabled.description%"
+        },
+        "piBridge.subagentTimeoutMs": {
+          "type": "number",
+          "default": 120000,
+          "minimum": 0,
+          "maximum": 600000,
+          "markdownDescription": "%config.subagentTimeoutMs.description%"
+        },
+        "piBridge.subagentRoles": {
+          "type": "object",
+          "default": {},
+          "tags": [
+            "experimental"
+          ],
+          "markdownDescription": "%config.subagentRoles.description%"
         }
       }
     },

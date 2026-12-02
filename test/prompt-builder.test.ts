@@ -131,6 +131,9 @@ describe("slash", () => {
     expect(parseSlashIntent("/new")).toEqual({ kind: "local", action: "new" });
     expect(parseSlashIntent("/stop")).toEqual({ kind: "local", action: "stop" });
     expect(parseSlashIntent("/compact 聚焦测试")).toEqual({ kind: "compact", instructions: "聚焦测试" });
+    // `/pi-goal` 必须由宿主处理：pi 侧只有兜底通知的 handler（shim）。
+    expect(parseSlashIntent("/pi-goal 让测试全绿")).toEqual({ kind: "goal", rest: "让测试全绿" });
+    expect(parseSlashIntent("/pi-agent 找出登录入口")).toEqual({ kind: "agent", rest: "找出登录入口" });
   });
 
   it("其它命令与普通文本透传", () => {
@@ -147,5 +150,6 @@ describe("slash", () => {
     expect(merged.find((command) => command.name === "new")?.description).toBe("pi 的 new");
     expect(merged.some((command) => command.name === "stop")).toBe(true);
     expect(merged.some((command) => command.name === "compact")).toBe(true);
+    expect(merged.some((command) => command.name === "pi-goal")).toBe(true);
   });
 });

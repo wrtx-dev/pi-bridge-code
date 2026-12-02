@@ -37,11 +37,29 @@ const guardOptions = {
   logLevel: "info",
 };
 
+/**
+ * 注入 pi 的命令 shim：纯声明，ESM，无依赖，由宿主以第二个 `-e` 加载。
+ * 与 guard 分开构建，两者互不依赖（guard 可单独关闭，命令可单独关闭）。
+ */
+const agentOptions = {
+  entryPoints: ["src/pi-bridge-agent/extension.ts"],
+  outfile: "dist/pi-bridge-agent.js",
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node20",
+  sourcemap,
+  minify: !watch,
+  logLevel: "info",
+};
+
 if (!watch) {
   // 清掉上一次构建的残留（尤其是 debug 构建的 .map），避免打进 vsix。
   await rm("dist/extension.js", { force: true });
   await rm("dist/extension.js.map", { force: true });
   await rm("dist/pi-guard.js.map", { force: true });
+  await rm("dist/pi-bridge-agent.js", { force: true });
+  await rm("dist/pi-bridge-agent.js.map", { force: true });
 }
 
 if (watch) {
@@ -49,8 +67,11 @@ if (watch) {
   await ctx.watch();
   const guardCtx = await context(guardOptions);
   await guardCtx.watch();
-  console.log("[build:extension] watching src/extension + src/pi-guard");
+  const agentCtx = await context(agentOptions);
+  await agentCtx.watch();
+  console.log("[build:extension] watching src/extension + src/pi-guard + src/pi-bridge-agent");
 } else {
   await build(options);
   await build(guardOptions);
+  await build(agentOptions);
 }

@@ -77,5 +77,10 @@
   "command.fixWithPiBridge.title": "Fix with Pi Bridge",
   "config.otherApproval.description": "Whether MCP and unknown tools need approval. `off` keeps the current direct pass-through; `confirm` creates a proposal (no file diff) and waits for Apply. With `piBridge.autoApproveOther` these can be auto-applied.",
   "config.otherApproval.off": "off — pass through without asking (default)",
-  "config.otherApproval.confirm": "confirm — ask before running MCP / unknown tools"
+  "config.otherApproval.confirm": "confirm — ask before running MCP / unknown tools",
+  "config.goalMaxRounds.description": "Backstop for `\\/pi-goal`: maximum continuation rounds since the goal was set or resumed. Each round includes one reviewer request.",
+  "config.goalEnabled.description": "**Experimental.** Enable `/pi-goal`: set a completion objective and let pi keep working across turns. Injects a small command shim with `-e` (no install, no files written); takes effect after restarting pi.",
+  "config.subagentEnabled.description": "**Experimental.** Enable `/pi-agent`: run a read-only subagent (`read`,`grep`,`find`,`ls`) as a one-shot `pi --print` process. Its result is a card in the chat; send it back to the conversation manually. Restart pi to apply.",
+  "config.subagentTimeoutMs.description": "Timeout for one subagent run, in milliseconds. `0` disables the timeout. On timeout the subagent is stopped and partial output is kept.",
+  "config.subagentRoles.description": "Role overrides for `/pi-agent` and the `pi_subagent` tool. Shape: `{ \"<id>\": { \"title\": \"…\", \"instructions\": \"…\", \"tools\": [\"read\",\"grep\"] } }`. Tools are clamped to read-only (`read`,`grep`,`find`,`ls`)."
 }

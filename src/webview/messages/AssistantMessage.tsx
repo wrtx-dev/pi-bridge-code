@@ -31,6 +31,8 @@ export const AssistantMessage = memo(function AssistantMessage({
   return (
     <div className={styles.assistant}>
       {node.blocks.map((block, index) => {
+        // contentIndex 先于 *_start 到达时 reducer 会留洞；structuredClone 后是 undefined。
+        if (!block) return null;
         if (block.kind === "text") {
           return <Markdown key={`text-${index}`} text={block.text} />;
         }

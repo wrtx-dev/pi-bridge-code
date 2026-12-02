@@ -6,6 +6,7 @@
  * 覆盖 spawn → 握手 → prompt → 流式 → 工具卡片 → agent_settled → 优雅关停。
  * 不放进默认 CI：需要已安装并登录的 pi，且会消耗真实 token。
  */
+import { spawn } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,7 +34,59 @@ async function waitFor(predicate: () => boolean, timeoutMs = 90_000, intervalMs 
   throw new Error(`等待超时（${timeoutMs}ms）`);
 }
 
+/** 起一个 RPC 进程跑 `get_commands`，返回命令名列表（不消耗 token）。 */
+function listCommands(executable: string, shim: string, flags: string): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(executable, ["--mode", "rpc", "--no-session", "-e", shim], {
+      env: { ...process.env, PI_BRIDGE_COMMANDS: flags },
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    let buffer = "";
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      reject(new Error("get_commands 超时"));
+    }, 60_000);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      buffer += chunk;
+      let index;
+      while ((index = buffer.indexOf("\n")) !== -1) {
+        const line = buffer.slice(0, index);
+        buffer = buffer.slice(index + 1);
+        try {
+          const record = JSON.parse(line) as { command?: string; data?: { commands?: Array<{ name?: string }> } };
+          if (record.command === "get_commands") {
+            clearTimeout(timer);
+            child.stdin.end();
+            resolve((record.data?.commands ?? []).map((item) => item.name ?? ""));
+            return;
+          }
+        } catch {
+          // 非 JSON 行（启动日志）忽略。
+        }
+      }
+    });
+    child.on("error", reject);
+    child.stdin.write(`${JSON.stringify({ id: "c1", type: "get_commands" })}\n`);
+  });
+}
+
 describe.skipIf(!LIVE)("live pi session", () => {
+  it("命令 shim：按 PI_BRIDGE_COMMANDS 只注册已启用的实验命令", async () => {
+    const probe = await resolvePiExecutable({});
+    if (!probe) return;
+    const shim = join(process.cwd(), "dist", "pi-bridge-agent.js");
+    expect(existsSync(shim), "先跑 npm run build:extension").toBe(true);
+
+    const agentOnly = await listCommands(probe.path, shim, "agent");
+    expect(agentOnly).toContain("pi-agent");
+    expect(agentOnly).not.toContain("pi-goal");
+
+    const goalOnly = await listCommands(probe.path, shim, "goal");
+    expect(goalOnly).toContain("pi-goal");
+    expect(goalOnly).not.toContain("pi-agent");
+  }, 120_000);
+
   it(
     "启动、发消息、看到工具卡片并回到空闲",
     async () => {

@@ -9,6 +9,7 @@ import { AutoApproveBar } from "./AutoApproveBar";
 import { Banner } from "./Banner";
 import { Composer } from "./Composer";
 import { DialogLayer } from "./DialogLayer";
+import { GoalBar } from "./GoalBar";
 import { QueueBar } from "./QueueBar";
 import { RetryBar } from "./RetryBar";
 import { StatusDrawer } from "./StatusDrawer";
@@ -20,6 +21,7 @@ import { WidgetLayer } from "./WidgetLayer";
 export type SurfaceSlot =
   | "header"
   | "banner"
+  | "goal"
   | "transcript"
   | "inline"
   | "retry"
@@ -40,6 +42,7 @@ export interface SurfaceDefinition {
 /** 渲染顺序即数组顺序；`drawer` 目前承载按需展开的状态抽屉。 */
 export const SIDEBAR_SURFACES: readonly SurfaceDefinition[] = [
   { slot: "banner", component: Banner },
+  { slot: "goal", component: GoalBar },
   { slot: "transcript", component: Transcript },
   { slot: "inline", component: DialogLayer },
   { slot: "retry", component: RetryBar },

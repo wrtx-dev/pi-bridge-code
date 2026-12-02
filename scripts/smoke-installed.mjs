@@ -10,7 +10,7 @@
  * 这个走「安装 → 启动」的真实路径，验证的是打包产物本身。
  */
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +27,7 @@ if (!executable) {
   process.exit(1);
 }
 
-/** 选一个 vsix：命令行参数优先，否则取仓库里最新的。 */
+/** 选一个 vsix：命令行参数优先，否则取仓库里**修改时间最新**的。 */
 function pickVsix() {
   const fromArg = process.argv[2];
   if (fromArg) return fromArg;
@@ -36,7 +36,10 @@ function pickVsix() {
     console.error("仓库里没有 vsix：先跑 npm run package，或传入路径");
     process.exit(1);
   }
-  return files.sort().at(-1);
+  // 不能按文件名字典序：0.0.9 会排在 0.0.10 后面（之前冒烟因此测了旧包）。
+  return files
+    .map((name) => ({ name, mtime: statSync(name).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime)[0].name;
 }
 
 const vsix = pickVsix();

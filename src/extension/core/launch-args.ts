@@ -17,6 +17,8 @@ export interface LaunchConfig {
   extraArgs: string[];
   /** guard 扩展脚本路径；存在时以 `-e` 显式加载。 */
   guardScript?: string;
+  /** 命令 shim 路径（只注册 `/pi-goal` 等）；存在时以第二个 `-e` 加载。 */
+  commandScript?: string;
 }
 
 /** 生成 `pi` 的完整参数（不含可执行文件本身）。 */
@@ -36,6 +38,8 @@ export function buildPiArgs(config: LaunchConfig): string[] {
 
   // guard 用显式路径加载：不受 --no-extensions 影响，也不依赖用户安装。
   if (config.guardScript) args.push("-e", config.guardScript);
+  // 命令 shim 与 guard 分开注入：只声明命令，零写入；缺失时命令不出现在补全里。
+  if (config.commandScript) args.push("-e", config.commandScript);
 
   args.push(...config.extraArgs.map((arg) => arg.trim()).filter(Boolean));
   return args;

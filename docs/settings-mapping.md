@@ -96,11 +96,19 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.extensionUiNotices` | `boolean` / `true` | `notify` 是否在 VS Code 通知之外再弹界面内 toast（关闭后只弹 VS Code 通知；消息流不承载通知，见 `ui-and-state.md §6.3`） |
 | `piBridge.extensionUiLayout` | `"auto" \| "inline" \| "drawer"` / `"auto"` | 扩展交互的形态策略；`auto` 按 `docs/rpc-adapter.md §5.2` 的规则自动选择，强制 `inline` 会让长列表变成滚动内联卡 |
 | `piBridge.drawerHeight` | `number` / `45` | 抽屉默认高度（百分比 30–80），可拖拽覆盖 |
+| `piBridge.goalEnabled` | `boolean` / `false` | **实验性。** 开启后才注入 `/pi-goal` 的命令 shim（`-e`）并在消息流显示目标横幅；关闭时 pi 侧完全看不到这个命令。改完需重启 pi（启动参数） |
+| `piBridge.subagentEnabled` | `boolean` / `false` | **实验性。** 开启后才注入 `/pi-agent` 的命令声明并允许宿主跑只读子代理；关闭时命令不存在。改完需重启 pi |
+| `piBridge.subagentTimeoutMs` | `number` / `120000` | 单次子代理（`/pi-agent` 与 `pi_subagent`）超时（毫秒）。**`0` = 不超时**；超时停止子进程并保留已产生的输出 |
+| `piBridge.subagentRoles` | `object` / `{}` | 角色覆盖：`{ "<id>": { "title", "instructions", "tools" } }`；`tools` 会被收窄到只读集（`read`/`grep`/`find`/`ls`）。内置 `explore`/`review`/`test` |
+| `piBridge.goalMaxRounds` | `number` / `50` | `/pi-goal` 的**兜底轮数**：自目标设置或上次 `resume` 起算，最多续跑多少轮（每轮含一次评审请求）。`resume` 会把计数重置为 1（对齐 opencode）。只在创建目标时读取，改设置不影响已在跑的目标 |
 
 > 自动批复三项（`autoApproveWrite` / `autoApproveBash` / `autoApproveOther`）另有一个更快的入口：输入框上方的快捷开关（T26），
 > 与这里写的是同一份配置。
 >
-> 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、自动批复三开关、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度）只在 `settings.json` 中配置，面板不重复搬一遍。
+> 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、自动批复三开关、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度、子代理角色覆盖 `agentRoles`、子代理超时 `agentTimeoutMs`）只在 `settings.json` 中配置，面板不重复搬一遍。
+
+> 子代理相关设置有两条读取时机：`/pi-agent` 命令在**每次调用时**读取（`agentTimeoutMs`、`agentRoles` 立即生效）；
+> `pi_subagent` 工具的参数在 **spawn pi 时**注入环境变量，改动后需要重启 pi 才生效（`agentEnabled` 本身也必须重启）。
 
 ---
 

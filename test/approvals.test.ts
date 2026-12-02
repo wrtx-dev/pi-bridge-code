@@ -49,8 +49,21 @@ describe("readProposal", () => {
 
   it("也接受平铺结构", async () => {
     const dir = await spool();
-    await writeFile(join(dir, "tc-2.json"), JSON.stringify({ ...proposal, toolName: "write" }));
+    await writeFile(
+      join(dir, "tc-2.json"),
+      JSON.stringify({ ...proposal, toolCallId: "tc-2", toolName: "write" }),
+    );
     await expect(readProposal(dir, "tc-2")).resolves.toMatchObject({ toolName: "write" });
+  });
+
+  it("scoped 读取只认自己的会话目录，且 toolCallId 必须一致", async () => {
+    const dir = await spool();
+    await mkdir(join(dir, "session-a"), { recursive: true });
+    await mkdir(join(dir, "session-b"), { recursive: true });
+    await writeFile(join(dir, "session-a", "tc-9.json"), JSON.stringify({ ...proposal, toolCallId: "tc-9" }));
+    // 别的会话有同名文件：scoped 到 session-b 不能读到 A 的提案。
+    await expect(readProposal(dir, "tc-9", "session-b")).resolves.toBeNull();
+    await expect(readProposal(dir, "tc-9", "session-a")).resolves.toMatchObject({ toolName: "edit" });
   });
 
   it("详情读取保留 before/after 供 diff 面板使用", async () => {
