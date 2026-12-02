@@ -601,6 +601,22 @@ describe("webview App", () => {
     expect(screen.getByText("路由").tagName).toBe("STRONG");
   });
 
+  it("子代理运行但 phase 仍为 thinking 时，状态行显示正在调用的工具", async () => {
+    await mountWith(readyState({ run: "running", phase: { kind: "thinking" } }), [
+      {
+        kind: "tool",
+        id: "pi-agent-live",
+        toolCallId: "pi-agent-live",
+        toolName: "pi-agent",
+        args: { task: "找入口" },
+        status: "running",
+        trace: [],
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("调用 pi-agent")).toBeTruthy();
+  });
+
   it("子代理运行中直接展开过程，点按钮可隐藏/再看", async () => {
     await mountWith(readyState(), [
       {

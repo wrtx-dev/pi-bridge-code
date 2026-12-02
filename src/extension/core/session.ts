@@ -1196,6 +1196,7 @@ export class PiSession {
       this.setGoal(pauseGoal(this.goal, "pi exited while the goal was active", this.clock.now()));
       this.deps.vm.flash("warn", t(this.deps.getLocale(), "goal.paused", { reason: "pi exited" }));
     }
+    this.deps.vm.settleTools();
     this.deps.vm.setConnection("crashed");
     this.crashCount += 1;
     this.deps.vm.setProcess({ pid: null, restarts: this.crashCount, executable: null, rssBytes: null });

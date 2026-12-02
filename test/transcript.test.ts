@@ -38,6 +38,69 @@ function assistantMessage(timestamp: number, text: string, stopReason = "stop"):
   };
 }
 
+describe("transcript 工具终态", () => {
+  it("迟到的 update 不改回 running；settle 收尾丢失 end 的工具", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      args: {},
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      text: "done",
+      isError: false,
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_update",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      text: "late",
+    });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("ok");
+
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "t2",
+      toolName: "pi_subagent",
+      args: {},
+    });
+    state = reduceTranscript(state, { type: "agent_settled", aborted: false });
+    const second = state.messages[1];
+    expect(second?.kind === "tool" && second.status).toBe("error");
+  });
+
+  it("settle 不动本地 bash 卡；终态卡不被迟到的 start 复活", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      args: { command: "sleep 5" },
+    });
+    state = reduceTranscript(state, { type: "agent_settled", aborted: false });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("running");
+
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      text: "done",
+      isError: false,
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      args: {},
+    });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("ok");
+  });
+});
+
 describe("transcript reducer（真实 fixture 回放）", () => {
   const events = loadFixtureEvents();
   const state = replay(events);

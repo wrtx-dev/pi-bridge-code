@@ -31,6 +31,7 @@ import {
   resetAbortMarker,
   seedTranscript,
   upsertTranscriptNode,
+  settleTranscript,
   type TranscriptState,
 } from "./transcript";
 import type { PiMessage } from "../rpc/records";
@@ -399,6 +400,15 @@ export class SessionViewModel {
     this.agentState = "idle";
     this.clearRunClock();
     this.emit({ ops: [{ kind: "reset", nodes: [...this.transcript.messages] }], stateChanged: true });
+  }
+
+  /** 崩溃/进程退出时收尾 transcript 自有的 running 工具卡（本地 bash/pi-agent 卡不动）。 */
+  settleTools(): void {
+    const before = this.transcript;
+    const next = settleTranscript(before);
+    if (next === before) return;
+    this.transcript = next;
+    this.emit({ ops: diffMessages(before.messages, next.messages), stateChanged: true });
   }
 
   /**
