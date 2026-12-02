@@ -459,7 +459,21 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 - [ ] 抽屉高度可拖拽，折叠后消息流恢复全高，滚动位置不跳
 
 ---
-### 5.9 客户端形态升级：多选选项表 → checkbox 表单
+### 5.9 问卷（`ask_questions`）
+
+Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js` 加载自己的问卷扩展，
+注册 `ask_questions` 工具；扩展调用一次 `ctx.ui.input`，把问题列表编码成
+`pi-bridge:ask:<JSON>` 标题。
+
+- 客户端 `decodeAskForm` 识别前缀，升级成内部的 `askForm` 卡片（1–4 题、单/多选、可选自由输入）；
+- 提交回包仍是 `{ value }`，内容是答案 JSON（`{ [id]: string | string[] }`）；
+- 扩展把答案 JSON 作为工具结果返回给模型；
+- 工具描述与 `before_agent_start` 的 `promptGuidelines` 都要求模型**优先**使用
+  `ask_questions`，而不是 TUI 的 `ask_user_question` 或纯文本提问。
+
+编码与校验在 `src/shared/ask-form.ts`，UI 在 `DialogLayer` 的 `AskForm`。
+
+## 5.9 客户端形态升级：多选选项表 → checkbox 表单
 
 pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自由文本。`ask_user_question` 这类扩展
 因此在 RPC 下把多选题降级成一段 `input`：
@@ -493,6 +507,20 @@ pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自�
 > 这是**客户端侧**的渲染升级，不是协议扩展：线上永远只有 `select` / `input`。新增类似降级（例如带描述的
 > 单选）沿用同一思路——先能识别，再只改渲染，回包格式不动。回归见 `test/multi-select.test.ts`。
 
+
+## 5.10 问卷（`ask_questions`）
+
+Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js` 加载自己的问卷扩展，
+注册 `ask_questions` 工具；扩展调用一次 `ctx.ui.input`，把问题列表编码成
+`pi-bridge:ask:<JSON>` 标题。
+
+- 客户端 `decodeAskForm` 识别前缀，升级成内部的 `askForm` 卡片（1–4 题、单/多选、可选自由输入）；
+- 提交回包仍是 `{ value }`，内容是答案 JSON（`{ [id]: string | string[] }`）；
+- 扩展把答案 JSON 作为工具结果返回给模型；
+- 工具描述与 `before_agent_start` 的 `promptGuidelines` 都要求模型**优先**使用
+  `ask_questions`，而不是 TUI 的 `ask_user_question` 或纯文本提问。
+
+编码与校验在 `src/shared/ask-form.ts`，UI 在 `DialogLayer` 的 `AskForm`。
 
 ## 6. 运行状态机
 

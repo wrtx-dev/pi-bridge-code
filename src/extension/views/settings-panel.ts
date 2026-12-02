@@ -84,6 +84,12 @@ export class SettingsPanel implements vscode.Disposable {
     );
   }
 
+  /** 面板已打开时刷新内容（外部快捷条改了配置）；未打开不主动创建。 */
+  refresh(groups: readonly SettingsGroup[]): void {
+    if (!this.panel) return;
+    this.panel.webview.html = this.render(groups, this.panel.webview.cspSource);
+  }
+
   close(): void {
     const panel = this.panel;
     this.panel = null;

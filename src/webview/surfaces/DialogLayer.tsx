@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { DialogRequest, DialogResponse } from "../../shared/protocol";
 import { postToHost } from "../bridge";
+import { encodeAskAnswers, type AskFormAnswers } from "../../shared/ask-form";
 import { serializeMultiSelect } from "../../shared/multi-select";
 import { useT, type TFn } from "../i18n";
 import { useAppStore } from "../state/store";
@@ -48,12 +49,111 @@ export function DialogLayer(): ReactNode {
   const layout = useAppStore((store) => store.state.settings.extensionUiLayout);
   const head = dialogs[0];
   if (!head) return null;
+  if (head.method === "askForm") return <AskForm key={head.id} request={head} />;
   const pending = dialogs.length - 1;
   // key 用请求 id：切到下一个请求时本地输入状态必须清空，避免串台。
   return choosePresentation(head, layout) === "drawer" && head.method === "select" ? (
     <SelectDrawer key={head.id} request={head} pending={pending} />
   ) : (
     <DialogCard key={head.id} request={head} pending={pending} />
+  );
+}
+
+/** Pi Bridge 问卷：一次展示多题，选项 + 可选自由输入。 */
+function AskForm({
+  request,
+}: {
+  request: Extract<DialogRequest, { method: "askForm" }>;
+}): ReactNode {
+  const t = useT();
+  const [answers, setAnswers] = useState<AskFormAnswers>({});
+  const [custom, setCustom] = useState<Record<string, string>>({});
+
+  const choose = (id: string, label: string, multi: boolean): void => {
+    setAnswers((current) => {
+      if (!multi) return { ...current, [id]: label };
+      const list = Array.isArray(current[id]) ? (current[id] as string[]) : [];
+      return {
+        ...current,
+        [id]: list.includes(label) ? list.filter((item) => item !== label) : [...list, label],
+      };
+    });
+  };
+
+  const submit = (): void => {
+    const result: AskFormAnswers = {};
+    for (const question of request.questions) {
+      const text = custom[question.id]?.trim() ?? "";
+      const value = answers[question.id];
+      if (text) result[question.id] = text;
+      else if (value !== undefined) result[question.id] = value;
+    }
+    postToHost({ kind: "dialog/respond", id: request.id, response: { value: encodeAskAnswers(result) } });
+  };
+
+  return (
+    <div className={styles.dialogCard} role="dialog" aria-modal="false">
+      <div className={styles.dialogHeader}>
+        <span>{t("dialog.askForm.heading")}</span>
+      </div>
+      {request.questions.map((question) => {
+        const multi = question.multiSelect === true;
+        const chosen = answers[question.id];
+        return (
+          <div key={question.id} className={styles.dialogQuestion}>
+            {question.header ? <div className={styles.dialogHeader}>{question.header}</div> : null}
+            <div className={styles.dialogTitle}>{question.question}</div>
+            {question.options.length > 0 ? (
+              <div className={styles.dialogCheckboxes} role="group" aria-label={question.question}>
+                {question.options.map((option) => {
+                  const selected = multi
+                    ? Array.isArray(chosen) && chosen.includes(option.label)
+                    : chosen === option.label;
+                  return (
+                    <label key={option.label} className={styles.dialogCheckbox}>
+                      <input
+                        type={multi ? "checkbox" : "radio"}
+                        checked={selected}
+                        onChange={() => choose(question.id, option.label, multi)}
+                      />
+                      <span className={styles.dialogCheckboxText}>
+                        <span>{option.label}</span>
+                        {option.description ? (
+                          <span className={styles.dialogCheckboxDesc}>{option.description}</span>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : null}
+            {question.allowOther ? (
+              <input
+                className={styles.dialogInput}
+                value={custom[question.id] ?? ""}
+                placeholder={t("dialog.askForm.custom")}
+                aria-label={t("dialog.askForm.custom")}
+                onChange={(event) =>
+                  setCustom((current) => ({ ...current, [question.id]: event.target.value }))
+                }
+              />
+            ) : null}
+          </div>
+        );
+      })}
+      <div className={styles.dialogRow}>
+        <button
+          type="button"
+          className={styles.button}
+          onClick={() => postToHost({ kind: "dialog/dismiss", id: request.id })}
+        >
+          {t("dialog.select.cancel")}
+        </button>
+        <button type="button" className={`${styles.button} ${styles.primary}`} onClick={submit}>
+          {t("dialog.input.submit")}
+        </button>
+      </div>
+    </div>
   );
 }
 

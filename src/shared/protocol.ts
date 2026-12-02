@@ -6,6 +6,8 @@
  * 修改任何字段都要同步 `docs/ui-and-state.md §3`。
  */
 
+import type { AskFormQuestion } from "./ask-form";
+
 /** 界面语言。`auto` 只在宿主侧解析，进入 VM 时一定是具体值。 */
 export type Locale = "en" | "zh-CN";
 
@@ -151,6 +153,14 @@ export type DialogRequest =
     }
   | { id: string; method: "input"; title: string; placeholder?: string; timeout?: number }
   | { id: string; method: "editor"; title: string; prefill?: string; timeout?: number }
+  /** Pi Bridge 问卷：`ask_questions` 把多问题表单编码进 input，客户端升级成卡片。 */
+  | {
+      id: string;
+      method: "askForm";
+      title: string;
+      questions: AskFormQuestion[];
+      timeout?: number;
+    }
   /**
    * 多选表单：**不是** pi 的线上方法，而是客户端把 `ask_user_question` 的多选降级
    * （`input` + 编号选项）升级后的内部形态，回包仍是 `{ value }`（§5.9）。

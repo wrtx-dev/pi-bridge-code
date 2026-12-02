@@ -35,8 +35,9 @@ describe("buildPiArgs", () => {
 
   it("用户额外参数排在注入项之后", () => {
     const args = buildPiArgs(
-      config({ guardScript: "/g.js", commandScript: "/c.js", extraArgs: ["--no-extensions"] }),
+      config({ guardScript: "/g.js", commandScript: "/c.js", askScript: "/a.js", extraArgs: ["--no-extensions"] }),
     );
-    expect(args.slice(-3)).toEqual(["-e", "/c.js", "--no-extensions"]);
+    expect(args.slice(-3)).toEqual(["-e", "/a.js", "--no-extensions"]);
+    expect(args).toContain("/c.js");
   });
 });

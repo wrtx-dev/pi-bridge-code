@@ -898,6 +898,40 @@ describe("webview App", () => {
     expect(screen.getByText(/wrtx-dev/)).toBeTruthy();
   });
 
+  it("ask_questions 问卷一次显示多题，提交 JSON 答案", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-ask",
+            method: "askForm",
+            title: "用哪个数据库？",
+            questions: [
+              {
+                id: "db",
+                question: "用哪个数据库？",
+                options: [{ label: "SQLite" }, { label: "Postgres" }],
+              },
+              { id: "note", question: "其它要求", options: [], allowOther: true },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText("用哪个数据库？")).toBeTruthy();
+    expect(screen.getByText("其它要求")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /SQLite/ }));
+    fireEvent.change(screen.getByPlaceholderText("或直接输入答案"), { target: { value: "要迁移脚本" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-ask",
+      response: { value: JSON.stringify({ db: "SQLite", note: "要迁移脚本" }) },
+    });
+  });
+
   it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
     await mountWith(
       readyState({

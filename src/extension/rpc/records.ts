@@ -110,6 +110,8 @@ export type PiEvent =
       toolCallId: string;
       toolName: string;
       text: string;
+      /** 扩展工具在运行中回传的 details（如子代理 trace）。 */
+      details?: Record<string, unknown>;
     }
   | {
       type: "tool_execution_end";
@@ -402,11 +404,14 @@ export function toPiEvent(record: Record<string, unknown>): PiEvent {
       const toolCallId = asString(record.toolCallId);
       const toolName = asString(record.toolName);
       if (!toolCallId || !toolName) return { type: "unknown", raw: record };
+      const partial = asObject(record.partialResult);
+      const details = asObject(partial?.details);
       return {
         type: "tool_execution_update",
         toolCallId,
         toolName,
         text: toolResultText(record.partialResult),
+        ...(details ? { details } : {}),
       };
     }
     case "tool_execution_end": {

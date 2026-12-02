@@ -495,15 +495,19 @@ function onToolUpdate(
   if (!node || node.kind !== "tool") return state;
   // 结束事件之后迟到的 update 不能把终态卡片改回 running。
   if (node.status !== "running") return state;
-  if (event.text.length === 0) return state;
+  const trace = Array.isArray(event.details?.trace)
+    ? (event.details.trace as AgentTraceStep[])
+    : undefined;
+  if (event.text.length === 0 && !trace) return state;
 
   const truncated = truncateText(event.text, MAX_TOOL_OUTPUT_CHARS);
   const draft = draftOf(state);
   draft.messages[index] = {
     ...node,
     status: "running",
-    output: truncated.text,
+    ...(event.text.length > 0 ? { output: truncated.text } : {}),
     ...(truncated.truncated ? { outputTruncated: true } : {}),
+    ...(trace ? { trace } : {}),
   };
   return commit(draft);
 }

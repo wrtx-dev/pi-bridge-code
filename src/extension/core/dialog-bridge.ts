@@ -18,6 +18,7 @@ import {
 import { t } from "../../shared/i18n";
 import type { ClockPort } from "../ports/clock";
 import { asObject, type ExtensionUiRequestRecord } from "../rpc/records";
+import { decodeAskForm } from "../../shared/ask-form";
 import { parseMultiSelectRequest } from "../../shared/multi-select";
 import type { SessionViewModel } from "./session-view-model";
 
@@ -295,6 +296,11 @@ export function toDialogRequest(wire: ExtensionUiRequestRecord): DialogRequest |
     }
     case "input": {
       const placeholder = wire.placeholder;
+      // Pi Bridge 问卷：标题里是 JSON；识别后升级成多问题表单。
+      const questions = decodeAskForm(title);
+      if (questions) {
+        return { id: wire.id, method: "askForm", title: questions[0]?.question ?? "", questions, timeout };
+      }
       // 多选降级（ask_user_question）：识别得到的升级成 checkbox 表单，回包仍是 `{value}`。
       const multi = parseMultiSelectRequest(title, placeholder);
       if (multi) {
@@ -328,7 +334,11 @@ export function normalizeDialogResponse(method: string, response: DialogResponse
   if ("cancelled" in response) return { cancelled: true };
   if (method === "confirm" && "confirmed" in response) return { confirmed: response.confirmed };
   if (
-    (method === "select" || method === "input" || method === "editor" || method === "multiSelect") &&
+    (method === "select" ||
+      method === "input" ||
+      method === "editor" ||
+      method === "multiSelect" ||
+      method === "askForm") &&
     "value" in response
   ) {
     return { value: response.value };

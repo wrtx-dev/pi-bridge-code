@@ -73,6 +73,25 @@ describe("transcript 工具终态", () => {
     expect(second?.kind === "tool" && second.status).toBe("error");
   });
 
+  it("运行中的 tool_execution_update 可以带 trace（子代理边跑边看）", () => {
+    let state = reduceTranscript(createTranscriptState(), {
+      type: "tool_execution_start",
+      toolCallId: "sub-1",
+      toolName: "pi_subagent",
+      args: { task: "review" },
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_update",
+      toolCallId: "sub-1",
+      toolName: "pi_subagent",
+      text: "",
+      details: { trace: [{ kind: "tool", id: "s1", tool: "grep", args: {}, status: "running" }] },
+    });
+    const node = state.messages[0];
+    expect(node?.kind === "tool" && node.status).toBe("running");
+    expect(node?.kind === "tool" && node.trace?.length).toBe(1);
+  });
+
   it("settle 不动本地 bash 卡；终态卡不被迟到的 start 复活", () => {
     let state = createTranscriptState();
     state = reduceTranscript(state, {

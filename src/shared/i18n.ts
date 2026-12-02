@@ -141,6 +141,8 @@ export const MESSAGES = {
     en: "Check any that apply; a custom answer is also accepted",
     "zh-CN": "勾选所有适用项；也可以直接填自定义答案",
   },
+  "dialog.askForm.heading": { en: "Questions from pi", "zh-CN": "pi 的提问" },
+  "dialog.askForm.custom": { en: "Or type an answer", "zh-CN": "或直接输入答案" },
   "dialog.title.showFull": {
     en: "Show full question and options",
     "zh-CN": "展开完整问题与选项",

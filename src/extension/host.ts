@@ -1522,6 +1522,8 @@ export class PiBridgeHost implements vscode.Disposable {
       const settings = this.readClientSettings();
       this.fallbackVm.setSettings(settings);
       for (const entry of this.pool?.all() ?? []) entry.vm.setSettings(settings);
+      // 快捷条改了配置：设置面板若开着要同步，否则两边显示不一致。
+      this.settingsPanel.refresh(this.settingsGroups());
       this.vm.flash("info", t(this.vm.getState().locale, "approval.modeSet", { mode: message.value }));
     } catch (error) {
       this.vm.addNotice("error", error instanceof Error ? error.message : String(error));
@@ -1879,6 +1881,8 @@ export class PiBridgeHost implements vscode.Disposable {
     const goalEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false);
     const agentEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("subagentEnabled", false);
     const commandScript = join(this.context.extensionUri.fsPath, "dist", "pi-bridge-agent.js");
+    const askScript = join(this.context.extensionUri.fsPath, "dist", "pi-bridge-ask.js");
+    const askAvailable = existsSync(askScript);
     const commandFlags = [goalEnabled ? "goal" : "", agentEnabled ? "agent" : ""].filter(Boolean).join(",");
     const commandAvailable = commandFlags.length > 0 && existsSync(commandScript);
 
@@ -1890,6 +1894,7 @@ export class PiBridgeHost implements vscode.Disposable {
       thinkingLevel: vm.getState().thinking.current ?? config.thinkingLevel,
       guardScript: guardAvailable ? guardScript : undefined,
       commandScript: commandAvailable ? commandScript : undefined,
+      askScript: askAvailable ? askScript : undefined,
     });
     if (sessionFile && config.sessionPersistence !== false) args.push("--session", sessionFile);
 
@@ -1919,7 +1924,7 @@ export class PiBridgeHost implements vscode.Disposable {
       }
     }
     this.outputs.log(
-      `[commands] shim=${commandAvailable ? commandScript : "off"} flags=${commandFlags || "-"} subagentEnv=${agentEnabled ? "on" : "off"}`,
+      `[commands] shim=${commandAvailable ? commandScript : "off"} ask=${askAvailable ? askScript : "off"} flags=${commandFlags || "-"} subagentEnv=${agentEnabled ? "on" : "off"}`,
     );
     return { args, extraEnv, executable };
   }
