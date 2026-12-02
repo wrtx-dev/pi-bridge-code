@@ -109,12 +109,12 @@ export class SessionPool<E extends SessionPoolEntry> {
 
   /** 激活会话；旧活跃会话转后台并开始空闲计时。 */
   activate(entry: E): boolean {
-    if (this.current === entry) return true;
-    // 已从池中移除/正在关闭的 entry 不能再成为活跃会话（否则 current 不在 entries 里）。
+    // 先校验身份：rekeyForce 后 current 可能指向已不在 entries 里的 displaced entry。
     if (this.disposing.has(entry) || this.entries.get(entry.key) !== entry) {
       this.ports.log(`[session] 拒绝激活已移除/关闭中的会话 ${entry.key}`);
       return false;
     }
+    if (this.current === entry) return true;
     const previous = this.current;
     if (previous) {
       this.ports.onDeactivate(previous);

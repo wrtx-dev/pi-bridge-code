@@ -224,7 +224,7 @@ export class PiSession {
       const message = errorText(error);
       this.deps.log(`[spawn] 失败: ${message}`);
       const missing = /ENOENT|not found/i.test(message);
-      this.failStart(missing ? "pi-missing" : "handshake-failed", message, missing);
+      await this.failStart(missing ? "pi-missing" : "handshake-failed", message, missing);
       return false;
     }
 
@@ -291,7 +291,7 @@ export class PiSession {
       const message = errorText(error);
       this.deps.log(`[handshake] 失败: ${message}`);
       const missing = /ENOENT|not found/i.test(message) || /ENOENT/i.test(this.lastCloseReason);
-      this.failStart(missing ? "pi-missing" : "handshake-failed", message, missing);
+      await this.failStart(missing ? "pi-missing" : "handshake-failed", message, missing);
       return false;
     }
 
@@ -1233,27 +1233,29 @@ export class PiSession {
   }
 
   /** 启动阶段的失败：区分"没装 pi"与"握手失败"，并清掉半启动的进程。 */
-  private failStart(
+  private async failStart(
     reason: "pi-missing" | "handshake-failed",
     detail: string,
     clearRetry = false,
-  ): void {
+  ): Promise<void> {
+    if (this.disposed) return;
     this.tearingDown = true;
     // 由调用方统一判定"pi 不存在"：spawn 失败会先排一个重启定时器，ENOENT 要清掉避免刷屏；
     // 真实崩溃（进程起来后退出）留下的重试必须保留，否则一次握手失败就再也不重启。
-    if (clearRetry) {
-      this.clearRestartTimer();
-    } else if (this.restartTimer === null) {
-      // 没有在途的重试时补排一次，避免握手失败后停在 crashed 且不再自动重启。
-      this.scheduleRestart(detail);
-    }
+    if (clearRetry) this.clearRestartTimer();
     this.client?.dispose("start failed");
     this.client = null;
     this.dialogs?.dispose();
     this.dialogs = null;
-    void this.supervisor?.stop();
+    // 先等旧进程真正退出，再排重试；否则 500ms 后会在同一 session file 上拉起第二个 pi。
+    const supervisor = this.supervisor;
     this.supervisor = null;
+    await supervisor?.stop();
 
+    // 旧进程停稳后再排重试：否则 500ms 后会在同一 session file 上拉起第二个 pi。
+    if (!clearRetry && !this.disposed && this.restartTimer === null) {
+      this.scheduleRestart(detail);
+    }
     this.deps.vm.setConnection(reason === "pi-missing" ? "missing" : "crashed");
     this.deps.vm.setGuide({
       reason,
