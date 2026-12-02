@@ -232,6 +232,17 @@ type Block =
 | `⌥⌘M` / `⌥⌘T` | 循环模型 / 循环 thinking |
 | `⌘/Ctrl+Shift+V` 粘贴代码 | 若来自编辑器复制且长度 > 3 行 → 询问“作为代码块引用还是纯文本” |
 
+### 4.1.1 TUI 内置命令的宿主补齐（D28）
+
+`get_commands` 只返回 extension / prompt / skill；TUI 的内置命令（`/model`、`/tree`……）不在其中。
+Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs/proposals/tui-commands.md`）：
+
+- 纯 RPC：`/model` `/thinking` `/compact` `/new` `/fork` `/clone` `/name` `/copy` `/session` `!` `!!`；
+- RPC + 本地文件：`/resume` `/export` `/tree`（只读 + fork-from-entry）`/import` `/settings`；
+- **冲突**：`get_commands` 已有同名命令时以 pi 为准，宿主命令不注册；
+- 交互：选择/输入用 VS Code QuickPick / InputBox，树与会话详情用编辑器只读面板；不新增第二套 webview 对话框协议；
+- 不做：`scoped-models`、`trust`、`login/logout`、`share`、`reload`、`debug`、`bug`、`changelog`、`hotkeys`。
+
 ### 4.2 补全弹层
 
 - 数据：`@` 走本地文件索引（`findFiles`，遵守 `files.exclude`），`/` 走 `get_commands`。

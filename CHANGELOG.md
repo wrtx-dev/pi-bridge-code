@@ -67,6 +67,9 @@
 
 ### 工程
 
+- 新增 `docs/proposals/tui-commands.md`：TUI 内置命令的宿主补齐方案（只做 RPC 可实现的 1/2 类，含逐命令实现、冲突策略、会话替换重建与分期）
+
+
 - 新增交付流程红线 R13：每个功能/修复批次在合并前必须用只读 subagent 跑一次干净 review
   （`docs/engineering.md §4.1`），结论与证据写进 TODO 板
 
