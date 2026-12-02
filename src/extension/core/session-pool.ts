@@ -110,6 +110,8 @@ export class SessionPool<E extends SessionPoolEntry> {
   /** 激活会话；旧活跃会话转后台并开始空闲计时。 */
   activate(entry: E): void {
     if (this.current === entry) return;
+    // 已从池中移除/正在关闭的 entry 不能再成为活跃会话（否则 current 不在 entries 里）。
+    if (this.disposing.has(entry) || this.entries.get(entry.key) !== entry) return;
     const previous = this.current;
     if (previous) {
       this.ports.onDeactivate(previous);
@@ -157,7 +159,8 @@ export class SessionPool<E extends SessionPoolEntry> {
     );
     for (const key of victims) {
       const victim = this.entries.get(key);
-      if (!victim || this.disposing.has(victim)) continue;
+      // 列表是快照；await 期间用户可能切到某个 victim，必须重新确认它仍是后台空闲会话。
+      if (!victim || victim === this.current || this.disposing.has(victim)) continue;
       this.ports.log(`[session] LRU 回收 ${key}（上限 ${max}）`);
       await this.disposeEntry(victim, "lru");
     }

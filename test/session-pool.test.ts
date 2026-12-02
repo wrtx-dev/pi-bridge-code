@@ -154,6 +154,15 @@ describe("SessionPool", () => {
     expect(pool.get("/sessions/shared.jsonl")).toBe(second);
   });
 
+  it("已移除/正在关闭的 entry 不能再被激活", async () => {
+    const { pool } = makePool();
+    const gone = entry("gone");
+    pool.add(gone);
+    await pool.disposeEntry(gone, "test");
+    pool.activate(gone);
+    expect(pool.active).toBeNull();
+  });
+
   it("remove 按身份删除，不会误删共享 key 上的健康会话", () => {
     const { pool } = makePool();
     const healthy = entry("shared");

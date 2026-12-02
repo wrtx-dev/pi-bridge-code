@@ -222,7 +222,7 @@ export class PiSession {
       channel = this.supervisor.start();
     } catch (error) {
       this.deps.log(`[spawn] 失败: ${errorText(error)}`);
-      this.failStart("handshake-failed", errorText(error));
+      this.failStart("handshake-failed", errorText(error), /ENOENT|not found/i.test(errorText(error)));
       return false;
     }
 
@@ -289,7 +289,7 @@ export class PiSession {
       const message = errorText(error);
       this.deps.log(`[handshake] 失败: ${message}`);
       const missing = /ENOENT|not found/i.test(message) || /ENOENT/i.test(this.lastCloseReason);
-      this.failStart(missing ? "pi-missing" : "handshake-failed", message);
+      this.failStart(missing ? "pi-missing" : "handshake-failed", message, missing);
       return false;
     }
 
@@ -351,7 +351,8 @@ export class PiSession {
     if (intent.kind === "goal") {
       // status/pause/clear 不发送 prompt，运行中反而最需要可用；只有 start/resume 要求空闲。
       const parsed = parseGoalArgs(intent.rest, this.deps.getGoalMaxRounds?.() ?? DEFAULT_MAX_ROUNDS);
-      const control = parsed.kind === "status" || parsed.kind === "pause" || parsed.kind === "clear";
+      // 只有 start/resume 会发 prompt；invalid 要报参数错误（tooLong/empty），不能被忙碌提示盖掉。
+      const control = parsed.kind !== "start" && parsed.kind !== "resume";
       if (!control && mode !== "send" && this.deps.vm.getState().run !== "idle") {
         this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
         return "failed";
@@ -1207,9 +1208,10 @@ export class PiSession {
     }
     const delay = RESTART_DELAYS_MS[this.restartAttempts] ?? 5000;
     this.restartAttempts += 1;
-    this.deps.vm.addNotice("warn", `上次运行被中断（${reason}），正在重启…`);
     this.restartTimer = this.clock.setTimeout(() => {
       this.restartTimer = null;
+      // 通知放在真正重试时：若 failStart 判定 pi 缺失并取消重试，不会留下"正在重启"的假消息。
+      this.deps.vm.addNotice("warn", `上次运行被中断（${reason}），正在重启…`);
       void this.teardownProcess().then(() => this.start());
     }, delay);
   }
@@ -1229,11 +1231,15 @@ export class PiSession {
   }
 
   /** 启动阶段的失败：区分"没装 pi"与"握手失败"，并清掉半启动的进程。 */
-  private failStart(reason: "pi-missing" | "handshake-failed", detail: string): void {
+  private failStart(
+    reason: "pi-missing" | "handshake-failed",
+    detail: string,
+    clearRetry = false,
+  ): void {
     this.tearingDown = true;
-    // spawn 失败会先触发 onClose 排一个重启定时器；ENOENT 场景要清掉避免刷屏；
-    // 但真实崩溃（进程起来后退出）留下的重试必须保留，否则一次握手失败就再也不重启。
-    if (/ENOENT|not found/i.test(this.lastCloseReason)) this.clearRestartTimer();
+    // 由调用方统一判定"pi 不存在"：spawn 失败会先排一个重启定时器，ENOENT 要清掉避免刷屏；
+    // 真实崩溃（进程起来后退出）留下的重试必须保留，否则一次握手失败就再也不重启。
+    if (clearRetry) this.clearRestartTimer();
     this.client?.dispose("start failed");
     this.client = null;
     this.dialogs?.dispose();
