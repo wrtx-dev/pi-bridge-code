@@ -78,6 +78,12 @@ function AskForm({
   const current = questions[Math.min(step, total - 1)];
 
   const choose = (id: string, label: string, multi: boolean): void => {
+    setCustom((current) => {
+      if (current[id] === undefined) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
     setAnswers((current) => {
       if (!multi) return { ...current, [id]: label };
       const list = Array.isArray(current[id]) ? (current[id] as string[]) : [];
@@ -94,7 +100,7 @@ function AskForm({
   };
 
   const submit = (): void => {
-    const result: AskFormAnswers = {};
+    const result = Object.create(null) as AskFormAnswers;
     for (const question of questions) {
       const value = valueOf(question.id);
       if (value !== undefined) result[question.id] = value;
@@ -141,9 +147,19 @@ function AskForm({
             value={custom[question.id] ?? ""}
             placeholder={t("dialog.askForm.custom")}
             aria-label={t("dialog.askForm.custom")}
-            onChange={(event) =>
-              setCustom((current) => ({ ...current, [question.id]: event.target.value }))
-            }
+            onChange={(event) => {
+              const value = event.target.value;
+              setCustom((current) => ({ ...current, [question.id]: value }));
+              if (value.trim()) {
+                // 自定义答案与选项互斥：避免勾了选项、回包却只有文本。
+                setAnswers((current) => {
+                  if (current[question.id] === undefined) return current;
+                  const next = { ...current };
+                  delete next[question.id];
+                  return next;
+                });
+              }
+            }}
           />
         ) : null}
       </div>
@@ -198,7 +214,7 @@ function AskForm({
         <button type="button" className={styles.button} onClick={cancel}>
           {t("dialog.select.cancel")}
         </button>
-        {wizard && !summary && step > 0 ? (
+        {wizard && step > 0 ? (
           <button type="button" className={styles.button} onClick={() => setStep((value) => value - 1)}>
             {t("dialog.askForm.back")}
           </button>

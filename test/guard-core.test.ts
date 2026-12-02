@@ -508,6 +508,21 @@ describe("MCP / 未知工具进审批链（F03）", () => {
     input: { owner: "wrtx-dev", repo: "pi-bridge-code", title: "bug" },
   };
 
+  it("交互/只读工具不进 other 审批链", async () => {
+    const harness = makeHarness();
+    for (const toolName of ["ask_questions", "ask_user_question", "pi_subagent", "read", "web_search"]) {
+      await expect(
+        handleToolCall(
+          { ...mcpEvent, toolName },
+          makeConfig({ otherApproval: "confirm" }),
+          harness.host,
+          new Set(),
+        ),
+      ).resolves.toBeUndefined();
+    }
+    expect(harness.asks).toHaveLength(0);
+  });
+
   it("默认 off：不拦也不询问", async () => {
     const harness = makeHarness();
     await expect(handleToolCall(mcpEvent, makeConfig(), harness.host, new Set())).resolves.toBeUndefined();

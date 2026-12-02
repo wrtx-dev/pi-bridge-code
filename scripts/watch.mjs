@@ -30,5 +30,23 @@ const guardCtx = await esbuildContext({
 await guardCtx.watch();
 console.log("[watch] guard -> dist/pi-guard.js");
 
+for (const [entry, out] of [
+  ["src/pi-bridge-agent/extension.ts", "dist/pi-bridge-agent.js"],
+  ["src/pi-bridge-ask/extension.ts", "dist/pi-bridge-ask.js"],
+]) {
+  const ctx = await esbuildContext({
+    entryPoints: [entry],
+    outfile: out,
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node20",
+    sourcemap: true,
+    logLevel: "info",
+  });
+  await ctx.watch();
+  console.log(`[watch] ${entry} -> ${out}`);
+}
+
 await viteBuild({ configFile: "vite.config.ts", build: { watch: {} } });
 console.log("[watch] webview -> dist/webview");

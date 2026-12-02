@@ -15,6 +15,19 @@ export type BashApproval = "deny-dangerous" | "confirm" | "auto" | "autoApprove"
 /** MCP / 未知工具是否进审批链（默认 off = 保持直接放行，F03）。 */
 export type OtherApproval = "off" | "confirm" | "autoApprove";
 
+/** 只读/交互类工具：即使 otherApproval=confirm 也不该进审批链。 */
+const NON_APPROVAL_TOOLS = new Set([
+  "read",
+  "grep",
+  "find",
+  "ls",
+  "web_search",
+  "web_fetch",
+  "ask_questions",
+  "ask_user_question",
+  "pi_subagent",
+]);
+
 export interface GuardConfig {
   editApproval: EditApproval;
   bashApproval: BashApproval;
@@ -635,7 +648,7 @@ async function decide(
 
   // MCP / 未知工具（F03）：默认不拦；`otherApproval=confirm` 时进审批链，但没有文件 diff。
   if (event.toolName !== "edit" && event.toolName !== "write") {
-    if (config.otherApproval === "off") return undefined;
+    if (config.otherApproval === "off" || NON_APPROVAL_TOOLS.has(event.toolName)) return undefined;
     if (allowlist.has(event.toolName)) return undefined;
 
     const proposal = await buildProposal(event, config, host);

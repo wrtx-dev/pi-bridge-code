@@ -932,6 +932,37 @@ describe("webview App", () => {
     });
   });
 
+  it("askForm 选项与自定义答案互斥，不会勾着选项却回文本", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-ask-exclusive",
+            method: "askForm",
+            title: "选择或输入",
+            questions: [
+              {
+                id: "q",
+                question: "选择或输入",
+                options: [{ label: "A" }],
+                allowOther: true,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /A/ }));
+    fireEvent.change(screen.getByPlaceholderText("或直接输入答案"), { target: { value: "自定义" } });
+    expect((screen.getByRole("radio", { name: /A/ }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-ask-exclusive",
+      response: { value: JSON.stringify({ q: "自定义" }) },
+    });
+  });
+
   it("3 题以上用向导：上一步保留答案，最后确认后提交", async () => {
     await mountWith(
       readyState({
@@ -963,6 +994,10 @@ describe("webview App", () => {
     fireEvent.change(screen.getByPlaceholderText("或直接输入答案"), { target: { value: "自由答案" } });
     fireEvent.click(screen.getByRole("button", { name: "确认答案" }));
     expect(screen.getByText("自由答案")).toBeTruthy();
+    // 确认页可以回退修改，不是只能取消。
+    fireEvent.click(screen.getByRole("button", { name: "上一步" }));
+    expect(screen.getByText("第 3 / 3 题")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "确认答案" }));
     fireEvent.click(screen.getByRole("button", { name: "提交" }));
     expect(postMessage).toHaveBeenCalledWith({
       kind: "dialog/respond",

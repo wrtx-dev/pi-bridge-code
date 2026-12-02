@@ -15,6 +15,16 @@ describe("Pi Bridge 问卷编码", () => {
     expect(decodeAskForm(encodeAskForm([]))).toBeNull();
   });
 
+  it("拒绝重复/保留 id 与重复选项 label", () => {
+    const questions = sanitizeAskQuestions([
+      { id: "a", question: "Q1", options: [{ label: "X" }, { label: "X" }] },
+      { id: "a", question: "Q2" },
+      { id: "__proto__", question: "Q3" },
+    ]);
+    expect(questions).toHaveLength(1);
+    expect(questions[0]?.options).toHaveLength(1);
+  });
+
   it("input 标题带前缀时升级成 askForm", () => {
     const title = encodeAskForm([{ id: "a", question: "选一个", options: [{ label: "A" }] }]);
     const request = toDialogRequest({ type: "extension_ui_request", id: "ui-1", method: "input", title });

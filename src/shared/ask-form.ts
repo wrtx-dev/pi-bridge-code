@@ -36,12 +36,16 @@ function clip(value: unknown, limit = MAX_TEXT): string {
 export function sanitizeAskQuestions(value: unknown): AskFormQuestion[] {
   if (!Array.isArray(value)) return [];
   const questions: AskFormQuestion[] = [];
+  const ids = new Set<string>();
+  const reserved = new Set(["__proto__", "prototype", "constructor"]);
   for (const item of value.slice(0, MAX_QUESTIONS)) {
     if (typeof item !== "object" || item === null) continue;
     const record = item as Record<string, unknown>;
     const id = clip(record.id, 64).trim();
     const question = clip(record.question).trim();
-    if (!id || !question) continue;
+    if (!id || !question || reserved.has(id) || ids.has(id)) continue;
+    ids.add(id);
+    const labels = new Set<string>();
     const options = Array.isArray(record.options)
       ? record.options
           .slice(0, MAX_OPTIONS)
@@ -49,7 +53,8 @@ export function sanitizeAskQuestions(value: unknown): AskFormQuestion[] {
             if (typeof option !== "object" || option === null) return null;
             const opt = option as Record<string, unknown>;
             const label = clip(opt.label).trim();
-            if (!label) return null;
+            if (!label || labels.has(label)) return null;
+            labels.add(label);
             const description = clip(opt.description).trim();
             return { label, ...(description ? { description } : {}) };
           })

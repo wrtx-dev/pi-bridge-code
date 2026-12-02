@@ -37,6 +37,8 @@ for (const required of [
   "package.nls.zh-cn.json",
   "dist/extension.js",
   "dist/pi-guard.js",
+  "dist/pi-bridge-agent.js",
+  "dist/pi-bridge-ask.js",
   "README.md",
   "LICENSE",
   "CHANGELOG.md",

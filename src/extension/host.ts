@@ -875,7 +875,7 @@ export class PiBridgeHost implements vscode.Disposable {
 
     const groups = this.settingsGroups();
     const field = writableKeys(groups).get(key);
-    if (!field) return;
+    if (!field || kind !== field.kind) return;
 
     let value: string | number | boolean | string[];
     if (kind === "boolean") value = raw === true;
@@ -892,7 +892,15 @@ export class PiBridgeHost implements vscode.Disposable {
     }
 
     try {
-      await vscode.workspace.getConfiguration("piBridge").update(key, value, vscode.ConfigurationTarget.Global);
+      const config = vscode.workspace.getConfiguration("piBridge");
+      await config.update(key, value, vscode.ConfigurationTarget.Global);
+      // 工作区/folder 设置优先级更高：Global 写入不会改变 effective 值，不能假装已保存。
+      const effective = config.get(key);
+      if (JSON.stringify(effective) !== JSON.stringify(value)) {
+        this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key }));
+        this.settingsPanel.syncValues(this.settingsGroups());
+        return;
+      }
       // 设置面板保存后立刻刷新 guard 配置：只依赖 onConfigurationChanged 的异步写入，
       // 同一轮里紧接着的 tool_call 仍可能读到旧文件（表现为"turn 内不生效"）。
       // 监听器可能也会写一次（同文错误 5s 去重），不能因为面板路径就跳过外部变更。
@@ -1511,9 +1519,19 @@ export class PiBridgeHost implements vscode.Disposable {
     };
     if (!(allowed[configKey] ?? []).includes(message.value)) return;
     const config = vscode.workspace.getConfiguration("piBridge");
+    const inspected =
+      typeof config.inspect === "function" ? config.inspect<string>(configKey) : undefined;
+    if (inspected?.workspaceFolderValue !== undefined || inspected?.workspaceValue !== undefined) {
+      this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key: configKey }));
+      return;
+    }
     const previous = config.get<string>(configKey);
     try {
       await config.update(configKey, message.value, vscode.ConfigurationTarget.Global);
+      if (config.get<string>(configKey) !== message.value) {
+        this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key: configKey }));
+        return;
+      }
       if (!(await this.writeGuardConfig())) {
         // guard 没拿到新模式：回滚配置，不能只改 UI 让策略看起来生效。
         await config.update(configKey, previous, vscode.ConfigurationTarget.Global);
@@ -1523,7 +1541,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.fallbackVm.setSettings(settings);
       for (const entry of this.pool?.all() ?? []) entry.vm.setSettings(settings);
       // 快捷条改了配置：设置面板若开着要同步，否则两边显示不一致。
-      this.settingsPanel.refresh(this.settingsGroups());
+      this.settingsPanel.syncValues(this.settingsGroups());
       this.vm.flash("info", t(this.vm.getState().locale, "approval.modeSet", { mode: message.value }));
     } catch (error) {
       this.vm.addNotice("error", error instanceof Error ? error.message : String(error));
@@ -2097,6 +2115,8 @@ export class PiBridgeHost implements vscode.Disposable {
       const locale = this.currentLocale();
       this.fallbackVm.setLocale(locale);
       for (const entry of this.pool?.all() ?? []) entry.vm.setLocale(locale);
+      // 标签/枚举文案都要换语言：这是唯一需要整页重绘的设置。
+      this.settingsPanel.refresh(this.settingsGroups());
     }
     if (GUARD_SETTING_KEYS.some((key) => event.affectsConfiguration(`piBridge.${key}`))) {
       // guard 每次 tool_call 重新读这个文件，所以 C 层策略改完立即生效。

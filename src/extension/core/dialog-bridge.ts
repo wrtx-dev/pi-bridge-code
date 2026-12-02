@@ -129,7 +129,12 @@ export class DialogBridge {
     const [item] = this.queue.splice(index, 1);
     if (!item) return;
     this.clearTimer(item);
-    this.ports.sendResponse(id, response);
+    // 客户端回包按请求 method 再校验一次，避免 {confirmed} 混进 input 等（§5.6）。
+    const normalized = normalizeDialogResponse(item.request.method, response);
+    if (!("value" in normalized) && !("confirmed" in normalized) && !("cancelled" in normalized)) {
+      this.ports.log(`[extension-ui] 非法回包 ${id}`);
+    }
+    this.ports.sendResponse(id, normalized);
     this.syncQueue();
   }
 
@@ -195,9 +200,10 @@ export class DialogBridge {
     this.queue.push(item);
     // `editor` 走编辑器面板；面板关闭不取消请求，队列里仍然保留。
     if (request.method === "editor") this.ports.openEditor?.(request);
-    // 写盘审批：异步读提案，读到后原地升级队列项（用户看到文件与 +/− 行数）。
+    // 写盘审批：先读提案再发布，避免自动批复时先闪一帧审批卡/等待态。
     if (request.method === "select" && request.title.startsWith(PROPOSAL_TITLE_PREFIX)) {
       void this.attachProposal(item);
+      return;
     }
     this.syncQueue();
     // 到达不写流：待决状态已由卡片/抽屉、头部「还有 N 个」与视图标题栏 badge 表达。
@@ -209,13 +215,15 @@ export class DialogBridge {
   private async attachProposal(item: QueuedDialog): Promise<void> {
     const toolCallId = item.request.title.slice(PROPOSAL_TITLE_PREFIX.length);
     const proposal = await this.ports.loadProposal?.(toolCallId);
-    if (!proposal) return;
+    if (!proposal) {
+      this.syncQueue();
+      return;
+    }
     const index = this.queue.findIndex((queued) => queued.wire.id === item.wire.id);
     if (index === -1) return;
     const current = this.queue[index];
     if (!current || current.request.method !== "select") return;
     current.request = { ...current.request, proposal };
-    this.syncQueue();
     // 自动批复放在提案就绪之后：没有 proposal 就没有可审计的目标，不能盲批（§4.5）。
     // 顺序很重要：先自动批复再开 diff 面板。反过来会让"已经自动应用"的写盘
     // 仍然弹出一个带 Apply/Reject 的面板，用户点了却因为请求已结束而被忽略。
@@ -229,6 +237,7 @@ export class DialogBridge {
       return;
     }
     this.ports.onProposalAttached?.(current.request.id);
+    this.syncQueue();
   }
 
   /** 把队列投影成 VM 的可渲染形态（队首 + 计数）。 */

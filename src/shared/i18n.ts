@@ -449,6 +449,10 @@ export const MESSAGES = {
     "zh-CN": "图片 {name} 超过 {mb}MB，已忽略",
   },
 
+  "settings.scopeOverride": {
+    en: "{key} is overridden by workspace/folder settings; change it there",
+    "zh-CN": "{key} 被工作区/文件夹设置覆盖，请到对应设置中修改",
+  },
   "settings.restartNotice": {
     en: "Settings updated — restart pi to apply",
     "zh-CN": "设置已更新，重启 pi 后生效",

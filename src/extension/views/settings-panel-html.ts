@@ -32,7 +32,7 @@ function renderControl(field: SettingField, locale: Locale): string {
     return `<span class="value muted">${escapeHtml(text)}</span>${button}`;
   }
 
-  const attrs = `data-key="${escapeHtml(field.key)}" data-kind="${field.kind}"`;
+  const attrs = `data-key="${escapeHtml(field.key)}" data-kind="${field.kind}" data-layer="${field.layer}"`;
   switch (field.kind) {
     case "boolean":
       return `<input type="checkbox" ${attrs} ${field.value === true ? "checked" : ""} />`;
@@ -121,7 +121,8 @@ ${groupsHtml}
       vscode.postMessage({ type: "set", key: control.dataset.key, kind, value });
     };
     control.addEventListener("change", commit);
-    if (control.tagName === "TEXTAREA" || control.type === "text") {
+    // L2 文本每次输入都写半截值会破坏下次启动；只在 change（失焦）提交。
+    if (control.dataset.layer !== "L2" && (control.tagName === "TEXTAREA" || control.type === "text")) {
       let timer;
       control.addEventListener("input", () => {
         clearTimeout(timer);
@@ -131,6 +132,18 @@ ${groupsHtml}
   });
   document.querySelectorAll("button[data-action]").forEach((button) => {
     button.addEventListener("click", () => vscode.postMessage({ type: button.dataset.action }));
+  });
+  // 外部（输入框上方快捷条）改了配置：只同步控件值，不整页重渲染，避免丢焦点/丢草稿。
+  window.addEventListener("message", (event) => {
+    const message = event.data;
+    if (!message || message.type !== "sync" || typeof message.values !== "object") return;
+    document.querySelectorAll("[data-key]").forEach((control) => {
+      const key = control.dataset.key;
+      if (!(key in message.values) || document.activeElement === control) return;
+      const value = message.values[key];
+      if (control.type === "checkbox") control.checked = value === true;
+      else control.value = Array.isArray(value) ? value.join("\n") : String(value ?? "");
+    });
   });
 </script>
 </body>
