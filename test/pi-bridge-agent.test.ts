@@ -16,15 +16,27 @@ afterEach(() => {
   }
 });
 
-/** 收集注册结果的假 pi。 */
-function fakePi() {
+/** 收集注册结果的假 pi；带最小的工具表 API 以便测试会话恢复补激活。 */
+function fakePi(options: { active?: string[]; all?: string[] } = {}) {
   const commands: string[] = [];
   const tools: string[] = [];
+  let active = [...(options.active ?? [])];
+  const handlers = new Map<string, (event: unknown) => void>();
+  const setActiveCalls: string[][] = [];
   return {
-    calls: { commands, tools },
+    calls: { commands, tools, handlers, setActiveCalls, active: () => active },
     api: {
       registerCommand: (name: string) => commands.push(name),
       registerTool: (tool: { name: string }) => tools.push(tool.name),
+      getAllTools: () => (options.all ?? [...tools]).map((name) => ({ name })),
+      getActiveTools: () => active,
+      setActiveTools: (names: string[]) => {
+        active = [...names];
+        setActiveCalls.push([...names]);
+      },
+      on: (event: string, handler: (event: unknown) => void) => {
+        handlers.set(event, handler);
+      },
     },
   };
 }
@@ -32,11 +44,27 @@ function fakePi() {
 const subagentConfig = JSON.stringify({ executable: "/bin/pi", timeoutMs: 10_000 });
 
 describe("pi-bridge-agent shim", () => {
+  it("会话恢复时把 pi_subagent 补回激活工具与 selectedTools", () => {
+    process.env.PI_BRIDGE_COMMANDS = "agent";
+    process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;
+    // 模拟 resume：transcript 还原出的 active 里没有新注册的工具。
+    const { api, calls } = fakePi({ active: ["read"], all: ["read", "pi_subagent"] });
+    piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
+    expect(calls.tools).toEqual(["pi_subagent"]);
+
+    calls.handlers.get("session_start")?.({ reason: "resume" });
+    expect(calls.active()).toContain("pi_subagent");
+
+    const options: { selectedTools?: string[] } = { selectedTools: ["read"] };
+    calls.handlers.get("before_agent_start")?.({ systemPromptOptions: options });
+    expect(options.selectedTools).toContain("pi_subagent");
+  });
+
   it("agent 开启时注册 pi-agent 与 pi_subagent，不注册 pi-goal", () => {
     process.env.PI_BRIDGE_COMMANDS = "agent";
     process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;
     const { api, calls } = fakePi();
-    piBridgeAgent(api);
+    piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
     expect(calls.commands).toEqual(["pi-agent"]);
     expect(calls.tools).toEqual(["pi_subagent"]);
   });
@@ -45,7 +73,7 @@ describe("pi-bridge-agent shim", () => {
     process.env.PI_BRIDGE_COMMANDS = "goal";
     process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;
     const { api, calls } = fakePi();
-    piBridgeAgent(api);
+    piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
     expect(calls.commands).toEqual(["pi-goal"]);
     expect(calls.tools).toEqual([]);
   });
@@ -54,7 +82,7 @@ describe("pi-bridge-agent shim", () => {
     process.env.PI_BRIDGE_COMMANDS = "agent";
     delete process.env[SUBAGENT_CONFIG_ENV];
     const { api, calls } = fakePi();
-    piBridgeAgent(api);
+    piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
     expect(calls.commands).toEqual(["pi-agent"]);
     expect(calls.tools).toEqual([]);
   });
@@ -62,7 +90,7 @@ describe("pi-bridge-agent shim", () => {
   it("没有 PI_BRIDGE_COMMANDS（手工 -e）时两个命令都注册", () => {
     delete process.env.PI_BRIDGE_COMMANDS;
     const { api, calls } = fakePi();
-    piBridgeAgent(api);
+    piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
     expect(calls.commands).toEqual(["pi-goal", "pi-agent"]);
   });
 

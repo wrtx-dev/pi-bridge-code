@@ -27,6 +27,15 @@ interface CommandExtensionApi {
       handler: (args: string, ctx: { ui: { notify(message: string, level?: string): void } }) => unknown;
     },
   ): void;
+  /** 会话恢复后会按 transcript 还原工具表，需要在会话/轮次开始时补回本工具。 */
+  on?(event: "session_start", handler: () => void): void;
+  on?(
+    event: "before_agent_start",
+    handler: (event: { systemPromptOptions?: { selectedTools?: string[] } }) => void,
+  ): void;
+  getActiveTools?(): string[];
+  getAllTools?(): Array<{ name?: unknown }>;
+  setActiveTools?(names: string[]): void;
   /** 只声明我们用到的那部分签名；参数 schema 用普通 JSON Schema。 */
   registerTool?(tool: {
     name: string;
@@ -68,15 +77,47 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
   const enabled = enabledCommands();
 
   // `pi_subagent`：让主 agent 主动调用只读子代理（实验项随 agent 开关一起启用）。
+  let toolRegistered = false;
   if (enabled.has("agent")) {
     const config = parseSubagentToolConfig(process.env);
     if (config) {
       try {
         pi.registerTool?.(createSubagentTool(config));
+        toolRegistered = true;
       } catch {
         // 工具注册失败不影响命令与 pi 运行。
       }
     }
+  }
+
+  /**
+   * 恢复已有会话时，pi 会按 transcript 里记录的 system message 还原"激活的工具"，
+   * 那时 `pi_subagent` 还不存在，于是注册了也不会出现在工具表里。
+   * 在 session_start / 每轮开始前把它补回去（只在确实注册成功时）。
+   */
+  const ensureToolActive = (): void => {
+    if (!toolRegistered) return;
+    try {
+      const all = new Set((pi.getAllTools?.() ?? []).map((tool) => tool.name).filter((name): name is string => typeof name === "string"));
+      if (!all.has("pi_subagent")) return;
+      const active = pi.getActiveTools?.() ?? [];
+      if (active.includes("pi_subagent")) return;
+      pi.setActiveTools?.([...new Set([...active, "pi_subagent"])]);
+    } catch {
+      // 工具补激活失败不影响 pi；用户仍可通过新会话获得工具。
+    }
+  };
+  if (toolRegistered) {
+    pi.on?.("session_start", () => ensureToolActive());
+    /**
+     * 恢复会话时仅 setActiveTools 不足以让模型看到新工具：system prompt 的 selectedTools
+     * 仍来自 transcript。before_agent_start 里把它补进去，pi 会同时更新工具声明与提示词。
+     */
+    pi.on?.("before_agent_start", (event) => {
+      ensureToolActive();
+      const selected = event.systemPromptOptions?.selectedTools;
+      if (Array.isArray(selected) && !selected.includes("pi_subagent")) selected.push("pi_subagent");
+    });
   }
 
   try {

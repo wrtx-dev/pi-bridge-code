@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.14 — 2026-12-02
+
+### 修复
+
+- **恢复已有会话时 `pi_subagent` 工具消失**：pi 会按 transcript 里记录的 system message 还原激活工具表，
+  旧会话里没有这个工具，注册后也不会出现在工具表。shim 现在在 `session_start` 补 `setActiveTools`，
+  并在 `before_agent_start` 把工具补进 `systemPromptOptions.selectedTools`（同时更新提示词与工具声明）。
+  新会话不受影响；0.0.13 及更早的已恢复会话在升级后会恢复该工具。
+
 ## 0.0.13 — 2026-12-02
 
 ### 新增
