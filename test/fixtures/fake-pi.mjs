@@ -112,9 +112,11 @@ function handle(command) {
     case "get_tree":
       respond("get_tree", command.id, { tree: [], leafId: null });
       return;
+    case "steer":
+    case "follow_up":
     case "prompt": {
-      // 记录收到的 prompt，测试用来断言"续跑真的发了 / 命令没有被发给 pi"。
-      if (promptLog) appendFileSync(promptLog, `${JSON.stringify({ message: command.message })}\n`);
+      // 记录收到的 prompt/steer/follow_up，测试用来断言"命令没有被转发"。
+      if (promptLog) appendFileSync(promptLog, `${JSON.stringify({ type: command.type, message: command.message })}\n`);
       respond("prompt", command.id, { disposition: "started" });
       streaming = true;
       replay();

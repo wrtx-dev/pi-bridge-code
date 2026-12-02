@@ -119,6 +119,20 @@ describe("SessionPool", () => {
     expect(pool.get("new-2")).toBe(second);
   });
 
+  it("rekeyForce 原子抢占 key 并返回被顶掉的 entry", () => {
+    const { pool } = makePool();
+    const first = entry("new-1");
+    const second = entry("new-2");
+    pool.add(first);
+    pool.add(second);
+    pool.rekey(first, "/sessions/shared.jsonl");
+
+    expect(pool.rekeyForce(second, "/sessions/shared.jsonl")).toBe(first);
+    expect(pool.get("/sessions/shared.jsonl")).toBe(second);
+    expect(pool.get("new-2")).toBeUndefined();
+    expect(pool.get("new-1")).toBeUndefined();
+  });
+
   it("remove 按身份删除，不会误删共享 key 上的健康会话", () => {
     const { pool } = makePool();
     const healthy = entry("shared");

@@ -279,6 +279,7 @@ export class PiSession {
     client.onClose((reason) => this.handleClose(reason));
 
     this.dialogs = new DialogBridge(this.deps.vm, this.dialogPorts());
+    const fileBefore = this.deps.vm.getState().identity.sessionFile;
 
     try {
       await this.handshake(client);
@@ -291,6 +292,8 @@ export class PiSession {
     }
 
     if (this.disposed) return false;
+    const fileAfter = this.deps.vm.getState().identity.sessionFile;
+    if (fileAfter !== fileBefore) this.deps.onSessionFileChanged?.(fileBefore);
     // 握手成功说明进程是健康的，重置退避计数（否则偶发崩溃会累积到上限）。
     this.restartAttempts = 0;
     this.deps.vm.setConnection("ready");
@@ -344,8 +347,9 @@ export class PiSession {
     }
 
     if (intent.kind === "goal") {
-      // 运行中不抢跑：/pi-goal 的首轮 prompt 需要空闲（steer/followUp 语义不同）。
-      if (mode !== "send" && this.deps.vm.getState().run !== "idle") {
+      // status/pause/clear 不发送 prompt，运行中反而最需要可用；只有 start/resume 要求空闲。
+      const control = /^(status|pause|clear)\b/i.test(intent.rest);
+      if (!control && mode !== "send" && this.deps.vm.getState().run !== "idle") {
         this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
         return "failed";
       }
@@ -1024,7 +1028,7 @@ export class PiSession {
     this.deps.vm.setProcess({
       pid,
       restarts: this.crashCount,
-      executable: this.deps.executable,
+      executable: this.launchExecutable ?? this.deps.executable,
       rssBytes,
     });
   }
@@ -1224,6 +1228,8 @@ export class PiSession {
   /** 启动阶段的失败：区分"没装 pi"与"握手失败"，并清掉半启动的进程。 */
   private failStart(reason: "pi-missing" | "handshake-failed", detail: string): void {
     this.tearingDown = true;
+    // spawn 失败会先触发 onClose 排一个重启定时器；不清掉会连着重试并刷屏。
+    this.clearRestartTimer();
     this.client?.dispose("start failed");
     this.client = null;
     this.dialogs?.dispose();

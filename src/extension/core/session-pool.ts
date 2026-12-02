@@ -85,6 +85,22 @@ export class SessionPool<E extends SessionPoolEntry> {
     return null;
   }
 
+  /**
+   * 强制把 entry 的 key 换成 `key`，返回被顶掉的旧 entry（若有）。
+   *
+   * 与 `rekey` 不同，这里不做冲突保护：调用方已经决定当前 entry 拥有该 key，
+   * 用来避免"先 await dispose 再 rekey"期间 key 仍然过期。
+   */
+  rekeyForce(entry: E, key: string): E | null {
+    if (!key || key === entry.key) return null;
+    const existing = this.entries.get(key);
+    if (existing === entry) return null;
+    this.entries.delete(entry.key);
+    entry.key = key;
+    this.entries.set(key, entry);
+    return existing ?? null;
+  }
+
   /** 按身份移除 entry，避免失败清理时误删 rekey 后共享 key 上的健康会话。 */
   remove(entry: E): boolean {
     if (this.entries.get(entry.key) !== entry) return false;

@@ -112,7 +112,8 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
       expect(vm.getState().identity.sessionFile).toBe("/tmp/old-session.jsonl");
       expect(await session.switchSession("/tmp/new-session.jsonl")).toBe(true);
       expect(vm.getState().identity.sessionFile).toBe("/tmp/new-session.jsonl");
-      expect(switched).toEqual(["/tmp/old-session.jsonl"]);
+      // 首次握手（null → 文件）与进程内切换（旧 → 新）都会通知宿主重排 key。
+      expect(switched).toEqual([null, "/tmp/old-session.jsonl"]);
     } finally {
       await session.dispose();
       if (previous === undefined) delete process.env.FAKE_PI_SESSION_FILE;

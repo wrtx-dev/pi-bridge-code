@@ -1102,12 +1102,14 @@ export class PiBridgeHost implements vscode.Disposable {
     const entry = this.pool?.all().find((item) => item.vm === vm);
     const next = vm.getState().identity.sessionFile;
     if (!entry || !next || next === entry.key) return;
-    const conflict = this.pool?.rekey(entry, next);
-    if (conflict && conflict !== entry) {
-      // 池里已有同一会话文件：保留先到的，回收这一个，避免两个进程写同一份 transcript。
+    // 原子抢占 key：不再"先查冲突、await 关闭、再 rekey"，避免 await 期间留下过期 key。
+    const displaced = this.pool?.rekeyForce(entry, next);
+    if (displaced && displaced !== entry) {
+      // 同一会话文件被两个进程打开：保留当前刚切换的这个，回收旧的。
       this.diagnostics("session:duplicate", { key: next, previous: previousFile ?? null });
-      await this.pool?.disposeEntry(conflict, "duplicate-session");
-      this.pool?.rekey(entry, next);
+      await this.pool?.disposeEntry(displaced, "duplicate-session");
+      // 被回收的可能是活跃会话：dispose 会清空 current，必须把当前 entry 重新激活。
+      this.pool?.activate(entry);
       this.vm.flash("warn", t(this.vm.getState().locale, "session.alreadyRunning"));
     }
   }
@@ -1831,6 +1833,7 @@ export class PiBridgeHost implements vscode.Disposable {
       ...config,
       provider: liveModel?.provider || config.provider,
       model: liveModel?.id || config.model,
+      thinkingLevel: vm.getState().thinking.current ?? config.thinkingLevel,
       guardScript: guardAvailable ? guardScript : undefined,
       commandScript: commandAvailable ? commandScript : undefined,
     });
