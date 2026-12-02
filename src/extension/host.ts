@@ -1107,10 +1107,12 @@ export class PiBridgeHost implements vscode.Disposable {
     if (displaced && displaced !== entry) {
       // 同一会话文件被两个进程打开：保留当前刚切换的这个，回收旧的。
       this.diagnostics("session:duplicate", { key: next, previous: previousFile ?? null });
+      // 先切到当前 entry，让 displaced 走正常的 onDeactivate（关面板/暂停目标），
+      // 而不是 dispose 时直接把 UI 丢回空态。
+      if (this.pool?.active === displaced) this.pool?.activate(entry);
       await this.pool?.disposeEntry(displaced, "duplicate-session");
-      // 被回收的可能是活跃会话：dispose 会清空 current，必须把当前 entry 重新激活。
-      this.pool?.activate(entry);
-      this.vm.flash("warn", t(this.vm.getState().locale, "session.alreadyRunning"));
+      if (!this.pool?.active) this.pool?.activate(entry);
+      this.vm.flash("warn", t(this.vm.getState().locale, "session.duplicateReaped"));
     }
   }
 

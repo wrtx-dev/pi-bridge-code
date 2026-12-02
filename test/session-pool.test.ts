@@ -119,7 +119,7 @@ describe("SessionPool", () => {
     expect(pool.get("new-2")).toBe(second);
   });
 
-  it("rekeyForce 原子抢占 key 并返回被顶掉的 entry", () => {
+  it("rekeyForce 原子抢占 key 并返回被顶掉的 entry", async () => {
     const { pool } = makePool();
     const first = entry("new-1");
     const second = entry("new-2");
@@ -131,6 +131,10 @@ describe("SessionPool", () => {
     expect(pool.get("/sessions/shared.jsonl")).toBe(second);
     expect(pool.get("new-2")).toBeUndefined();
     expect(pool.get("new-1")).toBeUndefined();
+
+    // 回收 displaced 不能按 key 误删已经顶上去的存活 entry。
+    await pool.disposeEntry(first, "duplicate");
+    expect(pool.get("/sessions/shared.jsonl")).toBe(second);
   });
 
   it("remove 按身份删除，不会误删共享 key 上的健康会话", () => {

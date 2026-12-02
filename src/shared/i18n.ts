@@ -76,6 +76,10 @@ export const MESSAGES = {
     en: "This session is already running; switched to the existing process",
     "zh-CN": "该会话已在运行，已切换到现有进程",
   },
+  "session.duplicateReaped": {
+    en: "Same session was open in another process; reaped the old process",
+    "zh-CN": "同一会话已在另一个进程打开，已回收旧进程",
+  },
   "composer.bashEmpty": { en: "Type a command after !", "zh-CN": "在 ! 后面输入要执行的命令" },
   "composer.bashPillsIgnored": {
     en: "Shell passthrough ignores context pills",

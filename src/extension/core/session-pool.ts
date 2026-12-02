@@ -169,7 +169,8 @@ export class SessionPool<E extends SessionPoolEntry> {
     if (this.disposing.has(entry.key)) return;
     this.disposing.add(entry.key);
     this.clearIdle(entry);
-    this.entries.delete(entry.key);
+    // 身份安全：rekeyForce 后 displaced.key 可能与存活 entry 相同，不能按 key 误删。
+    if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
     if (this.current === entry) {
       this.current = null;
       this.ports.onNoActive();

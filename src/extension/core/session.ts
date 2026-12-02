@@ -348,7 +348,8 @@ export class PiSession {
 
     if (intent.kind === "goal") {
       // status/pause/clear 不发送 prompt，运行中反而最需要可用；只有 start/resume 要求空闲。
-      const control = /^(status|pause|clear)\b/i.test(intent.rest);
+      const parsed = parseGoalArgs(intent.rest, this.deps.getGoalMaxRounds?.() ?? DEFAULT_MAX_ROUNDS);
+      const control = parsed.kind === "status" || parsed.kind === "pause" || parsed.kind === "clear";
       if (!control && mode !== "send" && this.deps.vm.getState().run !== "idle") {
         this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
         return "failed";
@@ -1228,8 +1229,9 @@ export class PiSession {
   /** 启动阶段的失败：区分"没装 pi"与"握手失败"，并清掉半启动的进程。 */
   private failStart(reason: "pi-missing" | "handshake-failed", detail: string): void {
     this.tearingDown = true;
-    // spawn 失败会先触发 onClose 排一个重启定时器；不清掉会连着重试并刷屏。
-    this.clearRestartTimer();
+    // spawn 失败会先触发 onClose 排一个重启定时器；ENOENT 场景要清掉避免刷屏；
+    // 但真实崩溃（进程起来后退出）留下的重试必须保留，否则一次握手失败就再也不重启。
+    if (/ENOENT|not found/i.test(this.lastCloseReason)) this.clearRestartTimer();
     this.client?.dispose("start failed");
     this.client = null;
     this.dialogs?.dispose();
