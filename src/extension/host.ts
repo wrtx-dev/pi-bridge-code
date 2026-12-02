@@ -60,6 +60,7 @@ import { DiffPanel } from "./views/diff-panel";
 import { HistoryPanel, type HistoryPanelAction } from "./views/history-panel";
 import type { HistoryPanelData } from "./views/history-panel-html";
 import { SettingsPanel } from "./views/settings-panel";
+import { SessionPanel } from "./views/session-panel";
 import {
   buildSettingsGroups,
   isUnregisteredSettingError,
@@ -105,6 +106,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly diffPanel: DiffPanel;
   private readonly historyPanel: HistoryPanel;
   private readonly settingsPanel: SettingsPanel;
+  private readonly sessionPanel: SessionPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private startInFlight: Promise<void> | null = null;
   /** 按 sessionFile 合并并发打开，避免双击起两个 pi 进程（R3-1）。 */
@@ -139,6 +141,10 @@ export class PiBridgeHost implements vscode.Disposable {
     });
     this.historyPanel = new HistoryPanel({
       onAction: (action) => void this.handleHistoryAction(action),
+      getLocale: () => this.vm.getState().locale,
+      log: (line) => this.outputs.log(line),
+    });
+    this.sessionPanel = new SessionPanel({
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
@@ -199,6 +205,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.diffPanel,
       this.historyPanel,
       this.settingsPanel,
+      this.sessionPanel,
       { dispose: () => this.activeVmSubscription?.() },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
       vscode.workspace.onDidGrantWorkspaceTrust(() => {
@@ -1178,6 +1185,23 @@ export class PiBridgeHost implements vscode.Disposable {
       case "settings":
         this.openSettingsPanel();
         return;
+      case "session": {
+        const state = this.vm.getState();
+        this.sessionPanel.show({
+          name: state.identity.name,
+          file: state.identity.sessionFile,
+          id: state.identity.sessionId,
+          connection: state.connection,
+          model: state.model ? `${state.model.provider}/${state.model.id}` : "—",
+          thinking: state.thinking.current ?? "—",
+          messages: state.counts.messages,
+          pending: state.counts.pending,
+          stats: state.stats,
+          process: state.process,
+          remote: state.remoteName,
+        });
+        return;
+      }
       case "fork":
       case "resume":
       case "tree":
