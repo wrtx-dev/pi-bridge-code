@@ -76,6 +76,8 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
 
       expect(await session.exportSession()).toBe("/tmp/fake-export.html");
       expect(await session.switchSession("/tmp/fake-session.jsonl")).toBe(true);
+      expect(await session.cloneSession()).toBe(true);
+      expect(await session.forkFrom("entry-1")).toBe(true);
     } finally {
       await session.dispose();
     }

@@ -120,6 +120,28 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
           ),
       );
       expect(vscode.__stub.config.get("autoApproveWrite")).toBe(true);
+
+      // 宿主命令（D28）：/model /thinking /name 必须由宿主执行，不能作为消息发给 pi。
+      send({ kind: "prompt", text: "/model fake/fake-model", pills: [], mode: "send" });
+      await waitFor(
+        () =>
+          posted.some(
+            (message) => message.kind === "state" && message.state.model?.id === "fake-model",
+          ),
+      );
+      send({ kind: "prompt", text: "/thinking high", pills: [], mode: "send" });
+      await waitFor(
+        () => posted.some((message) => message.kind === "state" && message.state.thinking.current === "high"),
+      );
+      send({ kind: "prompt", text: "/name 测试会话", pills: [], mode: "send" });
+      await waitFor(
+        () => posted.some((message) => message.kind === "state" && message.state.identity.name === "测试会话"),
+      );
+      expect(
+        [...nodes.values()].some(
+          (node) => node.kind === "user" && /^\/(model|thinking|name)\b/.test(node.text),
+        ),
+      ).toBe(false);
     } finally {
       await host.dispose();
       vscode.__stub.config.clear();

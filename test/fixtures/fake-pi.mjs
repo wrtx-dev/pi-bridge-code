@@ -32,6 +32,7 @@ let streaming = false;
 let aborted = false;
 /** 模拟"模型最后一条回复"：默认空串（视为未完成），`FAKE_PI_GOAL_DONE=1` 时返回完成标记。 */
 let lastAssistantText = "";
+let sessionName;
 const promptLog = process.env.FAKE_PI_PROMPT_LOG ?? "";
 
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -62,6 +63,7 @@ function handle(command) {
         steeringMode: "one-at-a-time",
         followUpMode: "one-at-a-time",
         sessionId: "fake-session",
+        sessionName,
         autoCompactionEnabled: true,
         messageCount: 0,
         pendingMessageCount: 0,
@@ -118,8 +120,13 @@ function handle(command) {
       respond("clear_queue", command.id, { steering: [], followUp: [] });
       return;
     case "set_model":
-    case "set_thinking_level":
+      respond("set_model", command.id, { model });
+      return;
     case "set_session_name":
+      sessionName = typeof command.name === "string" ? command.name : sessionName;
+      respond("set_session_name", command.id, undefined);
+      return;
+    case "set_thinking_level":
     case "set_steering_mode":
     case "set_follow_up_mode":
     case "set_auto_compaction":
