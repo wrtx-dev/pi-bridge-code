@@ -1836,6 +1836,11 @@ export class PiBridgeHost implements vscode.Disposable {
     }
     // shim 只注册真正启用的命令：关掉的命令不出现在 get_commands / `/` 补全里。
     if (commandAvailable) extraEnv.PI_BRIDGE_COMMANDS = commandFlags;
+    // 工具注册/恢复诊断：写到扩展自己的 globalStorage（不是 pi 目录），一行一次会话。
+    if (commandAvailable && agentEnabled) {
+      extraEnv.PI_BRIDGE_AGENT_DIAG = "1";
+      extraEnv.PI_BRIDGE_DIAG_DIR = this.context.globalStorageUri.fsPath;
+    }
     if (commandAvailable && agentEnabled) {
       // 主 agent 的 `pi_subagent` 工具配置：同一个 pi 可执行文件 + 当前模型/配置目录。
       const model = this.vm.getState().model;

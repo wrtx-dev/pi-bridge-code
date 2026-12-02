@@ -16,6 +16,7 @@
  * - 任何异常都必须吞掉，加载失败最多是"命令/工具不出现"。
  */
 
+import { appendFileSync, mkdirSync } from "node:fs";
 import { createSubagentTool, parseSubagentToolConfig } from "./subagent-tool";
 
 /** pi 扩展 API 的最小结构；不引入 pi 的包，避免运行时依赖（AGENTS §5）。 */
@@ -96,6 +97,27 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
    * 那时 `pi_subagent` 还不存在，于是注册了也不会出现在工具表里。
    * 在 session_start / 每轮开始前把它补回去（只在确实注册成功时）。
    */
+  /**
+   * 一次性诊断：把当前 active/all 工具写到扩展的 globalStorage（非 pi 目录），
+   * 用于定位"恢复会话后工具不出现"到底卡在注册、激活还是声明刷新。
+   */
+  const diag = (where: string, reason?: unknown): void => {
+    if (process.env.PI_BRIDGE_AGENT_DIAG !== "1") return;
+    const dir = process.env.PI_BRIDGE_DIAG_DIR;
+    if (!dir) return;
+    try {
+      mkdirSync(dir, { recursive: true });
+      const active = pi.getActiveTools?.() ?? [];
+      const all = (pi.getAllTools?.() ?? []).map((tool) => tool.name);
+      appendFileSync(
+        `${dir}/agent-diag.log`,
+        `${JSON.stringify({ ts: Date.now(), where, reason, registered: toolRegistered, active, all })}\n`,
+      );
+    } catch {
+      // 诊断失败忽略。
+    }
+  };
+
   const ensureToolActive = (): void => {
     if (!toolRegistered || !subagentConfig) return;
     try {
@@ -111,15 +133,23 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     }
   };
   if (toolRegistered) {
-    pi.on?.("session_start", () => ensureToolActive());
+    diag("load");
+    pi.on?.("session_start", (event) => {
+      diag("session_start:before", event.reason);
+      ensureToolActive();
+      diag("session_start:after", event.reason);
+    });
     /**
      * 恢复会话时仅 setActiveTools 不足以让模型看到新工具：system prompt 的 selectedTools
      * 仍来自 transcript。before_agent_start 里把它补进去，pi 会同时更新工具声明与提示词。
      */
     pi.on?.("before_agent_start", (event) => {
+      const reason = (event as { messageType?: unknown }).messageType;
+      diag("before_agent_start:before", reason);
       ensureToolActive();
       const selected = event.systemPromptOptions?.selectedTools;
       if (Array.isArray(selected) && !selected.includes("pi_subagent")) selected.push("pi_subagent");
+      diag("before_agent_start:after", reason);
     });
   }
 
