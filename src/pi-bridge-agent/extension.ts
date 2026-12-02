@@ -29,10 +29,10 @@ interface CommandExtensionApi {
     },
   ): void;
   /** 会话恢复后会按 transcript 还原工具表，需要在会话/轮次开始时补回本工具。 */
-  on?(event: "session_start", handler: () => void): void;
+  on?(event: "session_start", handler: (event: { reason?: unknown }) => void): void;
   on?(
     event: "before_agent_start",
-    handler: (event: { systemPromptOptions?: { selectedTools?: string[] } }) => void,
+    handler: (event: { messageType?: unknown; systemPromptOptions?: { selectedTools?: string[] } }) => void,
   ): void;
   getActiveTools?(): string[];
   getAllTools?(): Array<{ name?: unknown }>;
@@ -144,7 +144,7 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
      * 仍来自 transcript。before_agent_start 里把它补进去，pi 会同时更新工具声明与提示词。
      */
     pi.on?.("before_agent_start", (event) => {
-      const reason = (event as { messageType?: unknown }).messageType;
+      const reason = event.messageType;
       diag("before_agent_start:before", reason);
       ensureToolActive();
       const selected = event.systemPromptOptions?.selectedTools;
