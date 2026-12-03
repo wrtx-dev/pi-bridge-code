@@ -143,8 +143,8 @@ export class SessionViewModel {
     // 只认 commit 的裁剪计数：去重/重放也会缩短数组，用长度差会误报"丢弃"。
     const trimmed = this.transcript.dropped - droppedBefore;
     if (trimmed > 0) {
-      // 按 200 条一批裁剪，所以这条提示不会每来一条消息就弹；用一次性 toast，
-      // 不把"丢了消息"写成流里的常驻行（T51）。
+      // 按 200 条一批裁剪，所以这条 toast 不会每来一条消息就弹；流内另有唯一的
+      // trimmed 分隔条记录累计条数（T99），两者分工不同。
       this.flash("info", t(this.chat.locale, "transcript.trimmed", { count: trimmed }));
     }
 

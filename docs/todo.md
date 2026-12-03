@@ -44,7 +44,7 @@
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | T11 | 切换会话后「已切换会话」永久留在消息流（toast 8s 消失但流内行不回收） | bug（回归） | 切换会话后消息流不多出任何行，只出现一条 8s 后自动消失的 toast；`transient` 通知不进 transcript 有用例 | `protocol.ts Notice.transient` + `SessionViewModel.addNotice(..., {transient})` + `Transcript` 过滤；`host.ts` 切换会话那条改 transient；用例：`webview.test.tsx`「transient 通知只弹 toast」、`view-model.test.ts`「一次性通知」 | ✅ |
-| T12 | 提交即推送：`AGENTS.md` 增加 R12，`git-workflow.md §4` 补执行细则 | 契约（R6 扩展） | 两份文件表述一致；红线表述含"commit 后立即 push 对应分支"与例外（冲突/无权限时明确说明） | `AGENTS.md §2 R12` + `docs/git-workflow.md §4.1`（含 tag 单推、rebase 后再推、不强推主干） | ✅ |
+| T12 | 提交即推送：`AGENTS.md` 增加 R12，`git-workflow.md §4` 补执行细则 | 契约（R6 扩展） | 两份文件表述一致；红线表述含"commit 后立即 push 对应分支"与例外（冲突/无权限时明确说明） | `AGENTS.md §2 R12` + `docs/git-workflow.md §4.2`（含 tag 单推、rebase 后再推、不强推主干） | ✅ |
 | T13 | CI 触发范围收敛：自动 CI 只跑 `main` 与 `release/**` | CI | `ci.yml` 的 `push` / `pull_request` 只含这两类分支；`develop` 本地四道门不变；保留 `workflow_dispatch` | `.github/workflows/ci.yml`：`push/pull_request` → `[main, "release/**"]`，加 `workflow_dispatch`；`AGENTS.md §7` 写明触发范围 | ✅ |
 
 
@@ -294,7 +294,7 @@
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T51 | 「已丢弃最早的 N 条消息」常驻消息流，占位置且无法消除 | ① 改为一次性 toast（8s 自动消失，不进流内记录）；② 按 200 条一批裁剪，所以不会每来一条消息就弹一次；③ §6.3 判定表同步把 `transcript.trimmed` 移到 transient | — | ⬜ | `SessionViewModel.applyEvent` 里 `transcript.trimmed` 从 `addNotice` 改为 `flash`（一次性 toast）；裁剪仍按 `TRIM_BATCH=200` 批量进行，不会逐条弹；`ui-and-state §6.3` 判定表把它移到 transient 组；用例 `view-model.test.ts` 改为断言 `transient === true` | ✅ |
+| T51 | 「已丢弃最早的 N 条消息」常驻消息流，占位置且无法消除 | ① 改为一次性 toast（8s 自动消失，不进流内记录）；② 按 200 条一批裁剪，所以不会每来一条消息就弹一次；③ §6.3 判定表同步把 `transcript.trimmed` 移到 transient | — | ⬜ | `SessionViewModel.applyEvent` 里 `transcript.trimmed` 从 `addNotice` 改为 `flash`（一次性 toast）；裁剪仍按 `TRIM_BATCH=200` 批量进行，不会逐条弹；`ui-and-state §6.3` 判定表把它移到 transient 组；用例 `view-model.test.ts` 改为断言 `transient === true`；T99 追加常驻 `trimmed` 分隔条作为窗口边界标记，二者分工见 `ui-and-state §6.3` | ✅ |
 
 
 ## 1.37 批次三十八：通知出口收敛（不再常驻）
@@ -337,7 +337,7 @@
 | T81 | 审查 P2-3：消息裁剪提示改用显式 `dropped` 计数 | ① `TranscriptState.dropped` 由 `commit` 累加；② VM 只按该差值提示，去重不再误报 | `transcript.ts`、`session-view-model.ts` + 用例 | ✅ |
 | T82 | 审查 P2-4：transcript 补丁带 `rev`，越界/跳号触发 resync | ① 宿主每条补丁自增 rev；② webview 校验 rev 与 index，异常回 `webview/resync`；③ 宿主重发 reset | `protocol.ts`、`sidebar.ts`、`store.ts`、`App.tsx` + 用例 | ✅ |
 | T83 | 子代理代码审查（用项目自己的只读 subagent）后的修复 | ① trace 截断后重建 toolIndex，避免下标错位/数组空洞导致崩溃与单飞锁不释放；② stdin EPIPE 兜底、进程已退出不再发信号；③ stdout/buffer 截断标记与上限；④ 超时错误附带的 partial output 也走 32k 上限；⑤ 自动批复按请求自身的接受值（Run/Apply）；⑥ 审批标记大小写归一；⑦ 运行结束自动折叠过程；⑧ shim 契约文档补 `pi_subagent` 工具 | `subagent.ts`、`subagent-tool.ts`、`dialog-bridge.ts`、`approval-ledger.ts`、`AgentTrace.tsx`、`rpc-adapter §3.6`、AGENTS D26；用例：130 步 trace 截断、超时截断、Run 自动批复、大小写归一 | ✅ |
-| T84 | 流程契约：开发完必须用 subagent 做一次干净 review（R13） | ① AGENTS 红线 R13；② `docs/engineering.md §4.1` 定义触发、跑法、干净判据、证据与例外；③ `git-workflow §5` 合并前置条件；④ 后续批次按此执行并留证据 | `AGENTS.md R13`、`docs/engineering.md §4.1`、`docs/git-workflow.md §5` | ✅ |
+| T84 | 流程契约：开发完必须用 subagent 做一次干净 review（R13，原始登记；已由 T98 收紧） | ① AGENTS 红线 R13；② `docs/engineering.md §4.1` 定义触发、跑法、干净判据、证据与例外；③ `git-workflow §4.1` 每次 commit 前门禁 + `§5` 合并前置条件；④ 后续批次按此执行并留证据 | 见 T98（本项为原始登记） | ✅ |
 | T85 | Markdown 增加 GFM 表格渲染 | ① 解析器识别表头 + 分隔行（支持 `:--`/`:-:`/`--:` 对齐、列数不齐补空、转义 `\|`）；② 渲染为 table/thead/tbody，单元格走行内格式；③ 样式含边框、表头底色、横向滚动；④ 无分隔行的竖线文本仍按段落处理 | `markdown-parser.ts`、`Markdown.tsx`、`app.module.css`；用例：`markdown.test.ts` 12 例（含转义/围栏/块边界/流式/截断）+ webview 表格渲染（对齐/加粗）；R13 subagent 审查（10 次工具调用/112s）后修 P2（表格吃掉后续引用/列表行）与 P3（转义竖线、行列上限、CSS、scope、用例缺口） | ✅ |
 | T86 | 主 agent 调用的 `pi_subagent` 也保留工具卡片，并展示执行过程/失败原因 | ① `tool_execution_end` 解析 `result.content`（文本）与 `result.details`；② shim 在 details 里回传压缩后的 trace（60 步）与 error；③ transcript 写进卡片（trace/agentError）；④ `pi_subagent` 渲染器复用执行过程组件；⑤ 卡片保留在消息流 | `records.ts`、`transcript.ts`、`subagent-tool.ts`、`registry.tsx`；用例：records 解析、transcript 写入/非法 trace、重放（message_end 窄化）、超体积 details、tool isError 结果、webview 展开与失败原因；按 R13 三轮 subagent 审查（12→10→6 次工具调用，结论 No findings） | ✅ |
 | T87 | 排查：工具卡片是否覆盖所有工具与 MCP 调用 | ① 代码审计：卡片只依赖 tool_execution_*/toolResult，无内置工具白名单；② 真实 pi + mock MCP server（stdio，direct）验证：`mcp__mock__echo` 的 start/end 带 args/result、toolResult 带 toolCallId/toolName/isError/details；③ 修 structuredContent-only 结果空白（退化为 JSON）、MCP 摘要附首个字符串参数；④ 补 MCP 事件/卡片/重放/渲染用例 | `records.ts`（toolResultText 回退）、`registry.tsx`（mcp 摘要）、用例：`transcript.test.ts` MCP 4 例（content / structuredContent / 图片占位 / 超限 / 重放）+ webview MCP 与未知工具卡片；mock stdio MCP server 真实 pi 探针：`mcp__mock__echo` start/end 带 args/result、toolResult 带 toolCallId/toolName/details；R13 三轮 subagent 审查（8→6→6 次工具调用，第三轮 No findings） | ✅ |
@@ -351,6 +351,9 @@
 | T95 | 修复：恢复已有会话后 `pi_subagent` 工具不出现 | ① 复现：新会话工具在、`--session` 恢复后工具表缺；② 根因：pi 从 transcript 的 system message 还原 active tools，旧会话没有新工具；③ shim 在 `session_start` 补 `setActiveTools`、在 `before_agent_start` 补 `selectedTools`；④ 单测模拟 resume；⑤ 版本 0.0.14 | `src/pi-bridge-agent/extension.ts`、`test/pi-bridge-agent.test.ts`；debug 探针：恢复后 active 列表从缺少变为包含 `pi_subagent`；新会话/旧会话均验证注册 | ✅ |
 | T96 | 修复：`ask_user_question` 自定义答案输入框被长标题顶出视口 | ① 复现：扩展把问题 + 选项 + preview 全塞进 `input.title`，整段铺开后输入框不可见；② `DialogLayer` 对 >3 行的 input 标题只显示首行，其余折叠进 `<details>`；③ 输入框保持可见可提交；④ 单测覆盖长标题折叠 + 自定义答案回包 | `DialogLayer.tsx`、`app.module.css`、i18n；用例：webview「长标题折叠」；0.0.15 | ✅ |
 | T97 | 修复：启动参数/环境被冻结，改开关后"重启 pi"仍用旧参数 | ① `PiSession` 增加 `buildLaunch()`，每次 start/restart 现读配置重新组装 argv/env（含 `-e` shim、`PI_BRIDGE_*`）；② `buildSessionLaunch` 现读 goal/subagent 开关、guard 配置、模型/model；③ `subagentEnabled`/`goalEnabled` 归为 L2（面板提示重启）；④ 修 `createSession` 里误用 `this.vm`（应为局部 vm）取模型/对话框；⑤ 诊断日志仅 `PI_BRIDGE_DIAGNOSTICS=1` 时写并限 256KB；⑥ 工具被 allowlist 过滤时输出可检索诊断 | `session.ts`、`host.ts`、`settings-schema.ts`、`pi-bridge-agent/extension.ts`；用例：`fake-pi` restart 重新 buildLaunch、settings L2；真机 diag 验证 active/all 均含 `pi_subagent` | ✅ |
+| T98 | 流程收紧：每次 commit 前必须跑 subagent review 直到无未解决 P0/P1/P2 | ① 四道门以 `git add -A` 后的暂存树为准；② P0/P1/P2 当轮修完，P3 可登记并写理由；复审重复命中原项按阻断计；③ 任何文件改动后重跑门禁与 review；④ `subagentEnabled=false` 不是豁免，仅宿主完全不支持时可写明未跑并附命令/报错；规则不追溯生效前提交 | `AGENTS.md R13/§7`、`docs/engineering.md §4.1`、`docs/git-workflow.md §4.1/§4.2/§5`；证据：`npm run typecheck && npm run lint && npm test && npm run build`；审查轮次见 `docs/review-0.0.15.md`，最终结论见提交说明的 `review:` 行 | ✅ |
+| T99 | 消息裁剪后保留常驻折叠提示 | ① 裁剪时插入 `trimmed` 分隔条并显示累计条数；多次裁剪只更新同一条，不堆叠；② DividerBlock 本地化；③ 归约器测试断言首节点、累计值与唯一性 | `transcript.ts`、`DividerBlock.tsx`、`protocol.ts`、i18n；用例：`transcript.test.ts` 两次裁剪断言 | ✅ |
+| T100 | 工具使用纪律：禁止 bash 替代读写编辑 | ① AGENTS 新增 R14；② `docs/engineering.md §3.1` 说明 read/edit/write 优先、bash 只做命令操作；③ 不再用 cat/sed/python heredoc 改源码或文档 | `AGENTS.md R14`、`docs/engineering.md §3.1` | ✅ |
 
 
 
@@ -533,7 +536,11 @@
 | 2026-12-02 | 完成 T87：审计 + mock MCP 真实探针确认卡片对内置/扩展/MCP 工具通用；修 structuredContent-only 空白与 MCP 摘要 |
 | 2026-12-02 | 完成 T86：`pi_subagent` 工具卡片保留并展示执行过程/失败原因（details 随 tool_execution_end 回传） |
 | 2026-12-02 | 完成 T85：Markdown 支持 GFM 表格（对齐、列数补齐、转义竖线、行内格式），补解析与渲染用例 |
-| 2026-12-02 | 新增 R13：开发完必须用只读 subagent 做干净 review（engineering §4.1）；git-workflow 合并前置条件同步 |
+| 2026-12-02 | 新增 R13：每次 commit 前用只读 subagent 做干净 review（engineering §4.1）；git-workflow 增加提交前门禁、推送、合并前再确认 |
+| 2026-12-03 | T95/T96/T97 完成：resume 工具补激活、长标题折叠、启动参数动态重建 |
+| 2026-12-03 | T99 完成：消息裁剪顶部常驻折叠提示 |
+| 2026-12-03 | 收紧 R13：最终暂存树重跑四道门+review；P0/P1/P2 当轮清零且复审重复命中按阻断；P3 可登记；`subagentEnabled=false` 不是豁免；补 T98 与证据要求 |
+| 2026-12-03 | 新增 R14/T100：禁止用 bash 替代文件读写编辑，bash 只用于命令操作 |
 | 2026-12-02 | 用项目只读 subagent 审查新代码（15 次工具调用，155s），修复其 P1/P2/P3：trace 下标重建、EPIPE、kill 时序、输出截断、自动批复接受值、文档漂移 |
 | 2026-12-02 | 登记并完成 T77–T82：v0.0.10 审查的 P1/P2 六项（spool 清理、默认安全规则、select 超时、allowlist 排序、裁剪计数、transcript rev/resync） |
 | 2026-12-02 | 登记并完成 T76：安装冒烟按 mtime 选最新 vsix（不再被 0.0.9 的字典序骗到） |

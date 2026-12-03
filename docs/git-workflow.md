@@ -48,7 +48,14 @@
 
 不允许：把「功能 + 顺手重构 + 无关文档」塞进同一个提交；把明确坏掉的状态提交到 `develop`。
 
-### 4.1 提交后立即推送（红线 R12）
+### 4.1 提交前门禁
+
+每次 commit 前：四道门全绿 + 按 R13 用只读 subagent 审查 `git add -A` 后的 `git diff --cached`
+（+ 受影响契约文档），直到没有未解决的 P0/P1/P2 再提交；任何文件改动后重新 `git add -A`，以暂存树重跑四道门与 review。提交说明正文按 `docs/engineering.md §4.1` 的模板写
+`review: <role>/<轮次>/<结论或 No findings>`（模板与例外见 `docs/engineering.md §4.1`），详情写进 `docs/todo.md`
+对应项证据列 + §4 变更记录一行。
+
+### 4.2 提交后立即推送（红线 R12）
 
 commit 不是终点，**推送才是**：
 
@@ -61,7 +68,7 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 - 推送失败（远端有新提交、分支保护、无权限）必须当次解决或明确告知：先 `git pull --rebase`
   再推；确实推不上就在回复里写清原因，不允许默默攒着。
 - 多人共用分支时先 rebase 再推；**不**对已推送的 `develop` / `main` / `release/*` 强推。
-- 先跑四道门再推（`typecheck → lint → test → build`），推上去的就是可构建的状态。
+- 先跑四道门（`typecheck → lint → test → build`）并确认 R13 review 已过再推，推上去的就是可构建的状态。
 
 ## 5. 什么时候合并
 

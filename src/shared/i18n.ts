@@ -69,8 +69,8 @@ export const MESSAGES = {
     "zh-CN": "含空格，插入后需手动处理",
   },
   "transcript.trimmedDivider": {
-    en: "Earlier {count} messages are folded (window 2000)",
-    "zh-CN": "已折叠更早的 {count} 条消息（窗口 2000 条）",
+    en: "Earlier {count} messages are folded (window 2000, marker excluded)",
+    "zh-CN": "已折叠更早的 {count} 条消息（窗口 2000 条，不含折叠标记）",
   },
   "transcript.trimmed": {
     en: "Trimmed {count} oldest messages to keep the session window at 2000",

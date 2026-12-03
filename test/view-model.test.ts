@@ -68,8 +68,10 @@ describe("SessionViewModel 工具审批状态", () => {
       vm.applyEvent({ type: "message_start", message: { role: "user", content: `m${index}`, timestamp: index } });
     }
 
-    expect(vm.getMessages().length).toBeLessThanOrEqual(2000);
-    // 裁剪提示只弹 toast（transient），不写进流内永久记录（T51）。
+    const visible = vm.getMessages().filter((node) => !(node.kind === "divider" && node.variant === "trimmed"));
+    expect(visible.length).toBeLessThanOrEqual(2000);
+    expect(vm.getMessages().filter((node) => node.kind === "divider" && node.variant === "trimmed")).toHaveLength(1);
+    // 裁剪提示弹 toast（transient）；流内另有唯一 trimmed 标记（T99）。
     const trimmedNotice = vm.getState().notices.find((notice) => notice.text.includes("丢弃"));
     expect(trimmedNotice?.transient).toBe(true);
     expect(kinds).toContain("reset");

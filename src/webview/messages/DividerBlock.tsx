@@ -1,5 +1,5 @@
 /**
- * 流内分隔条：压缩 / 中止 / 分支。文案来自归约器给出的 `detail`。
+ * 流内分隔条：压缩 / 中止 / 分支 / 裁剪折叠。文案来自归约器给出的 `detail`。
  */
 import type { ReactNode } from "react";
 import { useT } from "../i18n";

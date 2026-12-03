@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.0.15 — 2026-12-02
+## 0.0.15 — 2026-12-03
+
+### 工程
+
+- 交付流程收紧：每次 commit 前必须用只读 subagent 审查最终暂存树，P0/P1/P2 当轮修完并在
+  最终暂存树重跑四道门与 review；复审重复命中原项按阻断计；P3 可登记；直到某一轮没有未解决的 P0/P1/P2 才可提交；`subagentEnabled=false` 不是豁免。
+- 新增工具使用红线 R14：禁止用 `bash` 替代 `read`/`edit`/`write`，`bash` 只用于测试、构建、git 与进程探测等命令操作。
 
 ### 破坏性变更
 
@@ -10,6 +16,9 @@
 
 ### 修复
 
+- **恢复会话/改开关后 `pi_subagent` 不出现**：启动参数与 env 现在每次 start/restart 重新组装，
+  `restartPi` 不再复用旧 argv；改 `goalEnabled`/`subagentEnabled` 后重启即生效。
+- **早期消息被裁剪时没有常驻提示**：消息流顶部显示「已折叠更早的 N 条消息」，避免误以为工具卡片丢失。
 - **`ask_user_question` 选「自定义答案」时输入框被整段问题/预览顶出视口**：扩展把问题、选项和
   preview 全部塞进 `input` 的 title；长标题现在只显示首行，其余折叠成「展开完整问题与选项」，
   输入框始终可见、可输入。
@@ -110,7 +119,7 @@
 - 新增 `docs/proposals/tui-commands.md`：TUI 内置命令的宿主补齐方案（只做 RPC 可实现的 1/2 类，含逐命令实现、冲突策略、会话替换重建与分期）
 
 
-- 新增交付流程红线 R13：每个功能/修复批次在合并前必须用只读 subagent 跑一次干净 review
+- 新增交付流程红线 R13：每次 commit 前用只读 subagent 审查本次 diff，修完回归并复审至无未解决问题（0.0.15 在此基础上收紧为最终暂存树、P0/P1/P2 当轮清零、`subagentEnabled=false` 不是豁免）
   （`docs/engineering.md §4.1`），结论与证据写进 TODO 板
 
 - 命令 shim 与 guard 一样以 `-e` 显式注入，缺失时只降级为"命令不进补全"

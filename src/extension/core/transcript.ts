@@ -89,15 +89,20 @@ function draftOf(state: TranscriptState): Draft {
 }
 
 function commit(draft: Draft): TranscriptState {
-  const overflow = draft.messages.length - MAX_TRANSCRIPT_MESSAGES;
+  // 折叠标记不计入窗口，也不计入“丢弃的真实消息数”。
+  const hasMarker = draft.indexes.has("trimmed");
+  const overflow = draft.messages.length - (hasMarker ? 1 : 0) - MAX_TRANSCRIPT_MESSAGES;
   if (overflow > 0) {
     const drop = Math.max(TRIM_BATCH, overflow);
+    draft.messages = draft.messages.filter(
+      (node) => !(node.kind === "divider" && node.variant === "trimmed"),
+    );
     draft.messages.splice(0, drop);
     draft.dropped += drop;
     // 常驻提示：让用户知道历史被折叠，而不是误以为工具卡片丢了。
     draft.messages.unshift({
       kind: "divider",
-      id: `trimmed-${draft.dropped}`,
+      id: "trimmed",
       variant: "trimmed",
       detail: String(draft.dropped),
     });

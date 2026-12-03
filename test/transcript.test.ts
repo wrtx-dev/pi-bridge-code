@@ -206,7 +206,9 @@ describe("transcript reducer（边界）", () => {
       state = reduceTranscript(state, { type: "message_end", message });
     }
 
-    expect(state.messages.length).toBeLessThanOrEqual(MAX_TRANSCRIPT_MESSAGES);
+    const visible = state.messages.filter((node) => !(node.kind === "divider" && node.variant === "trimmed"));
+    expect(visible.length).toBeLessThanOrEqual(MAX_TRANSCRIPT_MESSAGES);
+    expect(state.messages.filter((node) => node.kind === "divider" && node.variant === "trimmed")).toHaveLength(1);
     const first = state.messages[0];
     expect(first?.kind === "divider" ? first.variant : "").toBe("trimmed");
     expect(first?.kind === "divider" ? first.detail : "").toBe(String(state.dropped));
@@ -217,6 +219,19 @@ describe("transcript reducer（边界）", () => {
       const node = state.messages[index];
       if (node) expect(state.indexes.get(node.id)).toBe(index);
     }
+
+    // 再触发一次裁剪：折叠标记必须更新而不是堆叠。
+    for (let index = 0; index < 250; index += 1) {
+      const message: PiMessage = { role: "user", content: `追加 ${index}`, timestamp: index };
+      state = reduceTranscript(state, { type: "message_start", message });
+      state = reduceTranscript(state, { type: "message_end", message });
+    }
+    const markers = state.messages.filter((node) => node.kind === "divider" && node.variant === "trimmed");
+    expect(markers).toHaveLength(1);
+    // 统计真实的 user 消息节点，避免用 state.dropped 自证。
+    const realDropped = MAX_TRANSCRIPT_MESSAGES + 250 + 250 - state.messages.filter((node) => node.kind === "user").length;
+    expect(markers[0]?.kind === "divider" ? markers[0].detail : "").toBe(String(realDropped));
+    expect(state.dropped).toBe(realDropped);
   });
 
   it("连发两条内容相同的无时间戳消息不会合并", () => {
