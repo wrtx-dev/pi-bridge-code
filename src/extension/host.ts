@@ -58,6 +58,8 @@ import {
 } from "./core/settings-values";
 import { autoApproveCategory, planAutoApproval } from "./core/auto-approve";
 import { registerEditorActions } from "./editor-actions";
+import { selectionEndLine, trimSelectionText } from "./core/editor-actions";
+import { registerCopilotIntegration } from "./copilot";
 import { loadThumbnail } from "./core/thumbnails";
 import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
@@ -82,6 +84,14 @@ import { SidebarViewProvider } from "./views/sidebar";
 import { StatusBar } from "./views/status-bar";
 
 const INSTALL_COMMAND = "npm i -g @earendil-works/pi-coding-agent";
+
+/**
+ * Copilot 入口的硬超时上限（5 分钟）。
+ *
+ * `piBridge.subagentTimeoutMs = 0` 在侧边栏里意味着"用户自己会按停止"；
+ * Copilot 侧没有停止入口，`0` 会让单飞锁在 pi 卡住时被永久占住（只能重载窗口）。
+ */
+const COPILOT_RUN_MAX_TIMEOUT_MS = 300_000;
 
 const execFileAsync = promisify(execFile);
 
@@ -130,6 +140,12 @@ export class PiBridgeHost implements vscode.Disposable {
   /** 正在跑的只读子代理：按会话单飞（后台会话互不影响）。 */
   private readonly subagents = new Map<SessionViewModel, { run: SubagentRun; toolCallId: string }>();
   private subagentSeq = 0;
+  /** Copilot Chat 集成句柄（工具 + 参与者）。 */
+  private copilot: vscode.Disposable | null = null;
+  /** Copilot 发起的只读进程：单飞，并在宿主停用时统一取消。 */
+  private readonly copilotRuns = new Set<SubagentRun>();
+  /** 单飞锁：在探测 pi 之前就置位，避免并发请求各开一个进程。 */
+  private copilotBusy = false;
   private workspaceCwd: string | null = null;
   private disposed = false;
 
@@ -305,6 +321,7 @@ export class PiBridgeHost implements vscode.Disposable {
     );
     this.registerCommands();
     this.registerEditorEntrypoints();
+    this.registerCopilot();
     this.vm.setSettings(this.readClientSettings());
     this.statusBar.update(this.vm.getState());
     // 审批提案只对当前审批有用：激活时清一次（24h / 20MB 预算），避免磁盘与隐私面长期累积。
@@ -355,6 +372,12 @@ export class PiBridgeHost implements vscode.Disposable {
     register("piBridge.openSettingsPanel", () => this.openSettingsPanel());
     register("piBridge.cycleModel", () => this.session?.cycleModel());
     register("piBridge.cycleThinking", () => this.session?.cycleThinking());
+    // `@pi` 的「在 Pi Bridge 中继续」：带参数，所以单独注册（register 简写只收无参处理）。
+    this.disposables.push(
+      vscode.commands.registerCommand("piBridge.continueInChat", (text?: unknown) => {
+        this.continueInSidebar(typeof text === "string" ? text : "");
+      }),
+    );
   }
 
   /**
@@ -366,7 +389,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const locale = (): Locale => this.vm.getState().locale;
     this.disposables.push(
       ...registerEditorActions({
-        appendToComposer: (text) => this.provider.post({ kind: "composer/append", text }),
+        appendToComposer: (text) => this.provider.appendComposer(text),
         sendPrompt: async (text) => {
           if (this.vm.getState().connection !== "ready" || !this.session) return false;
           await this.applyPrompt(text, [], "send");
@@ -381,6 +404,7 @@ export class PiBridgeHost implements vscode.Disposable {
           this.vm.flash("warn", t(locale(), key));
         },
         log: (line) => this.outputs.log(line),
+        getLocale: () => this.vm.getState().locale,
       }),
     );
   }
@@ -615,6 +639,145 @@ export class PiBridgeHost implements vscode.Disposable {
     return parseAgentRoleOverrides(vscode.workspace.getConfiguration("piBridge").get<unknown>("subagentRoles", {}));
   }
 
+  /**
+   * Copilot Chat 集成（T107/T108）：只读工具 + `@pi` 参与者。
+   *
+   * 逆向通道是附加能力：注册失败只写日志，不允许影响侧边栏
+   * （`docs/proposals/vscode-capabilities.md §5`）。
+   */
+  private registerCopilot(): void {
+    this.copilot = registerCopilotIntegration({
+      log: (line) => this.outputs.log(line),
+      isSubagentEnabled: () => this.isAgentEnabled(),
+      runSubagent: (task, roleId, token) => this.runCopilotSubagent(task, roleId, token),
+      runReadOnly: (prompt, options) => this.runCopilotReadOnly(prompt, options),
+      continueInSidebar: (prompt) => this.continueInSidebar(prompt),
+      getLocale: () => this.currentLocale(),
+    });
+    this.disposables.push(this.copilot);
+  }
+
+  /** `@pi` 的「在 Pi Bridge 中继续」：只追加到输入框并聚焦，不自动发送（D25 的手动口径）。 */
+  private continueInSidebar(prompt: string): void {
+    // 走 appendComposer：侧边栏可能从未打开过，直接 post 会丢掉这句话。
+    this.provider.appendComposer(prompt);
+    void vscode.commands.executeCommand("piBridge.chat.focus");
+  }
+
+  /** Copilot 工具入口：与 `/pi-agent` 共用角色定义与提示词。 */
+  private async runCopilotSubagent(
+    task: string,
+    roleId: string | undefined,
+    token: vscode.CancellationToken,
+  ): Promise<{ status: string; output: string; error?: string }> {
+    if (!this.isAgentEnabled()) {
+      return { status: "error", output: "", error: "subagent disabled (piBridge.subagentEnabled)" };
+    }
+    const role = resolveAgentRole(roleId, this.agentRoleOverrides());
+    return this.runReadOnlyProcess(buildSubagentPrompt(task, role), {
+      token,
+      label: `subagent:${role.id}`,
+      ...(role.tools ? { tools: role.tools } : {}),
+    });
+  }
+
+  /** Copilot 参与者入口：只读一次性进程，文本增量交给参与者流式写出。 */
+  private async runCopilotReadOnly(
+    prompt: string,
+    options: { onDelta(text: string): void; token: vscode.CancellationToken },
+  ): Promise<{ status: string; text: string; error?: string }> {
+    const result = await this.runReadOnlyProcess(prompt, {
+      token: options.token,
+      onDelta: options.onDelta,
+      label: "participant",
+    });
+    return {
+      status: result.status,
+      text: result.output,
+      ...(result.error ? { error: result.error } : {}),
+    };
+  }
+
+  /**
+   * 跑一次只读 pi 进程（Copilot 两个入口共用）。
+   *
+   * 单飞：Copilot 侧同一时刻只允许一个进程 —— 连点按钮不该开出多个 pi，
+   * 也不该把用户的 token 花在并行探索上。
+   */
+  private async runReadOnlyProcess(
+    prompt: string,
+    options: {
+      onDelta?: (delta: string) => void;
+      token?: vscode.CancellationToken;
+      tools?: readonly string[];
+      label: string;
+    },
+  ): Promise<{ status: string; output: string; error?: string }> {
+    // 单飞锁必须在第一次 await 之前就地打上：两个调用同时到这里时，
+    // 若只看 `copilotRuns.size`，探测 pi 的窗口里两边都会通过。
+    if (this.copilotBusy) {
+      return { status: "busy", output: "", error: "another read-only pi request is still running" };
+    }
+    this.copilotBusy = true;
+    try {
+      if (this.disposed) return { status: "cancelled", output: "", error: "extension is shutting down" };
+      // 已取消的 token 不能再开进程：模型一次发多个工具调用后用户按停止，
+      // 后到的调用拿到的就是已取消的 token，而订阅只覆盖"之后发生的取消"。
+      if (options.token?.isCancellationRequested) {
+        return { status: "cancelled", output: "", error: "cancelled before start" };
+      }
+      const config = this.readConfig();
+      const probe = await resolvePiExecutable({ configured: config.executablePath });
+      if (!probe) {
+        return {
+          status: "error",
+          output: "",
+          error: "pi executable not found: install pi or set piBridge.executablePath",
+        };
+      }
+      // 探测期间窗口可能已经关闭：不再为一次已经没人等的请求开进程。
+      if (this.disposed) return { status: "cancelled", output: "", error: "extension is shutting down" };
+      const timeoutMs = vscode.workspace
+        .getConfiguration("piBridge")
+        .get<number>("subagentTimeoutMs", SUBAGENT_TIMEOUT_MS);
+      // `0` = 不超时：只对侧边栏成立（用户能按停止）。Copilot 入口没有停止入口，
+      // 所以既不接受"永不超时"，也不接受超过硬上限的值，否则单飞锁会被长期占住。
+      const resolvedTimeout = resolveSubagentTimeout(timeoutMs);
+      const effectiveTimeout =
+        resolvedTimeout === 0 ? COPILOT_RUN_MAX_TIMEOUT_MS : Math.min(resolvedTimeout, COPILOT_RUN_MAX_TIMEOUT_MS);
+      const model = this.vm.getState().model;
+      const run = new SubagentRun(
+        {
+          executable: probe.path,
+          cwd: this.workspaceCwd ?? process.cwd(),
+          agentDir: config.agentDir,
+          provider: model?.provider,
+          model: model?.id,
+          ...(options.tools ? { tools: options.tools } : {}),
+        },
+        prompt,
+        effectiveTimeout,
+        undefined,
+        options.onDelta,
+      );
+      this.copilotRuns.add(run);
+      const subscription = options.token?.onCancellationRequested(() => run.cancel());
+      // 订阅之前就可能已经取消（与上面同一窗口）：补一次显式检查。
+      if (options.token?.isCancellationRequested) run.cancel();
+      this.outputs.log(`[copilot] ${options.label} 启动`);
+      try {
+        const result = await run.promise;
+        this.outputs.log(`[copilot] ${options.label} 结束 status=${result.status} ${result.durationMs}ms`);
+        return { status: result.status, output: result.output, ...(result.error ? { error: result.error } : {}) };
+      } finally {
+        subscription?.dispose();
+        this.copilotRuns.delete(run);
+      }
+    } finally {
+      this.copilotBusy = false;
+    }
+  }
+
   /** 卡片「发给 pi」：把子代理输出作为一条用户消息发进主会话。 */
   private resendAgentOutput(toolCallId: string): void {
     const locale = this.vm.getState().locale;
@@ -747,7 +910,7 @@ export class PiBridgeHost implements vscode.Disposable {
 
   /** 发送失败（被拦截/被 pi 拒绝）时把原文还给输入框，最多丢失 pills 与图片。 */
   private restoreComposer(text: string): void {
-    this.provider.post({ kind: "composer/text", text });
+    this.provider.postWhenReady({ kind: "composer/text", text });
   }
 
   /** `/` 与 `@` 的补全：命令走缓存，文件走工作区索引。 */
@@ -1023,7 +1186,7 @@ export class PiBridgeHost implements vscode.Disposable {
     });
     if (!picked) return;
     for (const uri of picked) {
-      this.provider.post({
+      this.provider.postWhenReady({
         kind: "composer/mention",
         path: vscode.workspace.asRelativePath(uri, false),
       });
@@ -1838,10 +2001,16 @@ export class PiBridgeHost implements vscode.Disposable {
 
     const document = editor.document;
     const selection = editor.selection;
-    const code = document.getText(selection);
+    const code = trimSelectionText(
+      document.getText(selection),
+      selection.start.line,
+      selection.end.line,
+      selection.end.character,
+    );
     const path = vscode.workspace.asRelativePath(document.uri, false);
     const startLine = selection.start.line + 1;
-    const endLine = selection.end.line + 1;
+    // 与 `#piSelection` / Add / Fix 同口径：选中整行时不多报一行。
+    const endLine = selectionEndLine(selection.start.line, selection.end.line, selection.end.character);
 
     const pill: ComposerPill = {
       id: `selection-${Date.now()}`,
@@ -1853,7 +2022,7 @@ export class PiBridgeHost implements vscode.Disposable {
       code,
       label: `${path}:${startLine}-${endLine}`,
     };
-    this.provider.post({ kind: "composer/pill", pill });
+    this.provider.postWhenReady({ kind: "composer/pill", pill });
     await vscode.commands.executeCommand("piBridge.chat.focus");
   }
 
@@ -2067,7 +2236,7 @@ export class PiBridgeHost implements vscode.Disposable {
       logPi: (chunk) => this.outputs.logPi(chunk),
       report: (level, text) => this.report(level, text),
       notify: (level, text) => this.notify(level, text),
-      onComposerText: (text) => this.provider.post({ kind: "composer/text", text }),
+      onComposerText: (text) => this.provider.postWhenReady({ kind: "composer/text", text }),
       getDialogTimeoutMs: () => vscode.workspace.getConfiguration("piBridge").get<number>("dialogTimeoutMs", 0),
       getNotifyToast: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("extensionUiNotices", true),
       onLocalNewSession: () => void this.newSession(),
@@ -2281,9 +2450,13 @@ export class PiBridgeHost implements vscode.Disposable {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
-    // 子代理是独立进程：宿主停用/窗口关闭时必须收掉，别留孤儿。
+    // 子代理与 Copilot 只读进程是独立进程：宿主停用/窗口关闭时必须收掉，别留孤儿。
     for (const running of this.subagents.values()) running.run.cancel();
     this.subagents.clear();
+    for (const run of this.copilotRuns) run.cancel();
+    this.copilotRuns.clear();
+    this.copilot?.dispose();
+    this.copilot = null;
     await this.disposeAllSessions();
     for (const disposable of this.disposables) disposable.dispose();
     this.disposables.length = 0;

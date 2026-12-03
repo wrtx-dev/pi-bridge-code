@@ -36,9 +36,15 @@ export class ThemeColor {
 export const __stub = {
   /** 编辑器入口用例使用：注入假编辑器与假诊断。 */
   activeTextEditor: undefined as unknown,
+  /** 单个文档的诊断（`getDiagnostics(uri)` 的返回）。 */
   diagnostics: [] as unknown[],
+  /** 全量诊断（`getDiagnostics()` 的返回）：`[uri, diagnostics[]][]`。 */
+  allDiagnostics: [] as Array<[unknown, unknown[]]>,
   /** 编辑器入口用例：记录注册过的 code action provider。 */
   codeActionProviders: [] as unknown[],
+  /** Copilot 集成：记录注册过的语言模型工具与参与者。 */
+  languageModelTools: new Map<string, unknown>(),
+  chatParticipants: new Map<string, { handler: (...args: unknown[]) => unknown; dispose(): void }>(),
   commands: new Map<string, (...args: unknown[]) => unknown>(),
   webviewProviders: new Map<string, unknown>(),
   statusBarItems: [] as Array<{ text: string; tooltip?: string; command?: string; show(): void; dispose(): void }>,
@@ -95,9 +101,36 @@ export const languages = {
     __stub.codeActionProviders.push(provider);
     return disposable();
   },
-  getDiagnostics(uri?: unknown): unknown[] {
-    void uri;
+  getDiagnostics(uri?: unknown): unknown {
+    // 真机两种签名：带 uri 返回该文档的诊断，不带 uri 返回全量 `[uri, diagnostics[]][]`。
+    if (uri === undefined) return __stub.allDiagnostics;
     return __stub.diagnostics;
+  },
+};
+
+/** 语言模型工具的结果包装（1.95 的两个类）。 */
+export class LanguageModelTextPart {
+  constructor(readonly value: string) {}
+}
+
+export class LanguageModelToolResult {
+  constructor(readonly content: LanguageModelTextPart[]) {}
+}
+
+/** 只记录注册，测试通过 `__stub.languageModelTools` 取出工具自己调用。 */
+export const lm = {
+  registerTool(name: string, tool: unknown): { dispose(): void } {
+    __stub.languageModelTools.set(name, tool);
+    // dispose 真的要注销：否则测不出"释放后注册表为空"。
+    return { dispose: () => void __stub.languageModelTools.delete(name) };
+  },
+};
+
+/** 只记录注册；测试直接调 `handler` 模拟一次聊天请求。 */
+export const chat = {
+  createChatParticipant(id: string, handler: (...args: unknown[]) => unknown): { dispose(): void } {
+    __stub.chatParticipants.set(id, { handler, dispose: () => undefined });
+    return { dispose: () => void __stub.chatParticipants.delete(id) };
   },
 };
 
@@ -187,6 +220,21 @@ export const workspace = {
   onDidDeleteFiles: () => disposable(),
   onDidRenameFiles: () => disposable(),
   findFiles: async () => [],
+  /** Copilot 的问题工具用：模仿真机归属语义（非文件 scheme 不算工作区）。 */
+  getWorkspaceFolder(uri: unknown): unknown {
+    const record = typeof uri === "object" && uri !== null ? (uri as { fsPath?: unknown; scheme?: unknown }) : {};
+    const path = typeof record.fsPath === "string" ? record.fsPath : "";
+    const scheme = typeof record.scheme === "string" ? record.scheme : "file";
+    const workspaceSchemes = new Set(["file", "vscode-remote", "vscode-vfs"]);
+    if (!workspaceSchemes.has(scheme)) return undefined;
+    const root = process.cwd();
+    return path === root || path.startsWith(`${root}/`) ? { uri: { fsPath: root }, name: "workspace", index: 0 } : undefined;
+  },
+  openTextDocument: async (uri: unknown) => ({
+    languageId: "typescript",
+    getText: () => "const answer = 42;",
+    uri,
+  }),
   asRelativePath: (uri: unknown) => {
     const path = typeof uri === "object" && uri !== null && "fsPath" in uri ? String((uri as { fsPath: string }).fsPath) : String(uri);
     const root = `${process.cwd()}/`;

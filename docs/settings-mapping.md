@@ -97,7 +97,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.drawerHeight` | `number` / `45` | 抽屉默认高度（百分比 30–80），可拖拽覆盖 |
 | `piBridge.goalEnabled` | `boolean` / `false` | **实验性。** 开启后才注入 `/pi-goal` 的命令 shim（`-e`）并在消息流显示目标横幅；关闭时 pi 侧完全看不到这个命令。改完需重启 pi（启动参数） |
 | `piBridge.subagentEnabled` | `boolean` / `false` | **实验性。** 开启后才注入 `/pi-agent` 的命令声明并允许宿主跑只读子代理；关闭时命令不存在。改完需重启 pi |
-| `piBridge.subagentTimeoutMs` | `number` / `120000` | 单次子代理（`/pi-agent` 与 `pi_subagent`）超时（毫秒）。**`0` = 不超时**；超时停止子进程并保留已产生的输出 |
+| `piBridge.subagentTimeoutMs` | `number` / `120000` | 单次子代理（`/pi-agent` 与 `pi_subagent`）超时（毫秒）。**`0` = 不超时**；超时停止子进程并保留已产生的输出。Copilot 入口（`#piSubagent` / `@pi`）会把该值夹到 300s（`0` 也视为 300s），因为 Chat 里没有停止入口 |
 | `piBridge.subagentRoles` | `object` / `{}` | 角色覆盖：`{ "<id>": { "title", "instructions", "tools" } }`；`tools` 会被收窄到只读集（`read`/`grep`/`find`/`ls`）。内置 `explore`/`review`/`test` |
 | `piBridge.goalMaxRounds` | `number` / `50` | `/pi-goal` 的**兜底轮数**：自目标设置或上次 `resume` 起算，最多续跑多少轮（每轮含一次评审请求）。`resume` 会把计数重置为 1（对齐 opencode）。只在创建目标时读取，改设置不影响已在跑的目标 |
 

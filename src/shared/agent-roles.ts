@@ -8,6 +8,14 @@
 /** 只读子代理允许的工具全集；角色只能在这个集合里收窄。 */
 export const READONLY_SUBAGENT_TOOLS = ["read", "grep", "find", "ls"] as const;
 
+/**
+ * 回给模型的文本上限（32k 字符）。
+ *
+ * 子代理报告、诊断报告、选区报告都可能很长，整段塞回上下文会挤爆窗口；
+ * 宿主命令入口、`pi_subagent` 与 Copilot 工具入口共用这一个值，避免口径不同。
+ */
+export const MAX_MODEL_TEXT = 32_000;
+
 export type ReadonlyTool = (typeof READONLY_SUBAGENT_TOOLS)[number];
 
 /** 一个角色：标题 + 指令 + 可选工具子集（缺省用全集）。 */

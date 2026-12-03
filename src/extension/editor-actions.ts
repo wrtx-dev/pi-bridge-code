@@ -7,7 +7,16 @@
  * - 处理器自己从激活编辑器重建范围/诊断
  */
 import * as vscode from "vscode";
-import { buildAddPayload, buildFixPrompt, type EditorContext, type EditorDiagnostic } from "./core/editor-actions";
+import type { Locale } from "../shared/protocol";
+import {
+  buildAddPayload,
+  buildFixPrompt,
+  selectionEndLine,
+  severityNameOf,
+  trimSelectionText,
+  type EditorContext,
+  type EditorDiagnostic,
+} from "./core/editor-actions";
 
 /** 宿主需要提供给编辑器入口的能力（便于单测替换）。 */
 export interface EditorActionPorts {
@@ -21,20 +30,14 @@ export interface EditorActionPorts {
   warn: (reason: "no-editor" | "no-selection" | "not-ready") => void;
   /** 诊断日志。 */
   log: (line: string) => void;
+  /** 当前界面语言：Add/Fix 的「还有 N 条」进输入框，要按用户语言输出。 */
+  getLocale: () => Locale;
 }
 
 /** 诊断严重级别 → 字符串（与 `formatProblems` 的展示一致）。 */
 function severityName(severity: vscode.DiagnosticSeverity): EditorDiagnostic["severity"] {
-  switch (severity) {
-    case vscode.DiagnosticSeverity.Error:
-      return "error";
-    case vscode.DiagnosticSeverity.Warning:
-      return "warning";
-    case vscode.DiagnosticSeverity.Information:
-      return "info";
-    default:
-      return "hint";
-  }
+  // 映射只保留一份（core 侧），避免与 Copilot 的 `#piProblems` 口径分叉。
+  return severityNameOf(severity);
 }
 
 /**
@@ -55,7 +58,8 @@ export function collectEditorContext(editor: vscode.TextEditor | undefined): Edi
   const diagnostics = vscode.languages
     .getDiagnostics(document.uri)
     .filter((item) => item.range.intersection(range) !== undefined)
-    .slice(0, 10)
+    // 不在这里截断：上限由 `formatProblems` 统一施加，它还会补一句"还有 N 条"。
+    // 因此 `EditorContext.diagnostics` 可能是长列表（快速修复只看前 10 条）。
     .map((item) => ({
       line: item.range.start.line + 1,
       column: item.range.start.character + 1,
@@ -67,9 +71,9 @@ export function collectEditorContext(editor: vscode.TextEditor | undefined): Edi
   return {
     path: vscode.workspace.asRelativePath(document.uri, false),
     language: document.languageId,
-    code: document.getText(range),
+    code: trimSelectionText(document.getText(range), range.start.line, range.end.line, range.end.character),
     startLine: range.start.line + 1,
-    endLine: range.end.line + 1,
+    endLine: selectionEndLine(range.start.line, range.end.line, range.end.character),
     diagnostics,
   };
 }
@@ -111,7 +115,7 @@ export function registerEditorActions(ports: EditorActionPorts): vscode.Disposab
         ports.warn("no-editor");
         return;
       }
-      ports.appendToComposer(buildAddPayload(context));
+      ports.appendToComposer(buildAddPayload(context, ports.getLocale()));
       ports.log(`[editor] add-to-pi-bridge ${context.path}:${context.startLine}-${context.endLine}`);
       await ports.focusChat();
     }),
@@ -124,7 +128,7 @@ export function registerEditorActions(ports: EditorActionPorts): vscode.Disposab
         ports.warn("no-editor");
         return;
       }
-      const prompt = buildFixPrompt(context);
+      const prompt = buildFixPrompt(context, ports.getLocale());
       ports.log(`[editor] fix-with-pi-bridge ${context.path}:${context.startLine}-${context.endLine}`);
       const sent = await ports.sendPrompt(prompt);
       if (!sent) {

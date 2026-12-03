@@ -80,6 +80,23 @@ pi 扩展通过 `ctx.ui` 与用户交互。Pi Bridge 实现了**全部九种方�
 
 请求按 FIFO 串行，侧边栏隐藏时不丢包，超时会明说而不是静默消失。
 
+### 在 Copilot Chat 里用 pi
+
+装了 GitHub Copilot Chat 的话，Pi Bridge 还会注册一个 `@pi` 参与者与三个只读工具，不切面板也能用同一个 agent：
+
+- `@pi <问题>`：跑一次只读 `pi` 进程，把回答流式写进 Chat
+- `#piProblems`：直接读编辑器已知的诊断（不用跑构建）
+- `#piSelection`：读你正在看的代码——选区，或光标所在行
+- `#piSubagent`：把只读探索委派给 `pi`（需开启 `piBridge.subagentEnabled`）
+
+**先看工具**：`#piProblems` / `#piSelection` / `#piSubagent` 是普通 extension tools，默认的 Copilot harness 也能用；`#` 列表里没看到就在 Tools 选择器里勾上（命令名以你的 VS Code 版本为准）。
+
+`@pi` 另外需要把 Chat 的 **Session Target 切成 `Local`**：会把新会话默认路由到 Copilot harness 的版本（1.149 实测）**不支持** `contributes.chatParticipants`——参与者在上游已弃用，Local harness 计划 2027-02 移除；更早没有这个选择器的版本里 `@pi` 直接在 Chat 视图可用。
+
+Chat 入口**故意只读**：Copilot Chat 里没有审批位置，所以写盘、diff 与 `git` 撤销都留在侧边栏。回答末尾有一个 **在 Pi Bridge 中继续** 按钮，把同一句话放进输入框。
+
+只读不等于本地：这些工具与参与者的返回会进入 Copilot 的对话上下文，等于把文件内容交给你的 Copilot 模型服务商。敏感仓库请改用侧边栏。
+
 ### 可观测与设置
 
 - 模型与 thinking 等级在输入区动作行——唯一出现位置
@@ -186,9 +203,10 @@ code --install-extension khChen.pi-bridge
 | Pi Bridge: 添加到 Pi Bridge | 编辑器右键菜单（需选中）/ 快速修复 |
 | Pi Bridge: 用 Pi Bridge 修复 | 快速修复（仅当范围有诊断时出现） |
 | Pi Bridge: 撤销上一次应用的写入 | — |
+| Pi Bridge: 在 Pi Bridge 中继续 | Copilot Chat 按钮（不进命令面板） |
 | Pi Bridge: 重新检测 pi · 显示日志 · 打开设置 | — |
 
-快捷键只在 Pi Bridge 视图聚焦时生效；所有命令都能在命令面板里找到。
+快捷键只在 Pi Bridge 视图聚焦时生效；命令都能在命令面板里找到（模型/thinking 循环仅在视图聚焦时出现）。*在 Pi Bridge 中继续* 不是面板命令——它只是 Copilot Chat 回答下的按钮。
 
 两个编辑器入口参考 Cline：**添加到 Pi Bridge** 在编辑器右键菜单（需选中）与快速修复菜单里都有，
 把选中代码与附近诊断追加到输入框（**不发送**）；**用 Pi Bridge 修复** 只在范围确实有诊断时出现，

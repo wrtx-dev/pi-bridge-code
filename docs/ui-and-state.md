@@ -409,8 +409,31 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 - 围栏长度按片段里最长的反引号串 +1 计算，内含 ``` 也破坏不了格式。
 - 诊断只取与范围相交的，格式 `- L<行>:<列> <severity>: <message> (<source>)`，最多 10 条。
 - 不改协议：Add 走新的宿主→webview `composer/append`，Fix 复用 `applyPrompt` 的同一条发送路径。
+- 追加走 `SidebarViewProvider.appendComposer`：侧边栏未打开或 webview 未 ready 时先缓存，就绪后补发；直接 `post` 会静默丢掉用户那句话。
 
-### 4.8 状态信息的落位
+### 4.11 Copilot Chat 入口（逆向通道：VS Code → pi）
+
+Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-capabilities.md §5`）：
+
+| 入口 | 形态 | 行为 |
+| --- | --- | --- |
+| `@pi <问题>` | `contributes.chatParticipants` + `chat.createChatParticipant` | 一次性只读 `pi` 进程（`read`/`grep`/`find`/`ls`），正文增量流式写入 Chat；结束附「在 Pi Bridge 中继续」按钮（`piBridge.continueInChat`），把**重组后的请求**（正文 + `@路径` + 围栏选区，单段 ≤ 20k、总预算 32k（含正文））追加到侧边栏输入框、**不自动发送** |
+| `#piSelection` | `contributes.languageModelTools` + `lm.registerTool` | 读当前选区（空选中取光标行）+ 范围内诊断 |
+| `#piProblems` | 同上 | 读工作区全量诊断（可按严重级/路径过滤、有上限），零条时说明「LSP 可能未就绪」 |
+| `#piSubagent` | 同上（`when: config.piBridge.subagentEnabled`） | 只读子代理，与 `pi_subagent` 共用角色与 32k 文本上限 |
+
+规则：
+
+- **只读**：Chat 里没有审批位置（D3/D11），写盘、diff 与 git 撤销只能回侧边栏；
+- **harness 边界**：`@pi` 只在 Chat 的 **Session Target = Local** 下出现；默认的 Copilot harness 不支持 `contributes.chatParticipants`（上游已弃用，Local 计划 2027-02 移除）。三个工具是 extension tools，两种 harness 都可用；
+- **引用只收工作区内的文件/选区**：工作区外、`untitled:`、不支持的引用形态一律丢弃，并在回答开头用一行说明「已忽略 N 个」；
+- **行号与 `#piSelection` 同口径**：选中整行时结束在下一行行首，不多报一行（`selectionEndLine`）；
+- 单飞：同一时刻只允许一个 Copilot 发起的只读进程；
+- **超时**：`subagentTimeoutMs` 在 Copilot 入口被夹到 300s（`0` 也视为 300s）——Chat 里没有停止入口，否则单飞锁可能被永久占住；侧边栏与 `pi_subagent` 仍保留用户的 `0`；
+- 不新增协议、不新增设置（复用 `subagentEnabled`/`subagentTimeoutMs`/`subagentRoles`）；
+- 不抛错：工具异常一律折成可读文本；宿主没有 `lm`/`chat` 时静默跳过。
+
+### 4.12 状态信息的落位
 
 每一个可展示的状态（模型、thinking、上下文占用、token、费用、队列、压缩、重试、进程、审批计数、能力探测）的来源、刷新时机与呈现位置，**统一以 `docs/status-surfaces.md` 为准**。组件不得自行调用 RPC 读取状态，只消费 `SessionViewModel`。
 

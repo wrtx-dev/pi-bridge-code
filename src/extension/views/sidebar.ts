@@ -23,6 +23,12 @@ import type { SessionViewModel } from "../core/session-view-model";
 /** 合并窗口：一帧的时间，够把一轮 delta 聚成一次 postMessage。 */
 const FLUSH_INTERVAL_MS = 16;
 
+/** 未就绪时最多排队多少条宿主 → webview 消息（防止视图永不开时无限积累）。 */
+const MAX_PENDING_POSTS = 50;
+
+/** 未就绪时最多保留多少条 transcript 补丁（超出即丢弃全部并置 snapshotNeeded，由整份快照补齐）。 */
+const MAX_PENDING_OPS = 200;
+
 export interface SidebarHandlers {
   onMessage(message: WebviewToHost): void;
 }
@@ -34,10 +40,20 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
   private rawHtml: string | null = null;
   private pendingOps: TranscriptOp[] = [];
   private stateDirty = true;
+  /** webview 是否已经发过 ready：之前 postMessage 会被丢掉（脚本还没监听）。 */
+  private webviewReady = false;
+  /** 视图还不存在时的待发消息：等内容就绪后按序补发（输入框追加/pill/mention 等）。 */
+  private pendingPosts: HostToWebview[] = [];
+  /** "重新可见但无 ready" 的延迟提示；同一视图只保留一个。 */
+  private visibilityTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 补丁被截断后需要整份快照（见 pendingOps 上限）。 */
+  private snapshotNeeded = false;
   /** 消息补丁的单调序号（webview 用来发现跳号）。 */
   private transcriptRev = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private unsubscribe: () => void;
+  /** 是否已 dispose：之后再来的入口调用直接丢弃。 */
+  private disposed = false;
   private readonly disposables: vscode.Disposable[] = [];
   private vm: SessionViewModel;
 
@@ -53,11 +69,16 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
 
   /** 切换到另一个会话的 VM（多会话 LRU 切换时由宿主调用）。 */
   setViewModel(vm: SessionViewModel): void {
-    if (this.vm === vm) return;
+    if (this.disposed || this.vm === vm) return;
     this.unsubscribe();
     this.vm = vm;
     this.unsubscribe = this.subscribeVm();
     this.pendingOps = [];
+    // 排队中的输入框消息属于旧会话（可能是整段选区）：不能补发到新会话里。
+    if (this.pendingPosts.length > 0) {
+      this.log(`[webview] 切换会话，丢弃 ${this.pendingPosts.length} 条待发消息`);
+    }
+    this.pendingPosts = [];
     this.stateDirty = true;
     this.postSnapshot();
   }
@@ -71,6 +92,14 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
         if (op.kind === "reset") this.pendingOps = [];
         this.pendingOps.push(op);
       }
+      // 视图一直不打开时补丁会无限涨（长流式回答数千条）：丢弃全部并置 snapshotNeeded，
+      // flush 时改发整份快照（它的 reset 不依赖 rev），避免残缺补丁造成错位。
+      if (this.pendingOps.length > MAX_PENDING_OPS) {
+        // 丢掉的补丁会让 rev 与实际内容错位（webview 只查跳号）：改为"需要整份快照"，
+        // flush 时直接 postSnapshot（它的 reset 不看 rev），不发送残缺补丁。
+        this.pendingOps = [];
+        this.snapshotNeeded = true;
+      }
       this.stateDirty = this.stateDirty || change.stateChanged;
       this.scheduleFlush();
     });
@@ -78,6 +107,10 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
 
   /** 视图第一次可见时由 VS Code 调用。 */
   async resolveWebviewView(webviewView: vscode.WebviewView): Promise<void> {
+    if (this.disposed) return;
+    // 新的 webview 文档在它自己发 `webview/ready` 之前不接收消息：
+    // Reload Webviews / 再次 resolve 都有这个窗口，必须先复位。
+    this.webviewReady = false;
     this.view = webviewView;
     webviewView.webview.options = {
       enableScripts: true,
@@ -86,6 +119,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
 
     this.disposables.push(
       webviewView.webview.onDidReceiveMessage((message: unknown) => {
+        // 重新 resolve 后旧文档仍可能发消息：只有当前视图的才算数。
+        if (this.view !== webviewView) return;
         const parsed = parseWebviewMessage(message);
         if (!parsed) {
           this.log(`[webview] 忽略无法识别的消息: ${JSON.stringify(message).slice(0, 200)}`);
@@ -93,16 +128,33 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
         }
         // ready 与 resync 都表示"给我一份完整快照"：后者由补丁跳号/越界触发。
         if (parsed.kind === "webview/ready" || parsed.kind === "webview/resync") {
+          this.webviewReady = true;
           this.postSnapshot();
+          this.flushPendingPosts();
           return;
         }
         this.handlers.onMessage(parsed);
       }),
       webviewView.onDidChangeVisibility(() => {
-        if (webviewView.visible) this.postSnapshot();
+        if (this.view !== webviewView) return;
+        if (webviewView.visible) {
+          this.postSnapshot();
+          // 正常情况下隐藏会销毁 webview 文档、显示时重发 ready；若宿主没有重建，
+          // 队列会一直压着。给一条可诊断的日志，而不是悄悄丢在 50 条上限里。
+          if (!this.webviewReady && this.pendingPosts.length > 0) this.scheduleVisibilityNote(webviewView);
+        }
+        // 隐藏后 webview 脚本会被销毁（retainContextWhenHidden: false），
+        // 下次显示会重新发 ready；在此之前 postMessage 全会被丢掉。
+        else this.webviewReady = false;
       }),
       webviewView.onDidDispose(() => {
+        if (this.view !== webviewView) return;
         this.view = null;
+        this.webviewReady = false;
+        if (this.visibilityTimer !== null) {
+          clearTimeout(this.visibilityTimer);
+          this.visibilityTimer = null;
+        }
       }),
     );
 
@@ -113,8 +165,12 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     this.updateViewMeta();
 
     try {
-      webviewView.webview.html = await this.renderHtml(webviewView.webview);
+      const html = await this.renderHtml(webviewView.webview);
+      // 等待期间可能已 dispose 或又 resolve 了新视图：不要再写旧 webview。
+      if (this.disposed || this.view !== webviewView) return;
+      webviewView.webview.html = html;
     } catch (error) {
+      if (this.disposed || this.view !== webviewView) return;
       const text = error instanceof Error ? error.message : String(error);
       this.log(`[webview] 加载产物失败: ${text}`);
       // 构建产物缺失是可诊断的明确错误，不用空白页糊过去。
@@ -139,9 +195,68 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     void this.view?.webview.postMessage(message);
   }
 
+  /**
+   * 往输入框追加文本（不发送）。
+   *
+   * 视图还没就绪（从未打开、刚重建、脚本未 ready）时先缓存：
+   * `@pi` 的「在 Pi Bridge 中继续」可能在侧边栏从未打开过的情况下被点击，
+   * 直接 `post` 会静默丢掉用户那句话。
+   */
+  appendComposer(text: string): void {
+    const value = text.trim();
+    if (!value) return;
+    this.postWhenReady({ kind: "composer/append", text: value });
+  }
+
+  /**
+   * 发送一条宿主 → webview 消息；webview 未 ready 时排队。
+   *
+   * 适用于"触发者可能先于视图存在"的消息（编辑器入口、命令面板、Copilot 按钮）；
+   * 状态补丁不走这里 —— 它们由快照重放兜底。
+   */
+  postWhenReady(message: HostToWebview): void {
+    if (this.disposed) return;
+    if (this.view && this.webviewReady) {
+      this.post(message);
+      return;
+    }
+    // 连续追加合并成一条：ready 后一次插入，光标不会跳两次。
+    const last = this.pendingPosts[this.pendingPosts.length - 1];
+    if (message.kind === "composer/append" && last?.kind === "composer/append") {
+      this.pendingPosts[this.pendingPosts.length - 1] = { kind: "composer/append", text: `${last.text}\n\n${message.text}` };
+      return;
+    }
+    // 视图始终没打开时队列不能无限涨：丢最旧的并记一行（pill 里是整段选区代码）。
+    if (this.pendingPosts.length >= MAX_PENDING_POSTS) {
+      this.pendingPosts.shift();
+      this.log(`[webview] 待发消息超过 ${MAX_PENDING_POSTS} 条，丢弃最早一条`);
+    }
+    this.pendingPosts.push(message);
+  }
+
+  /** 重新可见但迟迟没有 ready：2s 后记一条可诊断日志（同一视图只保留一个定时器）。 */
+  private scheduleVisibilityNote(webviewView: vscode.WebviewView): void {
+    if (this.visibilityTimer !== null) clearTimeout(this.visibilityTimer);
+    this.visibilityTimer = setTimeout(() => {
+      this.visibilityTimer = null;
+      if (this.view !== webviewView) return;
+      if (!this.webviewReady && this.pendingPosts.length > 0) {
+        this.log(`[webview] 重新可见后 2s 仍无 ready，${this.pendingPosts.length} 条待发消息可能不会送达`);
+      }
+    }, 2_000);
+  }
+
+  /** ready 之后把排队的消息按序补发。 */
+  private flushPendingPosts(): void {
+    const queued = this.pendingPosts.splice(0);
+    for (const message of queued) this.post(message);
+  }
+
   /** 整份重放：状态 + 消息树。用于首帧、重新可见、webview 重建。 */
   postSnapshot(): void {
     if (!this.view) return;
+    // 已经整份重放过，就不再需要"补丁被截断"的标记。
+    this.snapshotNeeded = false;
     const snapshot = this.vm.snapshot();
     this.pendingOps = [];
     this.stateDirty = false;
@@ -161,6 +276,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null;
       if (!this.view) return;
+      if (this.snapshotNeeded) {
+        this.snapshotNeeded = false;
+        this.postSnapshot();
+        return;
+      }
       if (this.stateDirty) {
         this.post({ kind: "state", state: this.vm.getState() });
         this.stateDirty = false;
@@ -196,12 +316,18 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
   }
 
   dispose(): void {
+    this.disposed = true;
     if (this.flushTimer !== null) clearTimeout(this.flushTimer);
     this.flushTimer = null;
+    if (this.visibilityTimer !== null) clearTimeout(this.visibilityTimer);
+    this.visibilityTimer = null;
     this.unsubscribe();
     for (const disposable of this.disposables) disposable.dispose();
     this.disposables.length = 0;
     this.view = null;
+    this.webviewReady = false;
+    // 排队消息属于已经结束的窗口：不能留给下一次激活（文本会串到别的会话）。
+    this.pendingPosts = [];
   }
 }
 

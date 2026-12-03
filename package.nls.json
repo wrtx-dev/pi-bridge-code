@@ -81,5 +81,14 @@
   "config.subagentRoles.description": "Role overrides for `/pi-agent` and the `pi_subagent` tool. Shape: `{ \"<id>\": { \"title\": \"…\", \"instructions\": \"…\", \"tools\": [\"read\",\"grep\"] } }`. Tools are clamped to read-only (`read`,`grep`,`find`,`ls`).",
   "config.editApproval.enum3": "Preview first, then auto-apply: keeps the proposal/diff and git revert, but the host replies Apply without waiting.",
   "config.bashApproval.enum3": "Confirm then auto-apply: keeps the proposal/card and auto-replies Apply; dangerous commands are still hard-blocked.",
-  "config.otherApproval.autoApprove": "Ask for MCP/unknown tools, then auto-apply the proposal."
+  "config.otherApproval.autoApprove": "Ask for MCP/unknown tools, then auto-apply the proposal.",
+  "command.continueInChat.title": "Continue in Pi Bridge",
+  "chatParticipant.pi.description": "Ask the pi coding agent about this workspace (read-only).",
+  "chatParticipant.pi.disambiguation": "The user wants to ask the pi coding agent a question about the current workspace. It can read files and search, but it cannot edit files or run commands from chat.",
+  "tool.readSelection.displayName": "Read editor selection",
+  "tool.readSelection.userDescription": "Read the code you are looking at (the selection, or the cursor line) with its path and problems.",
+  "tool.problems.displayName": "Workspace problems",
+  "tool.problems.userDescription": "Read the errors and warnings the editor already knows about, without running a build.",
+  "tool.subagent.displayName": "Ask pi (read-only)",
+  "tool.subagent.userDescription": "Let the pi coding agent explore the workspace read-only and report back."
 }

@@ -9,7 +9,12 @@
  * （否则会无限递归），`--no-session` 不落盘。
  */
 import type { AgentRole } from "../shared/agent-roles";
-import { buildSubagentPrompt, parseAgentRoleOverrides, resolveAgentRole } from "../shared/agent-roles";
+import {
+  buildSubagentPrompt,
+  MAX_MODEL_TEXT,
+  parseAgentRoleOverrides,
+  resolveAgentRole,
+} from "../shared/agent-roles";
 import type { AgentTraceStep } from "../shared/protocol";
 import { resolveSubagentTimeout, SubagentRun, type SubagentConfig } from "../extension/core/subagent";
 
@@ -24,8 +29,11 @@ export const SUBAGENT_TOOL_NAME = "pi_subagent";
  *
  * 子代理输出可能是长报告；整段塞回上下文会挤爆窗口。卡片/命令入口保留完整输出，
  * 这里只截断"回给模型"的那一份并明确标注。
+ *
+ * 放在 `shared/` 是因为 Copilot 工具入口也要用同一个上限（`copilot/tools.ts`），
+ * 两处各写一个常量迟早会漂。
  */
-export const MAX_TOOL_TEXT = 32_000;
+export const MAX_TOOL_TEXT = MAX_MODEL_TEXT;
 
 /** 环境变量里的配置（宿主组装；缺 executable 表示不注册工具）。 */
 export interface SubagentToolConfig extends SubagentConfig {

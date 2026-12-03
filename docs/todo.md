@@ -394,6 +394,25 @@
 
 
 
+## 1.40 批次四十一：Copilot Chat 集成（VS Code 能力外露）
+
+> 背景：用户要求「评估还能接哪些 VS Code 能力」并先落盘，然后实现逆向通道：
+> `lm.registerTool` + `contributes.languageModelTools` 三个只读工具，以及 `contributes.chatParticipants` 的 `@pi` 参与者。
+> 方案见 `docs/proposals/vscode-capabilities.md §5`；按用户要求本批**不改 `AGENTS.md`**，待并入项记在该文件 §5.6。
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T106 | VS Code 能力接入评估落盘：口径、已接入基线、候选分档、四条通道与硬约束、本批设计与契约待并入项 | 评估文档 | ① `docs/proposals/vscode-capabilities.md` 覆盖 Tier A/B/不做三档且每条给 API 与理由；② 通道方案含 C1 五条硬约束与 MCP 不可行的理由；③ §5.6 列清 `AGENTS.md` 待并入项（本批按用户要求不改该文件） | `docs/proposals/vscode-capabilities.md`：§1 口径 / §2 基线 / §3 分档（A1–A4、B1–B5、不做 7 条）/ §4 通道（C1–C4 + 五条硬约束 + MCP 不可行）/ §5 落地设计（含数据外发边界、版本口径、§5.6 待并入表）/ §6 后续顺序 | ✅ |
+| T107 | Copilot Chat 只读工具：`problems` / `readSelection` / `subagent` 三个 `languageModelTools` + `lm.registerTool` | 能力（逆向通道） | ① 贡献点字段符合 VS Code 1.95 校验（`name` 匹配 `^[\w-]+$`、必须有 `displayName`/`modelDescription`）；② 诊断按严重级/路径排序并设上限，零条时说明「LSP 可能未就绪」；③ 选区为空选中时取光标行，带路径与行号；④ 子代理复用 `subagentEnabled`/`subagentTimeoutMs`/`subagentRoles` 与 32k 文本上限；⑤ 任何异常都转成可读文本，不向 Copilot 抛错；⑥ `lm` 不存在时整块跳过（不影响侧边栏） | `src/extension/core/copilot.ts`（纯逻辑：筛选/排序/上限/格式化/裁剪）+ `src/extension/copilot/tools.ts`（三个工具，全部 try 包住，工作区归属过滤）+ `src/extension/copilot/index.ts`（容错与可重复 dispose）+ `package.json`/`package.nls*.json`（贡献点与双语）+ `docs/ui-and-state.md §4.11`；用例：`copilot-core.test.ts` 30、`copilot-tools.test.ts` 14、`copilot-index.test.ts` 3、`activate.test.ts`（按 `package.json` 断言三个工具已注册）；真机：`npm run smoke:vscode` 在 `test/smoke/extension-smoke.cjs` 里断言 `vscode.lm.tools` 含三个声明工具（含 `when` 失效默认关的 `pi-bridge_subagent`，实测 1.149 列出已注册工具、不做 `when` 过滤）；1.95 字段口径与 `@types/vscode` 漂移说明见 proposal §5.5 | ✅ |
+| T108 | `@pi` Copilot Chat 参与者（只读一次性进程，流式输出 + 回侧边栏按钮） | 能力（逆向通道） | ① `contributes.chatParticipants` 只用跨版本稳定的字段；② 文本增量流式写入 `ChatResponseStream`，无增量时回退最终文本；③ `request.references` 的文件转 `@相对路径`、选区转围栏代码块；④ 取消 token 与超时都能结束子进程；⑤ 单飞：并发请求只有一个进程；⑥ 结束附「在 Pi Bridge 中继续」按钮（命令把重组后的请求送进输入框） | `src/extension/copilot/participant.ts`、`src/extension/core/subagent.ts`（`text_delta` 转发 + settled 守卫）、`src/extension/host.ts`（`runReadOnlyProcess` 单飞/预取消/停用即取消、`continueInChat`）、`src/extension/views/sidebar.ts`（`appendComposer` 缓存与 ready 补发）；用例：`copilot-participant.test.ts` 13、`sidebar-composer.test.ts` 10、`subagent.test.ts` 11（含增量消费者抛错）；**真机回归**：`npm run smoke:vscode` 新增“贡献点被宿主拒绝”日志断言，已用“加回 `locations`”验证会变红、去掉后变绿（见下）；`@pi` 真正的对话需人工在装了 Copilot Chat 的窗口验（见 §2 人工项 M09）；**harness 边界**：只在 Session Target=Local 出现，默认 Copilot harness 不支持 chat participants（上游已弃用） | ✅ |
+| T111 | 修复：dev host 报 `Extension 'khChen.pi-bridge' CANNOT use API proposal: chatParticipantAdditions` + `chatParticipant must be declared in package.json: piBridge.pi` | bug（贡献点版本兼容） | ① 根因：`chatParticipants[].locations` 从 1.95 起就受提案 `chatParticipantAdditions` 控制（1.95 的贡献点 schema 里没有该字段），声明即让整个贡献点被丢弃；② 修法：不写 `locations`（缺省位置按 1.95 源码是 panel，1.149 未读回解析值），只用 `id/name/fullName/description/isSticky/disambiguation`；③ 防回归：`test/copilot-contributions.test.ts`（白名单） + 冒烟扫日志断言无“贡献点被拒” | 日志证据：`~/.pi-bridge-dev-profile/logs/20261204T013629/window1/renderer.log` 第 11/16 行两条错误；源码：VS Code 1.149 `chatExtensionPointHandler` 对 `locations` 做 `chatParticipantAdditions` 提案检查（`workbench.desktop.main.js`）；修复后重跑 `smoke:vscode` 通过；临时加回 `locations` → 冒烟以“贡献点被宿主拒绝”失败（两条错误原样复现）。**证据粒度**：`isSticky`/`disambiguation` 在 1.149 被接受（修复后日志零命中）；`isDefault`/`modes` 属 `defaultChatParticipant` 提案来自读源码，未在宿主里逐项实测；1.149 未逐项验证解析后的 location 值 | ✅ |
+| T109 | 本批收尾：四道门、R13 只读 subagent 审查、文档/CHANGELOG 同步、提交并推送 | 流程（R12/R13） | ① `typecheck → lint → test → build` 全绿；② review 无未解决 P0/P1/P2；③ `docs/proposals/vscode-capabilities.md`、`docs/todo.md`、`CHANGELOG.md`、README×2 与实现一致；④ 提交说明含 `review:` 行并按 R12 立即 push | 门禁：typecheck / lint / `628 passed / 8 skipped` / build（extension 246KB，webview gzip 81.6KB，体积达标）/ `smoke:vscode` 通过（15 条命令，activate 29–71ms）。R13 共 20 轮（P0/P1/P2 每轮当轮清零；逐轮 P× 明细见提交说明与 §4）：第 1 轮 5×P2 + 11×P3；第 3/4 轮各 1×P2；第 5 轮 1×P2（无文件夹窗口丢弃全部诊断）；第 16 轮 1×P2（Add/Fix 未传 locale 导致中文界面回退英文）；其余轮次均为 No P0/P1/P2 + 5–12×P3；全部 P0/P1/P2 当轮修完，剩余 P3 登记在 T112。| ✅ |
+| T110 | 登记本批未覆盖的测试缺口与硬化项（P3） | 覆盖缺口 | ① 宿主级用例：`runReadOnlyProcess` 的单飞（第二次返回 busy）、`dispose()` 取消 `copilotRuns`、token 取消 → `run.cancel()`；② 需要真实 `PiBridgeHost` + 假 pi 进程（`host.integration.test.ts` 的同一套 harness），单独一批做；③ `#piProblems` 的收集阶段仍会对全工作区诊断建对象并全量排序，大工作区（数万条）会占用宿主线程；修正需把计数与收集拆开并加上限；④ 单飞锁对**工具**入口也返回 busy，一轮里并发两个 `#piSubagent` 时第二个直接失败，改成「await 在跑那一个」体验更好 | 未做：①② 都在 `host.ts` 私有方法上，需复用假 pi harness；③④ 属独立改动（性能重构 / 语义调整），且改完同样要跑 R13 | ⬜ 待办 |
+| T112 | 冒烟/贡献点守卫的已知硬化项（P3，登记） | 覆盖缺口 | ① 无窗口日志时 5s 空转会拖长冒烟（可降到 1.5–2s）；② 等 500ms 后未重新 `collectWindowLogs`，期间新建的 exthost.log 可能漏读；③ schema 层的属性报错常在续行（不带扩展 id），当前同 line AND 身份会漏；④ 每轮把日志全文重读，应改为按 size/mtime 或只读尾部；⑤ `pi-bridge_subagent` 已改为全量断言（实测 1.149 `lm.tools` 不做 `when` 过滤），但该行为未在 1.95 复核；⑥ 白名单里 `icon`/`categoryName` 仍以注释保留（未用键，启用前需两侧核 schema）；⑦ `pendingOps` 超过 200 条改为「需要整份快照」的分支没有用例（需注入 >200 op 的批量） | 未做：以上只影响冒烟这类**本地手动**校验的精度/耗时，不影响产品行为。已修：身份派生守卫、note 流向对齐（成功只 stdout / 失败才 stderr）、`commands` 嵌套与唯一性、`examples` 非空、`lm.tools` 全量断言（含 subagent）、`when` 配置键交叉校验。仍在：⑤ 的 1.95 复核、⑥ 与续行报错回看 | ⬜ 待办 |
+| T113 | 跟着上游走：`chatParticipants` 在 Copilot harness 已弃用（Local 计划 2027-02 移除），评估是否把 `@pi` 迁到 agent plugin（skills + MCP）或纯 extension tools | 架构（上游兼容） | ① 结论要写清迁移成本与收益：agent plugin 需要发布插件包（skills + MCP server），而我们的只读能力已在 extension tools 里；② 若保留 `@pi` 只为 Local harness，README 必须长期标注弃用时间；③ 不引入提案 API（`chatSessionsProvider` 等） | 未做：本轮先在 README/CHANGELOG/ui-and-state/proposal §5.1b 标注 harness 边界；迁移是独立批次，需重新过契约与 R13 | ⬜ 待办 |
+
+---
+
 ### 需人工完成（我无法代替）
 
 | ID | 项 | 为什么必须人工 | 状态 |
@@ -402,6 +421,7 @@
 | M02 | 可访问性：不用鼠标完成一次对话（Tab 顺序记录）、亮/暗主题对比度截图 | 需要真实像素与键盘交互（`ui-and-state.md §6.1`） | 🔵 |
 | M04 | 远端实机验收：devcontainer 走 `architecture.md §3.4` 的 6 条清单（连接/流式/审批落盘/撤销/导出定位/窄宽） | 需要真实 devcontainer 或 SSH 主机，本机没有 | 🔵 |
 | M03 | Marketplace 后台动作：publisher 绑定仓库/`publish.yml`、OIDC 信任、干净环境安装验证 | Marketplace 后台：OIDC 信任已验证（0.0.4 pre-release 发布成功）；剩干净环境安装验证 | 🔵 |
+| M09 | Copilot Chat 真机验收（T107/T108）：① Chat 的 Session Target 切 `Local` 后 `@pi <问题>` 能流式回答并出现「在 Pi Bridge 中继续」按钮；② 默认 Copilot harness 里 `#piProblems` / `#piSelection` / `#piSubagent`（开 `subagentEnabled`）在 Tools 里可用并返回正确内容 | 需要 Copilot 登录态与模型配额；本机自动化只能验证“已注册”（`vscode.lm.tools` 含三个工具）。**注意**：默认 Copilot harness 不支持 chat participants（上游已弃用），所以 `@pi` 只在 Local 下可验 | 🔵 |
 
 ---
 
@@ -549,6 +569,8 @@
 | 2026-12-03 | T105：新增 pre-release/v<X.Y.Z> 预发布分支流程 |
 | 2026-12-03 | T104：工具卡片默认折叠，运行中也不主动展开 |
 | 2026-12-03 | T103：输入区状态简化为工作中/等待输入两态 |
+| 2026-12-04 | 提交前收尾：T112（冒烟/守卫硬化）、T113（跟进 upstream 弃用 chatParticipants，评估迁 agent plugin）、M09（真机验收项）；T109 证据改为 19 轮 |
+| 2026-12-04 | 登记 T106–T111：VS Code 能力接入评估落盘 + Copilot Chat 集成（`@pi` 参与者、`#piProblems`/`#piSelection`/`#piSubagent` 只读工具）；按用户要求本批不改 `AGENTS.md`，待并入项记在 `docs/proposals/vscode-capabilities.md §5.6`；T111 修掉 `chatParticipants[].locations` 触发提案拒绝导致参与者未声明的问题，并把“贡献点被拒”加入冒烟断言 |
 | 2026-12-03 | T101：主会话补 `grep/find/ls` 工具与文件工具 guideline，降低 bash 读写倾向 |
 | 2026-12-03 | T102：后台写盘提案保留到 guard 超时；shell 写文件保护路径覆盖 sed/cp/mv/perl/dd/truncate |
 | 2026-12-02 | 用项目只读 subagent 审查新代码（15 次工具调用，155s），修复其 P1/P2/P3：trace 下标重建、EPIPE、kill 时序、输出截断、自动批复接受值、文档漂移 |

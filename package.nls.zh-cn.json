@@ -81,5 +81,14 @@
   "config.subagentRoles.description": "`/pi-agent` 与 `pi_subagent` 工具的角色覆盖。形状：`{ \"<id>\": { \"title\": \"…\", \"instructions\": \"…\", \"tools\": [\"read\",\"grep\"] } }`。工具会被收窄到只读集合（`read`/`grep`/`find`/`ls`）。",
   "config.editApproval.enum3": "先预览再自动应用：保留提案、diff 与 git 撤销，但宿主不再等待点击。",
   "config.bashApproval.enum3": "确认后自动应用：保留提案/卡片并自动回 Apply；危险命令仍硬拦截。",
-  "config.otherApproval.autoApprove": "MCP/未知工具先弹提案，然后自动应用。"
+  "config.otherApproval.autoApprove": "MCP/未知工具先弹提案，然后自动应用。",
+  "command.continueInChat.title": "在 Pi Bridge 中继续",
+  "chatParticipant.pi.description": "向 pi coding agent 提问当前工作区（只读）。",
+  "chatParticipant.pi.disambiguation": "用户想向 pi coding agent 提问当前工作区相关的问题。它能读文件、搜索，但在 Chat 里不能改文件也不能执行命令。",
+  "tool.readSelection.displayName": "读取当前选区",
+  "tool.readSelection.userDescription": "读取你正在看的代码（选区或光标行），带路径与问题列表。",
+  "tool.problems.displayName": "工作区问题",
+  "tool.problems.userDescription": "不跑构建，直接读编辑器已知的错误与警告。",
+  "tool.subagent.displayName": "让 pi 探索（只读）",
+  "tool.subagent.userDescription": "让 pi coding agent 只读探索工作区并把结论带回来。"
 }

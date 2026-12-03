@@ -119,6 +119,8 @@ export class SubagentRun {
   private exited = false;
   /** stdout 是否因上限被截断（与 assistant 文本截断分开记录）。 */
   private stdoutTruncated = false;
+  /** 消费者抛过一次错：不再转发文本增量（流已关，继续写只会重复抛）。 */
+  private textDeltaBroken = false;
   private killTimer: ReturnType<typeof setTimeout> | null = null;
   private timeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private buffer = "";
@@ -136,6 +138,8 @@ export class SubagentRun {
     private readonly timeoutMs = SUBAGENT_TIMEOUT_MS,
     /** 运行中的过程更新（节流后回调），用于卡片实时展示。 */
     private readonly onTrace?: (trace: readonly AgentTraceStep[]) => void,
+    /** 助手文本增量；Copilot 参与者用它流式写入 ChatResponseStream。 */
+    private readonly onTextDelta?: (delta: string) => void,
   ) {
     this.promise = new Promise<SubagentResult>((resolve) => {
       const finish = (status: SubagentResult["status"], extra?: string): void => {
@@ -255,6 +259,20 @@ export class SubagentRun {
             output: clip(event.text, 2_000).text,
             ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
           };
+          break;
+        }
+        case "message_update": {
+          // 只转发正文增量：thinking_delta 不应出现在对话里（Copilot 侧没有折叠位）。
+          // `finish()` 可能先于进程 close：已结算后的管道数据不能再往已经结束的流里写。
+          if (!this.settled && !this.textDeltaBroken && event.update.type === "text_delta") {
+            try {
+              this.onTextDelta?.(event.update.delta);
+            } catch {
+              // 消费者（ChatResponseStream）可能已关闭：不能让它抛进 stdout 监听器，
+              // 那会变成扩展宿主的未捕获异常。一次失败后就不再转发。
+              this.textDeltaBroken = true;
+            }
+          }
           break;
         }
         case "message_end": {
