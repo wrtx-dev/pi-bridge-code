@@ -231,7 +231,7 @@
 - [ ] 图标四件套齐备且同源：`assets/icon.svg`（真源）、`icon-128.png`（市场）、`icon-activity.svg`（活动栏）、`icon-256.png`（README），均由 `scripts/render-icons.sh` 从真源生成，仓库内不存在第二份手画图标。
 - [ ] 首个发布按流程完成：`main` 打 `v0.0.1` tag，同时创建 `release/v0.0.1` 分支，`CHANGELOG.md` 有对应条目，`.vsix` 由该 tag 构建。
 - [ ] Marketplace 上架成功：市场页图标 / README / LICENSE 渲染正常，干净环境安装后无激活错误；`vsce ls` 产物 ≤ 15MB。
-- [ ] 发布一次 pre-release 版本（`vsce publish --pre-release`），并在 README 标注早期功能限制。
+- [ ] 从 `pre-release/v<X.Y.Z>` 分支通过 GitHub Actions 发布一次 pre-release，并在 README 标注早期功能限制。
 - [ ] 演练一次 hotfix：从 `release/v0.0.1` 切 `hotfix/x`，合入 release → develop → main，`main` 打 `v0.0.2`，`release/v0.0.1` 跟进同一提交。
 
 ---

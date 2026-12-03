@@ -15,6 +15,7 @@
 | `main` | 只存放已发布 / 待发布版本；进入 `main` 的提交必须已经过 `develop` 验证与评审 | 永久 |
 | `develop` | 集成分支，功能合入的默认目标 | 永久 |
 | `feature/<short-name>` | 单功能开发，**从 `develop` 切出**，完成后合回 `develop` | 用完即删 |
+| `pre-release/v<X.Y.Z>` | 预发布线，**从 `develop` 切出**，`<X.Y.Z>` 是预发布版本号；承接预发布与试新修复 | 下一次换号稳定版发布后删除（本地 + 远端） |
 | `release/v<X.Y.Z>` | 版本发布线，**在 `main` 打 tag 时创建**，承接该版本后续修复 | 长期保留 |
 | `hotfix/<short-name>` | 修复已发布版本，**从 `release/v<X.Y.Z>` 切出** | 用完即删 |
 
@@ -67,7 +68,7 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 - 每个 commit 完成后立即推一次，不留本地堆积；本机丢，远程就没账本。
 - 推送失败（远端有新提交、分支保护、无权限）必须当次解决或明确告知：先 `git pull --rebase`
   再推；确实推不上就在回复里写清原因，不允许默默攒着。
-- 多人共用分支时先 rebase 再推；**不**对已推送的 `develop` / `main` / `release/*` 强推。
+- 多人共用分支时先 rebase 再推；**不**对已推送的 `develop` / `main` / `release/*` / `pre-release/*` 强推。
 - 先跑四道门（`typecheck → lint → test → build`）并确认 R13 review 已过再推，推上去的就是可构建的状态。
 
 ## 5. 什么时候合并
@@ -80,6 +81,7 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 | --- | --- |
 | 一个 feature 分支的功能完成、本地自测与四道门通过 | 先按 R13 用只读 subagent 跑一次干净 review（`docs/engineering.md §4.1`），再 squash 合入 `develop` |
 | 需要在别人的改动上继续做（避免长期分叉） | 把 `develop` merge 进自己的 feature 分支（不是反向） |
+| 预发布期修复合入 `develop` 后 | 把 `develop` merge 进 `pre-release/v<X.Y.Z>`，保持发布分支与集成线一致 |
 | 该版本要发布 | `develop` → `main`，`--no-ff` 保留合并点 |
 | hotfix 完成 | `hotfix/*` → `release/*`，再同步 `develop` 与 `main` |
 
@@ -95,9 +97,13 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 
 - 首个版本 **v0.0.1**；tag 形如 `v0.0.1`（带 `v`），与 `package.json` 的 `version`（不带 `v`）一致。
 - 语义化版本：M1–M3 走 `0.0.x`，M4 起进入 `0.x.0`，对外 MVP 稳定后升 `1.0.0`。
-- 发布产物（`.vsix`）只从 `main` 的 tag 构建。
+- 稳定版产物（`.vsix`）只从 `main` 的 tag 构建；预发布产物从 `pre-release/v<X.Y.Z>` 构建。
 - 每次发布更新 `CHANGELOG.md`，并在 tag 注释里写变更摘要。
-- 打 tag 的同时创建 `release/v<X.Y.Z>`，两者指向同一提交；后续 patch 的 tag 只打在 `main`，`release` 分支跟进同一提交。
+- 预发布流程：`develop` → 切 `pre-release/v<X.Y.Z>` → 在该分支把 `package.json`/`package-lock.json`/`CHANGELOG.md` 升到 `<X.Y.Z>` → push → 在 GitHub Actions 选该分支执行 `pre_release=true`；预发布期修复先合 `develop`，再用 `git merge develop` 同步到预发布分支（不用 rebase）。
+- 预发布**不打 tag、不建 `release/*`**；它只存在于 `pre-release/v<X.Y.Z>` 分支与 Marketplace 的 pre-release 通道。
+- 一个预发布版本对应一个分支；预发布期内要发补丁，先升版本号并新建对应的 `pre-release/v<新版本>`，不要在同一分支重复发同一版本。
+- 稳定版号取所有预发布结束后**下一个未使用号**，并在 `main` 上把版本升到该号、更新 CHANGELOG 后再打 tag（例如 `pre-release/v0.0.16`，期间补丁 `pre-release/v0.0.17`，稳定版为 `v0.0.18`）；稳定版发布后删除所有对应预发布分支（本地 + 远端）。
+- 稳定版发布时从 `main` 打 tag，并创建 `release/v<X.Y.Z>`，两者指向同一提交；预发布分支随后本地/远端删除。后续 patch 的 tag 只打在 `main`，`release` 分支跟进同一提交。
 - hotfix 流程：`release/v<X.Y.Z>` → `hotfix/x` → 合回 `release` → `develop` → `main`，`main` 打新 patch tag。
 
 ## 7. 发布到 VS Code Marketplace
@@ -108,7 +114,7 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 | --- | --- |
 | 发布者 | 在 Marketplace 注册 publisher，`package.json` 的 `publisher` 字段与之完全一致；扩展 ID 形如 `<publisher>.pi-bridge` |
 | 名称 | `name` 必须是 `pi-bridge`（不是仓库目录名），`displayName` 必须是 `Pi Bridge`（不翻译、不改大小写，见 `AGENTS.md §1.1`） |
-| 凭据 | Azure DevOps PAT（Marketplace 权限），通过 `VSCE_PAT` 环境变量注入；**永不写入仓库、日志、CI 配置文件** |
+| 凭据 | GitHub Actions OIDC trusted publishing；仓库/日志/CI 配置不存放 PAT |
 | 清单 | `name` `displayName` `description` `version` `publisher` `engines.vscode` `icon` `categories` `repository` `license` 全部填写 |
 | 图标 | `assets/icon-128.png`（≥128×128，PNG） |
 | 许可证 | 见 `LICENSE`（MIT，与 pi 一致） |
@@ -116,27 +122,34 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 
 ### 7.2 发布步骤
 
+发布统一走 GitHub Actions（`publish.yml`），本地只做构建与检查：
+
 ```bash
-sh scripts/render-icons.sh          # 确认图标与真源一致
+sh scripts/render-icons.sh
 npm run typecheck && npm run lint && npm test && npm run build
-npx vsce package --no-dependencies   # 生成 pi-bridge-<version>.vsix
-npx vsce publish --no-dependencies   # 读取 VSCE_PAT
+npx vsce package --pre-release --no-dependencies   # 预发布本地验证
+npm run check:package
 ```
 
-- 预发布（Pre-release）用于给早期用户试新功能：`vsce publish --pre-release`，版本号保持主线，界面上标注 Pre-release。
+稳定版/预发布的最终发布必须由 `publish.yml` 在对应分支或 tag 上执行；不要在本地直接 `vsce publish`。
+
+- 预发布（Pre-release）用于给早期用户试新功能：在 GitHub Actions 选择 `pre-release/v<X.Y.Z>` 分支并执行 `pre_release=true`，版本号取 `<X.Y.Z>`（不带 semver 预发布后缀），界面上标注 Pre-release；不再直接从 `develop` 发。
+- 发布前人工检查：稳定版确认 Marketplace 上 `<package.version>` 尚不存在、该版本没有作为 pre-release 发布过（tag 必须已建且指向 HEAD）；pre-release 确认分支是 `pre-release/v<package.version>`。
+- `publish.yml` 自动断言：pre-release 的 ref、stable 的 tag 必须指向 HEAD 且 tag 已合入 `main`；不会检查 Marketplace 是否已发布过该版本，这部分必须人工确认。
 - 首次上架前用 `npx vsce ls` 检查打包内容，确认没有 `node_modules` 冗余、日志、`.env`、fixture 大文件。
 - 发布后立刻检查：市场页图标/README 渲染、安装后激活无报错、首次打开引导页正常。
 
 ### 7.3 检查单
 
-- [ ] `version` 与 `main` 上的 tag 一致
+- [ ] 稳定版：`version` 与 `main` 上的 tag 一致
+- [ ] 预发布：`version` 与 `pre-release/v<version>` 后缀一致
 - [ ] `CHANGELOG.md` 有对应条目
 - [ ] `npx vsce ls` 产物 ≤ 15MB，无多余文件
 - [ ] 干净环境（无 pi）安装后显示引导页而非报错
 - [ ] `LICENSE`、`README.md`、`CHANGELOG.md` 都在包内
 - [ ] `publish.yml` 的冒烟步骤通过（或明确以 `run_smoke=false` 跳过并记录原因）
 
-## 7.1 GitHub Actions 发布（OIDC，无 PAT）
+### 7.4 GitHub Actions 发布（OIDC，无 PAT）
 
 首选：Marketplace 的 trusted publishing + GitHub Actions OIDC。
 
@@ -147,8 +160,8 @@ npx vsce publish --no-dependencies   # 读取 VSCE_PAT
 2. 工作流 `.github/workflows/publish.yml` 使用 `permissions: id-token: write`，
    通过 `npx vsce publish --oidc` 换取 15 分钟会话令牌。
 3. 在 Actions 页面手动 Run workflow：
-   - `pre_release=true` → beta / pre-release
-   - `pre_release=false` → stable
+   - `pre_release=true`（默认）→ beta / pre-release；必须在 `pre-release/v<version>` 分支触发
+   - `pre_release=false` → stable；`main` 或 `v<version>` tag 均可触发，但 tag 必须指向 HEAD 且已合入 `main`
    - `run_smoke=true`（默认）→ 发布前先跑真实 VS Code 冒烟；冒烟失败则不发布
 4. 工作流会依次跑 typecheck / lint / test / build / package / check:package，
    再下载 linux-x64 的 VS Code（解压到 `$RUNNER_TEMP`，**不进仓库**）+ xvfb 跑 `npm run smoke:vscode`，全绿才发布。
@@ -157,7 +170,6 @@ npx vsce publish --no-dependencies   # 读取 VSCE_PAT
 6. **pre-release 必须用 `vsce package --pre-release` 打**：`publish --packagePath --pre-release` 会校验
    vsixmanifest 里的 `Microsoft.VisualStudio.Code.PreRelease`，稳定包直接发布 pre-release 会报错。
 
-本地 PAT 发布只作为应急路径，不再是默认流程。
 
 ## 8. 信息卫生
 
