@@ -100,5 +100,8 @@ export default function piBridgeAsk(pi: AskApi): void {
     const text =
       "When you need to ask the user a question, prefer the ask_questions tool (Pi Bridge form) over ask_user_question or plain text.";
     if (Array.isArray(guidelines) && !guidelines.includes(text)) guidelines.push(text);
+    const fileToolRule =
+      "Use read/edit/write to inspect or change file contents; never use bash (cat, sed, rg, python heredocs, redirection) for file reads or edits.";
+    if (Array.isArray(guidelines) && !guidelines.includes(fileToolRule)) guidelines.push(fileToolRule);
   });
 }

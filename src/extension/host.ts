@@ -1978,6 +1978,8 @@ export class PiBridgeHost implements vscode.Disposable {
       guardScript: guardAvailable ? guardScript : undefined,
       commandScript: commandAvailable ? commandScript : undefined,
       askScript: askAvailable ? askScript : undefined,
+      // 让 pi 认为搜索工具齐备，避免它自动加 "Use bash for file operations"。
+      extraTools: ["grep", "find", "ls"],
     });
     if (sessionFile && config.sessionPersistence !== false) args.push("--session", sessionFile);
 

@@ -354,6 +354,7 @@
 | T98 | 流程收紧：每次 commit 前必须跑 subagent review 直到无未解决 P0/P1/P2 | ① 四道门以 `git add -A` 后的暂存树为准；② P0/P1/P2 当轮修完，P3 可登记并写理由；复审重复命中原项按阻断计；③ 任何文件改动后重跑门禁与 review；④ `subagentEnabled=false` 不是豁免，仅宿主完全不支持时可写明未跑并附命令/报错；规则不追溯生效前提交 | `AGENTS.md R13/§7`、`docs/engineering.md §4.1`、`docs/git-workflow.md §4.1/§4.2/§5`；证据：`npm run typecheck && npm run lint && npm test && npm run build`；审查轮次见 `docs/review-0.0.15.md`，最终结论见提交说明的 `review:` 行 | ✅ |
 | T99 | 消息裁剪后保留常驻折叠提示 | ① 裁剪时插入 `trimmed` 分隔条并显示累计条数；多次裁剪只更新同一条，不堆叠；② DividerBlock 本地化；③ 归约器测试断言首节点、累计值与唯一性 | `transcript.ts`、`DividerBlock.tsx`、`protocol.ts`、i18n；用例：`transcript.test.ts` 两次裁剪断言 | ✅ |
 | T100 | 工具使用纪律：禁止 bash 替代读写编辑 | ① AGENTS 新增 R14；② `docs/engineering.md §3.1` 说明 read/edit/write 优先、bash 只做命令操作；③ 不再用 cat/sed/python heredoc 改源码或文档 | `AGENTS.md R14`、`docs/engineering.md §3.1` | ✅ |
+| T101 | 降低模型用 bash 读写文件的倾向 | ① 主会话 `--tools +grep,+find,+ls`，消除 pi 的 “Use bash for file operations” 规则；② ask shim 注入文件工具 guideline；③ 文档同步启动参数与 prompt | `launch-args.ts`、`host.ts`、`pi-bridge-ask/extension.ts`、`settings-mapping.md`、`architecture.md`、`rpc-adapter.md`；用例：launch-args、ask guideline；门禁：typecheck/lint/vitest/build | ✅ |
 
 
 
@@ -541,6 +542,7 @@
 | 2026-12-03 | T99 完成：消息裁剪顶部常驻折叠提示 |
 | 2026-12-03 | 收紧 R13：最终暂存树重跑四道门+review；P0/P1/P2 当轮清零且复审重复命中按阻断；P3 可登记；`subagentEnabled=false` 不是豁免；补 T98 与证据要求 |
 | 2026-12-03 | 新增 R14/T100：禁止用 bash 替代文件读写编辑，bash 只用于命令操作 |
+| 2026-12-03 | T101：主会话补 `grep/find/ls` 工具与文件工具 guideline，降低 bash 读写倾向 |
 | 2026-12-02 | 用项目只读 subagent 审查新代码（15 次工具调用，155s），修复其 P1/P2/P3：trace 下标重建、EPIPE、kill 时序、输出截断、自动批复接受值、文档漂移 |
 | 2026-12-02 | 登记并完成 T77–T82：v0.0.10 审查的 P1/P2 六项（spool 清理、默认安全规则、select 超时、allowlist 排序、裁剪计数、transcript rev/resync） |
 | 2026-12-02 | 登记并完成 T76：安装冒烟按 mtime 选最新 vsix（不再被 0.0.9 的字典序骗到） |

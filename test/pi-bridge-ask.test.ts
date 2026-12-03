@@ -5,16 +5,24 @@ describe("pi-bridge-ask 扩展", () => {
   it("注册 ask_questions、注入 guideline，并把表单答案作为工具结果返回", async () => {
     let tool: Parameters<NonNullable<Parameters<typeof askExtension>[0]["registerTool"]>>[0] | undefined;
     let guideline: string[] = [];
+    const handlers: Array<(event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void> = [];
     const api = {
       registerTool: (value: NonNullable<typeof tool>) => {
         tool = value;
       },
-      on: (_event: string, handler: (event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void) =>
-        handler({ systemPromptOptions: { promptGuidelines: (guideline = []) } }),
+      on: (_event: string, value: (event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void) => {
+        handlers.push(value);
+      },
     };
     askExtension(api as unknown as Parameters<typeof askExtension>[0]);
+    const runHandler = handlers[0];
+    runHandler?.({ systemPromptOptions: { promptGuidelines: (guideline = []) } });
+    const firstLength = guideline.length;
+    runHandler?.({ systemPromptOptions: { promptGuidelines: guideline } });
+    expect(guideline.length).toBe(firstLength);
     expect(tool?.name).toBe("ask_questions");
-    expect(guideline.length).toBe(1);
+    expect(guideline.some((line) => line.includes("inspect or change file contents"))).toBe(true);
+    expect(guideline.some((line) => line.includes("ask_questions"))).toBe(true);
 
     let asked = "";
     const result = await tool!.execute(

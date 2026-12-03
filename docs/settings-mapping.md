@@ -58,7 +58,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 
 | 键 | 类型 / 默认 | 映射 | 说明 |
 | --- | --- | --- | --- |
-| `piBridge.defaultTools` | `string[]` / `["read","bash","edit","write"]` | `--tools` | 支持 `+name` / `-name` 语法；面板用复选框生成朴素列表，高级语法走文本输入 |
+| 工具集（内置，不暴露配置） | 主会话固定追加 `--tools +grep,+find,+ls` | `--tools` | 保留默认 `read/bash/edit/write` 与扩展工具；启用真实搜索工具后 pi 不再注入 “Use bash for file operations” 规则 |
 
 ### 2.4 会话存储
 
@@ -118,7 +118,7 @@ pi 的 settings 分三类处理。**下表就是“支持所有设置项”的�
 
 ### 4.1 由本扩展映射（L1 / L2，见上）
 
-`defaultProvider` → `piBridge.provider`、`defaultModel` → `piBridge.model`、`defaultThinkingLevel` → `piBridge.thinkingLevel`、`enabledModels` → `piBridge.enabledModels`、`defaultTools` → `piBridge.defaultTools`、`sessionDir` → `piBridge.sessionDir`、`steeringMode` / `followUpMode` → L1 运行时、`compaction.enabled` → L1 自动压缩开关、`retry.enabled` → L1 自动重试开关、`hideThinkingBlock` → `piBridge.showThinking`（客户端等价）。
+`defaultProvider` → `piBridge.provider`、`defaultModel` → `piBridge.model`、`defaultThinkingLevel` → `piBridge.thinkingLevel`、`enabledModels` → `piBridge.enabledModels`、`sessionDir` → `piBridge.sessionDir`、`steeringMode` / `followUpMode` → L1 运行时、`compaction.enabled` → L1 自动压缩开关、`retry.enabled` → L1 自动重试开关、`hideThinkingBlock` → `piBridge.showThinking`（客户端等价）。
 
 ### 4.2 只读展示 + 跳转 settings.json（L3）
 

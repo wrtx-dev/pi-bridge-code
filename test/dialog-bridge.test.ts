@@ -6,7 +6,7 @@ import type { ExtensionUiRequestRecord } from "../src/extension/rpc/records";
 import { createFakeClock } from "./helpers";
 
 /** 组装 bridge + 真实 VM，记录回包与通知。 */
-function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean } = {}) {
+function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean; isActive?: () => boolean } = {}) {
   const vm = new SessionViewModel("zh-CN");
   const fake = createFakeClock();
   const sent: Array<{ id: string; response: DialogResponse }> = [];
@@ -26,6 +26,7 @@ function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean } = {}
     log: (line) => logs.push(line),
     dialogTimeoutMs: options.dialogTimeoutMs ?? 0,
     notifyToast: options.notifyToast ?? true,
+    ...(options.isActive ? { isActive: options.isActive } : {}),
   });
 
   return { vm, bridge, fake, sent, notified, logs, getComposerText: () => composerText };

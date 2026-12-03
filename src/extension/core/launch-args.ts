@@ -15,6 +15,8 @@ export interface LaunchConfig {
   sessionDir: string;
   sessionPersistence: boolean;
   extraArgs: string[];
+  /** 额外启用的 pi 内置工具（会自动加 `+` 前缀，保留默认工具与扩展工具）。 */
+  extraTools?: readonly string[];
   /** guard 扩展脚本路径；存在时以 `-e` 显式加载。 */
   guardScript?: string;
   /** 命令 shim 路径（只注册 `/pi-goal` 等）；存在时以第二个 `-e` 加载。 */
@@ -37,6 +39,12 @@ export function buildPiArgs(config: LaunchConfig): string[] {
   if (config.agentDir.trim()) args.push("--agent-dir", config.agentDir.trim());
   if (config.sessionDir.trim()) args.push("--session-dir", config.sessionDir.trim());
   if (!config.sessionPersistence) args.push("--no-session");
+  // 补 grep/find/ls：否则 pi 会发出 "Use bash for file operations" 的 system rule。
+  const extraTools = (config.extraTools ?? [])
+    .map((tool) => tool.trim())
+    .filter((tool) => /^\+?[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(tool))
+    .map((tool) => (tool.startsWith("+") ? tool : `+${tool}`));
+  if (extraTools.length > 0) args.push("--tools", extraTools.join(","));
 
   // guard 用显式路径加载：不受 --no-extensions 影响，也不依赖用户安装。
   if (config.guardScript) args.push("-e", config.guardScript);

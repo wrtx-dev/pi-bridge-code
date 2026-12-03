@@ -33,6 +33,18 @@ describe("buildPiArgs", () => {
     expect(args.filter((arg) => arg === "-e")).toHaveLength(1);
   });
 
+  it("extraTools 用 + 前缀追加，不覆盖默认工具", () => {
+    const args = buildPiArgs(config({ extraTools: ["grep", "find", "ls"] }));
+    expect(args).toEqual(["--mode", "rpc", "--tools", "+grep,+find,+ls"]);
+  });
+
+  it("extraTools 丢弃 -、空、逗号与通配符，避免整组工具失效", () => {
+    const args = buildPiArgs(
+      config({ extraTools: ["+grep", "-read", "", "grep,find", "mcp__*", "  ls  "] }),
+    );
+    expect(args).toEqual(["--mode", "rpc", "--tools", "+grep,+ls"]);
+  });
+
   it("用户额外参数排在注入项之后", () => {
     const args = buildPiArgs(
       config({ guardScript: "/g.js", commandScript: "/c.js", askScript: "/a.js", extraArgs: ["--no-extensions"] }),

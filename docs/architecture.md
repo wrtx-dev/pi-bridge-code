@@ -89,7 +89,7 @@ WorkspaceFolder (单根)
 
 | 场景 | 参数 |
 | --- | --- |
-| 新会话 | `--mode rpc` `[--provider]` `[--model]` `[--thinking]` `[--models]` `[--tools]` `[-e <guard>]` |
+| 新会话 | `--mode rpc` `[--provider]` `[--model]` `[--thinking]` `[--models]` `--tools +grep,+find,+ls` `[-e <guard>]` `[-e <agent>]` `[-e <ask>]` |
 | 恢复会话 | 上面 + `--session <sessionFile>` |
 | Fork 既有会话（降级路径） | `--fork <sessionFile>`（pi 会创建新会话文件） |
 | 不落盘（临时会话） | `--no-session` |
