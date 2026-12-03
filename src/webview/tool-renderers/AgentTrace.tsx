@@ -1,10 +1,9 @@
 /**
  * 子代理执行过程：文字按 Markdown 渲染，工具调用复用普通工具卡片。
  *
- * 交互：运行中默认展开（能边跑边看），结束后默认折叠；两种状态都能一键
- * 「查看过程 / 隐藏过程」，不用等任务结束。
+ * 交互：默认折叠，是否展开完全由用户点击决定；运行中也不主动展开。
  */
-import { memo, useEffect, useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import type { AgentTraceStep } from "../../shared/protocol";
 import { useT } from "../i18n";
 import { Markdown } from "../messages/Markdown";
@@ -30,17 +29,11 @@ function toToolNode(step: Extract<AgentTraceStep, { kind: "tool" }>): ToolNode {
 
 export const AgentTrace = memo(function AgentTrace({
   trace,
-  live,
 }: {
   trace: readonly AgentTraceStep[];
-  live: boolean;
 }): ReactNode {
   const t = useT();
-  const [visible, setVisible] = useState(live);
-  // 运行中展开、结束后折叠；用户手动切换仍然生效（下一次状态变化前）。
-  useEffect(() => {
-    if (!live) setVisible(false);
-  }, [live]);
+  const [visible, setVisible] = useState(false);
   if (trace.length === 0) return null;
 
   return (

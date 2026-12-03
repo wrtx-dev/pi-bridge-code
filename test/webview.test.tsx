@@ -617,7 +617,7 @@ describe("webview App", () => {
     expect(screen.getByText("工作中")).toBeTruthy();
   });
 
-  it("子代理运行中直接展开过程，点按钮可隐藏/再看", async () => {
+  it("子代理运行中默认折叠，点按钮才展开", async () => {
     await mountWith(readyState(), [
       {
         kind: "tool",
@@ -630,12 +630,12 @@ describe("webview App", () => {
         ts: 1,
       },
     ]);
-    // 运行中默认展开，工具调用按普通卡片渲染。
-    expect(screen.getByText("隐藏执行过程")).toBeTruthy();
-    expect(screen.getByText("grep")).toBeTruthy();
-    fireEvent.click(screen.getByText("隐藏执行过程"));
-    expect(screen.queryByText("grep")).toBeNull();
+    // 默认折叠，不主动展开。
     expect(screen.getByText("执行过程（1 步）")).toBeTruthy();
+    expect(screen.queryByText("grep")).toBeNull();
+    fireEvent.click(screen.getByText("执行过程（1 步）"));
+    expect(screen.getByText("grep")).toBeTruthy();
+    expect(screen.getByText("隐藏执行过程")).toBeTruthy();
   });
 
   it("子代理卡片：完成后可「发给 pi」，运行中可取消", async () => {

@@ -193,7 +193,7 @@ registerToolRenderer(["pi_subagent"], {
             <span className={styles.agentFailureText}>{node.agentError ?? node.output?.split("\n")[0] ?? ""}</span>
           </div>
         ) : null}
-        <AgentTrace trace={trace} live={node.status === "running"} />
+        <AgentTrace trace={trace} />
       </div>
     );
   },
@@ -213,7 +213,7 @@ registerToolRenderer(["pi-agent"], {
             <span className={styles.agentFailureText}>{node.agentError ?? node.output?.split("\n")[0] ?? ""}</span>
           </div>
         ) : null}
-        <AgentTrace trace={trace} live={node.status === "running"} />
+        <AgentTrace trace={trace} />
         <div className={styles.agentActions}>
           {node.status === "running" ? (
             <button
