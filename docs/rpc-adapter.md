@@ -198,7 +198,17 @@ pi --mode rpc --no-session --no-extensions --no-mcp --no-skills \
 | `setTitle` | 无视（VS Code 标题由我们控制），但记录日志 |
 | `set_editor_text` | 写入输入框（用于“把这段塞进编辑器”） |
 
+`input` 的 `timeout` / `signal` 由 pi 侧实现（RPC 模式下超时自动结算为 `undefined`）；宿主桥依赖这一点给调用加上界，迟到回包会被丢弃。
+
 **所有 dialog 类请求必须回包**，`extension_ui_response` 复用请求的 `id`。
+
+`method === "input"` 且标题以 `pi-bridge:host:` 开头、载荷能解码时，宿主**在入队之前**处理这类请求：
+
+- 不进对话框 FIFO、不占"等待用户"状态、不改 `run` 状态（前台/后台会话一视同仁）；
+- 仍然必须回包（成功/错误/超时都是回包），进程退出时随既有取消逻辑处理；
+- 载荷解不出来时直接回 `{cancelled:true}` 并记日志，不把巨型 JSON 渲染成输入框。
+
+除此之外的九种方法行为完全不变（FIFO 串行的前提仍然成立）。
 
 ## 4. 审批协议（guard 扩展 ↔ 客户端）
 
@@ -390,7 +400,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | --- | --- | --- | --- | --- |
 | `select` | 阻塞 | `title` `options[]` `timeout?` | 内联卡或抽屉：`↑↓` 选择、`Enter` 确认、`Esc` 取消；抽屉底部固定 [取消] 与选项计数 | `{value}` / `{cancelled:true}` |
 | `confirm` | 阻塞 | `title` `message` `timeout?` | 内联卡：标题 + 正文 + 主/次按钮；`Enter` = 主按钮 | `{confirmed}` / `{cancelled:true}` |
-| `input` | 阻塞 | `title` `placeholder` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
+| `input` | 阻塞 | `title` `placeholder` `timeout?` `signal?` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
 | `editor` | 阻塞 | `title` `prefill` | 编辑器面板：等宽、`⌘/Ctrl+Enter` 提交，关闭保留草稿 | `{value}` / `{cancelled:true}` |
 | `notify` | 单向 | `message` `notifyType` | VS Code 通知 + 界面内 toast（info/warning/error），同文 10s 去重；消息流不写（§6.3） | 不回 |
 | `setStatus` | 单向 | `statusKey` `statusText?` | 头部状态 chip，按 `statusKey` 覆盖；`statusText` 缺失即清除 | 不回 |
@@ -403,6 +413,18 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 ### 5.4 串行化、超时与取消
 
 交互**按到达顺序 FIFO 串行**：同一时刻只有一个"等待用户"。并行会让用户回答 A 时 B 已超时，pi 侧状态错乱。
+
+**唯一的例外**是宿主桥（D30）的 `pi-bridge:host:` 调用，见 §5.4.1。
+
+### 5.4.1 例外：宿主桥预分流（D30）
+
+`method === "input"` 且标题以 `pi-bridge:host:` 开头、载荷能解码时，宿主**在入队之前**处理：
+
+- 不进对话框 FIFO、不占"等待用户"状态、不改 `run` 状态（前台/后台会话一视同仁）；
+- 仍然必须回包（成功 / 错误 / 超时都是回包），进程退出时随既有取消逻辑处理；
+- 载荷解不出来时直接回 `{cancelled:true}` 并记日志，不把巨型 JSON 渲染成输入框。
+
+除此之外的九种方法行为完全不变，§5.4 的 FIFO 前提仍然成立。
 
 待决队列存在 extension host（`SessionViewModel.dialogs`），webview 只是渲染层。侧边栏隐藏、重建、切换会话都不能丢包——重建后重新渲染队首。队列长度 > 1 时，卡片/抽屉头部显示「还有 N 个待处理」，状态栏同步提示。
 

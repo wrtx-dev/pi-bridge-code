@@ -6,6 +6,7 @@ import {
   createTranscriptState,
   MAX_TRANSCRIPT_MESSAGES,
   reduceTranscript,
+  stripVscodeContext,
   seedTranscript,
   type TranscriptState,
 } from "../src/extension/core/transcript";
@@ -794,5 +795,36 @@ describe("seedTranscript", () => {
     const state = seedTranscript(messages);
     expect(state.messages.map((node) => node.kind)).toEqual(["user", "assistant"]);
     expect(state.activeAssistantId).toBeNull();
+  });
+});
+
+describe("stripVscodeContext（D30 每轮摘要）", () => {
+  const injected = '<vscode_context source="pi-bridge">\ndiagnostics: 1 errors\nactive: none\n</vscode_context>\n\n';
+
+  it("去掉开头的现场摘要块，保留正文与 [[pi-goal]] marker", () => {
+    expect(stripVscodeContext(`${injected}[[pi-goal]]keep going`)).toBe("[[pi-goal]]keep going");
+    expect(stripVscodeContext("plain text")).toBe("plain text");
+    // 只有块、没有正文：不剥（用户可能就是把导出里的整块重发）。
+    expect(stripVscodeContext(injected)).toBe(injected);
+  });
+
+  it("只剥带来源属性的块：用户手写同名标签不动，正文首行缩进也不动", () => {
+    expect(stripVscodeContext("<vscode_context>\nmine\n</vscode_context>")).toBe(
+      "<vscode_context>\nmine\n</vscode_context>",
+    );
+    expect(stripVscodeContext(`${injected}    indented first line`)).toBe("    indented first line");
+  });
+
+  it("接线到 reduceTranscript：message_start 建出的节点文本已剥", () => {
+    const state = reduceTranscript(createTranscriptState(), {
+      type: "message_start",
+      message: {
+        role: "user",
+        content: [{ type: "text", text: `${injected}why does it fail` }],
+        timestamp: 1,
+      },
+    } as unknown as PiEvent);
+    expect(state.messages[0]?.kind).toBe("user");
+    expect((state.messages[0] as { text: string }).text).toBe("why does it fail");
   });
 });

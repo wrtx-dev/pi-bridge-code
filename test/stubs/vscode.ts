@@ -83,6 +83,9 @@ export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3
 
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
 
+/** 文档换行符（D30 的摘要要用）。 */
+export const EndOfLine = { LF: 1, CRLF: 2 } as const;
+
 export const CodeActionKind = { QuickFix: "quickfix" } as const;
 
 export class CodeAction {
@@ -171,6 +174,8 @@ export const window = {
   set activeTextEditor(value: unknown) {
     __stub.activeTextEditor = value;
   },
+  /** 可见编辑器（`vscode_editor what=visible`）。 */
+  visibleTextEditors: [] as Array<unknown>,
   createOutputChannel,
   createStatusBarItem() {
     const item = {
@@ -196,6 +201,8 @@ export const window = {
 
 export const workspace = {
   workspaceFolders: [{ uri: Uri.file(process.cwd()), name: "workspace", index: 0 }],
+  /** 打开的文档（摘要用的脏文件统计）。 */
+  textDocuments: [] as Array<unknown>,
   getConfiguration() {
     return {
       get<T>(key: string, fallback: T): T {

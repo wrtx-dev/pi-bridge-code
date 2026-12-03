@@ -577,6 +577,16 @@
           "maximum": 600000,
           "markdownDescription": "%config.subagentTimeoutMs.description%"
         },
+        "piBridge.vscodeToolsEnabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%config.vscodeToolsEnabled.description%"
+        },
+        "piBridge.terminalToolEnabled": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%config.terminalToolEnabled.description%"
+        },
         "piBridge.subagentRoles": {
           "type": "object",
           "default": {},

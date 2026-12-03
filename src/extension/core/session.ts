@@ -24,6 +24,7 @@ import type { ImagePayload } from "../rpc/client";
 import type { PiMessage } from "../rpc/records";
 import { PiSupervisor } from "../rpc/supervisor";
 import { DialogBridge, type DialogBridgePorts } from "./dialog-bridge";
+import type { HostCallReply, HostCallRequest } from "../../shared/host-call";
 import { mergeCommands, parseSlashIntent } from "./slash";
 import {
   buildEvidenceDigest,
@@ -95,6 +96,8 @@ export interface SessionDeps {
   loadProposal?: (toolCallId: string) => Promise<ProposalSummary | null>;
   /** 当前会话是否是活跃会话（后台会话的阻塞交互直接取消）。 */
   isActive?: () => boolean;
+  /** 宿主桥：`pi-bridge:host:` 调用（D30）。在入队前分流，不进对话框 FIFO。 */
+  hostCall?: (request: HostCallRequest) => Promise<HostCallReply>;
   /** 提案附着后回调（宿主按设置自动打开 diff 面板）。 */
   onProposalAttached?: (id: string) => void;
   /** 自动批复判定（D23）：提案就绪后由宿主决定是否代替用户点 Apply。 */
@@ -1039,9 +1042,14 @@ export class PiSession {
     });
   }
 
-  /** 切换到后台时取消所有挂起的阻塞交互（回包给 pi，避免挂死）。 */
+  /**
+   * 切换到后台时取消所有挂起的阻塞交互（回包给 pi，避免挂死）。
+   *
+   * 只取消对话框：在飞的宿主桥调用（只读诊断/编辑器读取）继续跑完，
+   * 否则模型会把"用户切了会话"误判成"宿主不可用"。
+   */
   cancelDialogs(): void {
-    this.dialogs?.cancelAll(false);
+    this.dialogs?.cancelAll(false, { hostCalls: false });
   }
 
   /** 释放：清定时器 → 拒绝挂起命令 → 优雅关停子进程。可重入。 */
@@ -1074,6 +1082,7 @@ export class PiSession {
       onProposalAttached: (id) => this.deps.onProposalAttached?.(id),
       autoDecide: (request) => this.deps.autoDecide?.(request) ?? false,
       isActive: () => this.deps.isActive?.() ?? true,
+      hostCall: (request) => this.deps.hostCall?.(request) ?? Promise.resolve({ ok: false, error: "host bridge unavailable" }),
       log: (line) => this.deps.log(line),
       // getter：C 层设置改完立即生效，不需要重启 pi。
       get dialogTimeoutMs() {

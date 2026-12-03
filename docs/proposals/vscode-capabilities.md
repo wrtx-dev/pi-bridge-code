@@ -219,7 +219,58 @@ VS Code 1.95 会为这两类贡献点**自动派生**激活事件（`onLanguageM
 
 ---
 
-## 6. 后续建议顺序
+## 6. 下一批落地：宿主桥（D30，Tier A + B1 + B3）
+
+已定决策（用户 2026-12-04）：
+
+| 问题 | 决定 |
+| --- | --- |
+| 投递形态 | **工具 + 每轮摘要**：按需工具 + idle 输入前注入一行现场摘要 |
+| 开关 | `piBridge.vscodeToolsEnabled` 默认 **true**；`piBridge.terminalToolEnabled` 默认 **false** |
+| 终端审批 | **不弹审批**，只保证"在 Pi Bridge 自己的可见终端里跑、用户可 Ctrl-C"；仍保留**不可逆命令硬拒绝**（不是审批：直接返回错误） |
+| LSP 范围 | 只读导航 + **rename/format**（写类必须回 proposal → diff → Apply） |
+
+### 6.1 线上形态（零协议扩展）
+
+```
+pi 进程                                扩展宿主
+vscode_diagnostics(params)
+  └ ctx.ui.input("pi-bridge:host:<json>") ──extension_ui_request──► dialog-bridge 入队前分流
+                                                                    ├ 超时/容量/取消
+                                                                    └ 执行（languages.* / commands.executeCommand）
+  ◄──extension_ui_response {value: JSON}─────────────┘
+```
+
+- 前缀固定 `pi-bridge:host:`；payload 就是 `{v, tool, params, timeoutMs}` 的 JSON（请求 id 用 RPC 自己的 `extension_ui_request.id`）（与 ask 表单同一套"标题即载荷"的成熟做法）。
+- **必须在入队前分流**：否则每次工具调用都会在 UI 里闪一次"等待用户"，还会与真审批互相阻塞（`docs/rpc-adapter.md §5.4` 的 FIFO）。
+- 回包三选一：`{value}` 成功、`{cancelled:true}` 取消/超时、执行失败也走 `{value}` 但载荷是 `{error}`（模型读得懂，不污染 UI）。
+- 容量：单次结果文本 ≤ 64k **字符**（超出截断并标注；按字符而非字节，CJK 下字节更多），扫描对象上限见各工具。
+- 失败即降级：宿主不可用/LSP 未就绪一律返回结构化 `{error}`，让模型退回 `read`/`grep`。
+
+### 6.2 四个工具
+
+| 工具 | 输入 | 返回 | 失败/降级 |
+| --- | --- | --- | --- |
+| `vscode_diagnostics` | `{severity?, path?, limit?}`（与 `#piProblems` 同口径） | 与 Copilot 工具同一份格式化结果 | 零条时说明 LSP 可能未就绪；无工作区文件夹时明说 |
+| `vscode_editor` | `{what: "active"\|"visible"\|"selection"}` | 焦点文件 + 行号 + 语言 + 选区文本（有上限）；visible 返回可见编辑器列表 | 无编辑器 → 结构化错误 |
+| `vscode_lsp` | `{action: "definition"\|"references"\|"documentSymbol"\|"workspaceSymbol"\|"hover"\|"rename"\|"format", path?, line?, column?, newName?, query?}` | 导航类：位置列表（path:line:col + 一行摘要）；写类：**不直接改盘**，返回 `{proposalId, files}` 并在侧边栏走审批 | command id 不存在/语言服务未注册 → 明确告知"该语言不支持"，建议退回 grep |
+| `vscode_terminal` | `{command, cwd?, waitMs?}` | 退出码 + 输出尾部（有上限） | shell integration 不可用 → 明确报错；危险模式命中 `bashDenyPatterns`（不可逆）→ **直接拒绝** |
+
+### 6.3 Tier A 的三件"不是工具"的事
+
+- **A3 脏缓冲区保护**：宿主把「打开且有未保存修改的文件」写进 guard 配置；guard 在 `tool_call` 命中这些路径时**不静默写**（`edit/write` 一律弹审批卡，卡片文案含"该文件有未保存修改"）。读侧：`vscode_editor` 与摘要里标出脏文件数。
+- **A4 编辑器配置**：宿主读 `editor` 配置（tabSize/insertSpaces/endOfLine/trimTrailingWhitespace），注入摘要行（实际形态：`indent=2 spaces · eol=lf · trim=on`），让模型落盘时对齐。
+- **A2 摘要**：每轮 idle 输入前注入一个 6 行块 `<vscode_context>`（诊断计数、`active:` 焦点文件与行号、脏文件、编辑器缩进/EOL/trim），**只在 idle**；steer/followUp、斜杠命令、`[[pi-goal]]` 脚手架都不注入。摘要在 transcript 里被剥掉（不进消息流与目标证据）；`/export` 由 pi 侧生成，会带这段块（与 `[[pi-goal]]` 同一取舍）。
+
+### 6.4 分批
+
+1. **C1**：共享协议 + shim + 宿主分流 + `vscode_diagnostics` + `vscode_editor`（A2）+ 摘要（含 A4 配置行）。
+2. **C2**：A3 脏缓冲区接进 guard。
+3. **C3**：`vscode_lsp` 只读导航。
+4. **C4**：`vscode_lsp` 的 rename/format → proposal/diff/Apply + ledger。
+5. **C5**：`vscode_terminal`（默认关、可见终端、不可逆命令硬拒绝）。
+
+## 7. 后续建议顺序
 
 > **已否定的想法（留个记录，避免重复论证）**：曾考虑用
 > `terminal.shellIntegration.environmentVariableCollection` 把 `PI_BRIDGE_*` 传给"用户手动跑的 pi"。

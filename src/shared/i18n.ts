@@ -410,6 +410,10 @@ export const MESSAGES = {
   "agent.failed": { en: "Subagent failed: {reason}", "zh-CN": "子代理失败：{reason}" },
   "agent.empty": { en: "Nothing to send back", "zh-CN": "没有可回注的内容" },
   "agent.waitIdle": { en: "Wait for the current turn to finish", "zh-CN": "等当前这一轮结束再发" },
+  "settings.vscodeToolsEnabled.hint": {
+    en: "Read-only tools for live VS Code state; restart pi to apply",
+    "zh-CN": "读取 VS Code 实时状态的只读工具；重启 pi 生效",
+  },
   "copilot.empty": {
     en: "Ask pi a question about this workspace.",
     "zh-CN": "问 pi 一个关于当前工作区的问题。",
