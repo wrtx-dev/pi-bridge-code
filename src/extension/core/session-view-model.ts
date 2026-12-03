@@ -52,7 +52,7 @@ export class SessionViewModel {
   private chat: ChatState;
   private transcript: TranscriptState = createTranscriptState();
   private agentState: AgentState = "idle";
-  /** 本轮开始时间与子阶段（T30）：随 `state` 投影，webview 只负责显示。 */
+  /** 本轮开始时间与子阶段：随 `state` 投影；输入区已只显示两态，字段保留给状态/诊断。 */
   private runStartedAt: number | null = null;
   private phase: RunPhase | null = null;
   private readonly listeners = new Set<Listener>();
@@ -419,7 +419,7 @@ export class SessionViewModel {
   setStreaming(streaming: boolean): void {
     const next = streaming ? "running" : "idle";
     if (next === "running") {
-      // 接管一个已经在跑的会话时没有起点，从现在开始计时。
+      // 接管一个已经在跑的会话时没有起点，从现在开始记录诊断起点。
       this.runStartedAt ??= Date.now();
       this.phase ??= { kind: "thinking" };
     } else {
@@ -439,7 +439,7 @@ export class SessionViewModel {
     this.emit({ ops: diffMessages(before, []), stateChanged: true });
   }
 
-  /** 清掉计时与阶段（空闲 / 崩溃 / 重置时都要做，避免 working 行残留）。 */
+  /** 清掉计时与阶段（空闲 / 崩溃 / 重置时都要做，避免残留诊断状态）。 */
   private clearRunClock(): void {
     this.runStartedAt = null;
     this.phase = null;

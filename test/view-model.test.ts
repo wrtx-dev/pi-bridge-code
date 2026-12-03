@@ -176,7 +176,7 @@ describe("运行计时回收（T31）", () => {
     expect(vm.getState().phase).toBeNull();
   });
 
-  it("接管一个已在运行的会话时补上起点，避免 working 行没有时长", () => {
+  it("接管一个已在运行的会话时补上诊断起点", () => {
     const vm = new SessionViewModel("zh-CN");
     vm.setStreaming(true);
     expect(vm.getState().run).toBe("running");

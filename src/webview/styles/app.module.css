@@ -1636,7 +1636,7 @@
   min-width: 0;
 }
 
-/* 运行中：左侧 working（spinner + 阶段 + 时长），右侧键位提示；窄宽时提示先让位 */
+/* 输入区状态：左侧 working（两态 + spinner/静态点），右侧键位提示；窄宽时提示先让位 */
 .working {
   flex: 0 0 auto;
   display: inline-flex;
@@ -1647,7 +1647,7 @@
 }
 
 .workingWaiting {
-  color: var(--vscode-editorWarning-foreground);
+  color: var(--vscode-descriptionForeground);
 }
 
 .workingDot {
@@ -1659,7 +1659,7 @@
   animation: working-spin 0.9s linear infinite;
 }
 
-/* 等回答时不该"转"：视觉上停下来 */
+/* 等待输入时不转：静态圆点 */
 .workingWaiting .workingDot {
   animation: none;
   border-top-color: currentColor;
@@ -1668,10 +1668,6 @@
 
 .workingLabel {
   font-weight: 500;
-}
-
-.workingElapsed {
-  color: var(--vscode-descriptionForeground);
 }
 
 .composerHintText {
