@@ -207,6 +207,9 @@ describe("transcript reducer（边界）", () => {
     }
 
     expect(state.messages.length).toBeLessThanOrEqual(MAX_TRANSCRIPT_MESSAGES);
+    const first = state.messages[0];
+    expect(first?.kind === "divider" ? first.variant : "").toBe("trimmed");
+    expect(first?.kind === "divider" ? first.detail : "").toBe(String(state.dropped));
     const last = state.messages.at(-1);
     expect(last?.kind === "user" ? last.text : "").toBe(`消息 ${MAX_TRANSCRIPT_MESSAGES + 249}`);
     expect(state.indexes.size).toBe(state.messages.length);

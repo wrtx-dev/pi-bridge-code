@@ -94,6 +94,13 @@ function commit(draft: Draft): TranscriptState {
     const drop = Math.max(TRIM_BATCH, overflow);
     draft.messages.splice(0, drop);
     draft.dropped += drop;
+    // 常驻提示：让用户知道历史被折叠，而不是误以为工具卡片丢了。
+    draft.messages.unshift({
+      kind: "divider",
+      id: `trimmed-${draft.dropped}`,
+      variant: "trimmed",
+      detail: String(draft.dropped),
+    });
     reindex(draft);
   }
   return draft;

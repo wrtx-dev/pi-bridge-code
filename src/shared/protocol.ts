@@ -102,7 +102,7 @@ export type MessageNode =
       approval?: "applied" | "approved" | "rejected" | "auto";
       ts: number;
     }
-  | { kind: "divider"; id: string; variant: "compaction" | "aborted" | "branch"; detail?: string }
+  | { kind: "divider"; id: string; variant: "compaction" | "aborted" | "branch" | "trimmed"; detail?: string }
   | { kind: "error"; id: string; text: string };
 
 /** 消息流的增量补丁：只发变化的后缀，绝不重发整份 transcript（performance.md §1.6）。 */

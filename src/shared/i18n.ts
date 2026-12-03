@@ -68,6 +68,10 @@ export const MESSAGES = {
     en: "path contains spaces; adjust it manually after inserting",
     "zh-CN": "含空格，插入后需手动处理",
   },
+  "transcript.trimmedDivider": {
+    en: "Earlier {count} messages are folded (window 2000)",
+    "zh-CN": "已折叠更早的 {count} 条消息（窗口 2000 条）",
+  },
   "transcript.trimmed": {
     en: "Trimmed {count} oldest messages to keep the session window at 2000",
     "zh-CN": "已丢弃最早的 {count} 条消息，消息窗口保持 2000 条",
