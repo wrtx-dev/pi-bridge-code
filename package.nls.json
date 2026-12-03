@@ -28,7 +28,6 @@
   "config.thinkingLevel.enum7": "max",
   "config.enabledModels.description": "Model scope passed to `--models` on start; an empty array uses the pi default.",
   "config.showThinking.description": "Whether to render thinking blocks (client-side only; does not write pi config).",
-  "config.maxToolOutputLines.description": "Number of output lines previewed while a tool is running or after a failure; completed cards start collapsed.",
   "config.dialogTimeoutMs.description": "Client-side timeout for extension dialogs in milliseconds. `0` waits for the user; a request-provided `timeout` wins.",
   "config.extensionUiNotices.description": "Whether extension `notify` calls also show an in-panel toast besides the VS Code notification (off: VS Code notification only).",
   "config.language.description": "Interface language.",

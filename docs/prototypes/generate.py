@@ -285,13 +285,11 @@ def screen_chat(p, dark):
     e.append(T(372, 217, "141 行", 9.5, p["dim"], "end"))
 
     # bash card
-    e.append(R(16, 234, 368, 56, p["card"], p["border"], rx=6))
+    e.append(R(16, 234, 368, 40, p["card"], p["border"], rx=6))
     e.append(M(28, 253, "bash", 10.5, p["accent"]))
     e.append(M(60, 253, "npm test -- auth", 10.5, p["fg"]))
     e.append(T(372, 253, "1.8s", 9.5, p["dim"], "end"))
-    e.append(T(28, 271, "✓ 8 passed", 9.5, p["success"]))
-    e.append(T(96, 271, "× 1 failed", 9.5, p["error"]))
-    e.append(M(28, 283, "decodeToken rejects expired token", 9.5, p["muted"]))
+    e.append(T(28, 267, "展开 5 行", 9.5, p["muted"]))
 
     # edit approval card
     e.append(R(16, 298, 368, 108, p["card"], p["warn"], rx=6, sw=1.2))

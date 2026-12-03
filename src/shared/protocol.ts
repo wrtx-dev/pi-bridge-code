@@ -303,7 +303,6 @@ export interface GuideInfo {
 /** 客户端设置（C 层，立即生效；不发给 pi）。 */
 export interface ClientSettings {
   showThinking: boolean;
-  maxToolOutputLines: number;
   /** 运行中按 Enter 的默认行为。 */
   streamingDefault: "steer" | "followUp";
   /** 单条消息的图片上限。 */
@@ -476,7 +475,6 @@ export function createInitialChatState(locale: Locale): ChatState {
     process: { pid: null, restarts: 0, executable: null, rssBytes: null },
     settings: {
       showThinking: true,
-      maxToolOutputLines: 8,
       streamingDefault: "steer",
       maxPromptImages: 4,
       sendKey: "enter",

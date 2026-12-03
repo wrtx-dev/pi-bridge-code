@@ -84,13 +84,6 @@ describe("settings-values", () => {
     });
   });
 
-  it("maxToolOutputLines 夹紧到 1..200 且取整", () => {
-    expect(readClientSettings(config({ maxToolOutputLines: 0 })).maxToolOutputLines).toBe(1);
-    expect(readClientSettings(config({ maxToolOutputLines: 500 })).maxToolOutputLines).toBe(200);
-    expect(readClientSettings(config({ maxToolOutputLines: 2.6 })).maxToolOutputLines).toBe(3);
-    expect(readClientSettings(config({ maxToolOutputLines: Number.NaN })).maxToolOutputLines).toBe(8);
-  });
-
   it("启动配置只接受合法 thinking 等级", () => {
     expect(readLaunchConfig(config()).thinkingLevel).toBe("");
     expect(readLaunchConfig(config({ thinkingLevel: "high" })).thinkingLevel).toBe("high");

@@ -82,7 +82,6 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.bashDenyPatterns` | `string[]` / 见下 | 正则片段，默认 `["\\brm\\s+(?:-\\S+\\s+)*/","sudo\\s","git reset --hard","git clean -fdx","curl[^|]*\\|\\s*sh","chmod -R 777"]`；`deny-dangerous` 下**任意 flag 顺序**（`-rf`/`-rvf`/`-r -f`）且目标是绝对路径的 `rm` 都拦（含 `/tmp/x`），根目录 `rm … /` 在任何策略下都拦（`allowUnsafe` 除外），相对路径（`rm -rf ./dist`）不拦 |
 | `piBridge.allowUnsafe` | `boolean` / `false` | 关闭全部拦截与审批（写入路径、危险命令）；开启时 UI 常驻红色告警 |
 | `piBridge.showThinking` | `boolean` / `true` | 是否展示思考块（对应 pi 的 `hideThinkingBlock` 的**客户端**等价物，不写 pi 配置） |
-| `piBridge.maxToolOutputLines` | `number` / `8` | 运行中/失败时预览的输出行数；完成后卡片默认折叠 |
 | `piBridge.maxSelectionLines` | `number` / `400` | 选区引用行数上限，超出截断并提示 |
 | `piBridge.streamingDefault` | `"steer" \| "followUp"` / `"steer"` | 运行中按 Enter 的默认行为 |
 | `piBridge.sendKey` | `"enter" \| "mod+enter"` / `"enter"` | 发送快捷键 |
@@ -105,7 +104,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 > 审批模式另有更快的入口：输入框上方的快捷条（T26），它与设置页读写同一组 `editApproval` / `bashApproval` / `otherApproval` 枚举，
 > 与这里写的是同一份配置。`autoApprove` 只作用于 pi 工具提案；输入框的 `!` 直通命令没有提案，仍会弹确认。
 >
-> 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、其它审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度、子代理角色覆盖 `agentRoles`、子代理超时 `agentTimeoutMs`）只在 `settings.json` 中配置，面板不重复搬一遍。
+> 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、其它审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度、子代理角色覆盖 `agentRoles`、子代理超时 `agentTimeoutMs`）只在 `settings.json` 中配置，面板不重复搬一遍。
 
 > 子代理相关设置有两条读取时机：`/pi-agent` 命令在**每次调用时**读取（`agentTimeoutMs`、`agentRoles` 立即生效）；
 > `pi_subagent` 工具的参数在 **spawn pi 时**注入环境变量，改动后需要重启 pi 才生效（`agentEnabled` 本身也必须重启）。
