@@ -37,11 +37,8 @@ export const MESSAGES = {
   },
   "composer.history": { en: "History {index}/{total} · Esc to exit", "zh-CN": "历史 {index}/{total} · Esc 退出" },
   "notify.complete": { en: "pi finished — {name}", "zh-CN": "pi 已完成 · {name}" },
-  "working.thinking": { en: "Thinking", "zh-CN": "思考中" },
-  "working.tool": { en: "Running {tool}", "zh-CN": "调用 {tool}" },
-  "working.compacting": { en: "Compacting context", "zh-CN": "压缩上下文" },
-  "working.retrying": { en: "Retrying {attempt}/{max}", "zh-CN": "重试 {attempt}/{max}" },
-  "working.waiting": { en: "Waiting for you", "zh-CN": "等你回答" },
+  "working.busy": { en: "Working", "zh-CN": "工作中" },
+  "working.waitingInput": { en: "Waiting for input", "zh-CN": "等待输入" },
   "composer.mode.steer": { en: "steer", "zh-CN": "插入引导" },
   "composer.mode.followUp": { en: "queue a follow-up", "zh-CN": "排队后续" },
   "composer.runningHint": {

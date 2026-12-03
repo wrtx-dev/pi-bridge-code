@@ -601,7 +601,7 @@ describe("webview App", () => {
     expect(screen.getByText("路由").tagName).toBe("STRONG");
   });
 
-  it("子代理运行但 phase 仍为 thinking 时，状态行显示正在调用的工具", async () => {
+  it("子代理运行但 phase 仍为 thinking 时，状态仍是工作中", async () => {
     await mountWith(readyState({ run: "running", phase: { kind: "thinking" } }), [
       {
         kind: "tool",
@@ -614,7 +614,7 @@ describe("webview App", () => {
         ts: 1,
       },
     ]);
-    expect(screen.getByText("调用 pi-agent")).toBeTruthy();
+    expect(screen.getByText("工作中")).toBeTruthy();
   });
 
   it("子代理运行中直接展开过程，点按钮可隐藏/再看", async () => {
@@ -1311,7 +1311,7 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "link/open", url: "https://example.com/x" });
   });
 
-  it("运行中显示 working 行：阶段 + 时长；空闲时不显示", async () => {
+  it("输入区状态只有工作中/等待输入两态", async () => {
     const base = readyState();
     await mountWith({
       ...base,
@@ -1320,10 +1320,10 @@ describe("webview App", () => {
       phase: { kind: "tool", tool: "bash" },
     });
 
-    expect(screen.getByText("调用 bash")).toBeTruthy();
-    expect(screen.getByText(/\d+(\.\d+)?s/)).toBeTruthy();
+    expect(screen.getByText("工作中")).toBeTruthy();
+    expect(screen.queryByText("调用 bash")).toBeNull();
 
-    // 空闲：working 行消失
+    // 空闲：回到等待输入
     await act(async () => {
       window.dispatchEvent(
         new MessageEvent("message", {
@@ -1331,13 +1331,18 @@ describe("webview App", () => {
         }),
       );
     });
-    expect(screen.queryByText("调用 bash")).toBeNull();
+    expect(screen.getByText("等待输入")).toBeTruthy();
   });
 
-  it("等待回答时 working 行显示「等你回答」", async () => {
+  it("等待回答时显示等待输入", async () => {
     const base = readyState();
     await mountWith({ ...base, run: "waiting-user", phase: { kind: "waiting" }, dialogs: [] });
-    expect(screen.getByText("等你回答")).toBeTruthy();
+    expect(screen.getByText("等待输入")).toBeTruthy();
+  });
+
+  it("连接未就绪时不显示输入区状态", async () => {
+    await mountWith(readyState({ connection: "starting", run: "idle" }));
+    expect(screen.queryByText("等待输入")).toBeNull();
   });
 
   it("运行中即使还没有 stats，状态行也显示运行态", async () => {

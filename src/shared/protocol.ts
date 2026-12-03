@@ -18,8 +18,8 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 export type RunState = "idle" | "running" | "waiting-user" | "aborted";
 
 /**
- * 运行中的子阶段（T30）：TUI 的 working 文案在 RPC 下拿不到（`setWorkingMessage` 是 no-op），
- * 所以这里由我们按事件合成，只用于输入框上方的 working 行。
+ * 运行中的子阶段：TUI 的 working 文案在 RPC 下拿不到，由宿主按事件合成。
+ * 当前输入区只显示“工作中/等待输入”两态；该字段保留给状态/诊断使用。
  */
 export type RunPhase =
   | { kind: "thinking" }
@@ -358,9 +358,9 @@ export interface ChatState {
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
-  /** 本轮开始时间（epoch ms）；空闲为 null。用于 working 行的计时（T30）。 */
+  /** 本轮开始时间（epoch ms）；空闲为 null。输入区不再计时，保留给状态/诊断使用。 */
   runStartedAt: number | null;
-  /** 运行中的子阶段；空闲为 null。 */
+  /** 运行中的子阶段；空闲为 null。当前输入区不展示，保留给状态/诊断。 */
   phase: RunPhase | null;
   queue: { steering: string[]; followUp: string[] };
   stats: SessionStats | null;
