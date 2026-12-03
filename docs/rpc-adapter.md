@@ -506,6 +506,9 @@ Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js
 - 扩展把答案 JSON 作为工具结果返回给模型；
 - 工具描述与 `before_agent_start` 的 `promptGuidelines` 都要求模型**优先**使用
   `ask_questions`，而不是 TUI 的 `ask_user_question` 或纯文本提问。
+- 同一个 shim 还注入文件工具纪律：读取/修改文件内容只用 `read`/`edit`/`write`，
+  不用 bash 的 `cat`/`sed`/`rg`/heredoc/重定向；配合主会话 `--tools +grep,+find,+ls`，
+  避免 pi 生成 “Use bash for file operations” 规则。
 
 编码与校验在 `src/shared/ask-form.ts`，UI 在 `DialogLayer` 的 `AskForm`。
 
