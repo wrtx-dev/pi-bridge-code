@@ -355,6 +355,7 @@
 | T99 | 消息裁剪后保留常驻折叠提示 | ① 裁剪时插入 `trimmed` 分隔条并显示累计条数；多次裁剪只更新同一条，不堆叠；② DividerBlock 本地化；③ 归约器测试断言首节点、累计值与唯一性 | `transcript.ts`、`DividerBlock.tsx`、`protocol.ts`、i18n；用例：`transcript.test.ts` 两次裁剪断言 | ✅ |
 | T100 | 工具使用纪律：禁止 bash 替代读写编辑 | ① AGENTS 新增 R14；② `docs/engineering.md §3.1` 说明 read/edit/write 优先、bash 只做命令操作；③ 不再用 cat/sed/python heredoc 改源码或文档 | `AGENTS.md R14`、`docs/engineering.md §3.1` | ✅ |
 | T101 | 降低模型用 bash 读写文件的倾向 | ① 主会话 `--tools +grep,+find,+ls`，消除 pi 的 “Use bash for file operations” 规则；② ask shim 注入文件工具 guideline；③ 文档同步启动参数与 prompt | `launch-args.ts`、`host.ts`、`pi-bridge-ask/extension.ts`、`settings-mapping.md`、`architecture.md`、`rpc-adapter.md`；用例：launch-args、ask guideline；门禁：typecheck/lint/vitest/build | ✅ |
+| T102 | 缩小 bash 与 edit/write 的审批/边界差异 | ① 后台会话的写盘提案不再立即 cancelled，保留到 guard 超时；② shell 写文件识别扩展到 `sed -i`/`cp`/`mv`/`perl -pi`/`dd`/`truncate`，命中 `protectedGlobs` 时按危险命令审批；③ 同步架构/protection 文档 | `dialog-bridge.ts`、`guard-core.ts`、`architecture.md`、`rpc-adapter.md`；用例：后台提案超时、sed/cp 保护路径 | ✅ |
 
 
 
@@ -543,6 +544,7 @@
 | 2026-12-03 | 收紧 R13：最终暂存树重跑四道门+review；P0/P1/P2 当轮清零且复审重复命中按阻断；P3 可登记；`subagentEnabled=false` 不是豁免；补 T98 与证据要求 |
 | 2026-12-03 | 新增 R14/T100：禁止用 bash 替代文件读写编辑，bash 只用于命令操作 |
 | 2026-12-03 | T101：主会话补 `grep/find/ls` 工具与文件工具 guideline，降低 bash 读写倾向 |
+| 2026-12-03 | T102：后台写盘提案保留到 guard 超时；shell 写文件保护路径覆盖 sed/cp/mv/perl/dd/truncate |
 | 2026-12-02 | 用项目只读 subagent 审查新代码（15 次工具调用，155s），修复其 P1/P2/P3：trace 下标重建、EPIPE、kill 时序、输出截断、自动批复接受值、文档漂移 |
 | 2026-12-02 | 登记并完成 T77–T82：v0.0.10 审查的 P1/P2 六项（spool 清理、默认安全规则、select 超时、allowlist 排序、裁剪计数、transcript rev/resync） |
 | 2026-12-02 | 登记并完成 T76：安装冒烟按 mtime 选最新 vsix（不再被 0.0.9 的字典序骗到） |

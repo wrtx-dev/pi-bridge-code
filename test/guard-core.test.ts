@@ -392,6 +392,10 @@ describe("handleToolCall", () => {
 
   it("bash：写入受保护路径也算危险（`>` / `tee`）", () => {
     const config = makeConfig();
+    expect(decideShellCommand('echo x > ".env"', { ...config, cwd: CWD })).toMatchObject({
+      kind: "dangerous",
+      level: "protected",
+    });
     expect(decideShellCommand("echo x > .env", { ...config, cwd: CWD })).toMatchObject({
       kind: "dangerous",
       level: "protected",
@@ -400,8 +404,84 @@ describe("handleToolCall", () => {
       kind: "dangerous",
       level: "protected",
     });
+    expect(decideShellCommand("sed -i 's/x/y/' .env", { ...config, cwd: CWD })).toMatchObject({
+      kind: "dangerous",
+      level: "protected",
+    });
+    expect(decideShellCommand("cp /tmp/x .git/config", { ...config, cwd: CWD })).toMatchObject({
+      kind: "dangerous",
+      level: "protected",
+    });
+    for (const command of [
+      "sed -i -e 's/x/y/' .env",
+      "sed -Ei 's/x/y/' .env",
+      "sed --in-place=.bak 's/x/y/' .env",
+      "perl -pi -e 's/x/y/' .env",
+      "cp a b .git/config",
+      "cp /tmp/x app.pem",
+      "mv a server.key",
+      "mv a .ssh/authorized_keys",
+      "dd if=/tmp/x of=.env",
+      "truncate -s 0 .env",
+      "git status\ncp a .env",
+      "env FOO=1 cp a .env",
+      "timeout 5 cp a .env",
+      "install -m644 a .env",
+      "cp a /tmp/home/me/.ssh/authorized_keys",
+      "sed -i 's|a|b|; s|c|d|' .env",
+      "nice -n 10 cp a .env",
+      "cp -t.env a",
+      "cp -t .git a",
+      "mv x .ssh",
+      "sudo -u root cp a .env",
+      "timeout -s KILL 5 cp a .env",
+      "env -u FOO cp a .env",
+      "cp --target-directory=.env a",
+      "rm .env",
+      "rm -rf .git",
+      "shred -u .env",
+      "unlink .ssh/id_rsa",
+      "timeout --signal KILL 5 cp a .env",
+      "env --unset FOO cp a .env",
+      "sudo --chdir /tmp cp a .env",
+      "rmdir .git",
+      "VAR+=1 cp a .env",
+      "VAR[0]=1 cp a .env",
+      "sudo -nr sysadm_r cp a .env",
+      "env VAR[0]=1 cp a .env",
+      'VAR[0]="a b" cp a .env',
+      'PATH="$PATH":/usr/local/bin cp a .env',
+      'env VAR[0]="a b" cp a .env',
+      "FOO=bar=baz cp a .env",
+      "env FOO=bar=baz cp a .env",
+    ]) {
+      expect(decideShellCommand(command, { ...config, cwd: CWD }), command).toMatchObject({
+        kind: "dangerous",
+        level: "protected",
+      });
+    }
     // 读不拦，相对路径删除不误伤。
     expect(decideShellCommand("cat .env", { ...config, cwd: CWD })).toEqual({ kind: "allow" });
+    expect(decideShellCommand("grep -rn install .env", { ...config, cwd: CWD })).toEqual({ kind: "allow" });
+    expect(decideShellCommand("nice -n 10 cat .env", { ...config, cwd: CWD })).toEqual({ kind: "allow" });
+    expect(decideShellCommand("VAR+=1 grep -rn install .env", { ...config, cwd: CWD })).toEqual({
+      kind: "allow",
+    });
+    expect(decideShellCommand('VAR[0]="a b" grep -rn install .env', { ...config, cwd: CWD })).toEqual({
+      kind: "allow",
+    });
+    expect(decideShellCommand("echo x > .env", { ...config, bashApproval: "auto", cwd: CWD })).toMatchObject({
+      kind: "dangerous",
+      level: "protected",
+    });
+    expect(decideShellCommand('git commit -m "fix > .env handling"', { ...config, cwd: CWD })).toEqual({
+      kind: "allow",
+    });
+    expect(decideShellCommand("sed -n '1,5p' .env", { ...config, cwd: CWD })).toEqual({ kind: "allow" });
+    expect(decideShellCommand("sed -n 's/ -i //p' .env", { ...config, cwd: CWD })).toEqual({
+      kind: "allow",
+    });
+
     expect(decideShellCommand("rm -rf ./dist", { ...config, cwd: CWD })).toEqual({ kind: "allow" });
   });
 
