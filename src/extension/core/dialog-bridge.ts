@@ -46,7 +46,7 @@ export interface DialogBridgePorts {
    * 走的是与用户点 Apply 完全相同的路径；策略判定与账本记录由宿主负责。
    */
   autoDecide?(request: DialogRequest): boolean;
-  /** 该会话是否是当前活跃会话；非活跃时阻塞请求直接取消，避免 pi 永久挂起。 */
+  /** 该会话是否是当前活跃会话；非活跃时非提案请求直接取消，提案保留到审批超时。 */
   isActive?(): boolean;
   /** 诊断日志（`setTitle` 等单向方法的落点）。 */
   log(line: string): void;
@@ -85,10 +85,16 @@ export class DialogBridge {
       case "input":
       case "editor":
         if (this.ports.isActive && !this.ports.isActive()) {
-          // 后台会话的交互没有可渲染的界面，必须立即回包，否则 pi 会一直等。
-          this.ports.sendResponse(wire.id, { cancelled: true });
-          this.ports.log(`[extension-ui] 后台会话的 ${wire.method} 已自动取消`);
-          return;
+          // 写盘/命令提案不立即拒绝：后台会话没有界面，直接 cancelled 会让模型
+          // 以为用户拒绝写入。留在队列由 wire.timeout（guard 的审批超时）兜底。
+          const proposal =
+            wire.method === "select" && (wire.title ?? "").startsWith(PROPOSAL_TITLE_PREFIX);
+          if (!proposal) {
+            // 其它交互没有可渲染的界面，必须立即回包，否则 pi 会一直等。
+            this.ports.sendResponse(wire.id, { cancelled: true });
+            this.ports.log(`[extension-ui] 后台会话的 ${wire.method} 已自动取消`);
+            return;
+          }
         }
         this.enqueue(wire);
         return;
@@ -195,6 +201,17 @@ export class DialogBridge {
         this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"), { transient: true });
         this.respond(wire.id, { cancelled: true });
       }, localTimeout);
+    } else if (
+      request.method === "select" &&
+      request.title.startsWith(PROPOSAL_TITLE_PREFIX) &&
+      this.ports.isActive &&
+      !this.ports.isActive()
+    ) {
+      // 后台提案没有 wire timeout 时也必须兜底，否则队列/进程会一直挂着。
+      item.timer = this.ports.clock.setTimeout(() => {
+        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"), { transient: true });
+        this.respond(wire.id, { cancelled: true });
+      }, 120_000);
     }
 
     this.queue.push(item);

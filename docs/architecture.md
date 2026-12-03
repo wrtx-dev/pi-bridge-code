@@ -75,7 +75,8 @@ WorkspaceFolder (单根)
 
 - **每个会话一个独立进程 + 独立 Webview 视图模型**。宿主持有 `Map<sessionFile, {session, vm, lastUsed}>`；
   切换会话只交换活跃的 VM/订阅，不重建进程（进程被 LRU 回收或崩溃后才重新 spawn）。
-  后台会话的**阻塞式扩展交互会被自动取消**（没有可见界面，回包 `cancelled` 防止 pi 挂死）。
+  后台会话的**阻塞式扩展交互会被自动取消**（没有可见界面，回包 `cancelled` 防止 pi 挂死）；
+  例外是写盘/命令提案：保留在队列，由 guard 的审批超时兜底，避免模型把“后台无界面”误读成用户拒绝写入。
 - 后台进程数受 `maxIdleProcesses`（默认 2）约束，超出按 `lastUsed` LRU 回收；非活跃会话在
   `idleTimeoutMs`（默认 10 分钟）后回收，正在运行的会话会跳过本轮空闲回收。
 - **每个会话一个独立进程**。会话身份 = pi 的 `sessionId`（从 `get_state` 读取）/ `sessionFile`。

@@ -425,7 +425,7 @@ export type ShellDecision =
 /**
  * 统一的 shell 策略：guard（模型工具）与宿主（`!` 直通）共用同一套规则。
  *
- * 顺序：allowUnsafe → 无论策略都拦的根目录 rm → auto 全放行 →
+ * 顺序：allowUnsafe → 无论策略都拦的根目录 rm → 受保护路径写入 → auto 放行普通命令 →
  * 配置里的危险模式 → `deny-dangerous` 放行其余 → `confirm` 询问用户。
  */
 export function decideShellCommand(
@@ -439,10 +439,11 @@ export function decideShellCommand(
   const always = matchDangerousCommand(command, ALWAYS_DENY_PATTERNS);
   if (always) return { kind: "dangerous", level: "always", rule: always };
 
-  if (config.bashApproval === "auto") return { kind: "allow" };
-
+  // 受保护路径写入在任何档位都要问（与 edit/write 的硬拦截对齐）。
   const protectedRule = matchProtectedShellTarget(command, config.cwd, config.protectedGlobs);
   if (protectedRule) return { kind: "dangerous", level: "protected", rule: protectedRule };
+
+  if (config.bashApproval === "auto") return { kind: "allow" };
 
   const hit = matchDangerousCommand(command, config.bashDenyPatterns);
   if (hit) return { kind: "dangerous", level: "pattern", rule: hit };
@@ -453,10 +454,78 @@ export function decideShellCommand(
   return { kind: "allow" };
 }
 
+/** 按 `;`/`|`/`&`/换行切 shell 段，但忽略引号内的分隔符（sed 的 `s|a|b|` 很常见）。 */
+function splitShellSegments(command: string): string[] {
+  const segments: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | null = null;
+  for (const char of command) {
+    if (quote) {
+      current += char;
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      current += char;
+      continue;
+    }
+    if (char === ";" || char === "|" || char === "&" || char === "\n") {
+      if (current.trim()) segments.push(current);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  if (current.trim()) segments.push(current);
+  return segments;
+}
+
+
+/** 提取重定向目标：只认引号外的 `>`/`>>`/`>|`，目标本身允许带引号。 */
+function shellRedirectTargets(command: string): string[] {
+  const targets: string[] = [];
+  let quote: "'" | '"' | null = null;
+  for (let index = 0; index < command.length; index += 1) {
+    const char = command[index];
+    if (quote) {
+      if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+    if (char !== ">") continue;
+    let cursor = index + 1;
+    if (command[cursor] === ">" || command[cursor] === "|") cursor += 1;
+    while (command[cursor] === " " || command[cursor] === "\t") cursor += 1;
+    let target = "";
+    let targetQuote: "'" | '"' | null = null;
+    for (; cursor < command.length; cursor += 1) {
+      const next = command[cursor] ?? "";
+      if (targetQuote) {
+        if (next === targetQuote) targetQuote = null;
+        else target += next;
+        continue;
+      }
+      if (next === "'" || next === '"') {
+        targetQuote = next;
+        continue;
+      }
+      if (/\s|[|;&<>]/.test(next)) break;
+      target += next;
+    }
+    if (target) targets.push(target);
+    index = cursor;
+  }
+  return targets;
+}
+
 /**
- * shell 里“写文件”的目标是否落在受保护路径上（`>` / `>>` / `tee`）。
+ * shell 里“写文件”的目标是否落在受保护路径上（重定向/tee/sed -i/cp/mv/install/perl -pi/dd/truncate/rm/rmdir/unlink/shred）。
  *
- * 只看重定向与 tee：`cat .env` 这类读取不拦（读走工具卡片即可见），
+ * 只识别写命令的路径样 token；`cat .env`、`sed -n` 这类读取不拦。
  * 真正危险的是把内容写进 `.ssh/`、`.env`、`.git/` 这些位置。
  */
 export function matchProtectedShellTarget(
@@ -467,16 +536,96 @@ export function matchProtectedShellTarget(
   if (!globs || globs.length === 0) return null;
   const targets = new Set<string>();
 
-  for (const match of command.matchAll(/(?:>>?|\btee(?:\s+-a)?)\s*([^\s|;&<>]+)/g)) {
-    const target = match[1];
-    if (target) targets.add(target.replace(/^["']|["']$/g, ""));
+  // 只认引号外的重定向；目标本身允许 `> ".env"`。
+  for (const target of shellRedirectTargets(command)) targets.add(target);
+
+  // 按命令分隔符分段，只看每段真正的命令名；避免 grep/sed 的“脚本文本里出现 cp”误判。
+  for (const segment of splitShellSegments(command)) {
+    // 先移除 VAR="a b" 这类带空格的赋值，避免引号把它拆成两个 token。
+    const cleaned = segment.replace(
+      /^\s*(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=(?:"[^"]*"|'[^']*'|[^\s"']+)+\s*)+/,
+      "",
+    );
+    const tokens = [
+      ...cleaned.matchAll(
+        /'[^']*'|"[^"]*"|[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=(?:"[^"]*"|'[^']*'|[^\s"']+)+|[^\s|;&<>]+/g,
+      ),
+    ].map((match) =>
+      (match[0] ?? "").replace(/^["']|["']$/g, ""),
+    );
+    let index = 0;
+    let wrapper = "";
+    while (index < tokens.length) {
+      const token = tokens[index] ?? "";
+      const normalized = token.replace(/^.*\//, "");
+      if (/^(?:sudo|env|command|nohup|time|timeout|nice|stdbuf)$/.test(normalized)) {
+        wrapper = normalized;
+        index += 1;
+        continue;
+      }
+      if (token.startsWith("-")) {
+        index += 1;
+        const takesValue =
+          (wrapper === "sudo" && /^-[A-Za-z]*[ugpCDRTUcharta]$/.test(token)) ||
+          (wrapper === "nice" && token === "-n") ||
+          (wrapper === "timeout" && ["-s", "-k", "--signal", "--kill-after"].includes(token)) ||
+          (wrapper === "sudo" && [
+            "-u", "-g", "-p", "-C", "-D", "-R", "-T", "-U", "-r",
+            "-h", "-t", "-c",
+            "--user", "--group", "--prompt", "--close-from", "--chdir", "--chroot",
+            "--command-timeout", "--other-user", "--role", "--host", "--type", "--login-class",
+          ].includes(token)) ||
+          (wrapper === "env" && [
+            "-u", "-C", "-a", "--unset", "--chdir", "--argv0",
+          ].includes(token)) ||
+          (wrapper === "stdbuf" && ["-i", "-o", "-e", "--input", "--output", "--error"].includes(token));
+        if (takesValue && index < tokens.length) index += 1;
+        continue;
+      }
+      // 跳过 `env FOO=1` / `timeout 5` 这类包装参数。
+      if (/^(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=|\d+)/.test(token)) {
+        index += 1;
+        continue;
+      }
+      break;
+    }
+    const commandToken = (tokens[index] ?? "").replace(/^.*\//, "");
+    const flags = tokens
+      .slice(index + 1)
+      .filter((token) => token.startsWith("-"))
+      .join(" ");
+    const writeCommand =
+      /^(?:cp|mv|install|truncate|tee|dd|rm|rmdir|unlink|shred)$/.test(commandToken) ||
+      (commandToken === "sed" && /(?:^|\s)(?:-[A-Za-z]*i|--in-place)/.test(flags)) ||
+      (commandToken === "perl" && /(?:^|\s)-[A-Za-z]*i/.test(flags));
+    if (!writeCommand) continue;
+    const attached: string[] = [];
+    for (const token of tokens.slice(index + 1)) {
+      const match = /^(?:--target-directory=|-t)(.+)$/.exec(token);
+      if (match?.[1]) attached.push(match[1]);
+    }
+    const args = tokens.slice(index + 1).filter((value) => value && !value.startsWith("-"));
+    args.push(...attached);
+    // 所有非 flag 参数都当候选（宁多问不可漏）：cp -t、sed 多文件、redirect 后缀都能覆盖。
+    for (const value of args) {
+      const target = value.startsWith("of=") ? value.slice(3) : value;
+      targets.add(target.replace(/^["']|["']$/g, ""));
+    }
+    // dd 的目标在 `of=` 参数里，可能在 flags 位置。
+    if (commandToken === "dd") {
+      for (const value of tokens) {
+        if (value.startsWith("of=")) targets.add(value.slice(3).replace(/^["']|["']$/g, ""));
+      }
+    }
   }
 
   for (const target of targets) {
     // 绝对路径：换算成相对 cwd 的路径再匹配，命中 glob 才算。
     const rel = cwd && isAbsolute(target) ? relative(cwd, target).split(sep).join("/") : target.replace(/^\.\//, "");
-    if (rel === ".." || rel.startsWith("../")) continue;
-    const rule = matchProtected(rel, globs);
+    // 绝对路径在工作区外时 rel 会变成 ../../...；去掉前导斜杠后仍用完整路径匹配
+    // `**/.ssh/**`、`**/*.pem` 这类 glob，否则越界目标会被静默放过。
+    const relPath = rel.startsWith("../") ? target.replace(/^\/+/, "") : rel;
+    const rule = matchProtected(relPath, globs) ?? matchProtected(`${relPath.replace(/\/+$/, "")}/`, globs);
     if (rule) return rule;
   }
   return null;

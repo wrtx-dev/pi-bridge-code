@@ -38,6 +38,24 @@ function request(overrides: Partial<ExtensionUiRequestRecord> & { id: string; me
 }
 
 describe("DialogBridge", () => {
+  it("后台写盘提案留在队列，由 approval timeout 兜底，不立刻假拒绝", () => {
+    const { bridge, sent, fake } = setup({ isActive: () => false });
+    bridge.handleRequest(
+      request({
+        id: "ui-bg",
+        method: "select",
+        title: "pi-bridge:proposal:tc-bg",
+        options: ["Apply", "Reject"],
+        timeout: 120_000,
+      }),
+    );
+    expect(sent).toEqual([]);
+    expect(bridge.pendingCount).toBe(1);
+    fake.advance(119_500);
+    expect(sent).toEqual([{ id: "ui-bg", response: { cancelled: true } }]);
+    bridge.dispose();
+  });
+
   it("confirm 入队 → 等待用户 → 回包后出队", () => {
     const { vm, bridge, sent } = setup();
 

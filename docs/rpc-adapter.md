@@ -279,7 +279,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 | --- | --- | --- | --- |
 | `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS`） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block |
 | `bashDenyPatterns`（`sudo`、`git reset --hard`、`git clean -fdx`、`chmod -R 777`、`curl piped into sh` 等） | `pattern` | 运行 / 编辑后运行 / 拒绝 | 一次确认即可 |
-| shell 写入受保护路径（`>` / `>>` / `tee` 命中 `protectedGlobs`） | `protected` | 运行 / 编辑后运行 / 拒绝 | 读（`cat .env`）不拦 |
+| shell 写入受保护路径（`>` / `>>` / `tee` / `sed -i` / `cp` / `mv` / `install` / `perl -pi` / `dd of=` / `truncate` / `rm` / `rmdir` / `unlink` / `shred` 命中 `protectedGlobs`） | `protected` | 运行 / 编辑后运行 / 拒绝 | 读（`cat .env`）不拦；写命令的参数里出现保护路径（含源路径）也会提示。`env -S`/`--split-string` 不展开，属于已知限制 |
 
 - **编辑后运行**：guard 立即 `block` 原调用（模型收到的理由是「用户选择改写命令，原命令未执行」），
   宿主拿修改后的命令**先按同一套策略复检**（仍然危险就再问一次，最多回环 3 次），通过后走 `bash` RPC
@@ -292,7 +292,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 
 边界：
 
-- `bashApproval=auto` 仍然放行普通命令，但**不可逆命令照样要审批**（`always` 级别不受档位影响）。
+- `bashApproval=auto` 仍然放行普通命令，但受保护路径写入仍会审批，**不可逆命令照样要审批**（`always` 级别不受档位影响）。
 - `allowUnsafe=true` 是唯一跳过所有拦截的开关；UI 必须常驻红色告警。
 - 相对路径删除（`rm -rf ./dist`）不误伤。
 - RPC 的 `bash` 命令**不触发** `tool_call`，所以输入框 `!` 直通由宿主调用同一套 `decideShellCommand`，
@@ -409,7 +409,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | 场景 | 行为 |
 | --- | --- |
 | 请求带 `timeout` | 以它为准；客户端在 `timeout - 500ms` 主动回 `{cancelled:true}`，UI 标注「已超时并自动取消」 |
-| 请求不带 `timeout` | 使用 `piBridge.dialogTimeoutMs`（默认 `0` = 不超时，等人） |
+| 请求不带 `timeout` | 使用 `piBridge.dialogTimeoutMs`（默认 `0` = 不超时，等人）；后台会话的写盘提案强制 120s 兜底 |
 | 用户取消 / `Esc` | 立即回 `{cancelled:true}` |
 | 运行被 abort | 对该会话所有 pending 回 `{cancelled:true}` |
 | pi 进程退出 / 重启 | 清空队列，全部回 `{cancelled:true}`（管道仍在时），流里留一条「扩展交互已取消」分隔记录 |
