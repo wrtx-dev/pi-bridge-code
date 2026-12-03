@@ -4,6 +4,7 @@
  * 纯函数，不碰 vscode：宿主负责取编辑器上下文，这里只负责格式化，
  * 因此围栏转义、诊断排序、截断都能直接单测。
  */
+import type { Locale } from "../../shared/protocol";
 
 /** 一条诊断的精简形态（从 `vscode.Diagnostic` 窄化而来）。 */
 export interface EditorDiagnostic {
@@ -29,8 +30,43 @@ export interface EditorContext {
   diagnostics: readonly EditorDiagnostic[];
 }
 
+/** 把诊断严重级的数值窄化成可展示字符串（`vscode.DiagnosticSeverity` 的 0..3）。 */
+export function severityNameOf(value: number): EditorDiagnostic["severity"] {
+  if (value === 0) return "error";
+  if (value === 1) return "warning";
+  if (value === 2) return "info";
+  return "hint";
+}
+
 /** 诊断最多带这么多条：再多会把提示挤出重点。 */
 export const MAX_PROBLEMS = 10;
+
+/**
+ * 选中整行时去掉尾随换行。
+ *
+ * `Range(1,0)-(3,0)` 的文本是 `"b\nc\n"`：行号标签已经用 `selectionEndLine` 报了 2-3，
+ * 围栏里再留一个换行就会多渲染一行。
+ */
+export function trimSelectionText(text: string, startLine: number, endLine: number, endCharacter: number): string {
+  if (endCharacter !== 0 || endLine <= startLine) return text;
+  if (text.endsWith("\r\n")) return text.slice(0, -2);
+  if (text.endsWith("\n")) return text.slice(0, -1);
+  return text;
+}
+
+/**
+ * 选区的结束行（1-based，含）。
+ *
+ * VS Code 的 Range 选中整行时结束在 `(line, 0)`，那一行其实不含在内：
+ * 不处理的话 `#piSelection` / Add / Fix 会多报一行，而参与者拼的围栏块报的是对的。
+ *
+ * @param startLine 0-based 起始行
+ * @param endLine 0-based 结束行
+ * @param endCharacter 0-based 结束列
+ */
+export function selectionEndLine(startLine: number, endLine: number, endCharacter: number): number {
+  return endCharacter === 0 && endLine > startLine ? endLine : endLine + 1;
+}
 
 /**
  * 按片段里最长的反引号串决定围栏长度。
@@ -42,14 +78,26 @@ export function fenceFor(code: string): string {
   return "`".repeat(Math.max(3, longest + 1));
 }
 
-/** 把诊断格式化成 `- L12:3 error: msg (tsc)` 的行；超过上限截断。 */
-export function formatProblems(diagnostics: readonly EditorDiagnostic[]): string {
+/**
+ * 把诊断格式化成 `- L12:3 error: msg (tsc)` 的行；超过上限截断。
+ *
+ * 「还有 N 条」这句话面向**用户**（Add/Fix 会进输入框），所以按 locale 出文案；
+ * Copilot 的 `#piSelection` 传 `"en"`（模型面向）。
+ *
+ * 说明：`Problems:` / `Fix the following problem in …` 这类**标签**固定英文（模型面向）；
+ * 只有「还有 N 条」这种**给用户看的尾注**随 locale 变。
+ *
+ * @param diagnostics 诊断列表
+ * @param locale 展示语言（`zh-CN` 出中文尾注）
+ */
+export function formatProblems(diagnostics: readonly EditorDiagnostic[], locale: Locale = "en"): string {
   const shown = diagnostics.slice(0, MAX_PROBLEMS).map((item) => {
     const source = item.source ? ` (${item.source})` : "";
     return `- L${item.line}:${item.column} ${item.severity}: ${item.message}${source}`;
   });
   if (diagnostics.length > MAX_PROBLEMS) {
-    shown.push(`- …还有 ${diagnostics.length - MAX_PROBLEMS} 条`);
+    const rest = diagnostics.length - MAX_PROBLEMS;
+    shown.push(locale === "zh-CN" ? `- …还有 ${rest} 条` : `- … and ${rest} more`);
   }
   return shown.join("\n");
 }
@@ -72,10 +120,10 @@ function lineLabel(context: Pick<EditorContext, "startLine" | "endLine">): strin
  *
  * 只追加到输入框，不发送——发不发送由用户决定（D25）。
  */
-export function buildAddPayload(context: EditorContext): string {
+export function buildAddPayload(context: EditorContext, locale: Locale = "en"): string {
   const parts = [`@${context.path}`, codeBlock(context)];
   if (context.diagnostics.length > 0) {
-    parts.push(`Problems:\n${formatProblems(context.diagnostics)}`);
+    parts.push(`Problems:\n${formatProblems(context.diagnostics, locale)}`);
   }
   return parts.join("\n\n");
 }
@@ -85,13 +133,13 @@ export function buildAddPayload(context: EditorContext): string {
  *
  * 与 Add 的区别是它**会直接发送**，所以标题里把路径和行号写清楚（模型和用户都看得见）。
  */
-export function buildFixPrompt(context: EditorContext): string {
+export function buildFixPrompt(context: EditorContext, locale: Locale = "en"): string {
   const parts = [
     `Fix the following problem in @${context.path} (${lineLabel(context)}):`,
     codeBlock(context),
   ];
   if (context.diagnostics.length > 0) {
-    parts.push(`Problems:\n${formatProblems(context.diagnostics)}`);
+    parts.push(`Problems:\n${formatProblems(context.diagnostics, locale)}`);
   }
   return parts.join("\n\n");
 }

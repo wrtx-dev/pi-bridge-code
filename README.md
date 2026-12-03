@@ -80,6 +80,23 @@ pi extensions talk to the user through `ctx.ui`. Pi Bridge implements **all nine
 
 Requests are serialized FIFO, never lost when the sidebar is hidden, and timeouts are visible instead of silent.
 
+### Use pi from Copilot Chat
+
+If GitHub Copilot Chat is installed, Pi Bridge also registers an `@pi` participant and three read-only tools, so the same agent is reachable without leaving the chat panel:
+
+- `@pi <question>` runs a one-shot, read-only `pi` process and streams the answer into the chat
+- `#piProblems` reads the diagnostics the editor already knows about (no build needed)
+- `#piSelection` reads the code you are looking at — selection, or the cursor line
+- `#piSubagent` delegates a read-only exploration to `pi` (needs `piBridge.subagentEnabled`)
+
+**Tools first:** `#piProblems`, `#piSelection` and `#piSubagent` are ordinary extension tools and work in the default Copilot harness; if the `#` list does not offer them, enable them in the Tools picker (command names depend on your VS Code build).
+
+`@pi` additionally needs **Session Target: Local** in the Chat view. VS Code builds that route new sessions to the Copilot harness (measured on 1.149) do not support `contributes.chatParticipants` — participants are deprecated upstream, and the Local harness is scheduled for removal in February 2027. On older builds without the session-target picker `@pi` simply works in the Chat view.
+
+The chat entry is **read-only on purpose**: there is no approval surface inside Copilot Chat, so writes, diffs and `git` undo stay in the sidebar. The answer ends with a **Continue in Pi Bridge** button that drops the same request into the composer.
+
+Read-only is not the same as local: everything these tools and the participant return becomes part of your Copilot Chat context, so file contents are sent to your Copilot model provider. In a sensitive repository, use the sidebar instead.
+
 ### Observability and settings
 
 - Model and thinking level sit in the composer action row — one place, always visible
@@ -183,9 +200,10 @@ Model and thinking level are not settings — they are live controls in the comp
 | Pi Bridge: Add to Pi Bridge | editor context menu (selection) / quick fix |
 | Pi Bridge: Fix with Pi Bridge | quick fix (only when diagnostics exist) |
 | Pi Bridge: Revert Last Applied Write | — |
+| Pi Bridge: Continue in Pi Bridge | Copilot Chat button (not in the Command Palette) |
 | Pi Bridge: Re-detect pi · Show Logs · Open Settings | — |
 
-Keybindings apply while the Pi Bridge view is focused; every command is also available in the Command Palette.
+Keybindings apply while the Pi Bridge view is focused; commands are also in the Command Palette (model and thinking cycling only while the view is focused). *Continue in Pi Bridge* is not a palette command — it is only the button under a Copilot Chat answer.
 
 Two editor entry points mirror Cline: **Add to Pi Bridge** appears in the editor context menu (with a selection) and in the quick-fix menu, and appends the selection plus nearby diagnostics to the composer — it does **not** send. **Fix with Pi Bridge** only appears in the quick-fix menu when the range actually has diagnostics, and sends a fix request right away.
 

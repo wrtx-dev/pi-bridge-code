@@ -119,6 +119,23 @@ describe("SubagentRun", () => {
     expect(result.status).toBe("ok");
   }, 20_000);
 
+  it("文本增量消费者抛错时不影响整体结果（不能冒成未捕获异常）", async () => {
+    const run = new SubagentRun(
+      config({ script: FAKE_PI }),
+      "列出文件",
+      8_000,
+      undefined,
+      () => {
+        // 模拟 ChatResponseStream 在请求取消后再写就抛。
+        throw new Error("stream closed");
+      },
+    );
+    const result = await run.promise;
+    expect(result.status).toBe("ok");
+    // 增量被丢弃，但结论文本仍在（message_end 路径不受影响）。
+    expect(result.output).toContain("当前目录");
+  }, 20_000);
+
   it("取消：status=cancelled", async () => {
     const run = new SubagentRun(config({ scriptArgs: ["__hang__"] }), "x", 30_000);
     setTimeout(() => run.cancel(), 100);

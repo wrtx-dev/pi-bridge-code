@@ -176,6 +176,8 @@ pi --mode rpc --no-session --no-extensions --no-mcp --no-skills \
 - **角色**：`explore`（默认）/`review`/`test` + `piBridge.subagentRoles` 覆盖；角色只能收窄只读工具集，
   不能引入 bash/edit/write（`clampTools` 强制）。
 - **回给模型的文本上限**：32k 字符（超出截断并标注）；`/pi-agent` 的卡片仍保留完整输出（上限 200k）。
+- **另一个入口**：Copilot Chat 的 `#piSubagent` 工具与 `@pi` 参与者走同一套只读进程与文本上限
+  （`docs/ui-and-state.md §4.11`）；区别只是它们由 VS Code 的 `lm.registerTool` / `chat.createChatParticipant` 调用，不经过 RPC。
 
 **不做**：不写 `settings.json`、不往 prompts 目录放模板、不跑 `pi install`、不注册写盘/命令类工具。
 手风琴式的"模板文件"方案已被否决：它会在用户其它 pi 会话里出现，且属于写用户配置。

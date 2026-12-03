@@ -58,6 +58,14 @@ describe("collectEditorContext", () => {
     expect(ctx?.diagnostics.map((item) => item.message)).toEqual(["boom"]);
   });
 
+  it("选中整行时结束在下一行行首：不多报一行，也不多带尾随换行", () => {
+    // Range(1,0)-(3,0) 实际只包含第 2、3 行（1-based）。
+    const ctx = collectEditorContext(editorWith(["a", "b", "c", "d"], { start: [1, 0], end: [3, 0] }) as never);
+    expect(ctx).toMatchObject({ startLine: 2, endLine: 3 });
+    // 标签行数必须与代码行数一致（否则围栏里会多渲染一个空行）。
+    expect(ctx?.code).toBe("b\nc");
+  });
+
   it("空选区展开到光标所在行（快速修复的常见形态）", () => {
     const ctx = collectEditorContext(editorWith(["l0", "l1", "l2"], { start: [1, 3], end: [1, 3] }) as never);
     expect(ctx).toMatchObject({ startLine: 2, endLine: 2 });
@@ -76,6 +84,7 @@ describe("CodeActionProvider", () => {
     focusChat: async () => undefined,
     warn: () => undefined,
     log: () => undefined,
+    getLocale: () => "zh-CN",
   };
 
   /** 取出注册进来的 provider。 */
@@ -117,6 +126,7 @@ describe("两个命令", () => {
         focusChat: async () => undefined,
         warn: (reason: string) => calls.warned.push(reason),
         log: () => undefined,
+        getLocale: () => "zh-CN",
       },
     };
   };

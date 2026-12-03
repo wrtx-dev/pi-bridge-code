@@ -130,6 +130,121 @@
         "title": "%command.openSettingsPanel.title%",
         "category": "Pi Bridge",
         "icon": "$(gear)"
+      },
+      {
+        "command": "piBridge.continueInChat",
+        "title": "%command.continueInChat.title%",
+        "category": "Pi Bridge"
+      }
+    ],
+    "chatParticipants": [
+      {
+        "id": "piBridge.pi",
+        "name": "pi",
+        "fullName": "Pi Bridge",
+        "description": "%chatParticipant.pi.description%",
+        "isSticky": true,
+        "disambiguation": [
+          {
+            "category": "pi_agent_readonly",
+            "description": "%chatParticipant.pi.disambiguation%",
+            "examples": [
+              "Where is the retry logic implemented?",
+              "Explain how the approval flow works",
+              "Which files handle session restore?"
+            ]
+          }
+        ]
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "pi-bridge_readSelection",
+        "toolReferenceName": "piSelection",
+        "displayName": "%tool.readSelection.displayName%",
+        "userDescription": "%tool.readSelection.userDescription%",
+        "modelDescription": "Read the code the user is currently looking at: the active editor's selection, or the cursor line when nothing is selected. Returns the workspace-relative path, line range, the code, and any diagnostics inside that range. Use it when the user says \"this code\", \"what I selected\" or otherwise refers to the editor without attaching anything.",
+        "tags": [
+          "editors"
+        ],
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "pi-bridge_problems",
+        "toolReferenceName": "piProblems",
+        "displayName": "%tool.problems.displayName%",
+        "userDescription": "%tool.problems.userDescription%",
+        "modelDescription": "Read the diagnostics (errors, warnings) that the editor's language servers report for the workspace, without running a build. Optionally filter by severity and by a path substring, and cap the number of lines. Use it before guessing why code is broken, or after an edit to confirm the problems were fixed.",
+        "tags": [
+          "problems",
+          "diagnostics"
+        ],
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "severity": {
+              "type": "string",
+              "enum": [
+                "all",
+                "error",
+                "warning",
+                "info",
+                "hint"
+              ],
+              "description": "Only return this severity. Defaults to all."
+            },
+            "path": {
+              "type": "string",
+              "description": "Case-insensitive substring of the workspace-relative path, for example 'src/core'."
+            },
+            "limit": {
+              "type": "number",
+              "description": "Maximum number of problems to return (1-200, default 50)."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "pi-bridge_subagent",
+        "toolReferenceName": "piSubagent",
+        "displayName": "%tool.subagent.displayName%",
+        "userDescription": "%tool.subagent.userDescription%",
+        "modelDescription": "Delegate a read-only exploration or review to the pi coding agent. pi runs in a separate process with only read, grep, find and ls: it cannot modify files or run shell commands. Returns a report. Use it for work that would need many searches, so the main conversation stays small.",
+        "tags": [
+          "readonly",
+          "delegate"
+        ],
+        "when": "config.piBridge.subagentEnabled",
+        "canBeReferencedInPrompt": true,
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string",
+              "description": "What to find out, in one or two sentences."
+            },
+            "role": {
+              "type": "string",
+              "enum": [
+                "explore",
+                "review",
+                "test"
+              ],
+              "description": "Which read-only role to use. Defaults to explore."
+            }
+          },
+          "required": [
+            "task"
+          ],
+          "additionalProperties": false
+        }
       }
     ],
     "configuration": {
@@ -488,6 +603,10 @@
         {
           "command": "piBridge.cycleThinking",
           "when": "focusedView == piBridge.chat"
+        },
+        {
+          "command": "piBridge.continueInChat",
+          "when": "false"
         }
       ],
       "view/title": [

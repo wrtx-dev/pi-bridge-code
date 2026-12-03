@@ -1,5 +1,20 @@
 # Changelog
 
+## 未发布
+
+### 新增
+
+- Copilot Chat 集成（逆向通道）：`@pi` 参与者与三个只读工具。
+  - `@pi <问题>`：一次性只读 `pi` 进程（`read`/`grep`/`find`/`ls`），回答流式写入 Chat；结束时附「在 Pi Bridge 中继续」按钮。**需要 Chat 的 Session Target 选 `Local`**（默认的 Copilot harness 不支持 chat participants，上游已弃用）。
+  - `#piSelection`：读取当前选区（空选中取光标行）+ 范围内的诊断。
+  - `#piProblems`：不跑构建，直接读语言服务器报的工作区诊断，可按严重级/路径过滤。
+  - `#piSubagent`：把只读探索委派给 `pi`（受 `piBridge.subagentEnabled` 控制，与 `pi_subagent` 共用角色与 32k 文本上限）。
+  - 边界：Chat 里没有审批位置，所以**只读**；写盘、diff 与 `git` 撤销仍只在侧边栏。
+
+### 工程
+
+- 能力接入评估与设计：`docs/proposals/vscode-capabilities.md`。
+
 ## 0.0.16 — 2026-12-03
 
 本预发布只列 0.0.16 新增改动；0.0.13–0.0.15 的历史条目保持原样。破坏性变更保留指针，方便升级用户定位。

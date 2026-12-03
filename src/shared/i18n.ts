@@ -410,6 +410,21 @@ export const MESSAGES = {
   "agent.failed": { en: "Subagent failed: {reason}", "zh-CN": "子代理失败：{reason}" },
   "agent.empty": { en: "Nothing to send back", "zh-CN": "没有可回注的内容" },
   "agent.waitIdle": { en: "Wait for the current turn to finish", "zh-CN": "等当前这一轮结束再发" },
+  "copilot.empty": {
+    en: "Ask pi a question about this workspace.",
+    "zh-CN": "问 pi 一个关于当前工作区的问题。",
+  },
+  "copilot.continue": { en: "Continue in Pi Bridge", "zh-CN": "在 Pi Bridge 中继续" },
+  "copilot.busy": {
+    en: "another read-only pi request is still running; try again in a moment",
+    "zh-CN": "另一个只读请求还在跑，稍后再试",
+  },
+  "copilot.cancelled": { en: "cancelled", "zh-CN": "已取消" },
+  "copilot.refsDropped": {
+    en: "Ignored {count} attached reference(s): outside the workspace, blank, or unsupported.",
+    "zh-CN": "已忽略 {count} 个附件引用（工作区外、空白或不支持）。",
+  },
+  "copilot.stopped": { en: "pi stopped: {reason}", "zh-CN": "pi 已停止：{reason}" },
   "agent.trace": { en: "Run details ({count} steps)", "zh-CN": "执行过程（{count} 步）" },
   "agent.hideTrace": { en: "Hide run details", "zh-CN": "隐藏执行过程" },
   "agent.traceEmpty": { en: "No steps recorded", "zh-CN": "没有记录到步骤" },
