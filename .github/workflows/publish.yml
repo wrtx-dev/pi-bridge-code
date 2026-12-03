@@ -7,10 +7,6 @@ on:
         description: "Publish as pre-release (beta)"
         type: boolean
         default: true
-      skip_duplicate:
-        description: "Skip silently if this version already exists"
-        type: boolean
-        default: true
       run_smoke:
         description: "Run the real VS Code smoke before publishing (recommended)"
         type: boolean
@@ -30,6 +26,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Assert publish branch
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${{ inputs.pre_release }}" = "true" ]; then
+            case "$GITHUB_REF" in
+              "refs/heads/pre-release/v$version") ;;
+              *) echo "pre-release must be published from pre-release/v$version, got $GITHUB_REF"; exit 1 ;;
+            esac
+          else
+            case "$GITHUB_REF" in
+              refs/heads/main|refs/tags/v$version) ;;
+              *) echo "stable must be published from main or tag v$version, got $GITHUB_REF"; exit 1 ;;
+            esac
+            if ! git tag --points-at HEAD | grep -qx "v$version"; then
+              echo "stable requires tag v$version on HEAD"; exit 1
+            fi
+            if ! git merge-base --is-ancestor HEAD origin/main; then
+              echo "stable tag must be an ancestor of main"; exit 1
+            fi
+          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -98,15 +117,13 @@ jobs:
         if: ${{ inputs.pre_release }}
         run: |
           npx vsce publish --oidc --pre-release --no-dependencies \
-            --packagePath "${{ steps.vsix.outputs.path }}" \
-            ${{ inputs.skip_duplicate && '--skip-duplicate' || '' }}
+            --packagePath "${{ steps.vsix.outputs.path }}"
 
       - name: Publish stable
         if: ${{ !inputs.pre_release }}
         run: |
           npx vsce publish --oidc --no-dependencies \
-            --packagePath "${{ steps.vsix.outputs.path }}" \
-            ${{ inputs.skip_duplicate && '--skip-duplicate' || '' }}
+            --packagePath "${{ steps.vsix.outputs.path }}"
 
       - name: Summary
         run: |
