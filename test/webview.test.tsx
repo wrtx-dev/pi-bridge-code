@@ -399,7 +399,9 @@ describe("webview App", () => {
     // 成功读文件 → 只给 3 行缩略，后面的行不铺。
     expect(screen.getByText("line 0")).toBeTruthy();
     expect(screen.queryByText("line 5")).toBeNull();
-    // 失败 → 错误文本必须当场可见。
+    // 失败 → 默认折叠，展开后可见错误文本。
+    expect(screen.queryByText("ENOENT: no such file")).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: /展开/ })[0] as HTMLElement);
     expect(screen.getByText("ENOENT: no such file")).toBeTruthy();
   });
 
@@ -428,7 +430,7 @@ describe("webview App", () => {
     expect(screen.queryByText(/out-11/)).toBeNull();
   });
 
-  it("运行中的工具有输出时预览前 N 行，展开计数是隐藏行数", async () => {
+  it("运行中的工具也不主动铺输出，点击后才展开", async () => {
     const output = Array.from({ length: 12 }, (_, index) => `run-${index}`).join("\n");
     await mountWith(readyState(), [
       {
@@ -442,9 +444,8 @@ describe("webview App", () => {
         ts: 1,
       },
     ]);
-    expect(screen.getByText(/run-7/)).toBeTruthy();
-    expect(screen.queryByText(/run-8/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "展开 4 行" }));
+    expect(screen.queryByText(/run-0/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开 12 行" }));
     expect(screen.getByText(/run-11/)).toBeTruthy();
   });
 
@@ -465,7 +466,7 @@ describe("webview App", () => {
     expect(screen.queryByRole("button", { name: /展开/ })).toBeNull();
   });
 
-  it("失败工具先预览前 N 行，展开后显示全部错误", async () => {
+  it("失败工具也默认折叠，展开后显示全部错误", async () => {
     const output = Array.from({ length: 12 }, (_, index) => `err-${index}`).join("\n");
     await mountWith(readyState(), [
       {
@@ -480,9 +481,8 @@ describe("webview App", () => {
         ts: 1,
       },
     ]);
-    expect(screen.getByText(/err-7/)).toBeTruthy();
-    expect(screen.queryByText(/err-8/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "展开 4 行" }));
+    expect(screen.queryByText(/err-0/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开 12 行" }));
     expect(screen.getByText(/err-11/)).toBeTruthy();
   });
 

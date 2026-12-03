@@ -51,8 +51,6 @@ import { parseSlashIntent } from "./core/slash";
 import { matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
 import {
   GUARD_SETTING_KEYS,
-  TOOL_OUTPUT_LINES_MAX,
-  TOOL_OUTPUT_LINES_MIN,
   readClientSettings,
   readGuardSettings,
   readLaunchConfig,
@@ -912,7 +910,6 @@ export class PiBridgeHost implements vscode.Disposable {
     const beforeClamp = value;
     if (kind === "number" && typeof value === "number") {
       const range: Record<string, [number, number]> = {
-        maxToolOutputLines: [TOOL_OUTPUT_LINES_MIN, TOOL_OUTPUT_LINES_MAX],
         maxSelectionLines: [1, 5000],
         maxPromptImages: [1, 20],
         subagentTimeoutMs: [0, 600_000],
@@ -2200,7 +2197,6 @@ export class PiBridgeHost implements vscode.Disposable {
     }
     if (
       event.affectsConfiguration("piBridge.showThinking") ||
-      event.affectsConfiguration("piBridge.maxToolOutputLines") ||
       event.affectsConfiguration("piBridge.streamingDefault") ||
       event.affectsConfiguration("piBridge.maxPromptImages") ||
       event.affectsConfiguration("piBridge.sendKey") ||

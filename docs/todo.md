@@ -356,7 +356,7 @@
 | T100 | 工具使用纪律：禁止 bash 替代读写编辑 | ① AGENTS 新增 R14；② `docs/engineering.md §3.1` 说明 read/edit/write 优先、bash 只做命令操作；③ 不再用 cat/sed/python heredoc 改源码或文档 | `AGENTS.md R14`、`docs/engineering.md §3.1` | ✅ |
 | T101 | 降低模型用 bash 读写文件的倾向 | ① 主会话 `--tools +grep,+find,+ls`，消除 pi 的 “Use bash for file operations” 规则；② ask shim 注入文件工具 guideline；③ 文档同步启动参数与 prompt | `launch-args.ts`、`host.ts`、`pi-bridge-ask/extension.ts`、`settings-mapping.md`、`architecture.md`、`rpc-adapter.md`；用例：launch-args、ask guideline；门禁：typecheck/lint/vitest/build | ✅ |
 | T105 | 增加 `pre-release/v<X.Y.Z>` 分支流程 | ① 从 develop 切预发布分支；② pre-release 固定从该分支发布；③ 下一次换号稳定版发布后删除；④ 文档/CI/发布 workflow 同步 | `docs/git-workflow.md §2/§5/§6/§7.2/§7.4`、`.github/workflows/ci.yml`、`.github/workflows/publish.yml`、`AGENTS.md §7`；验证：publish.yml 分支/tag 断言、ci.yml pre-release 触发、CHANGELOG；Actions 首次实跑待发布时观察 | 🟨 |
-| T104 | 所有工具卡片默认折叠，不主动展开 | ① AgentTrace 初始 visible=false，移除 live 自动展开/折叠；② 工具卡片仍可手动展开；③ 文档同步 | `AgentTrace.tsx`、`ui-and-state.md`；用例：`webview.test.tsx` 默认折叠断言 | ✅ |
+| T104 | 所有工具卡片默认折叠，不主动展开 | ① AgentTrace 初始 visible=false；② ToolCard 输出（含运行中/失败）默认隐藏，点击展开；③ 删除 maxToolOutputLines 失效设置；④ 文档/原型同步 | `AgentTrace.tsx`、`ToolCard.tsx`、package/nls/schema/protocol、`ui-and-state.md`、原型；用例：运行中/失败/空白/子代理折叠 | ✅ |
 | T103 | 输入区状态简化为“工作中 / 等待输入” | ① 去掉阶段、工具名、计时；② 两态 + spinner/静态圆点；③ 未连接时不渲染；④ 文档同步 | `WorkingIndicator.tsx`、`app.module.css`、i18n、`ui-and-state.md`、`status-surfaces.md`；用例：`webview.test.tsx` 两态断言 | ✅ |
 | T102 | 缩小 bash 与 edit/write 的审批/边界差异 | ① 后台会话的写盘提案不再立即 cancelled，保留到 guard 超时；② shell 写文件识别扩展到 `sed -i`/`cp`/`mv`/`perl -pi`/`dd`/`truncate`，命中 `protectedGlobs` 时按危险命令审批；③ 同步架构/protection 文档 | `dialog-bridge.ts`、`guard-core.ts`、`architecture.md`、`rpc-adapter.md`；用例：后台提案超时、sed/cp 保护路径 | ✅ |
 
