@@ -6,6 +6,7 @@
  */
 import { t } from "../../shared/i18n";
 import type { ChatState, Locale } from "../../shared/protocol";
+import { clampToolOutputLines } from "../core/settings-values";
 
 export type SettingLayer = "C" | "L1" | "L2" | "L3";
 export type SettingKind = "boolean" | "number" | "string" | "enum" | "stringArray";
@@ -115,7 +116,12 @@ function interactionFields(read: ConfigReader, locale: Locale): SettingField[] {
       value: read.get("language", "auto"),
     },
     { key: "showThinking", layer: "C", kind: "boolean", value: read.get("showThinking", true) },
-    { key: "maxToolOutputLines", layer: "C", kind: "number", value: read.get("maxToolOutputLines", 8) },
+    {
+      key: "maxToolOutputLines",
+      layer: "C",
+      kind: "number",
+      value: clampToolOutputLines(read.get("maxToolOutputLines", 8)),
+    },
     { key: "maxSelectionLines", layer: "C", kind: "number", value: read.get("maxSelectionLines", 400) },
     { key: "maxPromptImages", layer: "C", kind: "number", value: read.get("maxPromptImages", 4) },
     { key: "dialogTimeoutMs", layer: "C", kind: "number", value: read.get("dialogTimeoutMs", 0) },

@@ -263,7 +263,7 @@ export const MESSAGES = {
   "tool.empty": { en: "No output", "zh-CN": "无输出" },
   "tool.reviewDiff": { en: "View diff ↗", "zh-CN": "查看 diff ↗" },
   "tool.previewMore": { en: "{count} more lines", "zh-CN": "还有 {count} 行" },
-  "tool.expand": { en: "Show {count} more lines", "zh-CN": "展开 {count} 行" },
+  "tool.expand": { en: "Show {count} line(s)", "zh-CN": "展开 {count} 行" },
   "tool.collapse": { en: "Collapse", "zh-CN": "收起" },
 
   "shell.confirmTitle": { en: "Run this shell command?", "zh-CN": "运行这条 shell 命令？" },
@@ -451,8 +451,8 @@ export const MESSAGES = {
   },
 
   "settings.clamped": {
-    en: "{key} was out of range; saved as {value}",
-    "zh-CN": "{key} 超出允许范围，已保存为 {value}",
+    en: "{key} was out of range or rounded; saved as {value}",
+    "zh-CN": "{key} 超出范围或已取整，已保存为 {value}",
   },
   "settings.scopeOverride": {
     en: "{key} is overridden by workspace/folder settings; change it there",

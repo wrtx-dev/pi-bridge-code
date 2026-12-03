@@ -419,13 +419,71 @@ describe("webview App", () => {
       },
     ]);
 
-    expect(screen.getByText("展开 4 行")).toBeTruthy();
+    expect(screen.getByText("展开 12 行")).toBeTruthy();
     expect(screen.queryByText(/out-11/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "展开 4 行" }));
+    fireEvent.click(screen.getByRole("button", { name: "展开 12 行" }));
     expect(screen.getByText(/out-11/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "收起" }));
     expect(screen.queryByText(/out-11/)).toBeNull();
+  });
+
+  it("运行中的工具有输出时预览前 N 行，展开计数是隐藏行数", async () => {
+    const output = Array.from({ length: 12 }, (_, index) => `run-${index}`).join("\n");
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-run-output",
+        toolCallId: "tc-run-output",
+        toolName: "bash",
+        args: { command: "long" },
+        status: "running",
+        output,
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText(/run-7/)).toBeTruthy();
+    expect(screen.queryByText(/run-8/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开 4 行" }));
+    expect(screen.getByText(/run-11/)).toBeTruthy();
+  });
+
+  it("空白输出不显示假的展开按钮，成功工具显示「无输出」", async () => {
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-empty",
+        toolCallId: "tc-empty",
+        toolName: "bash",
+        args: { command: "true" },
+        status: "ok",
+        output: "\n  \n",
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("无输出")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /展开/ })).toBeNull();
+  });
+
+  it("失败工具先预览前 N 行，展开后显示全部错误", async () => {
+    const output = Array.from({ length: 12 }, (_, index) => `err-${index}`).join("\n");
+    await mountWith(readyState(), [
+      {
+        kind: "tool",
+        id: "tool-err",
+        toolCallId: "tc-err",
+        toolName: "bash",
+        args: { command: "false" },
+        status: "error",
+        isError: true,
+        output,
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText(/err-7/)).toBeTruthy();
+    expect(screen.queryByText(/err-8/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开 4 行" }));
+    expect(screen.getByText(/err-11/)).toBeTruthy();
   });
 
   it("运行中的工具不喊「无输出」", async () => {
@@ -493,6 +551,8 @@ describe("webview App", () => {
       },
     ]);
     expect(screen.getByText("mcp__mock__echo · hello")).toBeTruthy();
+    expect(screen.queryByText("echo: hello")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开 1 行" }));
     expect(screen.getByText("echo: hello")).toBeTruthy();
   });
 
@@ -527,6 +587,8 @@ describe("webview App", () => {
     ]);
     expect(screen.getByText("web_search")).toBeTruthy();
     expect(screen.getByText('{"query":"pi bridge"}')).toBeTruthy();
+    expect(screen.queryByText("results")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开 1 行" }));
     expect(screen.getByText("results")).toBeTruthy();
   });
 
@@ -544,6 +606,8 @@ describe("webview App", () => {
       },
     ]);
     expect(screen.getByText("review · 审一下这个 diff")).toBeTruthy();
+    expect(screen.queryByText("发现一处边界条件缺失")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "展开 1 行" }));
     expect(screen.getByText("发现一处边界条件缺失")).toBeTruthy();
   });
 

@@ -28,15 +28,22 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
 
   const renderer = getToolRenderer(node.toolName);
   const summary = renderer?.summary(node) || fallbackSummary(node);
-  const outputLines = node.output ? node.output.split("\n") : [];
+  const outputLines = node.output ? node.output.replace(/\n+$/, "").split("\n") : [];
 
-  // 输出分档：注册表默认铺输出；`read`/`write`/`edit` 关掉，失败时仍要看到错误文本。
+  // 所有卡片默认折叠：成功工具不主动铺输出；失败时仍先露出前几行错误。
   const wantsOutput = renderer?.output ?? true;
-  const showOutput = node.status === "error" || wantsOutput;
-  const hasOutput = outputLines.length > 0 && node.output !== undefined && node.output.length > 0;
-  const visibleOutput = expanded ? (node.output ?? "") : outputLines.slice(0, maxLines).join("\n");
+  const hasOutput = (node.output ?? "").trim().length > 0;
+  const liveOutput = node.status === "running" && hasOutput && wantsOutput;
+  const showOutput = node.status === "error" || liveOutput || (wantsOutput && expanded);
+  const visibleOutput = expanded
+    ? (node.output ?? "").replace(/\n+$/, "")
+    : node.status === "error" || liveOutput
+      ? outputLines.slice(0, maxLines).join("\n")
+      : "";
   const hiddenLines = Math.max(0, outputLines.length - maxLines);
-  const canCollapse = hasOutput && hiddenLines > 0;
+  const canCollapse =
+    hasOutput &&
+    (node.status === "error" || liveOutput ? hiddenLines > 0 : wantsOutput);
 
   // 缩略内容（T28）：read 前几行、edit/write 的改动片段；图片只显示缩略图。
   const image = isImagePath(String(node.args.path ?? node.args.file_path ?? node.args.file ?? ""));
@@ -109,7 +116,7 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
       ) : null}
 
       {/* 运行中不喊"无输出"：那时本来就没有，等结束再判断。 */}
-      {showOutput && !hasOutput && (node.status === "ok" || node.status === "error") ? (
+      {!hasOutput && node.status === "ok" && wantsOutput ? (
         <div className={styles.toolDetails}>{t("tool.empty")}</div>
       ) : null}
 
@@ -120,7 +127,11 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
-          {expanded ? t("tool.collapse") : t("tool.expand", { count: hiddenLines })}
+          {expanded
+            ? t("tool.collapse")
+            : t("tool.expand", {
+                count: node.status === "error" || liveOutput ? hiddenLines : outputLines.length,
+              })}
         </button>
       ) : null}
 

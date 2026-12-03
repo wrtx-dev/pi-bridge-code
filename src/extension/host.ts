@@ -51,6 +51,8 @@ import { parseSlashIntent } from "./core/slash";
 import { matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
 import {
   GUARD_SETTING_KEYS,
+  TOOL_OUTPUT_LINES_MAX,
+  TOOL_OUTPUT_LINES_MIN,
   readClientSettings,
   readGuardSettings,
   readLaunchConfig,
@@ -910,7 +912,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const beforeClamp = value;
     if (kind === "number" && typeof value === "number") {
       const range: Record<string, [number, number]> = {
-        maxToolOutputLines: [1, 200],
+        maxToolOutputLines: [TOOL_OUTPUT_LINES_MIN, TOOL_OUTPUT_LINES_MAX],
         maxSelectionLines: [1, 5000],
         maxPromptImages: [1, 20],
         subagentTimeoutMs: [0, 600_000],
@@ -921,7 +923,7 @@ export class PiBridgeHost implements vscode.Disposable {
         dialogTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
       };
       const limits = range[key];
-      if (limits) value = Math.min(limits[1], Math.max(limits[0], value));
+      if (limits) value = Math.round(Math.min(limits[1], Math.max(limits[0], value)));
     }
     const clamped = JSON.stringify(beforeClamp) !== JSON.stringify(value);
 

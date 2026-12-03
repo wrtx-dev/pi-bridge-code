@@ -36,6 +36,19 @@ export interface GuardSettings {
   locale: Locale;
 }
 
+export const TOOL_OUTPUT_LINES_MIN = 1;
+export const TOOL_OUTPUT_LINES_MAX = 200;
+
+/** 工具输出预览行数：夹紧到统一范围并取整。 */
+export function clampToolOutputLines(value: number): number {
+  return clampNumber(value, TOOL_OUTPUT_LINES_MIN, TOOL_OUTPUT_LINES_MAX, 8);
+}
+
+/** 通用整数夹紧；非有限值回退 fallback。 */
+function clampNumber(value: number, min: number, max: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.round(Math.min(max, Math.max(min, value))) : fallback;
+}
+
 /** 审批模式（C 层）：非法/旧值回退保守档。 */
 export function readApprovalModes(config: ConfigReader): ApprovalModes {
   const write = config.get<string>("editApproval", "preview");
@@ -56,14 +69,14 @@ export function readClientSettings(config: ConfigReader): ChatState["settings"] 
   const layout = config.get<string>("extensionUiLayout", "auto");
   return {
     showThinking: config.get<boolean>("showThinking", true),
-    maxToolOutputLines: config.get<number>("maxToolOutputLines", 8),
+    maxToolOutputLines: clampToolOutputLines(config.get<number>("maxToolOutputLines", 8)),
     streamingDefault: config.get<string>("streamingDefault", "steer") === "followUp" ? "followUp" : "steer",
-    maxPromptImages: config.get<number>("maxPromptImages", 4),
+    maxPromptImages: clampNumber(config.get<number>("maxPromptImages", 4), 1, 20, 4),
     sendKey: config.get<string>("sendKey", "enter") === "mod+enter" ? "mod+enter" : "enter",
     queueModifier: config.get<string>("queueModifier", "alt") === "mod" ? "mod" : "alt",
     notifyOnComplete: notify === "always" ? "always" : notify === "never" ? "never" : "unfocused",
     extensionUiLayout: layout === "inline" ? "inline" : layout === "drawer" ? "drawer" : "auto",
-    drawerHeight: Math.min(80, Math.max(30, config.get<number>("drawerHeight", 45))),
+    drawerHeight: clampNumber(config.get<number>("drawerHeight", 45), 30, 80, 45),
     approval: readApprovalModes(config),
   };
 }
@@ -124,8 +137,8 @@ export function readGuardSettings(config: ConfigReader, spoolDir: string, locale
 /** C 层输入限制（每次读取，改配置立即生效）。 */
 export function readPromptLimits(config: ConfigReader): PromptLimits {
   return {
-    maxSelectionLines: config.get<number>("maxSelectionLines", 400),
-    maxImages: config.get<number>("maxPromptImages", 4),
+    maxSelectionLines: clampNumber(config.get<number>("maxSelectionLines", 400), 1, 5000, 400),
+    maxImages: clampNumber(config.get<number>("maxPromptImages", 4), 1, 20, 4),
     maxImageBytes: 5 * 1024 * 1024,
   };
 }

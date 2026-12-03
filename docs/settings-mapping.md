@@ -82,7 +82,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.bashDenyPatterns` | `string[]` / 见下 | 正则片段，默认 `["\\brm\\s+(?:-\\S+\\s+)*/","sudo\\s","git reset --hard","git clean -fdx","curl[^|]*\\|\\s*sh","chmod -R 777"]`；`deny-dangerous` 下**任意 flag 顺序**（`-rf`/`-rvf`/`-r -f`）且目标是绝对路径的 `rm` 都拦（含 `/tmp/x`），根目录 `rm … /` 在任何策略下都拦（`allowUnsafe` 除外），相对路径（`rm -rf ./dist`）不拦 |
 | `piBridge.allowUnsafe` | `boolean` / `false` | 关闭全部拦截与审批（写入路径、危险命令）；开启时 UI 常驻红色告警 |
 | `piBridge.showThinking` | `boolean` / `true` | 是否展示思考块（对应 pi 的 `hideThinkingBlock` 的**客户端**等价物，不写 pi 配置） |
-| `piBridge.maxToolOutputLines` | `number` / `8` | 工具卡片默认折叠行数 |
+| `piBridge.maxToolOutputLines` | `number` / `8` | 运行中/失败时预览的输出行数；完成后卡片默认折叠 |
 | `piBridge.maxSelectionLines` | `number` / `400` | 选区引用行数上限，超出截断并提示 |
 | `piBridge.streamingDefault` | `"steer" \| "followUp"` / `"steer"` | 运行中按 Enter 的默认行为 |
 | `piBridge.sendKey` | `"enter" \| "mod+enter"` / `"enter"` | 发送快捷键 |
