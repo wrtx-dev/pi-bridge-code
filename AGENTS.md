@@ -56,8 +56,9 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | R9 | **性能与资源不得超预算**：启动、CPU、内存、RPC 频率、体积、磁盘都有硬指标，超标按 bug 处理 | `docs/performance.md` |
 | R10 | **图标合规**：图标必须满足 VS Code 平台规范（活动栏 icon 为 24×24 纯单色 mask、市场 icon 为 ≥128 PNG 且有安全区），不得依赖颜色语义 | `assets/README.md §3` |
 | R11 | **进度只认 TODO 板**：开发项先登记到 `docs/todo.md` 再动手；一项做完立刻改状态、填证据（命令 / 文件 / 提交）；批次收尾回写 roadmap。没登记的活不算计划内工作 | `docs/todo.md §0` |
-| R12 | **提交即推送**：每个 commit 完成后立即 `git push` 到 origin 对应分支（`develop`、`main`、`release/*`），不留本地堆积；推送失败（冲突/无权限）必须当次说明原因，不得默默攒着 | `docs/git-workflow.md §4.1` |
-| R13 | **开发完必须用 subagent 做一次干净 review**：agent 支持 subagent 时，每个功能/修复批次在门禁全绿后、合并前，用**只读** subagent（`/pi-agent --role review` 或 `pi_subagent`）审查本批次改动；P0/P1 必须修完并重跑，直到一次审查无新增问题；结论与证据写进 `docs/todo.md`。环境不支持 subagent 时，必须在交付说明里写明"未跑"及原因，不得假装跑过 | `docs/engineering.md §4.1` |
+| R12 | **提交即推送**：每个 commit 完成后立即 `git push` 到 origin 对应分支（`develop`、`main`、`release/*`），不留本地堆积；推送失败（冲突/无权限）必须当次说明原因，不得默默攒着 | `docs/git-workflow.md §4.2` |
+| R13 | **每次 commit 前必须用 subagent 做一次干净 review**：四道门全绿后，用**只读** subagent（`/pi-agent --role review` 或 `pi_subagent`）审查**本次 diff + 受影响的契约文档**（`AGENTS.md`/`docs/**`）。P0/P1/P2 **当轮修完，不得登记成欠账**；修完重跑四道门并重跑 review，直到某一轮没有未解决的 P0/P1/P2（复审重复命中原项按阻断计），且 P3 已修或登记才可 commit。证据按 `docs/engineering.md §4.1` 模板写进提交说明，并在 `docs/todo.md` 留详情（收尾提交的顺延见 §4.1）。subagent 在 Pi Bridge 中默认关闭（D27），未启用必须先启用；仅宿主完全不支持 subagent 时可写明"未跑 subagent review：<命令与报错>"；本规则自其落地的 commit 起生效，不追溯此前提交 | `docs/engineering.md §4.1` |
+| R14 | **禁止用 bash 替代文件读写编辑**：查看文件用 `read`，修改用 `edit`/`write`；`bash` 只用于测试、构建、git、进程/网络探测等真正的命令操作。不得用 `cat`/`sed`/`python3 - <<` 等 shell 手段替代文件读写编辑（无论批量还是单个文件） | `docs/engineering.md §3.1` |
 
 ---
 
@@ -107,6 +108,8 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D24 | **输入历史从 transcript 派生**：`↑↓` 浏览本会话已发送的用户消息，不建第二份历史存储、不落盘 | 消息本身已经在 VM/transcript 里，另建一份会出现"历史里的和流里的不一致"；跨会话历史需要 pi 侧数据或额外持久化，属于另一个需求 | `docs/ui-and-state.md §4.1` |
 | D26 | **`/pi-goal` 是实验性可选功能（`piBridge.goalEnabled`，默认关），开启后用 `-e` 每进程加载命令 shim**（只 `registerCommand`，不装扩展、不写 pi 的安装/扩展/配置目录），执行在宿主状态机；完成判定由**一次性 `pi --print --no-tools` 评审进程**做（对齐 opencode）；`/pi-agent` 同通道、独立分支 | 零写入满足"不侵入"，同时让 `get_commands` 能返回命令；评审进程补上 RPC 缺失的"非变更生成"，避免模型自证完成；shim 只做声明 | `docs/proposals/loop-goal-subagents.md §3`、`docs/rpc-adapter.md §3.6`、`docs/proposals/goal-vs-opencode.md` |
 | D27 | **子代理是实验性只读能力（`piBridge.subagentEnabled`，默认关）**：两条入口共用一套角色定义——宿主 `/pi-agent [--role id] <任务>` 与主 agent 的 `pi_subagent` 工具；都 spawn 一次性 `pi --print --tools read,grep,find,ls`。用户入口的结果进本地卡片、**不进主会话上下文**（手动「发给 pi」）；工具入口的结果作为工具结果回到当前轮 | 写盘子代理需要审批路由，RPC 下做不到；只读探索是最小可用面。命令同样经 `-e` shim 声明（按 `PI_BRIDGE_COMMANDS` 只注册已启用项） | 角色可扩展（`piBridge.subagentRoles`：title/instructions/tools，工具收窄到只读集）；单飞、120s 超时、可取消 | `docs/proposals/loop-goal-subagents.md §5`、`docs/rpc-adapter.md §3.6`、`docs/ui-and-state.md §4.0.2` |
+| D28 | **TUI 内置命令用宿主命令补齐（只做 RPC 可实现的两类）**：纯 RPC（`model`/`thinking`/`compact`/`new`/`fork`/`clone`/`name`/`copy`/`session`/`!`/`!!`）与 RPC+本地文件（`resume`/`export`/`tree`/`import`/`settings`）；`get_commands` 同名时让位给 pi；`scoped-models`/`trust`/`login`/`share`/`reload` 等不做 | 能力上限严格等于 RPC + 文件系统，不模拟 TUI；命令由宿主拦截执行，不把斜杠命令当消息发给 pi | `docs/proposals/tui-commands.md`、`docs/ui-and-state.md §4.1.1` |
+| D29 | **问卷用 `-e` 扩展补齐**：加载 `dist/pi-bridge-ask.js` 注册 `ask_questions`（多问题/选项/多选/自由输入），通过 `ctx.ui.input` 把问题编码进标题，Pi Bridge 识别后渲染表单（1–2 题单页，3 题以上引导式向导，可回退）；工具描述与系统提示要求模型优先用它而不是 `ask_user_question` | RPC 没有多问题表单方法，TUI 的 ask 在侧边栏里形态受限；扩展通道零写入，UI 由客户端掌控 | `docs/rpc-adapter.md §5.9`、`src/shared/ask-form.ts`、`src/pi-bridge-ask/extension.ts` |
 | D23 | **自动批复只作用于"会弹确认"的档**（`editApproval=preview/perTool`、`bashApproval=confirm`），`auto` 档保持"无提案直写"；报文走同一条 `respondDialog` 路径，因此保留提案、`git` 撤销与卡片审计 | 两套"不问就写"会互相覆盖：`auto` 是无提案的快路径，自动批复是"先留证据再放行"；合并会丢掉 diff 与撤销。默认全关，不设次数上限（用户决定）| `docs/rpc-adapter.md §4.5`、`docs/settings-mapping.md §3` |
 
 ---
@@ -194,7 +197,7 @@ sh scripts/render-icons.sh             # 从 assets/icon.svg 派生 PNG
 
 CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合并。
 
-合并前再加一道**人工触发**的门：用只读 subagent 跑一次干净 review（R13，`docs/engineering.md §4.1`）。
+**每次 commit 前**都加一道门：用只读 subagent 审查本次 diff + 受影响契约文档，直到没有未解决的 P0/P1/P2、P3 已修/登记（复审重复命中原项按阻断计，R13，`docs/engineering.md §4.1`）；任何文件改动后先 `git add -A`，以暂存树重跑四道门与 review。合并/发布前再确认一次本批次最终状态。
 
 **CI 触发范围**：GitHub Actions 只跑 `main` 与 `release/**`（push 与 PR 都限定在这两类分支）；
 `develop` / `feature/*` 靠本地四道门把关，不占额度（`.github/workflows/ci.yml`）。

@@ -405,6 +405,38 @@ describe("handleToolCall", () => {
     expect(decideShellCommand("rm -rf ./dist", { ...config, cwd: CWD })).toEqual({ kind: "allow" });
   });
 
+  it("parseGuardConfig 保留 autoApprove 三档", () => {
+    expect(
+      parseGuardConfig(
+        JSON.stringify({
+          editApproval: "autoApprove",
+          bashApproval: "autoApprove",
+          otherApproval: "autoApprove",
+        }),
+      ),
+    ).toMatchObject({
+      editApproval: "autoApprove",
+      bashApproval: "autoApprove",
+      otherApproval: "autoApprove",
+    });
+  });
+
+  it("autoApprove 仍走确认路径（保留提案，由宿主自动回 Apply）", async () => {
+    const bash = makeConfig({ bashApproval: "autoApprove" });
+    expect(decideShellCommand("ls", bash)).toEqual({ kind: "confirm" });
+
+    const harness = makeHarness({ answer: "Apply" });
+    const event: ToolCallEvent = {
+      toolName: "mcp__github__create_issue",
+      toolCallId: "tc-mcp",
+      input: { owner: "wrtx-dev", repo: "pi-bridge-code", title: "bug" },
+    };
+    await expect(
+      handleToolCall(event, makeConfig({ otherApproval: "autoApprove" }), harness.host, new Set()),
+    ).resolves.toBeUndefined();
+    expect(harness.asks[0]?.options).toEqual(["Apply", "Reject"]);
+  });
+
   it("auto 全放行普通命令，但根目录删除仍要审批（不可逆）", () => {
     const config = makeConfig({ bashApproval: "auto" });
     expect(decideShellCommand("rm -rf /tmp/x", config)).toEqual({ kind: "allow" });
@@ -475,6 +507,21 @@ describe("MCP / 未知工具进审批链（F03）", () => {
     toolCallId: "tc-mcp",
     input: { owner: "wrtx-dev", repo: "pi-bridge-code", title: "bug" },
   };
+
+  it("交互/只读工具不进 other 审批链", async () => {
+    const harness = makeHarness();
+    for (const toolName of ["ask_questions", "ask_user_question", "pi_subagent", "read", "web_search"]) {
+      await expect(
+        handleToolCall(
+          { ...mcpEvent, toolName },
+          makeConfig({ otherApproval: "confirm" }),
+          harness.host,
+          new Set(),
+        ),
+      ).resolves.toBeUndefined();
+    }
+    expect(harness.asks).toHaveLength(0);
+  });
 
   it("默认 off：不拦也不询问", async () => {
     const harness = makeHarness();

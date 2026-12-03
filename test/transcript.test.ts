@@ -38,6 +38,88 @@ function assistantMessage(timestamp: number, text: string, stopReason = "stop"):
   };
 }
 
+describe("transcript 工具终态", () => {
+  it("迟到的 update 不改回 running；settle 收尾丢失 end 的工具", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      args: {},
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      text: "done",
+      isError: false,
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_update",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      text: "late",
+    });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("ok");
+
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "t2",
+      toolName: "pi_subagent",
+      args: {},
+    });
+    state = reduceTranscript(state, { type: "agent_settled", aborted: false });
+    const second = state.messages[1];
+    expect(second?.kind === "tool" && second.status).toBe("error");
+  });
+
+  it("运行中的 tool_execution_update 可以带 trace（子代理边跑边看）", () => {
+    let state = reduceTranscript(createTranscriptState(), {
+      type: "tool_execution_start",
+      toolCallId: "sub-1",
+      toolName: "pi_subagent",
+      args: { task: "review" },
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_update",
+      toolCallId: "sub-1",
+      toolName: "pi_subagent",
+      text: "",
+      details: { trace: [{ kind: "tool", id: "s1", tool: "grep", args: {}, status: "running" }] },
+    });
+    const node = state.messages[0];
+    expect(node?.kind === "tool" && node.status).toBe("running");
+    expect(node?.kind === "tool" && node.trace?.length).toBe(1);
+  });
+
+  it("settle 不动本地 bash 卡；终态卡不被迟到的 start 复活", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      args: { command: "sleep 5" },
+    });
+    state = reduceTranscript(state, { type: "agent_settled", aborted: false });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("running");
+
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      text: "done",
+      isError: false,
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      args: {},
+    });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("ok");
+  });
+});
+
 describe("transcript reducer（真实 fixture 回放）", () => {
   const events = loadFixtureEvents();
   const state = replay(events);
@@ -124,7 +206,12 @@ describe("transcript reducer（边界）", () => {
       state = reduceTranscript(state, { type: "message_end", message });
     }
 
-    expect(state.messages.length).toBeLessThanOrEqual(MAX_TRANSCRIPT_MESSAGES);
+    const visible = state.messages.filter((node) => !(node.kind === "divider" && node.variant === "trimmed"));
+    expect(visible.length).toBeLessThanOrEqual(MAX_TRANSCRIPT_MESSAGES);
+    expect(state.messages.filter((node) => node.kind === "divider" && node.variant === "trimmed")).toHaveLength(1);
+    const first = state.messages[0];
+    expect(first?.kind === "divider" ? first.variant : "").toBe("trimmed");
+    expect(first?.kind === "divider" ? first.detail : "").toBe(String(state.dropped));
     const last = state.messages.at(-1);
     expect(last?.kind === "user" ? last.text : "").toBe(`消息 ${MAX_TRANSCRIPT_MESSAGES + 249}`);
     expect(state.indexes.size).toBe(state.messages.length);
@@ -132,6 +219,19 @@ describe("transcript reducer（边界）", () => {
       const node = state.messages[index];
       if (node) expect(state.indexes.get(node.id)).toBe(index);
     }
+
+    // 再触发一次裁剪：折叠标记必须更新而不是堆叠。
+    for (let index = 0; index < 250; index += 1) {
+      const message: PiMessage = { role: "user", content: `追加 ${index}`, timestamp: index };
+      state = reduceTranscript(state, { type: "message_start", message });
+      state = reduceTranscript(state, { type: "message_end", message });
+    }
+    const markers = state.messages.filter((node) => node.kind === "divider" && node.variant === "trimmed");
+    expect(markers).toHaveLength(1);
+    // 统计真实的 user 消息节点，避免用 state.dropped 自证。
+    const realDropped = MAX_TRANSCRIPT_MESSAGES + 250 + 250 - state.messages.filter((node) => node.kind === "user").length;
+    expect(markers[0]?.kind === "divider" ? markers[0].detail : "").toBe(String(realDropped));
+    expect(state.dropped).toBe(realDropped);
   });
 
   it("连发两条内容相同的无时间戳消息不会合并", () => {

@@ -20,6 +20,72 @@ async function waitFor(predicate: () => boolean, timeoutMs = 10_000): Promise<vo
 }
 
 describe("fake pi 集成", () => {
+  it("每次 start/restart 都重新组装启动参数（不冻结）", async () => {
+    const vm = new SessionViewModel("zh-CN");
+    let builds = 0;
+    let version = "v1";
+    const session = new PiSession({
+      vm,
+      executable: process.execPath,
+      cwd: process.cwd(),
+      args: [],
+      getLocale: () => "zh-CN",
+      log: () => undefined,
+      logPi: () => undefined,
+      report: () => undefined,
+      notify: () => undefined,
+      onComposerText: () => undefined,
+      getDialogTimeoutMs: () => 0,
+      getNotifyToast: () => true,
+      onLocalNewSession: () => undefined,
+      buildLaunch: async () => {
+        builds += 1;
+        return { args: [FAKE_PI, "--mode", "rpc", "--no-session", `--name=${version}`] };
+      },
+    });
+    try {
+      expect(await session.start()).toBe(true);
+      expect(builds).toBe(1);
+      version = "v2";
+      await session.restart();
+      expect(builds).toBe(2);
+    } finally {
+      await session.dispose();
+    }
+  }, 30_000);
+
+  it("并发 start 单飞，只启动一次", async () => {
+    const vm = new SessionViewModel("zh-CN");
+    let builds = 0;
+    const session = new PiSession({
+      vm,
+      executable: process.execPath,
+      cwd: process.cwd(),
+      args: [],
+      getLocale: () => "zh-CN",
+      log: () => undefined,
+      logPi: () => undefined,
+      report: () => undefined,
+      notify: () => undefined,
+      onComposerText: () => undefined,
+      getDialogTimeoutMs: () => 0,
+      getNotifyToast: () => true,
+      onLocalNewSession: () => undefined,
+      buildLaunch: async () => {
+        builds += 1;
+        return { args: [FAKE_PI, "--mode", "rpc", "--no-session"] };
+      },
+    });
+    try {
+      const [a, b] = await Promise.all([session.start(), session.start()]);
+      expect(a).toBe(true);
+      expect(b).toBe(true);
+      expect(builds).toBe(1);
+    } finally {
+      await session.dispose();
+    }
+  }, 30_000);
+
   it("纯图片 prompt 可以发送；空历史会清空旧消息树", async () => {
     const vm = new SessionViewModel("zh-CN");
     vm.seedMessages([{ role: "user", content: "stale", timestamp: 1 }]);

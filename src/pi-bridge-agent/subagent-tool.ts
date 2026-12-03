@@ -60,7 +60,11 @@ export function parseSubagentToolConfig(env: NodeJS.ProcessEnv): SubagentToolCon
 /** 执行一次子代理；测试可注入 runner（默认走真实子进程）。 */
 export type SubagentRunner = (
   prompt: string,
-  options: { tools: readonly string[]; timeoutMs: number },
+  options: {
+    tools: readonly string[];
+    timeoutMs: number;
+    onTrace?: (trace: readonly AgentTraceStep[]) => void;
+  },
 ) => { promise: Promise<Awaited<SubagentRun["promise"]>>; cancel: () => void };
 
 /** 工具执行结果：pi 的 tool result 结构（text content + details）。 */
@@ -142,6 +146,7 @@ export function createSubagentTool(
       { ...config, tools: options.tools },
       prompt,
       options.timeoutMs,
+      options.onTrace,
     ),
 ): {
   name: string;
@@ -152,6 +157,10 @@ export function createSubagentTool(
     toolCallId: string,
     params: SubagentToolParams,
     signal?: AbortSignal,
+    onUpdate?: (update: {
+      content: Array<{ type: "text"; text: string }>;
+      details: Record<string, unknown>;
+    }) => void,
   ) => Promise<ToolResult>;
 } {
   return {
@@ -174,7 +183,7 @@ export function createSubagentTool(
       required: ["task"],
       additionalProperties: false,
     },
-    execute: async (_toolCallId, params, signal) => {
+    execute: async (_toolCallId, params, signal, onUpdate) => {
       const task = typeof params.task === "string" ? params.task.trim() : "";
       if (!task) {
         return {
@@ -196,6 +205,10 @@ export function createSubagentTool(
       const running = run(prompt, {
         tools: role.tools ?? [],
         timeoutMs: config.timeoutMs,
+        // 运行中把 trace 作为 partialResult 推给 pi，卡片才能边跑边展开。
+        onTrace: onUpdate
+          ? (trace) => onUpdate({ content: [{ type: "text", text: "" }], details: { trace: compactTrace(trace) } })
+          : undefined,
       });
       const onAbort = (): void => running.cancel();
       signal?.addEventListener("abort", onAbort, { once: true });

@@ -393,6 +393,19 @@ export class RpcClient {
       .filter((item): item is ForkMessage => item !== null);
   }
 
+  /** 最后一条助手文本（`/copy`）。 */
+  getLastAssistantText(): Promise<string> {
+    return this.request<{ text?: unknown }>("get_last_assistant_text").then((data) =>
+      typeof data.text === "string" ? data.text : "",
+    );
+  }
+
+  /** 切换到某个会话文件（进程内换 runtime）。 */
+  async switchSession(sessionPath: string): Promise<{ cancelled: boolean }> {
+    const data = await this.request<{ cancelled?: unknown }>("switch_session", { sessionPath });
+    return { cancelled: data?.cancelled === true };
+  }
+
   /** 完整会话树（`get_tree`）；用于历史面板的可视 fork 树。 */
   async getTree(): Promise<{ tree: unknown; leafId: string | null }> {
     const data = await this.request<{ tree?: unknown; leafId?: unknown }>("get_tree");

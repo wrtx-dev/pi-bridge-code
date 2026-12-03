@@ -19,7 +19,7 @@ function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean } = {}
     getLocale: () => "zh-CN",
     sendResponse: (id, response) => sent.push({ id, response }),
     notify: (level, text) => notified.push({ level, text }),
-    appendNotice: (level, text) => vm.addNotice(level, text),
+    appendNotice: (level, text, options) => vm.addNotice(level, text, options),
     setComposerText: (text) => {
       composerText = text;
     },
@@ -94,7 +94,8 @@ describe("DialogBridge", () => {
     fake.advance(1);
     expect(sent).toEqual([{ id: "ui-1", response: { cancelled: true } }]);
     expect(vm.getState().dialogs).toHaveLength(0);
-    expect(vm.getState().notices.some((notice) => notice.text.includes("超时"))).toBe(true);
+    const timeoutNotice = vm.getState().notices.find((notice) => notice.text.includes("超时"));
+    expect(timeoutNotice?.transient).toBe(true);
   });
 
   it("没有 timeout 时用 dialogTimeoutMs 兜底；0 表示一直等", () => {
@@ -290,6 +291,7 @@ describe("DialogBridge", () => {
   it("不自动批复时仍然触发 onProposalAttached（用户需要审阅）", async () => {
     const { vm, sent } = setup();
     const attached: string[] = [];
+    let proposalVisible = false;
     const bridge = new DialogBridge(vm, {
       clock: createFakeClock().clock,
       getLocale: () => "zh-CN",
@@ -302,7 +304,11 @@ describe("DialogBridge", () => {
       notifyToast: true,
       loadProposal: async () => ({ toolName: "write", command: null, files: [] }),
       autoDecide: () => false,
-      onProposalAttached: (id) => attached.push(id),
+      onProposalAttached: (id) => {
+        attached.push(id);
+        // 宿主回调里要能通过 vm.dialogs 找到提案；否则 diff 面板永远打不开。
+        proposalVisible = vm.getState().dialogs.some((dialog) => dialog.method === "select" && dialog.proposal);
+      },
     });
 
     bridge.handleRequest(
@@ -312,6 +318,7 @@ describe("DialogBridge", () => {
 
     expect(sent).toEqual([]);
     expect(attached).toEqual(["ui-manual"]);
+    expect(proposalVisible).toBe(true);
     bridge.dispose();
   });
 

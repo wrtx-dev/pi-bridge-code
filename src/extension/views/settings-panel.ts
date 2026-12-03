@@ -84,6 +84,25 @@ export class SettingsPanel implements vscode.Disposable {
     );
   }
 
+  /** 只同步控件值（外部快捷条改配置）；不替换 HTML，保留焦点与草稿。 */
+  syncValues(groups: readonly SettingsGroup[], keys?: readonly string[]): void {
+    if (!this.panel) return;
+    const allowed = keys ? new Set(keys) : null;
+    const values: Record<string, unknown> = {};
+    for (const group of groups) {
+      for (const field of group.fields) {
+        if (!field.readOnly && (!allowed || allowed.has(field.key))) values[field.key] = field.value;
+      }
+    }
+    void this.panel.webview.postMessage({ type: "sync", values });
+  }
+
+  /** 面板已打开时刷新内容（语言变化等需要重绘标签的场景）；未打开不主动创建。 */
+  refresh(groups: readonly SettingsGroup[]): void {
+    if (!this.panel) return;
+    this.panel.webview.html = this.render(groups, this.panel.webview.cspSource);
+  }
+
   close(): void {
     const panel = this.panel;
     this.panel = null;

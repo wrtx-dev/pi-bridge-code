@@ -9,7 +9,7 @@
  * - 绝不自动回 `Reject`；
  * - guard 的硬拦截发生在提案之前，自动批复看不到被拦的调用。
  */
-import { PROPOSAL_TITLE_PREFIX, type AutoApprovePolicy, type DialogRequest } from "../../shared/protocol";
+import { PROPOSAL_TITLE_PREFIX, type ApprovalModes, type DialogRequest } from "../../shared/protocol";
 
 export type AutoApproveCategory = "write" | "bash" | "other";
 
@@ -28,14 +28,14 @@ export function autoApproveCategory(toolName: string): AutoApproveCategory {
  *
  * @param policy 当前策略（每次调用重读，改配置立即生效）
  */
-export function shouldAutoApprove(request: DialogRequest, policy: AutoApprovePolicy): boolean {
+export function shouldAutoApprove(request: DialogRequest, policy: ApprovalModes): boolean {
   // 只有"写盘/命令提案"可以被自动批复；扩展随手问的问题必须有真人回答。
   if (request.method !== "select" || !request.proposal) return false;
   // 危险命令的审批选项是「运行 / 编辑后运行 / 拒绝」，没有 Apply；
   // 自动批复也不能替用户按下不可逆操作，所以带命中规则的提案一律等真人（T25）。
   if (request.proposal.reason) return false;
   const category = autoApproveCategory(request.proposal.toolName);
-  return policy[category] === true;
+  return policy[category] === "autoApprove";
 }
 
 /**
@@ -44,7 +44,7 @@ export function shouldAutoApprove(request: DialogRequest, policy: AutoApprovePol
  * 宿主拿到 id 后先把账本标成 `auto` 并登记撤销文件，再由桥回 Apply——
  * 顺序不能反：回包之后工具的 `tool_execution_end` 会立刻来取这份账本。
  */
-export function planAutoApproval(request: DialogRequest, policy: AutoApprovePolicy): string | null {
+export function planAutoApproval(request: DialogRequest, policy: ApprovalModes): string | null {
   if (!shouldAutoApprove(request, policy)) return null;
   if (!request.title.startsWith(PROPOSAL_TITLE_PREFIX)) return null;
   const toolCallId = request.title.slice(PROPOSAL_TITLE_PREFIX.length);

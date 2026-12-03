@@ -40,7 +40,7 @@
 │    · 用户消息（左对齐，带上下文 pill）                │
 │    · 助手消息（文本 / 思考折叠 / 代码块）             │
 │    · 工具卡片（内联，可展开）                          │
-│    · 分隔条（压缩 / 中止 / 重试）                     │
+│    · 分隔条（压缩 / 中止 / 分支 / 折叠）                           │
 ├──────────────────────────────────────────────────────┤
 │ ③ 队列条（有排队时出现）                              │
 ├──────────────────────────────────────────────────────┤
@@ -82,7 +82,7 @@
 │   ├─ <ToolCard>           按 toolName 分派
 │   │   ├─ ReadCard / EditCard / WriteCard / BashCard
 │   │   ├─ SearchCard (grep/find/ls) / McpCard / UnknownCard
-│   ├─ <Divider>            compaction / aborted / retry / branch-summary
+│   ├─ <Divider>            compaction / aborted / branch / trimmed
 │   └─ <ErrorBlock>
 ├─ <InlineCard>             extension_ui_request 的内联形态（confirm / input / 短 select）
 ├─ <Drawer>                 同一队列的抽屉形态（长列表 select），从输入区上方滑出
@@ -137,7 +137,7 @@ type MessageNode =
   | { kind: "assistant"; id; blocks: Block[]; streaming: boolean; usage?; stopReason? }
   | { kind: "tool"; id; toolCallId; toolName; args; status: "pending"|"running"|"ok"|"error"|"blocked";
       output?; isError?; durationMs?; approval?: "applied"|"rejected"|"auto" }
-  | { kind: "divider"; id; variant: "compaction"|"aborted"|"retry"|"branch"; detail? }
+  | { kind: "divider"; id; variant: "compaction"|"aborted"|"branch"|"trimmed"; detail? }
   | { kind: "error"; id; text };
 
 type Block =
@@ -231,6 +231,17 @@ type Block =
 | `Esc`（历史浏览中） | 退出历史浏览并恢复进入前的草稿（不触发中止、不清空输入） |
 | `⌥⌘M` / `⌥⌘T` | 循环模型 / 循环 thinking |
 | `⌘/Ctrl+Shift+V` 粘贴代码 | 若来自编辑器复制且长度 > 3 行 → 询问“作为代码块引用还是纯文本” |
+
+### 4.1.1 TUI 内置命令的宿主补齐（D28）
+
+`get_commands` 只返回 extension / prompt / skill；TUI 的内置命令（`/model`、`/tree`……）不在其中。
+Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs/proposals/tui-commands.md`）：
+
+- 纯 RPC：`/model` `/thinking` `/compact` `/new` `/fork` `/clone` `/name` `/copy` `/session` `!` `!!`；
+- RPC + 本地文件：`/resume` `/export` `/tree`（只读 + fork-from-entry）`/import` `/settings`；
+- **冲突**：`get_commands` 已有同名命令时以 pi 为准，宿主命令不注册；
+- 交互：选择/输入用 VS Code QuickPick / InputBox，树与会话详情用编辑器只读面板；不新增第二套 webview 对话框协议；
+- 不做：`scoped-models`、`trust`、`login/logout`、`share`、`reload`、`debug`、`bug`、`changelog`、`hotkeys`。
 
 ### 4.2 补全弹层
 
@@ -476,13 +487,14 @@ type Block =
 
 消息流是**带时间线的对话记录**，里面只放"跟这一轮对话有关的内容"：消息、工具卡片、分隔条、错误块。
 任何"系统提示"都不再往流里写——写进去就是永久的，用户没法消除（T51/T52 的两个 bug 都出在这里）。
+例外：`trimmed` 分隔条不是系统提示，而是“历史窗口边界”的时间线标记；它随裁剪更新累计条数，常驻且不重复堆叠。
 
 | 出口 | 放什么 | 生命周期 |
 | --- | --- | --- |
 | **webview toast** | 一次性确认（切换会话、分叉、撤销成功、设置保存…）、以及**不需要用户立刻处理**的失败（单条命令失败、图片超限、shell 取消） | info/warn 8s 自动消失；error 留到用户点掉 |
 | **VS Code 系统通知 + OutputChannel** | **需要用户注意或处理**的事：进程崩溃/重启耗尽、协议失步、自动重试最终失败、撤销失败、设置写入失败、`allowUnsafe` 开启 | 系统通知由 VS Code 管理（可进通知中心），OutputChannel 永久留痕 |
 | **OutputChannel（`Pi Bridge` / `Pi Bridge (pi)`）** | 诊断细节：未识别事件、spawn 参数、pi 的 stderr、扩展 UI 的无效请求 | 只记录，不打扰 |
-| **消息流** | 只有对话本身；**没有任何 notice 行** | 随会话存在 |
+| **消息流** | 只有对话本身；**没有任何 notice 行**（`trimmed` 分隔条属于对话时间线，不是 notice；常驻是有意为之） | 随会话存在 |
 
 判断顺序：**会不会影响用户当下的操作？**
 会 → 系统通知（用户可能没看侧边栏）；不会 → toast；只是排障素材 → Output。

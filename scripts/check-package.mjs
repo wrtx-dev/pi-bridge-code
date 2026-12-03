@@ -31,12 +31,18 @@ for (const file of files) {
 }
 
 // 运行所需的最小集合：manifest、两份 nls 文案、两个入口、webview 产物、图标。
+const hasWebviewJs = files.some((file) => /^dist\/webview\/assets\/index-.*\.js$/.test(file));
+if (!hasWebviewJs) problems.push("缺少 dist/webview/assets/index-*.js");
+
 for (const required of [
   "package.json",
   "package.nls.json",
   "package.nls.zh-cn.json",
   "dist/extension.js",
   "dist/pi-guard.js",
+  "dist/pi-bridge-agent.js",
+  "dist/pi-bridge-ask.js",
+  "dist/webview/index.html",
   "README.md",
   "LICENSE",
   "CHANGELOG.md",

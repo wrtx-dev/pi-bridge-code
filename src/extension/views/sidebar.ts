@@ -245,9 +245,14 @@ export function parseWebviewMessage(message: unknown): WebviewToHost | null {
       if (typeof obj.provider !== "string" || typeof obj.modelId !== "string") return null;
       return { kind: "set-model", provider: obj.provider, modelId: obj.modelId };
     }
-    case "auto-approve/set":
-      if (typeof obj.write !== "boolean" || typeof obj.bash !== "boolean" || typeof obj.other !== "boolean") return null;
-      return { kind: "auto-approve/set", write: obj.write, bash: obj.bash, other: obj.other };
+    case "approval/mode":
+      if (
+        (obj.key !== "write" && obj.key !== "bash" && obj.key !== "other") ||
+        typeof obj.value !== "string"
+      ) {
+        return null;
+      }
+      return { kind: "approval/mode", key: obj.key, value: obj.value };
     case "tool/thumbnail/request":
       return typeof obj.requestId === "string" && typeof obj.path === "string"
         ? { kind: "tool/thumbnail/request", requestId: obj.requestId, path: obj.path }

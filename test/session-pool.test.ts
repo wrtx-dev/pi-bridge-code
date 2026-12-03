@@ -119,6 +119,65 @@ describe("SessionPool", () => {
     expect(pool.get("new-2")).toBe(second);
   });
 
+  it("rekeyForce 原子抢占 key 并返回被顶掉的 entry", async () => {
+    const { pool } = makePool();
+    const first = entry("new-1");
+    const second = entry("new-2");
+    pool.add(first);
+    pool.add(second);
+    pool.rekey(first, "/sessions/shared.jsonl");
+
+    expect(pool.rekeyForce(second, "/sessions/shared.jsonl")).toBe(first);
+    expect(pool.get("/sessions/shared.jsonl")).toBe(second);
+    expect(pool.get("new-2")).toBeUndefined();
+    expect(pool.get("new-1")).toBeUndefined();
+
+    // 回收 displaced 不能按 key 误删已经顶上去的存活 entry。
+    await pool.disposeEntry(first, "duplicate");
+    expect(pool.get("/sessions/shared.jsonl")).toBe(second);
+  });
+
+  it("rekey 冲突回收时先激活新 entry，旧活跃会话只 deactivate 一次", async () => {
+    const { pool, deactivated, noActive } = makePool();
+    const first = entry("new-1");
+    const second = entry("new-2");
+    pool.add(first);
+    pool.add(second);
+    pool.activate(first);
+    pool.rekeyForce(second, "/sessions/shared.jsonl");
+    pool.activate(second);
+    await pool.disposeEntry(first, "duplicate");
+
+    expect(deactivated).toEqual(["new-1"]);
+    expect(noActive()).toBe(0);
+    expect(pool.active).toBe(second);
+    expect(pool.get("/sessions/shared.jsonl")).toBe(second);
+  });
+
+  it("已移除/正在关闭的 entry 不能再被激活", async () => {
+    const { pool } = makePool();
+    const gone = entry("gone");
+    pool.add(gone);
+    await pool.disposeEntry(gone, "test");
+    expect(pool.activate(gone)).toBe(false);
+    expect(pool.active).toBeNull();
+  });
+
+  it("dispose 挂起期间 activate 被拒绝（不会把已移除会话设为活跃）", async () => {
+    let release: () => void = () => undefined;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { pool } = makePool({ dispose: async () => blocked });
+    const gone = entry("gone");
+    pool.add(gone);
+    const disposing = pool.disposeEntry(gone, "test");
+    expect(pool.activate(gone)).toBe(false);
+    expect(pool.active).toBeNull();
+    release();
+    await disposing;
+  });
+
   it("remove 按身份删除，不会误删共享 key 上的健康会话", () => {
     const { pool } = makePool();
     const healthy = entry("shared");

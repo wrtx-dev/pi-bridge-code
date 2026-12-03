@@ -10,6 +10,7 @@
 | **C 客户端** | 立即生效，与 pi 无关 | `settings.json`（VS Code） | 审批策略、快捷键、保护路径、语言 |
 
 L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即重启」按钮；不允许静默重启（会打断正在跑的任务）。
+`piBridge.goalEnabled` / `piBridge.subagentEnabled` 属于 L2（它们决定是否注入 `-e` 命令 shim）。
 
 ---
 
@@ -70,13 +71,13 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 ## 3. C 客户端设置（与 pi 无关，立即生效）
 
 这些项不进 RPC、不进启动参数，改完立刻作用于扩展自己的行为。面板里标记为 **C**。
-审批相关的三项（`editApproval` / `bashApproval` / `protectedGlobs` / `bashDenyPatterns` / `allowUnsafe`）由宿主写入
+审批相关的项（`editApproval` / `bashApproval` / `otherApproval` / `protectedGlobs` / `bashDenyPatterns` / `allowUnsafe`）由宿主写入
 `<globalStorage>/guard-config.json`，guard 在每次 `tool_call` 重新读取，因此改完**不需要重启 pi**。
 
 | 键 | 类型 / 默认 | 说明 |
 | --- | --- | --- |
-| `piBridge.editApproval` | `"preview" \| "auto" \| "perTool"` / `"preview"` | 写入审批策略；`preview` = guard 阻塞 + diff 审批；`auto` = 直接写 + 只读 diff + git 撤销；`perTool` = 逐次 confirm 不看 diff |
-| `piBridge.bashApproval` | `"deny-dangerous" \| "confirm" \| "auto"` / `"deny-dangerous"` | `deny-dangerous`：危险命令弹审批（运行 / 编辑后运行 / 拒绝，T25）· `confirm`：每条都确认 · `auto`：普通命令全放行（不可逆命令仍要审批） |
+| `piBridge.editApproval` | `"preview" \| "auto" \| "perTool" \| "autoApprove"` / `"preview"` | 写入审批策略；`preview` = guard 阻塞 + diff 审批；`autoApprove` = 保留提案并自动应用；`auto` = 直接写 + 只读 diff + git 撤销；`perTool` = 逐次 confirm 不看 diff |
+| `piBridge.bashApproval` | `"deny-dangerous" \| "confirm" \| "auto" \| "autoApprove"` / `"deny-dangerous"` | `deny-dangerous`：危险命令弹审批（运行 / 编辑后运行 / 拒绝，T25）· `confirm`：每条都确认 · `autoApprove`：确认后自动应用 · `auto`：普通命令全放行（不可逆命令仍要审批） |
 | `piBridge.protectedGlobs` | `string[]` / 见下 | 默认 `[".git/**","**/.git/**","node_modules/**","**/node_modules/**",".env*","**/.env*","**/*.pem","**/*.key","**/.ssh/**"]` |
 | `piBridge.bashDenyPatterns` | `string[]` / 见下 | 正则片段，默认 `["\\brm\\s+(?:-\\S+\\s+)*/","sudo\\s","git reset --hard","git clean -fdx","curl[^|]*\\|\\s*sh","chmod -R 777"]`；`deny-dangerous` 下**任意 flag 顺序**（`-rf`/`-rvf`/`-r -f`）且目标是绝对路径的 `rm` 都拦（含 `/tmp/x`），根目录 `rm … /` 在任何策略下都拦（`allowUnsafe` 除外），相对路径（`rm -rf ./dist`）不拦 |
 | `piBridge.allowUnsafe` | `boolean` / `false` | 关闭全部拦截与审批（写入路径、危险命令）；开启时 UI 常驻红色告警 |
@@ -88,8 +89,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.queueModifier` | `"alt" \| "mod"` / `"alt"` | 运行中「排队后续」的修饰键；`mod` = ⌘（mac）/ Ctrl（Win/Linux）。发送键本身是 `mod+enter` 时强制退回 `alt`，避免冲突 |
 | `piBridge.language` | `"auto" \| "zh-CN" \| "en"` / `"auto"` | `auto` 跟随 VS Code 语言 |
 | `piBridge.notifyOnComplete` | `"never" \| "unfocused" \| "always"` / `"unfocused"` | 完成通知策略 |
-| `piBridge.otherApproval` | `"off" \| "confirm"` / `"off"` | MCP / 未知工具是否进审批链（F03）：`confirm` 生成无 diff 的提案，可被 `autoApproveOther` 自动批复；默认 `off` 保持直接放行 |
-| `piBridge.autoApprove` | `{ write: boolean; bash: boolean; other: boolean }` / 全 `false` | 自动批复（D23）：对**会弹确认**的提案直接回 `{value:"Apply"}`。`write` 管 `edit`/`write` 提案；`bash` 只管 `bashApproval=confirm` 产生的普通 shell 提案（危险命令除外）；`other` 管其它工具（guard 目前只拦前两类，`other` 需等 `F03` 才有作用对象）。不设次数上限；`auto` 档不受影响；路径越界仍硬拦，**危险命令提案不进自动批复**（选项没有 Apply） |
+| `piBridge.otherApproval` | `"off" \| "confirm" \| "autoApprove"` / `"off"` | MCP / 未知工具是否进审批链（F03）：`confirm`/`autoApprove` 生成无 diff 的提案；`autoApprove` 保留提案并自动应用；默认 `off` 直接放行 |
 | `piBridge.autoOpenDiffPanel` | `boolean` / `true` | 首个待审批提案到达时自动打开 diff 面板 |
 | `piBridge.maxPromptImages` | `number` / `4` | 单条消息图片上限 |
 | `piBridge.dialogTimeoutMs` | `number` / `0` | 扩展对话框（`select`/`confirm`/`input`/`editor`）的客户端超时；`0` = 等人。请求自带 `timeout` 时以请求为准（见 `rpc-adapter.md §5.3`） |
@@ -102,10 +102,10 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.subagentRoles` | `object` / `{}` | 角色覆盖：`{ "<id>": { "title", "instructions", "tools" } }`；`tools` 会被收窄到只读集（`read`/`grep`/`find`/`ls`）。内置 `explore`/`review`/`test` |
 | `piBridge.goalMaxRounds` | `number` / `50` | `/pi-goal` 的**兜底轮数**：自目标设置或上次 `resume` 起算，最多续跑多少轮（每轮含一次评审请求）。`resume` 会把计数重置为 1（对齐 opencode）。只在创建目标时读取，改设置不影响已在跑的目标 |
 
-> 自动批复三项（`autoApproveWrite` / `autoApproveBash` / `autoApproveOther`）另有一个更快的入口：输入框上方的快捷开关（T26），
-> 与这里写的是同一份配置。
+> 审批模式另有更快的入口：输入框上方的快捷条（T26），它与设置页读写同一组 `editApproval` / `bashApproval` / `otherApproval` 枚举，
+> 与这里写的是同一份配置。`autoApprove` 只作用于 pi 工具提案；输入框的 `!` 直通命令没有提案，仍会弹确认。
 >
-> 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、自动批复三开关、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度、子代理角色覆盖 `agentRoles`、子代理超时 `agentTimeoutMs`）只在 `settings.json` 中配置，面板不重复搬一遍。
+> 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、其它审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、输出折叠行数、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度、子代理角色覆盖 `agentRoles`、子代理超时 `agentTimeoutMs`）只在 `settings.json` 中配置，面板不重复搬一遍。
 
 > 子代理相关设置有两条读取时机：`/pi-agent` 命令在**每次调用时**读取（`agentTimeoutMs`、`agentRoles` 立即生效）；
 > `pi_subagent` 工具的参数在 **spawn pi 时**注入环境变量，改动后需要重启 pi 才生效（`agentEnabled` 本身也必须重启）。

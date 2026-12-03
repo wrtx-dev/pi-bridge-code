@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+import askExtension from "../src/pi-bridge-ask/extension";
+
+describe("pi-bridge-ask 扩展", () => {
+  it("注册 ask_questions、注入 guideline，并把表单答案作为工具结果返回", async () => {
+    let tool: Parameters<NonNullable<Parameters<typeof askExtension>[0]["registerTool"]>>[0] | undefined;
+    let guideline: string[] = [];
+    const api = {
+      registerTool: (value: NonNullable<typeof tool>) => {
+        tool = value;
+      },
+      on: (_event: string, handler: (event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void) =>
+        handler({ systemPromptOptions: { promptGuidelines: (guideline = []) } }),
+    };
+    askExtension(api as unknown as Parameters<typeof askExtension>[0]);
+    expect(tool?.name).toBe("ask_questions");
+    expect(guideline.length).toBe(1);
+
+    let asked = "";
+    const result = await tool!.execute(
+      "tc-1",
+      { questions: [{ id: "a", question: "选一个", options: [{ label: "A" }] }] },
+      undefined,
+      undefined,
+      {
+        hasUI: true,
+        ui: {
+          input: async (title: string) => {
+            asked = title;
+            return JSON.stringify({ a: "A" });
+          },
+        },
+      },
+    );
+    expect(asked.startsWith("pi-bridge:ask:")).toBe(true);
+    expect(result.content[0]?.text).toContain('"a":"A"');
+  });
+});

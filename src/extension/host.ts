@@ -8,9 +8,9 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, stat } from "node:fs/promises";
 import { promisify } from "node:util";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import * as vscode from "vscode";
 import { resolveLocale, t } from "../shared/i18n";
 import {
@@ -20,6 +20,7 @@ import {
   type MessageNode,
   type DialogResponse,
   type PromptMode,
+  type ThinkingLevel,
   type WebviewToHost,
 } from "../shared/protocol";
 import { noopDiagnosticLogger, type DiagnosticLogger } from "./diagnostics";
@@ -37,6 +38,7 @@ import { buildPiArgs } from "./core/launch-args";
 import { DEFAULT_MAX_ROUNDS } from "./core/goal";
 import { pruneProposalSpool } from "./core/spool";
 import { writeFileAtomic } from "./core/atomic-write";
+import { readSessionFileHeader } from "./core/session-file";
 import { resolveSubagentTimeout, SubagentRun, SUBAGENT_TIMEOUT_MS } from "./core/subagent";
 import {
   buildSubagentPrompt,
@@ -46,7 +48,14 @@ import {
 } from "../shared/agent-roles";
 import { buildPrompt } from "./core/prompt-builder";
 import { parseSlashIntent } from "./core/slash";
-import { readClientSettings, readGuardSettings, readLaunchConfig, readPromptLimits } from "./core/settings-values";
+import { matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
+import {
+  GUARD_SETTING_KEYS,
+  readClientSettings,
+  readGuardSettings,
+  readLaunchConfig,
+  readPromptLimits,
+} from "./core/settings-values";
 import { autoApproveCategory, planAutoApproval } from "./core/auto-approve";
 import { registerEditorActions } from "./editor-actions";
 import { loadThumbnail } from "./core/thumbnails";
@@ -58,6 +67,7 @@ import { DiffPanel } from "./views/diff-panel";
 import { HistoryPanel, type HistoryPanelAction } from "./views/history-panel";
 import type { HistoryPanelData } from "./views/history-panel-html";
 import { SettingsPanel } from "./views/settings-panel";
+import { SessionPanel } from "./views/session-panel";
 import {
   buildSettingsGroups,
   isUnregisteredSettingError,
@@ -103,12 +113,20 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly diffPanel: DiffPanel;
   private readonly historyPanel: HistoryPanel;
   private readonly settingsPanel: SettingsPanel;
+  private readonly sessionPanel: SessionPanel;
   private readonly disposables: vscode.Disposable[] = [];
   private startInFlight: Promise<void> | null = null;
   /** 按 sessionFile 合并并发打开，避免双击起两个 pi 进程（R3-1）。 */
   private readonly openInFlight = new SingleFlight<string>();
   private guardSpoolDir = "";
   private guardConfigPath = "";
+  /** guard 配置写入串行链（避免并发写同一原子临时文件）。 */
+  private guardWriteChain: Promise<boolean> = Promise.resolve(true);
+  /** 最近一次 guard 写失败的通知（同文 5s 内只报一次，避免面板与监听器各报一次）。 */
+  private lastGuardError = { text: "", at: 0 };
+  /** 面板刚写过的设置键：监听器用它避免同一保存弹两条重启提示。 */
+  private readonly panelWrites = new Map<string, number>();
+
   /** 正在跑的只读子代理：按会话单飞（后台会话互不影响）。 */
   private readonly subagents = new Map<SessionViewModel, { run: SubagentRun; toolCallId: string }>();
   private subagentSeq = 0;
@@ -140,6 +158,10 @@ export class PiBridgeHost implements vscode.Disposable {
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
+    this.sessionPanel = new SessionPanel({
+      getLocale: () => this.vm.getState().locale,
+      log: (line) => this.outputs.log(line),
+    });
     this.settingsPanel = new SettingsPanel({
       onSet: (key, kind, value) => void this.applySetting(key, kind, value),
       onOpen: (target) => void this.openSettingsTarget(target),
@@ -155,9 +177,14 @@ export class PiBridgeHost implements vscode.Disposable {
       isBusy: (entry) => entry.vm.getState().run !== "idle",
       onDeactivate: (entry) => {
         entry.session.cancelDialogs();
+        // 后台会话不能继续自动推进目标/跑子代理；否则切走后仍在花 token。
+        entry.session.suspendBackground();
+        this.subagents.get(entry.vm)?.run.cancel();
+        this.subagents.delete(entry.vm);
         // 面板属于某个会话的提案/对话框：切走就关，避免 Apply 落到新会话。
         this.editorPanel.close();
         this.diffPanel.close();
+        this.sessionPanel.close();
       },
       onActivate: (entry) => {
         this.bindActiveVm(entry.vm);
@@ -197,6 +224,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.diffPanel,
       this.historyPanel,
       this.settingsPanel,
+      this.sessionPanel,
       { dispose: () => this.activeVmSubscription?.() },
       vscode.workspace.onDidChangeConfiguration((event) => this.onConfigurationChanged(event)),
       vscode.workspace.onDidGrantWorkspaceTrust(() => {
@@ -390,8 +418,8 @@ export class PiBridgeHost implements vscode.Disposable {
       case "tool/thumbnail/request":
         void this.sendThumbnail(message.requestId, message.path);
         return;
-      case "auto-approve/set":
-        void this.setAutoApprove(message);
+      case "approval/mode":
+        void this.setApprovalMode(message);
         return;
       case "queue/clear":
         void this.session?.clearQueueToComposer();
@@ -613,7 +641,8 @@ export class PiBridgeHost implements vscode.Disposable {
     const trimmed = text.trim();
 
     // `/pi-agent` 由宿主执行（spawn 只读子进程 + 本地卡片），不发给 pi。
-    if (mode === "send" && trimmed.startsWith("/")) {
+    // 运行中 Composer 发的是 steer/followUp，同样要拦截，否则斜杠命令会变成 prompt 文本。
+    if (trimmed.startsWith("/")) {
       const intent = parseSlashIntent(trimmed);
       if (intent.kind === "agent") {
         void this.runAgentCommand(intent.rest);
@@ -621,10 +650,20 @@ export class PiBridgeHost implements vscode.Disposable {
       }
     }
 
+    // 宿主命令（D28）：只拦截 pi 侧没有同名命令的项，绝不发给 pi。
+    if (trimmed.startsWith("/")) {
+      const match = matchHostCommand(trimmed);
+      if (match && session.canDispatchHostCommands() && !session.hasRemoteCommand(match.command.name)) {
+        await this.runHostCommand(match.command, match.args);
+        return;
+      }
+    }
+
     // `!` 前缀 → 直接跑 shell，输出进入 pi 的上下文。
     // RPC 的 bash 不经过 guard 的 tool_call，所以这里用同一套策略先过一遍。
     if (mode === "send" && trimmed.startsWith("!")) {
-      const command = trimmed.slice(1).trim();
+      const excludeFromContext = trimmed.startsWith("!!");
+      const command = trimmed.slice(excludeFromContext ? 2 : 1).trim();
       const locale = this.vm.getState().locale;
       if (!command) {
         this.vm.flash("warn", t(locale, "composer.bashEmpty"));
@@ -650,7 +689,7 @@ export class PiBridgeHost implements vscode.Disposable {
         }
         if (choice === "edit") {
           const edited = await this.editShellCommand(command, locale);
-          if (!edited || !(await this.runCheckedShell(edited, locale))) {
+          if (!edited || !(await this.runCheckedShell(edited, locale, 0, excludeFromContext))) {
             this.vm.flash("info", t(locale, "shell.cancelled"));
             this.restoreComposer(text);
           }
@@ -669,13 +708,13 @@ export class PiBridgeHost implements vscode.Disposable {
           return;
         }
       }
-      await session.runBash(command);
+      await session.runBash(command, excludeFromContext);
       return;
     }
 
-    // 本地命令只在普通发送时生效，避免运行中被 `/stop` 之类钻空子。
-    if (mode === "send" && trimmed.startsWith("/")) {
-      const result = await session.runLocalCommand(text);
+    // 本地命令在所有模式都拦截：运行中 `/stop`、`/model` 等不应作为 steer 文本发给 pi。
+    if (trimmed.startsWith("/") && session.canDispatchHostCommands()) {
+      const result = await session.runLocalCommand(text, mode);
       if (result !== "not-handled") {
         if (result === "failed") this.restoreComposer(text);
         return;
@@ -825,25 +864,38 @@ export class PiBridgeHost implements vscode.Disposable {
   ): Promise<void> {
     if (key === "steeringMode" || key === "followUpMode") {
       if (typeof raw !== "string" || (raw !== "all" && raw !== "one-at-a-time")) return;
-      if (key === "steeringMode") await this.session?.setSteeringMode(raw);
-      else await this.session?.setFollowUpMode(raw);
-      this.settingsPanel.show(this.settingsGroups());
+      if (!this.session) {
+        this.flashConnectionIssue();
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
+        return;
+      }
+      if (key === "steeringMode") await this.session.setSteeringMode(raw);
+      else await this.session.setFollowUpMode(raw);
+      this.settingsPanel.syncValues(this.settingsGroups(), [key]);
       return;
     }
     if (key === "autoCompaction" || key === "autoRetry") {
-      const enabled = raw === true;
-      if (key === "autoCompaction") await this.session?.setAutoCompaction(enabled);
-      else await this.session?.setAutoRetry(enabled);
-      this.settingsPanel.show(this.settingsGroups());
+      if (typeof raw !== "boolean") return;
+      if (!this.session) {
+        this.flashConnectionIssue();
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
+        return;
+      }
+      if (key === "autoCompaction") await this.session.setAutoCompaction(raw);
+      else await this.session.setAutoRetry(raw);
+      this.settingsPanel.syncValues(this.settingsGroups(), [key]);
       return;
     }
 
     const groups = this.settingsGroups();
     const field = writableKeys(groups).get(key);
-    if (!field) return;
+    if (!field || kind !== field.kind) return;
 
     let value: string | number | boolean | string[];
-    if (kind === "boolean") value = raw === true;
+    if (kind === "boolean") {
+      if (typeof raw !== "boolean") return;
+      value = raw;
+    }
     else if (kind === "number") {
       if (typeof raw !== "number" || !Number.isFinite(raw)) return;
       value = raw;
@@ -855,20 +907,66 @@ export class PiBridgeHost implements vscode.Disposable {
       if (kind === "enum" && !(field.options ?? []).some((option) => option.value === raw)) return;
       value = raw;
     }
+    const beforeClamp = value;
+    if (kind === "number" && typeof value === "number") {
+      const range: Record<string, [number, number]> = {
+        maxToolOutputLines: [1, 200],
+        maxSelectionLines: [1, 5000],
+        maxPromptImages: [1, 20],
+        subagentTimeoutMs: [0, 600_000],
+        idleTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
+        maxIdleProcesses: [0, 10],
+        drawerHeight: [30, 80],
+        goalMaxRounds: [1, 500],
+        dialogTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
+      };
+      const limits = range[key];
+      if (limits) value = Math.min(limits[1], Math.max(limits[0], value));
+    }
+    const clamped = JSON.stringify(beforeClamp) !== JSON.stringify(value);
 
     try {
-      await vscode.workspace.getConfiguration("piBridge").update(key, value, vscode.ConfigurationTarget.Global);
-      const locale = this.vm.getState().locale;
-      this.vm.flash(
-        "info",
-        field.layer === "L2"
-          ? t(locale, "settings.restart", { key })
-          : t(locale, "settings.saved", { key }),
-      );
-      if (field.layer === "L2") {
-        this.vm.flash("warn", t(locale, "settings.restartNotice"));
+      const config = vscode.workspace.getConfiguration("piBridge");
+      // 写入前先查覆盖：被 workspace/folder 覆盖时绝不污染 Global。
+      const inspected =
+        typeof config.inspect === "function" ? config.inspect<unknown>(key) : undefined;
+      if (
+        inspected?.workspaceFolderValue !== undefined ||
+        inspected?.workspaceValue !== undefined ||
+        inspected?.workspaceFolderLanguageValue !== undefined ||
+        inspected?.workspaceLanguageValue !== undefined
+      ) {
+        this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key }));
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
+        return;
       }
-      this.settingsPanel.show(this.settingsGroups());
+      this.panelWrites.set(key, Date.now());
+      await config.update(key, value, vscode.ConfigurationTarget.Global);
+      // 重新取 configuration，避免用 update 前的快照判断 effective。
+      const effective = vscode.workspace.getConfiguration("piBridge").get(key);
+      if (JSON.stringify(effective) !== JSON.stringify(value)) {
+        this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key }));
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
+        return;
+      }
+      // 设置面板保存后立刻刷新 guard 配置：只依赖 onConfigurationChanged 的异步写入，
+      // 同一轮里紧接着的 tool_call 仍可能读到旧文件（表现为"turn 内不生效"）。
+      // 监听器可能也会写一次（同文错误 5s 去重），不能因为面板路径就跳过外部变更。
+      const guardWritten = this.isGuardSetting(key) ? await this.writeGuardConfig() : true;
+      const locale = this.vm.getState().locale;
+      if (guardWritten) {
+        this.vm.flash(
+          "info",
+          field.layer === "L2"
+            ? t(locale, "settings.restart", { key })
+            : t(locale, "settings.saved", { key }),
+        );
+      }
+      if (clamped) {
+        this.report("warn", t(locale, "settings.clamped", { key, value: String(value) }));
+        this.settingsPanel.syncValues(this.settingsGroups(), [key]);
+      }
+      // 不整页重渲染：否则每次修改都会丢焦点/滚动位置，并覆盖正在输入的另一项。
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       // 扩展刚安装/更新时窗口的配置注册表可能还是旧的：给一个能立刻解决的动作，
@@ -1047,7 +1145,7 @@ export class PiBridgeHost implements vscode.Disposable {
             void vscode.commands.executeCommand("revealInExplorer", vscode.Uri.file(path));
           }
         } else {
-          this.vm.flash("info", t(locale, "history.exported", { path: "—" }));
+          this.vm.flash("warn", t(locale, "command.export.failed"));
         }
         break;
       }
@@ -1058,6 +1156,319 @@ export class PiBridgeHost implements vscode.Disposable {
 
     const data = await this.historyData();
     if (data) this.historyPanel.refresh(data);
+  }
+
+  /** 会话被替换后的宿主编排：关面板、停子代理、清账本（账本按 VM，必须显式重置）。 */
+  private onSessionReplaced(vm: SessionViewModel): void {
+    this.diffPanel.close();
+    this.editorPanel.close();
+    this.sessionPanel.close();
+    const running = this.subagents.get(vm);
+    running?.run.cancel();
+    this.subagents.delete(vm);
+    this.ledgerFor(vm)?.reset();
+  }
+
+  /** 进程内换会话后重排池 key；冲突时先回收占位进程，再把当前 entry 挪过去。 */
+  private async rekeySessionEntry(vm: SessionViewModel, previousFile: string | null): Promise<void> {
+    const entry = this.pool?.all().find((item) => item.vm === vm);
+    const next = vm.getState().identity.sessionFile;
+    if (!entry || !next || next === entry.key) return;
+    // 原子抢占 key：不再"先查冲突、await 关闭、再 rekey"，避免 await 期间留下过期 key。
+    const displaced = this.pool?.rekeyForce(entry, next);
+    if (displaced && displaced !== entry) {
+      // 同一会话文件被两个进程打开：保留当前刚切换的这个，回收旧的。
+      this.diagnostics("session:duplicate", { key: next, previous: previousFile ?? null });
+      // 先切到当前 entry，让 displaced 走正常的 onDeactivate（关面板/暂停目标），
+      // 而不是 dispose 时直接把 UI 丢回空态。
+      if (this.pool?.active === displaced) this.pool?.activate(entry);
+      await this.pool?.disposeEntry(displaced, "duplicate-session");
+      if (!this.pool?.active) this.pool?.activate(entry);
+      vm.flash("warn", t(vm.getState().locale, "session.duplicateReaped"));
+    }
+  }
+
+  /** 用户输入路径：去引号、展开 `~`，其余原样（绝对/相对由调用方处理）。 */
+  private userPath(raw: string): string {
+    let value = raw.trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (value === "~") return homedir();
+    if (value.startsWith("~/") || value.startsWith("~\\")) return join(homedir(), value.slice(2));
+    return value;
+  }
+
+  /**
+   * 宿主命令执行（D28）。
+   *
+   * 只做 RPC / 本地文件能实现的事：不模拟 TUI，不把命令发给 pi。
+   */
+  private async runHostCommand(command: HostCommandInfo, args: string): Promise<void> {
+    const session = this.session;
+    if (!session) {
+      this.vm.flash("error", t(this.vm.getState().locale, "composer.disabled.crashed"));
+      return;
+    }
+    const locale = this.vm.getState().locale;
+    if (command.requiresIdle && this.vm.getState().run !== "idle") {
+      this.vm.flash("warn", t(locale, "command.busy"));
+      return;
+    }
+
+    try {
+    switch (command.name) {
+      case "model": {
+        const models = this.vm.getState().models;
+        if (models.length === 0) {
+          this.vm.flash("warn", t(locale, "command.noModels"));
+          return;
+        }
+        let target = undefined as (typeof models)[number] | undefined;
+        if (args) {
+          // 必须先按完整 provider/id 匹配，再退回 id/name；否则 id 自带 "/" 的模型会被截错。
+          target =
+            models.find((model) => `${model.provider}/${model.id}` === args) ??
+            models.find((model) => model.id === args || model.name === args);
+          if (!target) {
+            const slash = args.indexOf("/");
+            if (slash > 0) {
+              const provider = args.slice(0, slash);
+              const id = args.slice(slash + 1);
+              target = models.find((model) => model.provider === provider && (model.id === id || model.name === id));
+            }
+          }
+          if (!target) {
+            this.vm.flash("warn", t(locale, "command.modelNotFound", { model: args }));
+            return;
+          }
+        } else {
+          const pick = await vscode.window.showQuickPick(
+            models.map((model) => ({ label: model.id, description: model.provider, detail: model.name })),
+            { placeHolder: t(locale, "command.model.pick") },
+          );
+          if (!pick) return;
+          target = models.find((model) => model.id === pick.label && model.provider === pick.description);
+          if (!target) return;
+        }
+        await session.setModel(target.provider, target.id);
+        if (
+          this.vm.getState().model?.id === target.id &&
+          this.vm.getState().model?.provider === target.provider
+        ) {
+          this.vm.flash("info", t(locale, "command.modelSet", { model: target.id }));
+        } else {
+          this.vm.flash("warn", t(locale, "command.failed"));
+        }
+        return;
+      }
+      case "thinking": {
+        const available = this.vm.getState().thinking.available;
+        if (available.length === 0) {
+          this.vm.flash("warn", t(locale, "command.noThinking"));
+          return;
+        }
+        let level = args.toLowerCase() as ThinkingLevel | "";
+        if (!level) {
+          const pick = await vscode.window.showQuickPick(
+            available.map((item) => ({ label: item })),
+            { placeHolder: t(locale, "command.thinking.pick") },
+          );
+          if (!pick) return;
+          level = pick.label as ThinkingLevel;
+        }
+        if (!available.includes(level as ThinkingLevel)) {
+          this.vm.flash("warn", t(locale, "command.thinkingInvalid", { levels: available.join(", ") }));
+          return;
+        }
+        await session.setThinking(level as ThinkingLevel);
+        if (this.vm.getState().thinking.current === level) {
+          this.vm.flash("info", t(locale, "command.thinkingSet", { level }));
+        } else {
+          this.vm.flash("warn", t(locale, "command.failed"));
+        }
+        return;
+      }
+      case "name": {
+        let name = args;
+        if (!name) {
+          const current = this.vm.getState().identity.name ?? "";
+          const input = await vscode.window.showInputBox({
+            prompt: t(locale, "command.name.prompt"),
+            value: current,
+          });
+          if (input === undefined) return;
+          name = input.trim();
+        }
+        if (!name) {
+          this.vm.flash("warn", t(locale, "command.nameEmpty"));
+          return;
+        }
+        await session.renameSession(name);
+        if (this.vm.getState().identity.name === name) {
+          this.vm.flash("info", t(locale, "command.nameSet", { name }));
+        } else {
+          this.vm.flash("warn", t(locale, "command.failed"));
+        }
+        return;
+      }
+      case "copy": {
+        const text = await session.readLastAssistantText();
+        if (!text.trim()) {
+          this.vm.flash("warn", t(locale, "command.nothingToCopy"));
+          return;
+        }
+        try {
+          await vscode.env.clipboard.writeText(text);
+          this.vm.flash("info", t(locale, "command.copied"));
+        } catch (error) {
+          this.report("error", error instanceof Error ? error.message : String(error));
+        }
+        return;
+      }
+      case "export": {
+        const identity = this.vm.getState().identity;
+        let target = this.userPath(args);
+        if (!target) {
+          const picked = await vscode.window.showSaveDialog({
+            title: t(locale, "command.export.pick"),
+            saveLabel: t(locale, "command.export.save"),
+            defaultUri: vscode.Uri.file(
+              join(
+                this.workspaceCwd ?? process.cwd(),
+                `pi-bridge-${identity.sessionId ?? "session"}.html`,
+              ),
+            ),
+            filters: { HTML: ["html"], JSONL: ["jsonl"] },
+          });
+          if (!picked) return;
+          target = picked.fsPath;
+        } else if (!isAbsolute(target)) {
+          // 相对路径按工作区解析，避免交给 pi 后按它的 cwd 解析出另一个位置。
+          target = resolve(this.workspaceCwd ?? process.cwd(), target);
+        }
+        try {
+          await mkdir(dirname(target), { recursive: true });
+        } catch (error) {
+          this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
+          return;
+        }
+        try {
+          const info = await stat(target);
+          if (info.isDirectory()) {
+            this.vm.flash("warn", t(locale, "command.export.targetIsDirectory", { path: target }));
+            return;
+          }
+          if (info.isFile()) {
+            const overwrite = await vscode.window.showWarningMessage(
+              t(locale, "command.export.overwrite", { path: target }),
+              { modal: true },
+              t(locale, "command.export.overwriteRun"),
+            );
+            if (overwrite !== t(locale, "command.export.overwriteRun")) return;
+          }
+        } catch (error) {
+          // 只有"目标不存在"可以继续；其它 fs 错误（权限/只读）必须报出来。
+          const code = (error as NodeJS.ErrnoException).code;
+          if (code !== "ENOENT") this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        if (target.toLowerCase().endsWith(".jsonl")) {
+          if (!identity.sessionFile) {
+            this.vm.flash("warn", t(locale, "command.export.noSessionFile"));
+            return;
+          }
+          try {
+            await copyFile(identity.sessionFile, target);
+            this.vm.flash("info", t(locale, "command.exported", { path: target }));
+          } catch (error) {
+            this.report("error", `export jsonl: ${error instanceof Error ? error.message : String(error)}`);
+          }
+          return;
+        }
+        const path = await session.exportSession(target);
+        if (path) this.vm.flash("info", t(locale, "command.exported", { path }));
+        else this.vm.flash("warn", t(locale, "command.export.failed"));
+        return;
+      }
+      case "import": {
+        let source = this.userPath(args);
+        if (source && !isAbsolute(source)) source = resolve(this.workspaceCwd ?? process.cwd(), source);
+        if (!source) {
+          const picked = await vscode.window.showOpenDialog({
+            title: t(locale, "command.import.pick"),
+            canSelectMany: false,
+            filters: { JSONL: ["jsonl"] },
+            openLabel: t(locale, "command.import.open"),
+          });
+          source = picked?.[0]?.fsPath ?? "";
+          if (!source) return;
+        }
+        let header = null as Awaited<ReturnType<typeof readSessionFileHeader>>;
+        try {
+          header = await readSessionFileHeader(source);
+        } catch (error) {
+          this.report("error", t(locale, "command.import.readFailed", {
+            reason: error instanceof Error ? error.message : String(error),
+          }));
+          return;
+        }
+        if (!header) {
+          this.vm.flash("warn", t(locale, "command.import.invalid"));
+          return;
+        }
+        const mismatch = this.workspaceCwd !== null && header.cwd !== this.workspaceCwd;
+        const confirm = await vscode.window.showWarningMessage(
+          mismatch
+            ? t(locale, "command.import.cwdMismatch", { path: source, cwd: header.cwd })
+            : t(locale, "command.import.confirm", { path: source }),
+          { modal: true },
+          t(locale, "command.import.run"),
+        );
+        if (confirm !== t(locale, "command.import.run")) return;
+        if (await session.switchSession(source)) this.vm.flash("info", t(locale, "command.imported"));
+        return;
+      }
+      case "settings":
+        this.openSettingsPanel();
+        return;
+      case "session": {
+        const state = this.vm.getState();
+        this.sessionPanel.show({
+          name: state.identity.name,
+          file: state.identity.sessionFile,
+          id: state.identity.sessionId,
+          connection: state.connection,
+          model: state.model ? `${state.model.provider}/${state.model.id}` : "—",
+          thinking: state.thinking.current ?? "—",
+          messages: state.counts.messages,
+          pending: state.counts.pending,
+          stats: state.stats,
+          process: state.process,
+          remote: state.remoteName,
+        });
+        return;
+      }
+      case "fork":
+      case "resume":
+      case "tree":
+        await this.openHistoryPanel();
+        return;
+      case "clone": {
+        const confirm = await vscode.window.showWarningMessage(
+          t(locale, "command.clone.confirm"),
+          { modal: true },
+          t(locale, "command.clone.run"),
+        );
+        if (confirm !== t(locale, "command.clone.run")) return;
+        if (await session.cloneSession()) this.vm.flash("info", t(locale, "command.cloned"));
+        return;
+      }
+      default:
+        this.vm.flash("warn", t(locale, "command.notImplemented", { name: command.name }));
+    }
+    } catch (error) {
+      this.report("error", `/${command.name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
@@ -1144,23 +1555,49 @@ export class PiBridgeHost implements vscode.Disposable {
    * 走 `workspace.getConfiguration().update`，与设置面板同一条路径；
    * 写完立刻刷新 VM，界面上的开关与状态抽屉读的是同一份状态（D16）。
    */
-  private async setAutoApprove(policy: { write: boolean; bash: boolean; other: boolean }): Promise<void> {
+  private async setApprovalMode(message: {
+    key: "write" | "bash" | "other";
+    value: string;
+  }): Promise<void> {
+    const configKey =
+      message.key === "write" ? "editApproval" : message.key === "bash" ? "bashApproval" : "otherApproval";
+    const allowed: Record<string, string[]> = {
+      editApproval: ["preview", "perTool", "autoApprove", "auto"],
+      bashApproval: ["deny-dangerous", "confirm", "autoApprove", "auto"],
+      otherApproval: ["off", "confirm", "autoApprove"],
+    };
+    if (!(allowed[configKey] ?? []).includes(message.value)) return;
     const config = vscode.workspace.getConfiguration("piBridge");
+    const inspected =
+      typeof config.inspect === "function" ? config.inspect<string>(configKey) : undefined;
+    if (inspected?.workspaceFolderValue !== undefined || inspected?.workspaceValue !== undefined) {
+      this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key: configKey }));
+      return;
+    }
+    const previous = config.get<string>(configKey);
     try {
-      await Promise.all([
-        config.update("autoApproveWrite", policy.write === true, vscode.ConfigurationTarget.Global),
-        config.update("autoApproveBash", policy.bash === true, vscode.ConfigurationTarget.Global),
-        config.update("autoApproveOther", policy.other === true, vscode.ConfigurationTarget.Global),
+      await config.update(configKey, message.value, vscode.ConfigurationTarget.Global);
+      if (config.get<string>(configKey) !== message.value) {
+        this.report("warn", t(this.vm.getState().locale, "settings.scopeOverride", { key: configKey }));
+        return;
+      }
+      if (!(await this.writeGuardConfig())) {
+        // guard 没拿到新模式：回滚配置，不能只改 UI 让策略看起来生效。
+        await config.update(configKey, previous, vscode.ConfigurationTarget.Global);
+        return;
+      }
+      const settings = this.readClientSettings();
+      this.fallbackVm.setSettings(settings);
+      for (const entry of this.pool?.all() ?? []) entry.vm.setSettings(settings);
+      // 快捷条改了配置：设置面板若开着要同步，否则两边显示不一致。
+      this.settingsPanel.syncValues(this.settingsGroups(), [
+        "editApproval",
+        "bashApproval",
+        "otherApproval",
       ]);
-      this.vm.setSettings(this.readClientSettings());
-      const locale = this.vm.getState().locale;
-      this.vm.flash(
-        "info",
-        t(locale, policy.write || policy.bash || policy.other ? "autoApprove.on" : "autoApprove.off"),
-      );
+      this.vm.flash("info", t(this.vm.getState().locale, "approval.modeSet", { mode: message.value }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.vm.addNotice("error", message);
+      this.vm.addNotice("error", error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -1207,7 +1644,12 @@ export class PiBridgeHost implements vscode.Disposable {
    * 没有这一步，"把危险命令改一版再跑"就成了绕过策略的后门（T25 的安全边界）。
    * 改出来的命令若仍然危险，就再问一次；最多回环 3 次，之后按取消处理。
    */
-  private async runCheckedShell(command: string, locale: Locale, depth = 0): Promise<boolean> {
+  private async runCheckedShell(
+    command: string,
+    locale: Locale,
+    depth = 0,
+    excludeFromContext = false,
+  ): Promise<boolean> {
     const session = this.session;
     if (!session) return false;
 
@@ -1221,7 +1663,7 @@ export class PiBridgeHost implements vscode.Disposable {
       const choice = await this.confirmDangerousShell(command, decision, locale);
       if (choice === "edit") {
         const edited = await this.editShellCommand(command, locale);
-        return edited ? this.runCheckedShell(edited, locale, depth + 1) : false;
+        return edited ? this.runCheckedShell(edited, locale, depth + 1, excludeFromContext) : false;
       }
       if (choice !== "run") return false;
     } else if (decision.kind === "confirm") {
@@ -1266,11 +1708,11 @@ export class PiBridgeHost implements vscode.Disposable {
    * 之后 `onToolExecutionEnd` 用这份账本把卡片标成「自动应用」。
    */
   private autoApproveRequest(vm: SessionViewModel, request: DialogRequest): boolean {
-    const policy = this.readClientSettings().autoApprove;
+    const policy = this.readClientSettings().approval;
     const toolCallId = planAutoApproval(request, policy);
     if (!toolCallId) {
       // 只在确实开了自动批复时记录"为什么没批"，避免正常审批刷日志。
-      if (policy.write || policy.bash || policy.other) {
+      if (policy.write !== "preview" || policy.bash !== "deny-dangerous" || policy.other !== "off") {
         const proposal = request.method === "select" ? request.proposal : undefined;
         const why = !proposal
           ? "no proposal"
@@ -1416,23 +1858,62 @@ export class PiBridgeHost implements vscode.Disposable {
     await vscode.commands.executeCommand("piBridge.chat.focus");
   }
 
+  /** 没有会话时按连接状态给出准确提示（不是永远"正在连接"）。 */
+  private flashConnectionIssue(): void {
+    const state = this.vm.getState();
+    const key =
+      state.connection === "missing"
+        ? "composer.disabled.missing"
+        : state.connection === "crashed"
+          ? "composer.disabled.crashed"
+          : "composer.disabled.connecting";
+    this.vm.flash("warn", t(state.locale, key));
+  }
+
+  /** 是否影响 guard 配置（C 层，每次 tool_call 从文件读取）。 */
+  private isGuardSetting(key: string): boolean {
+    return (GUARD_SETTING_KEYS as readonly string[]).includes(key);
+  }
+
   /** 读 guard 配置（C 层）：审批策略、保护路径、危险命令、spool/超时。 */
   private readGuardConfig(): ReturnType<typeof readGuardSettings> {
     return readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale());
   }
 
-  /** 原子写 guard 配置；写失败只记日志（guard 会退回环境变量里的快照）。 */
-  private async writeGuardConfig(config = this.readGuardConfig()): Promise<void> {
-    try {
-      await mkdir(dirname(this.guardConfigPath), { recursive: true });
-      // 原子写：guard 可能正在读，不能让它看到半截 JSON 后静默退回旧配置。
-      await writeFileAtomic(this.guardConfigPath, `${JSON.stringify(config)}\n`);
-    } catch (error) {
-      const text = error instanceof Error ? error.message : String(error);
-      this.outputs.log(`[guard] 配置写入失败: ${text}`);
-      // 安全开关可能没生效：必须系统通知，不能只写日志。
-      this.report("error", t(this.currentLocale(), "guard.configWriteFailed", { reason: text }));
-    }
+  /** 原子写 guard 配置；写失败返回 false（guard 继续使用旧文件，调用方不得报"已保存"）。 */
+  private writeGuardConfig(config = this.readGuardConfig()): Promise<boolean> {
+    // 串行化：设置面板保存与 onConfigurationChanged 会同时触发，并发写同一文件会撞临时名。
+    const run = async (): Promise<boolean> => {
+      try {
+        const json = `${JSON.stringify(config)}\n`;
+        // 面板保存与配置监听会各触发一次；磁盘内容已相同就不重复写（也避免重复报错）。
+        // 必须读文件比较：多个窗口共享同一个 globalStorage，内存缓存会把别人的写当成自己的。
+        if (existsSync(this.guardConfigPath)) {
+          try {
+            if ((await readFile(this.guardConfigPath, "utf8")) === json) return true;
+          } catch {
+            // 读失败就继续走覆盖写。
+          }
+        }
+        await mkdir(dirname(this.guardConfigPath), { recursive: true });
+        // 原子写：guard 可能正在读，不能让它看到半截 JSON 后静默退回旧配置。
+        await writeFileAtomic(this.guardConfigPath, json);
+        this.lastGuardError = { text: "", at: 0 };
+        return true;
+      } catch (error) {
+        const text = error instanceof Error ? error.message : String(error);
+        this.outputs.log(`[guard] 配置写入失败: ${text}`);
+        // 安全开关可能没生效：必须系统通知，不能只写日志；面板保存与监听器会各写一次，同文去重。
+        const message = t(this.currentLocale(), "guard.configWriteFailed", { reason: text });
+        if (message !== this.lastGuardError.text || Date.now() - this.lastGuardError.at > 5000) {
+          this.lastGuardError = { text: message, at: Date.now() };
+          this.report("error", message);
+        }
+        return false;
+      }
+    };
+    this.guardWriteChain = this.guardWriteChain.then(run, run);
+    return this.guardWriteChain;
   }
 
   /** C 层设置里的输入限制（每次读取，改配置立即生效）。 */
@@ -1460,6 +1941,77 @@ export class PiBridgeHost implements vscode.Disposable {
    *
    * @param sessionFile 要恢复的会话文件；省略则新建会话
    */
+  /**
+   * 组装一次 spawn 的 argv/env（每次 start/restart 都调用）。
+   *
+   * 关键：shim 注入、`PI_BRIDGE_*` 环境变量、guard 配置都必须在**每次启动时现读**，
+   * 不能在 createSession 里冻结——否则改开关后"重启 pi"仍用旧参数，恢复会话复用旧进程
+   * 时更是完全没有 shim。
+   */
+  private async buildSessionLaunch(
+    executable: string,
+    cwd: string,
+    sessionFile: string | undefined,
+    vm: SessionViewModel,
+  ): Promise<{ args: string[]; extraEnv: Record<string, string>; executable: string }> {
+    const config = this.readConfig();
+    const guardScript = join(this.context.extensionUri.fsPath, "dist", "pi-guard.js");
+    const guardAvailable = existsSync(guardScript);
+    const guardConfig = this.readGuardConfig();
+    if (guardAvailable) await this.writeGuardConfig(guardConfig);
+    else this.outputs.log("[guard] dist/pi-guard.js 不存在，写入不受拦截");
+
+    const goalEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false);
+    const agentEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("subagentEnabled", false);
+    const commandScript = join(this.context.extensionUri.fsPath, "dist", "pi-bridge-agent.js");
+    const askScript = join(this.context.extensionUri.fsPath, "dist", "pi-bridge-ask.js");
+    const askAvailable = existsSync(askScript);
+    const commandFlags = [goalEnabled ? "goal" : "", agentEnabled ? "agent" : ""].filter(Boolean).join(",");
+    const commandAvailable = commandFlags.length > 0 && existsSync(commandScript);
+
+    const liveModel = vm.getState().model;
+    const args = buildPiArgs({
+      ...config,
+      provider: liveModel?.provider || config.provider,
+      model: liveModel?.id || config.model,
+      thinkingLevel: vm.getState().thinking.current ?? config.thinkingLevel,
+      guardScript: guardAvailable ? guardScript : undefined,
+      commandScript: commandAvailable ? commandScript : undefined,
+      askScript: askAvailable ? askScript : undefined,
+    });
+    if (sessionFile && config.sessionPersistence !== false) args.push("--session", sessionFile);
+
+    const extraEnv: Record<string, string> = {};
+    if (guardAvailable) {
+      extraEnv.PI_BRIDGE_GUARD_CONFIG_FILE = this.guardConfigPath;
+      extraEnv.PI_BRIDGE_GUARD_CONFIG = JSON.stringify(guardConfig);
+    }
+    if (commandAvailable) extraEnv.PI_BRIDGE_COMMANDS = commandFlags;
+    if (commandAvailable && agentEnabled) {
+      const model = vm.getState().model;
+      extraEnv.PI_BRIDGE_SUBAGENT = JSON.stringify({
+        executable,
+        cwd,
+        agentDir: config.agentDir,
+        provider: model?.provider ?? config.provider,
+        model: model?.id ?? config.model,
+        timeoutMs: vscode.workspace
+          .getConfiguration("piBridge")
+          .get<number>("subagentTimeoutMs", SUBAGENT_TIMEOUT_MS),
+        roles: vscode.workspace.getConfiguration("piBridge").get<unknown>("subagentRoles", {}),
+      });
+      // 诊断只在显式开启时写（避免生产环境持续写 globalStorage）。
+      if (process.env.PI_BRIDGE_DIAGNOSTICS === "1") {
+        extraEnv.PI_BRIDGE_AGENT_DIAG = "1";
+        extraEnv.PI_BRIDGE_DIAG_DIR = this.context.globalStorageUri.fsPath;
+      }
+    }
+    this.outputs.log(
+      `[commands] shim=${commandAvailable ? commandScript : "off"} ask=${askAvailable ? askScript : "off"} flags=${commandFlags || "-"} subagentEnv=${agentEnabled ? "on" : "off"}`,
+    );
+    return { args, extraEnv, executable };
+  }
+
   private async createSession(sessionFile?: string): Promise<void> {
     this.diagnostics("session:create", { sessionFile: sessionFile ?? null });
     const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -1495,66 +2047,20 @@ export class PiBridgeHost implements vscode.Disposable {
     this.diagnostics("session:pi-found", { source: probe.source });
     this.outputs.log(`[pi] executable=${probe.path} (${probe.source})`);
 
-    // guard：显式 -e 注入；配置写独立文件，改审批策略时无需重启 pi。
-    const guardScript = join(this.context.extensionUri.fsPath, "dist", "pi-guard.js");
-    const guardAvailable = existsSync(guardScript);
+    // guard 配置在每次 spawn 前重建；shim 的注入与 env 由 buildSessionLaunch 现读配置。
     this.guardSpoolDir = join(this.context.globalStorageUri.fsPath, "spool");
     this.guardConfigPath = join(this.context.globalStorageUri.fsPath, "guard-config.json");
-    const guardConfig = this.readGuardConfig();
-    if (guardAvailable) {
-      await this.writeGuardConfig(guardConfig);
-    } else {
-      this.outputs.log("[guard] dist/pi-guard.js 不存在，写入不受拦截");
-    }
-
-    // 命令 shim：只注册 `/pi-goal`，让 get_commands 能返回它（零写入，不是安装）。
-    // 实验性功能默认关闭：关闭时连 shim 都不注入，pi 侧完全看不到这个命令。
-    const goalEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false);
-    const agentEnabled = vscode.workspace.getConfiguration("piBridge").get<boolean>("subagentEnabled", false);
-    const commandScript = join(this.context.extensionUri.fsPath, "dist", "pi-bridge-agent.js");
-    const commandFlags = [goalEnabled ? "goal" : "", agentEnabled ? "agent" : ""].filter(Boolean).join(",");
-    const commandAvailable = commandFlags.length > 0 && existsSync(commandScript);
-    if (commandFlags.length === 0) {
-      this.outputs.log("[commands] goalEnabled/agentEnabled 均为 false，不注入命令 shim");
-    } else if (!existsSync(commandScript)) {
-      this.outputs.log("[commands] dist/pi-bridge-agent.js 不存在，/pi-goal 只在本扩展内可用");
-    }
-
-    const args = buildPiArgs({
-      ...config,
-      guardScript: guardAvailable ? guardScript : undefined,
-      commandScript: commandAvailable ? commandScript : undefined,
-    });
-    if (sessionFile) args.push("--session", sessionFile);
-    const extraEnv: Record<string, string> = {};
-    if (guardAvailable) {
-      extraEnv.PI_BRIDGE_GUARD_CONFIG_FILE = this.guardConfigPath;
-      extraEnv.PI_BRIDGE_GUARD_CONFIG = JSON.stringify(guardConfig);
-    }
-    // shim 只注册真正启用的命令：关掉的命令不出现在 get_commands / `/` 补全里。
-    if (commandAvailable) extraEnv.PI_BRIDGE_COMMANDS = commandFlags;
-    if (commandAvailable && agentEnabled) {
-      // 主 agent 的 `pi_subagent` 工具配置：同一个 pi 可执行文件 + 当前模型/配置目录。
-      const model = this.vm.getState().model;
-      extraEnv.PI_BRIDGE_SUBAGENT = JSON.stringify({
-        executable: probe.path,
-        cwd: this.workspaceCwd ?? process.cwd(),
-        agentDir: config.agentDir,
-        provider: model?.provider,
-        model: model?.id,
-        timeoutMs: vscode.workspace
-          .getConfiguration("piBridge")
-          .get<number>("subagentTimeoutMs", SUBAGENT_TIMEOUT_MS),
-        roles: vscode.workspace.getConfiguration("piBridge").get<unknown>("subagentRoles", {}),
-      });
-    }
-    this.outputs.log(`[pi] argv=${JSON.stringify([probe.path, ...args])}`);
+    const launch = await this.buildSessionLaunch(probe.path, cwd, sessionFile, vm);
+    const args = launch.args;
+    const extraEnv = launch.extraEnv ?? {};
+    this.outputs.log(`[pi] argv=${JSON.stringify([launch.executable, ...args])}`);
 
     const session: PiSession = new PiSession({
       vm,
-      executable: probe.path,
+      executable: launch.executable,
       cwd,
       args,
+      initialLaunch: launch,
       getLocale: () => vm.getState().locale,
       log: (line) => this.outputs.log(line),
       logPi: (chunk) => this.outputs.logPi(chunk),
@@ -1566,12 +2072,18 @@ export class PiBridgeHost implements vscode.Disposable {
       onLocalNewSession: () => void this.newSession(),
       openEditorDialog: (request) => this.editorPanel.open(request),
       extraEnv,
+      buildLaunch: async () => {
+        // 重启/恢复时重新解析可执行文件与配置；sessionFile 取当前身份（fork/switch 后会变）。
+        const current = await resolvePiExecutable({ configured: this.readConfig().executablePath });
+        const file = vm.getState().identity.sessionFile ?? sessionFile;
+        return this.buildSessionLaunch(current?.path ?? probe.path, cwd, file, vm);
+      },
       loadProposal: (toolCallId) =>
         readProposal(this.guardSpoolDir, toolCallId, vm.getState().identity.sessionId ?? undefined),
       onProposalAttached: (id) => {
         if (!vscode.workspace.getConfiguration("piBridge").get<boolean>("autoOpenDiffPanel", true)) return;
         // 只有带文件的提案才有 diff 可看；MCP / 未知工具的提案只有参数摘要（F03），别弹空面板。
-        const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
+        const dialog = vm.getState().dialogs.find((item) => item.id === id);
         if (dialog?.method !== "select" || !dialog.proposal || dialog.proposal.files.length === 0) return;
         void this.openDiff(id);
       },
@@ -1583,6 +2095,8 @@ export class PiBridgeHost implements vscode.Disposable {
       isGoalEnabled: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false),
       runReview: (prompt) => this.runGoalReview(vm, prompt),
       onGoalFinished: () => this.notifyGoal(vm),
+      onSessionReplaced: () => this.onSessionReplaced(vm),
+      onSessionFileChanged: (previousFile) => void this.rekeySessionEntry(vm, previousFile),
       isActive: (): boolean => this.active?.session === session,
     });
 
@@ -1666,20 +2180,19 @@ export class PiBridgeHost implements vscode.Disposable {
       const locale = this.currentLocale();
       this.fallbackVm.setLocale(locale);
       for (const entry of this.pool?.all() ?? []) entry.vm.setLocale(locale);
+      // 标签/枚举文案都要换语言：这是唯一需要整页重绘的设置。
+      this.settingsPanel.refresh(this.settingsGroups());
     }
-    if (
-      event.affectsConfiguration("piBridge.editApproval") ||
-      event.affectsConfiguration("piBridge.bashApproval") ||
-      event.affectsConfiguration("piBridge.protectedGlobs") ||
-      event.affectsConfiguration("piBridge.bashDenyPatterns") ||
-      event.affectsConfiguration("piBridge.allowUnsafe") ||
-      event.affectsConfiguration("piBridge.language")
-    ) {
+    if (GUARD_SETTING_KEYS.some((key) => event.affectsConfiguration(`piBridge.${key}`))) {
       // guard 每次 tool_call 重新读这个文件，所以 C 层策略改完立即生效。
-      void this.writeGuardConfig();
-      if (this.readGuardConfig().allowUnsafe) {
-        this.report("warn", t(this.vm.getState().locale, "notice.allowUnsafe"));
-      }
+      // 设置面板自己已经 await 写入并报错，这里静默避免一次保存两条通知。
+      const nextGuard = this.readGuardConfig();
+      void this.writeGuardConfig(nextGuard).then((written) => {
+        // 写失败时 guard 仍在用旧策略，不能再报"守卫已关闭"。
+        if (written && nextGuard.allowUnsafe) {
+          this.report("warn", t(this.vm.getState().locale, "notice.allowUnsafe"));
+        }
+      });
     }
     if (
       event.affectsConfiguration("piBridge.showThinking") ||
@@ -1687,12 +2200,13 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.streamingDefault") ||
       event.affectsConfiguration("piBridge.maxPromptImages") ||
       event.affectsConfiguration("piBridge.sendKey") ||
+      event.affectsConfiguration("piBridge.queueModifier") ||
       event.affectsConfiguration("piBridge.notifyOnComplete") ||
       event.affectsConfiguration("piBridge.extensionUiLayout") ||
       event.affectsConfiguration("piBridge.drawerHeight") ||
-      event.affectsConfiguration("piBridge.autoApproveWrite") ||
-      event.affectsConfiguration("piBridge.autoApproveBash") ||
-      event.affectsConfiguration("piBridge.autoApproveOther")
+      event.affectsConfiguration("piBridge.editApproval") ||
+      event.affectsConfiguration("piBridge.bashApproval") ||
+      event.affectsConfiguration("piBridge.otherApproval")
     ) {
       const settings = this.readClientSettings();
       this.fallbackVm.setSettings(settings);
@@ -1709,9 +2223,21 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.sessionDir") ||
       event.affectsConfiguration("piBridge.sessionPersistence") ||
       event.affectsConfiguration("piBridge.goalEnabled") ||
-      event.affectsConfiguration("piBridge.subagentEnabled")
+      event.affectsConfiguration("piBridge.subagentEnabled") ||
+      event.affectsConfiguration("piBridge.subagentTimeoutMs")
     ) {
-      this.vm.flash("warn", t(this.vm.getState().locale, "settings.restartNotice"));
+      // 这些项进入 argv/env（模型、--agent-dir、-e shim 开关）。按契约不静默重启，
+      // 只提示；`restartPi` 现在会重新组装参数，所以点"重启"是真的生效。
+      const now = Date.now();
+      for (const [key, at] of this.panelWrites) {
+        if (now - at > 1500) this.panelWrites.delete(key);
+      }
+      const fromPanel = [...this.panelWrites].some(
+        ([key, at]) => now - at <= 1500 && event.affectsConfiguration(`piBridge.${key}`),
+      );
+      if (!fromPanel) {
+        this.vm.flash("warn", t(this.vm.getState().locale, "settings.restartNotice"));
+      }
     }
   }
 

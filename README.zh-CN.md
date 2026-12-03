@@ -1,7 +1,7 @@
 # Pi Bridge
 
-[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/khChen.pi-bridge?label=marketplace&color=2f7bd6)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/khChen.pi-bridge)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Marketplace](https://vsmarketplacebadges.dev/version-short/khChen.pi-bridge.svg?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Installs](https://vsmarketplacebadges.dev/installs-short/khChen.pi-bridge.svg)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 **在 VS Code 侧边栏里使用 [`pi`](https://github.com/earendil-works/pi) coding agent，并且看得见它在做什么。**
@@ -152,10 +152,10 @@ code --install-extension khChen.pi-bridge
 | `piBridge.executablePath` | 自动探测 | `pi` 可执行文件路径；留空时探测 `PI_BIN`、`PATH`、`~/.pi/agent/bin/pi` |
 | `piBridge.editApproval` | `preview` | `preview` 先看 diff 再写 · `perTool` 逐次确认不看 diff · `auto` 直接写（只读 diff + git 撤销） |
 | `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` 拦危险命令 · `confirm` 每条都问 · `auto` 全放行 |
-| `piBridge.autoApproveWrite` | `false` | 自动批复写入提案（guard 仍生成提案）；输入框上方的快捷开关可一键切换 |
-| `piBridge.autoApproveBash` | `false` | 自动批复 shell 提案 |
+| `piBridge.editApproval` | `preview` | 写盘审批：`preview` / `perTool` / `autoApprove`（保留提案并自动应用）/ `auto` |
+| `piBridge.bashApproval` | `deny-dangerous` | Shell 审批：`deny-dangerous` / `confirm` / `autoApprove` / `auto` |
 | `piBridge.otherApproval` | `off` | MCP / 未知工具是否需要审批；`confirm` 会生成无 diff 的提案（工具名 + 参数摘要） |
-| `piBridge.autoApproveOther` | `false` | 自动批复这类提案（需把 `otherApproval` 设为 `confirm`） |
+| `piBridge.otherApproval` | `off` | 其它工具审批：`off` / `confirm` / `autoApprove` |
 | `piBridge.allowUnsafe` | `false` | 关闭全部拦截与审批。危险；UI 会常驻告警 |
 | `piBridge.protectedGlobs` | `.git`、`node_modules`、`.env*`、`*.pem`、`*.key`、`.ssh` | 写入时一律硬拦截的路径 |
 | `piBridge.bashDenyPatterns` | `rm -rf /`、`sudo`、`git reset --hard` 等 | shell 危险模式（正则片段） |
@@ -213,7 +213,7 @@ code --install-extension khChen.pi-bridge
 | pi 的终端内置命令（`/login`、`/mcp`、`/share`、`/settings`）不可用 | 它们由 pi 的终端界面处理，不在 RPC 通道里 |
 | 仅支持单个工作区根 | 多根工作区不支持；远程工作区（SSH / devcontainer / Codespaces）已支持——装在远端主机即可 |
 | 撤销需要 git 仓库 | 本版本没有影子副本快照 |
-| `autoApproveOther` 目前不起作用 | `pi` 不把 MCP/非文件工具送进 guard，没有可批复的提案 |
+| `otherApproval=autoApprove` | MCP / 未知工具会生成提案（工具名 + 参数预览），宿主自动回 Apply |
 | 输入历史只回填文本 | 选区与图片 pill 不会跟着回来，需要上下文时重新引用 |
 | `0.0.x` | 1.0 之前，界面与设置仍可能调整 |
 

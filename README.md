@@ -1,7 +1,7 @@
 # Pi Bridge
 
-[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/khChen.pi-bridge?label=marketplace&color=2f7bd6)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/khChen.pi-bridge)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Marketplace](https://vsmarketplacebadges.dev/version-short/khChen.pi-bridge.svg?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Installs](https://vsmarketplacebadges.dev/installs-short/khChen.pi-bridge.svg)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 **Run the [`pi`](https://github.com/earendil-works/pi) coding agent in your VS Code sidebar — and watch what it does.**
@@ -150,12 +150,9 @@ All settings live under `piBridge.*` and are documented in the Settings UI. The 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `piBridge.executablePath` | auto-detect | Path to `pi`; when empty, probes `PI_BIN`, then `PATH`, then `~/.pi/agent/bin/pi` |
-| `piBridge.editApproval` | `preview` | `preview` = review the diff before writing · `perTool` = confirm each write without the diff · `auto` = write directly (read-only diff + git undo) |
-| `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` blocks risky commands · `confirm` asks for every command · `auto` allows everything |
-| `piBridge.autoApproveWrite` | `false` | Auto-approve write proposals (the guard still creates the proposal). Also toggled from the bar above the composer |
-| `piBridge.autoApproveBash` | `false` | Auto-approve shell proposals |
-| `piBridge.otherApproval` | `off` | Whether MCP / unknown tools need approval; `confirm` creates a proposal (no diff) with the tool name and argument preview |
-| `piBridge.autoApproveOther` | `false` | Auto-approve those proposals (effective with `otherApproval=confirm`) |
+| `piBridge.editApproval` | `preview` | Write approval: `preview` / `perTool` / `autoApprove` (keep proposal, auto-apply) / `auto` |
+| `piBridge.bashApproval` | `deny-dangerous` | Shell approval: `deny-dangerous` / `confirm` / `autoApprove` / `auto` |
+| `piBridge.otherApproval` | `off` | Other-tool approval: `off` / `confirm` / `autoApprove` |
 | `piBridge.allowUnsafe` | `false` | Disables every block and approval. Dangerous; shows a persistent warning |
 | `piBridge.protectedGlobs` | `.git`, `node_modules`, `.env*`, `*.pem`, `*.key`, `.ssh` | Paths that are always blocked on write |
 | `piBridge.bashDenyPatterns` | `rm -rf /`, `sudo`, `git reset --hard`, … | Regex fragments blocked for shell commands |
@@ -211,7 +208,7 @@ Two editor entry points mirror Cline: **Add to Pi Bridge** appears in the editor
 | pi's TUI-only commands (`/login`, `/mcp`, `/share`, `/settings`) are unavailable | They are handled inside pi's terminal UI and are not part of the RPC channel |
 | Single workspace root | Multi-root workspaces are not supported. Remote workspaces (SSH / devcontainer / Codespaces) are supported — install on the remote host |
 | Undo requires a git repository | No shadow-copy snapshots in this version |
-| `autoApproveOther` has no effect yet | `pi` does not route MCP/non-file tools through the guard, so there is no proposal to auto-approve |
+| `otherApproval=autoApprove` | MCP / unknown tools now produce a proposal (tool name + argument preview) and the host auto-replies Apply |
 | Input history recalls text only | Selection/image pills are not replayed; re-reference them if you need the context |
 | `0.0.x` | Pre-1.0: UI and settings may still move |
 

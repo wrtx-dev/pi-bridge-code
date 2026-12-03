@@ -31,15 +31,21 @@ export function StatusDrawer(): ReactNode {
 
   const { model, thinking, stats, process, capabilities, commands, counts } = state;
   // 自动批复策略（status-surfaces #26）：全关时显示"关闭"，避免三个破折号看不出含义。
-  const auto = state.settings.autoApprove;
-  const autoValue =
-    !auto.write && !auto.bash && !auto.other
-      ? t("drawer.no")
-      : [
-          `${t("drawer.autoApprove.write")} ${auto.write ? t("drawer.yes") : "—"}`,
-          `${t("drawer.autoApprove.bash")} ${auto.bash ? t("drawer.yes") : "—"}`,
-          `${t("drawer.autoApprove.other")} ${auto.other ? t("drawer.yes") : "—"}`,
-        ].join(" · ");
+  const approval = state.settings.approval;
+  const modeLabel: Record<string, string> = {
+    preview: t("approval.mode.preview"),
+    perTool: t("approval.mode.perTool"),
+    autoApprove: t("approval.mode.autoApprove"),
+    auto: t("approval.mode.auto"),
+    "deny-dangerous": t("approval.mode.deny"),
+    confirm: t("approval.mode.confirm"),
+    off: t("approval.mode.off"),
+  };
+  const autoValue = [
+    `${t("drawer.autoApprove.write")} ${modeLabel[approval.write] ?? approval.write}`,
+    `${t("drawer.autoApprove.bash")} ${modeLabel[approval.bash] ?? approval.bash}`,
+    `${t("drawer.autoApprove.other")} ${modeLabel[approval.other] ?? approval.other}`,
+  ].join(" · ");
   const tokenParts = stats
     ? `in ${formatTokens(stats.tokens.input)} · out ${formatTokens(stats.tokens.output)} · cache ${formatTokens(stats.tokens.cacheRead)}`
     : "—";

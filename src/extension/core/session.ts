@@ -83,6 +83,14 @@ export interface SessionDeps {
   openEditorDialog?: (request: Extract<DialogRequest, { method: "editor" }>) => void;
   /** 注入给 pi 进程的环境变量（guard 配置等）。 */
   extraEnv?: Record<string, string>;
+  /**
+   * 每次 start/restart 重新组装 argv/env。
+   *
+   * 宿主在进程创建时冻结参数会导致"改开关/重启 pi 仍用旧参数"；这里由 host 现读配置。
+   */
+  buildLaunch?: () => Promise<{ args: string[]; extraEnv?: Record<string, string>; executable?: string }>;
+  /** 首次 start 复用 createSession 已组装好的参数，避免重复读配置/写 guard 文件。 */
+  initialLaunch?: { args: string[]; extraEnv?: Record<string, string>; executable?: string };
   /** 读取 guard 提案摘要（写盘审批卡片用）。 */
   loadProposal?: (toolCallId: string) => Promise<ProposalSummary | null>;
   /** 当前会话是否是活跃会话（后台会话的阻塞交互直接取消）。 */
@@ -103,6 +111,10 @@ export interface SessionDeps {
   runReview?: (prompt: string) => Promise<string>;
   /** 宿主进程标识：重启后旧目标只暂停，不自动续跑（对齐 opencode 的 boot）。 */
   bootId?: string;
+  /** 会话被替换（fork/clone/switch/import）后的宿主清理（账本/面板/子代理）。 */
+  onSessionReplaced?: () => void;
+  /** 进程内换会话后 sessionFile 变了：宿主据此重排进程池 key。 */
+  onSessionFileChanged?: (previousFile: string | null) => void;
   /** 目标达成时回调：宿主按完成通知策略弹系统通知。 */
   onGoalFinished?: (goal: GoalState) => void;
   /** 目标暂停时回调（评审判 blocked/paused、无进展、预算用尽）。 */
@@ -136,6 +148,10 @@ export class PiSession {
   private bashSeq = 0;
   /** 当前目标（null = 没有目标）；`used` 只统计续跑轮数。 */
   private goal: GoalState | null = null;
+  /** 单飞：避免重启按钮与崩溃定时器同时 start，产生两个 supervisor。 */
+  private startInFlight: Promise<boolean> | null = null;
+  /** 最近一次实际启动的可执行文件（RSS 刷新不能写回旧值）。 */
+  private launchExecutable: string | null = null;
   /** 本轮是否有工具调用（评审的停顿信号之一）。 */
   private toolCallsThisTurn = 0;
   /** 本会话的宿主进程标识（目标在此进程内设置）。 */
@@ -145,6 +161,10 @@ export class PiSession {
    * 用 promise 链排队而不是"忙则丢弃"，否则会漏掉一轮结算。
    */
   private goalQueue: Promise<void> = Promise.resolve();
+  /** pi 侧命令名（优先级高于宿主命令，D28）。 */
+  private readonly remoteCommandNames = new Set<string>();
+  /** `get_commands` 是否成功跑过：没跑过时宿主命令不抢 pi 的名字。 */
+  private commandsProbed = false;
 
   constructor(private readonly deps: SessionDeps) {
     this.clock = deps.clock ?? systemClock;
@@ -166,17 +186,34 @@ export class PiSession {
    * @returns 握手是否成功；失败时 VM 已经是 `crashed` 或 `missing`，由 UI 呈现
    */
   async start(): Promise<boolean> {
+    if (this.startInFlight) return this.startInFlight;
+    this.startInFlight = this.doStart().finally(() => {
+      this.startInFlight = null;
+    });
+    return this.startInFlight;
+  }
+
+  private async doStart(): Promise<boolean> {
     if (this.disposed) return false;
     this.tearingDown = false;
+    // 每次尝试只参考本次进程的退出原因，避免旧 ENOENT 污染诊断/重试判定。
+    this.lastCloseReason = "";
     this.clearRestartTimer();
     this.deps.vm.setConnection("starting");
     this.deps.vm.setGuide(null);
 
+    const initial = this.deps.initialLaunch;
+    this.deps.initialLaunch = undefined;
+    const launch = initial ?? (this.deps.buildLaunch ? await this.deps.buildLaunch() : { args: this.deps.args, extraEnv: this.deps.extraEnv });
+    // buildLaunch 里有 await；期间可能被 dispose，不能再拉起一个没人管理的进程。
+    if (this.disposed) return false;
+    const executable = launch.executable ?? this.deps.executable;
+    this.launchExecutable = executable;
     this.supervisor = new PiSupervisor({
-      executable: this.deps.executable,
-      args: this.deps.args,
+      executable,
+      args: launch.args,
       cwd: this.deps.cwd,
-      env: { ...process.env, ...this.deps.extraEnv },
+      env: { ...process.env, ...launch.extraEnv },
       onStderr: this.deps.logPi,
     });
 
@@ -184,15 +221,17 @@ export class PiSession {
     try {
       channel = this.supervisor.start();
     } catch (error) {
-      this.deps.log(`[spawn] 失败: ${errorText(error)}`);
-      this.failStart("handshake-failed", errorText(error));
+      const message = errorText(error);
+      this.deps.log(`[spawn] 失败: ${message}`);
+      const missing = /ENOENT|not found/i.test(message);
+      await this.failStart(missing ? "pi-missing" : "handshake-failed", message, missing);
       return false;
     }
 
     this.deps.vm.setProcess({
       pid: this.supervisor.pid,
       restarts: this.crashCount,
-      executable: this.deps.executable,
+      executable,
       rssBytes: null,
     });
 
@@ -244,6 +283,7 @@ export class PiSession {
     client.onClose((reason) => this.handleClose(reason));
 
     this.dialogs = new DialogBridge(this.deps.vm, this.dialogPorts());
+    const fileBefore = this.deps.vm.getState().identity.sessionFile;
 
     try {
       await this.handshake(client);
@@ -251,11 +291,13 @@ export class PiSession {
       const message = errorText(error);
       this.deps.log(`[handshake] 失败: ${message}`);
       const missing = /ENOENT|not found/i.test(message) || /ENOENT/i.test(this.lastCloseReason);
-      this.failStart(missing ? "pi-missing" : "handshake-failed", message);
+      await this.failStart(missing ? "pi-missing" : "handshake-failed", message, missing);
       return false;
     }
 
     if (this.disposed) return false;
+    const fileAfter = this.deps.vm.getState().identity.sessionFile;
+    if (fileAfter !== fileBefore) this.deps.onSessionFileChanged?.(fileBefore);
     // 握手成功说明进程是健康的，重置退避计数（否则偶发崩溃会累积到上限）。
     this.restartAttempts = 0;
     this.deps.vm.setConnection("ready");
@@ -296,23 +338,38 @@ export class PiSession {
   }
 
   /** 执行本地斜杠命令（不发给 pi）；failed 表示宿主应把文本还给输入框。 */
-  async runLocalCommand(text: string): Promise<"not-handled" | "handled" | "failed"> {
+  async runLocalCommand(text: string, mode: PromptMode = "send"): Promise<"not-handled" | "handled" | "failed"> {
     const intent = parseSlashIntent(text);
     if (intent.kind === "passthrough") return "not-handled";
 
     if (intent.kind === "local") {
+      // pi 侧有同名命令时让位（D28）。
+      if (this.hasRemoteCommand(intent.action)) return "not-handled";
       if (intent.action === "stop") await this.abort();
       else this.deps.onLocalNewSession();
       return "handled";
     }
 
     if (intent.kind === "goal") {
+      // status/pause/clear 不发送 prompt，运行中反而最需要可用；只有 start/resume 要求空闲。
+      const parsed = parseGoalArgs(intent.rest, this.deps.getGoalMaxRounds?.() ?? DEFAULT_MAX_ROUNDS);
+      // 只有 start/resume 会发 prompt；invalid 要报参数错误（tooLong/empty），不能被忙碌提示盖掉。
+      const control = parsed.kind !== "start" && parsed.kind !== "resume";
+      if (!control && mode !== "send" && this.deps.vm.getState().run !== "idle") {
+        this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
+        return "failed";
+      }
       return this.runGoalCommand(intent.rest);
     }
 
     // `/pi-agent` 由宿主执行（要 spawn 子进程、写本地卡片）；这里退回让宿主接管。
     if (intent.kind === "agent") return "not-handled";
 
+    if (this.hasRemoteCommand("compact")) return "not-handled";
+    if (mode !== "send" && this.deps.vm.getState().run !== "idle") {
+      this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
+      return "failed";
+    }
     const client = this.client;
     if (!client) return "failed";
     try {
@@ -637,7 +694,7 @@ export class PiSession {
    *
    * 注意：pi 会把结果放进下一次 prompt 的上下文（见 rpc-commands.md 的 bash 说明）。
    */
-  async runBash(command: string): Promise<void> {
+  async runBash(command: string, excludeFromContext = false): Promise<void> {
     const trimmed = command.trim();
     if (!trimmed) return;
     const client = this.client;
@@ -656,7 +713,7 @@ export class PiSession {
     });
 
     try {
-      const result = await client.bash(trimmed, { id });
+      const result = await client.bash(trimmed, { id, excludeFromContext });
       const output = typeof result.output === "string" ? result.output : "";
       const exitCode = typeof result.exitCode === "number" ? result.exitCode : 0;
       const cancelled = result.cancelled === true;
@@ -772,15 +829,59 @@ export class PiSession {
     }
   }
 
-  /** 导出当前会话为 HTML；返回文件路径。 */
-  async exportSession(): Promise<string | null> {
+  /** pi 侧是否已有同名命令（宿主命令让位）。 */
+  hasRemoteCommand(name: string): boolean {
+    return this.remoteCommandNames.has(name.toLowerCase());
+  }
+
+  /** 是否可以把命令交给宿主执行（未握手/没探测过命令时不抢）。 */
+  canDispatchHostCommands(): boolean {
+    return this.client !== null && this.commandsProbed;
+  }
+
+  /** 最后一条助手文本（/copy）。 */
+  async readLastAssistantText(): Promise<string> {
+    const client = this.client;
+    if (!client) return "";
+    try {
+      return await client.getLastAssistantText();
+    } catch (error) {
+      this.deps.log(`[get_last_assistant_text] 失败: ${errorText(error)}`);
+      return "";
+    }
+  }
+
+  /** 导出当前会话为 HTML；可指定输出路径。 */
+  async exportSession(outputPath?: string): Promise<string | null> {
     const client = this.client;
     if (!client) return null;
     try {
-      return await client.exportHtml();
+      return await client.exportHtml(outputPath);
     } catch (error) {
       this.deps.vm.addNotice("error", errorText(error));
       return null;
+    }
+  }
+
+  /** 切换到某个会话文件（进程内），成功后重新握手/重放。 */
+  async switchSession(sessionPath: string): Promise<boolean> {
+    const client = this.client;
+    if (!client) return false;
+    try {
+      const result = await client.switchSession(sessionPath);
+      if (result.cancelled) return false;
+      await this.refreshAfterSwitch();
+      return true;
+    } catch (error) {
+      this.deps.vm.addNotice("error", errorText(error));
+      return false;
+    }
+  }
+
+  /** 切到后台前暂停活动目标（避免后台会话继续自动推进/评审）。 */
+  suspendBackground(): void {
+    if (this.goal?.status === "active") {
+      this.setGoal(pauseGoal(this.goal, "Session backgrounded", this.clock.now()));
     }
   }
 
@@ -793,10 +894,30 @@ export class PiSession {
   private async refreshAfterSwitch(): Promise<void> {
     const client = this.client;
     if (!client) return;
+    // 换会话前先收掉旧会话的副作用：目标暂停、待决对话框取消、工具计数清零。
+    if (this.goal?.status === "active") {
+      this.setGoal(pauseGoal(this.goal, "Session switched", this.clock.now()));
+    }
+    this.dialogs?.cancelAll(false);
+    this.toolCallsThisTurn = 0;
+    // 旧会话的命令集合不能带到新会话：探测失败时也不能继续按旧集合让位。
+    this.remoteCommandNames.clear();
+    this.commandsProbed = false;
+    this.deps.onSessionReplaced?.();
+    const previousFile = this.deps.vm.getState().identity.sessionFile;
+
     const state = await client.getState();
     this.applyState(state);
+    // 进程内换会话后 sessionFile 变了：宿主据此重排进程池的 key（否则旧路径会命中错误进程）。
+    this.deps.onSessionFileChanged?.(previousFile);
     await this.replayMessages(client);
     await this.refreshStats(true);
+    // 新会话的模型/thinking 能力可能不同，下拉与 /model 不能沿用旧列表。
+    await this.probeCapabilities(client);
+    // 新会话的 extension/prompt/skill 命令可能不同：重新探测，保持"pi 优先"。
+    // 探测失败一次时重试一次，避免一次网络/扩展抖动让宿主命令永久不可用。
+    await this.refreshCommands(client);
+    if (!this.commandsProbed) await this.refreshCommands(client);
   }
 
   /** 自动压缩开关（L1）。 */
@@ -913,7 +1034,7 @@ export class PiSession {
     this.deps.vm.setProcess({
       pid,
       restarts: this.crashCount,
-      executable: this.deps.executable,
+      executable: this.launchExecutable ?? this.deps.executable,
       rssBytes,
     });
   }
@@ -946,7 +1067,7 @@ export class PiSession {
       getLocale: this.deps.getLocale,
       sendResponse: (id, response) => this.client?.respondUi(id, response),
       notify: (level, text) => this.deps.notify(level, text),
-      appendNotice: (level, text) => this.deps.vm.addNotice(level, text),
+      appendNotice: (level, text, options) => this.deps.vm.addNotice(level, text, options),
       setComposerText: (text) => this.deps.onComposerText(text),
       openEditor: (request) => this.deps.openEditorDialog?.(request),
       loadProposal: (toolCallId) => this.deps.loadProposal?.(toolCallId) ?? Promise.resolve(null),
@@ -1000,37 +1121,52 @@ export class PiSession {
 
   /** 能力探测：三个命令并发（models / thinking levels / commands），任一失败只禁用对应控件（rpc-adapter.md §9）。 */
   private async probeCapabilities(client: RpcClient): Promise<void> {
-    const [models, levels, commands] = await Promise.allSettled([
+    const [models, levels] = await Promise.allSettled([
       client.getAvailableModels(),
       client.getAvailableThinkingLevels(),
-      client.getCommands(),
     ]);
-
     const modelList = models.status === "fulfilled" ? models.value : [];
     const levelList = levels.status === "fulfilled" ? levels.value : [];
-    const commandList = commands.status === "fulfilled" ? commands.value : [];
-
-    for (const result of [models, levels, commands]) {
+    for (const result of [models, levels]) {
       if (result.status === "rejected") this.deps.log(`[capabilities] ${errorText(result.reason)}`);
     }
 
+    const commandCount = await this.refreshCommands(client);
     this.deps.vm.setCapabilities({
       models: modelList.length > 0,
       thinking: levelList.length > 1,
-      commands: commandList.length,
+      commands: commandCount,
     });
     this.deps.vm.setThinking(this.deps.vm.getState().thinking.current, levelList);
-
     const modelsMapped = modelList.map((model) => toModelInfo(model)).filter((model): model is NonNullable<typeof model> => model !== null);
     this.deps.vm.setModels(modelsMapped);
-    const remoteCommands = commandList
-      .map((command) => ({
-        name: typeof command.name === "string" ? command.name : "",
-        description: typeof command.description === "string" ? command.description : "",
-        source: command.source === "skill" ? ("skill" as const) : command.source === "extension" ? ("extension" as const) : ("prompt" as const),
-      }))
-      .filter((command) => command.name.length > 0);
-    this.deps.vm.setCommands(mergeCommands(remoteCommands));
+  }
+
+  /** 拉取 pi 侧命令并刷新补全/冲突集合；返回命令数。 */
+  private async refreshCommands(client: RpcClient): Promise<number> {
+    try {
+      const remoteRecords = await client.getCommands();
+      const remoteCommands = remoteRecords
+        .map((command) => ({
+          name: typeof command.name === "string" ? command.name : "",
+          description: typeof command.description === "string" ? command.description : "",
+          source:
+            command.source === "skill"
+              ? ("skill" as const)
+              : command.source === "extension"
+                ? ("extension" as const)
+                : ("prompt" as const),
+        }))
+        .filter((command) => command.name.length > 0);
+      this.commandsProbed = true;
+      this.remoteCommandNames.clear();
+      for (const command of remoteCommands) this.remoteCommandNames.add(command.name.toLowerCase());
+      this.deps.vm.setCommands(mergeCommands(remoteCommands));
+      return remoteCommands.length;
+    } catch (error) {
+      this.deps.log(`[get_commands] 失败: ${errorText(error)}`);
+      return 0;
+    }
   }
 
   /** 历史回放：用 `get_messages` 重建消息树（不重跑模型）。 */
@@ -1060,6 +1196,7 @@ export class PiSession {
       this.setGoal(pauseGoal(this.goal, "pi exited while the goal was active", this.clock.now()));
       this.deps.vm.flash("warn", t(this.deps.getLocale(), "goal.paused", { reason: "pi exited" }));
     }
+    this.deps.vm.settleTools();
     this.deps.vm.setConnection("crashed");
     this.crashCount += 1;
     this.deps.vm.setProcess({ pid: null, restarts: this.crashCount, executable: null, rssBytes: null });
@@ -1074,9 +1211,10 @@ export class PiSession {
     }
     const delay = RESTART_DELAYS_MS[this.restartAttempts] ?? 5000;
     this.restartAttempts += 1;
-    this.deps.vm.addNotice("warn", `上次运行被中断（${reason}），正在重启…`);
     this.restartTimer = this.clock.setTimeout(() => {
       this.restartTimer = null;
+      // 通知放在真正重试时：若 failStart 判定 pi 缺失并取消重试，不会留下"正在重启"的假消息。
+      this.deps.vm.addNotice("warn", `上次运行被中断（${reason}），正在重启…`);
       void this.teardownProcess().then(() => this.start());
     }, delay);
   }
@@ -1096,15 +1234,29 @@ export class PiSession {
   }
 
   /** 启动阶段的失败：区分"没装 pi"与"握手失败"，并清掉半启动的进程。 */
-  private failStart(reason: "pi-missing" | "handshake-failed", detail: string): void {
+  private async failStart(
+    reason: "pi-missing" | "handshake-failed",
+    detail: string,
+    clearRetry = false,
+  ): Promise<void> {
+    if (this.disposed) return;
     this.tearingDown = true;
+    // 由调用方统一判定"pi 不存在"：spawn 失败会先排一个重启定时器，ENOENT 要清掉避免刷屏；
+    // 真实崩溃（进程起来后退出）留下的重试必须保留，否则一次握手失败就再也不重启。
+    if (clearRetry) this.clearRestartTimer();
     this.client?.dispose("start failed");
     this.client = null;
     this.dialogs?.dispose();
     this.dialogs = null;
-    void this.supervisor?.stop();
+    // 先等旧进程真正退出，再排重试；否则 500ms 后会在同一 session file 上拉起第二个 pi。
+    const supervisor = this.supervisor;
     this.supervisor = null;
+    await supervisor?.stop();
 
+    // 旧进程停稳后再排重试：否则 500ms 后会在同一 session file 上拉起第二个 pi。
+    if (!clearRetry && !this.disposed && this.restartTimer === null) {
+      this.scheduleRestart(detail);
+    }
     this.deps.vm.setConnection(reason === "pi-missing" ? "missing" : "crashed");
     this.deps.vm.setGuide({
       reason,

@@ -46,6 +46,7 @@ function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
       options: [
         { value: "preview", label: t(locale, "settings.editApproval.preview") },
         { value: "perTool", label: t(locale, "settings.editApproval.perTool") },
+        { value: "autoApprove", label: t(locale, "approval.mode.autoApprove") },
         { value: "auto", label: t(locale, "settings.editApproval.auto") },
       ],
       value: read.get("editApproval", "preview"),
@@ -57,6 +58,7 @@ function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
       options: [
         { value: "deny-dangerous", label: t(locale, "settings.bashApproval.deny") },
         { value: "confirm", label: t(locale, "settings.bashApproval.confirm") },
+        { value: "autoApprove", label: t(locale, "approval.mode.autoApprove") },
         { value: "auto", label: t(locale, "settings.bashApproval.auto") },
       ],
       value: read.get("bashApproval", "deny-dangerous"),
@@ -68,18 +70,10 @@ function approvalFields(read: ConfigReader, locale: Locale): SettingField[] {
       options: [
         { value: "off", label: t(locale, "settings.otherApproval.off") },
         { value: "confirm", label: t(locale, "settings.otherApproval.confirm") },
+        { value: "autoApprove", label: t(locale, "approval.mode.autoApprove") },
       ],
       value: read.get("otherApproval", "off"),
     },
-    {
-      key: "autoApproveWrite",
-      layer: "C",
-      kind: "boolean",
-      value: read.get<boolean>("autoApproveWrite", false),
-      hint: t(locale, "settings.autoApprove.hint"),
-    },
-    { key: "autoApproveBash", layer: "C", kind: "boolean", value: read.get<boolean>("autoApproveBash", false) },
-    { key: "autoApproveOther", layer: "C", kind: "boolean", value: read.get<boolean>("autoApproveOther", false) },
     { key: "allowUnsafe", layer: "C", kind: "boolean", value: read.get("allowUnsafe", false) },
     { key: "autoOpenDiffPanel", layer: "C", kind: "boolean", value: read.get("autoOpenDiffPanel", true) },
   ];
@@ -126,21 +120,6 @@ function interactionFields(read: ConfigReader, locale: Locale): SettingField[] {
     { key: "maxPromptImages", layer: "C", kind: "number", value: read.get("maxPromptImages", 4) },
     { key: "dialogTimeoutMs", layer: "C", kind: "number", value: read.get("dialogTimeoutMs", 0) },
     { key: "extensionUiNotices", layer: "C", kind: "boolean", value: read.get("extensionUiNotices", true) },
-    {
-      key: "goalEnabled",
-      layer: "C",
-      kind: "boolean",
-      value: read.get("goalEnabled", false),
-      hint: t(locale, "settings.goalEnabled.hint"),
-    },
-    {
-      key: "subagentEnabled",
-      layer: "C",
-      kind: "boolean",
-      value: read.get("subagentEnabled", false),
-      hint: t(locale, "settings.subagentEnabled.hint"),
-    },
-    { key: "subagentTimeoutMs", layer: "C", kind: "number", value: read.get("subagentTimeoutMs", 120000) },
   ];
 }
 
@@ -164,6 +143,21 @@ function launchFields(read: ConfigReader, locale: Locale): SettingField[] {
     { key: "agentDir", layer: "L2", kind: "string", value: read.get("agentDir", "") },
     { key: "sessionPersistence", layer: "L2", kind: "boolean", value: read.get("sessionPersistence", true) },
     { key: "extraArgs", layer: "L2", kind: "stringArray", value: read.get("extraArgs", []) },
+    { key: "subagentTimeoutMs", layer: "L2", kind: "number", value: read.get("subagentTimeoutMs", 120000) },
+    {
+      key: "goalEnabled",
+      layer: "L2",
+      kind: "boolean",
+      value: read.get("goalEnabled", false),
+      hint: t(locale, "settings.goalEnabled.hint"),
+    },
+    {
+      key: "subagentEnabled",
+      layer: "L2",
+      kind: "boolean",
+      value: read.get("subagentEnabled", false),
+      hint: t(locale, "settings.subagentEnabled.hint"),
+    },
   ];
 }
 

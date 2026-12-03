@@ -89,11 +89,23 @@ function draftOf(state: TranscriptState): Draft {
 }
 
 function commit(draft: Draft): TranscriptState {
-  const overflow = draft.messages.length - MAX_TRANSCRIPT_MESSAGES;
+  // 折叠标记不计入窗口，也不计入“丢弃的真实消息数”。
+  const hasMarker = draft.indexes.has("trimmed");
+  const overflow = draft.messages.length - (hasMarker ? 1 : 0) - MAX_TRANSCRIPT_MESSAGES;
   if (overflow > 0) {
     const drop = Math.max(TRIM_BATCH, overflow);
+    draft.messages = draft.messages.filter(
+      (node) => !(node.kind === "divider" && node.variant === "trimmed"),
+    );
     draft.messages.splice(0, drop);
     draft.dropped += drop;
+    // 常驻提示：让用户知道历史被折叠，而不是误以为工具卡片丢了。
+    draft.messages.unshift({
+      kind: "divider",
+      id: "trimmed",
+      variant: "trimmed",
+      detail: String(draft.dropped),
+    });
     reindex(draft);
   }
   return draft;
@@ -464,6 +476,8 @@ function onToolStart(
   const draft = draftOf(state);
   const existing = getNode(draft, id);
   if (existing && existing.kind === "tool") {
+    // 已终态的卡片不能被迟到的 start 复活（否则状态行会捡起旧的 running）。
+    if (existing.status !== "running") return state;
     const index = draft.indexes.get(id);
     if (index !== undefined) draft.messages[index] = { ...existing, status: "running" };
     return commit(draft);
@@ -491,15 +505,21 @@ function onToolUpdate(
   if (index === undefined) return state;
   const node = state.messages[index];
   if (!node || node.kind !== "tool") return state;
-  if (event.text.length === 0) return state;
+  // 结束事件之后迟到的 update 不能把终态卡片改回 running。
+  if (node.status !== "running") return state;
+  const trace = Array.isArray(event.details?.trace)
+    ? (event.details.trace as AgentTraceStep[])
+    : undefined;
+  if (event.text.length === 0 && !trace) return state;
 
   const truncated = truncateText(event.text, MAX_TOOL_OUTPUT_CHARS);
   const draft = draftOf(state);
   draft.messages[index] = {
     ...node,
     status: "running",
-    output: truncated.text,
+    ...(event.text.length > 0 ? { output: truncated.text } : {}),
     ...(truncated.truncated ? { outputTruncated: true } : {}),
+    ...(trace ? { trace } : {}),
   };
   return commit(draft);
 }
@@ -607,6 +627,7 @@ function onBashDelta(
   if (index === undefined) return state;
   const node = state.messages[index];
   if (!node || node.kind !== "tool") return state;
+  if (node.status !== "running") return state;
 
   const merged = truncateText(`${node.output ?? ""}${event.delta}`, MAX_TOOL_OUTPUT_CHARS);
   const draft = draftOf(state);
@@ -672,11 +693,38 @@ function onExtensionError(
  * `agent_settled`：清活动消息。被中止时补一条分隔条，并让仍在流式的消息收尾，
  * 避免 UI 永远显示"运行中"（铁律 6：用 agent_settled 判断空闲）。
  */
+/**
+ * 收尾仍标记 running 的“transcript 自有”工具卡片（end 事件可能丢失）。
+ *
+ * 只处理 `tool-*`：`pi-agent-*` / `bash-*` 是宿主自己的卡片，可能跨 turn 运行，
+ * 不能因为主 agent settle 就把它们标成失败。
+ */
+export function settleTranscript(state: TranscriptState): TranscriptState {
+  let changed = false;
+  const draft = draftOf(state);
+  for (let index = 0; index < draft.messages.length; index += 1) {
+    const node = draft.messages[index];
+    if (
+      node?.kind !== "tool" ||
+      node.status !== "running" ||
+      !node.id.startsWith("tool-") ||
+      // `!` shell 卡片也落在 tool-* 下（toolCallId=bash-N），可能跨 turn 运行。
+      node.toolCallId.startsWith("bash-")
+    ) {
+      continue;
+    }
+    draft.messages[index] = { ...node, status: "error", isError: true };
+    changed = true;
+  }
+  return changed ? commit(draft) : state;
+}
+
 function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptState {
+  const settled = settleTranscript(state);
+  const activeId = settled.activeAssistantId;
   if (!aborted) {
-    const activeId = state.activeAssistantId;
-    if (activeId === null) return state;
-    const draft = draftOf(state);
+    if (activeId === null) return settled;
+    const draft = draftOf(settled);
     const index = draft.indexes.get(activeId);
     const node = index === undefined ? undefined : draft.messages[index];
     // message_end 可能缺失/迟到：settle 时也要收尾，否则节点永远 streaming。
@@ -687,8 +735,7 @@ function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptSta
     return commit(draft);
   }
 
-  const draft = draftOf(state);
-  const activeId = draft.activeAssistantId;
+  const draft = draftOf(settled);
   if (activeId) {
     const index = draft.indexes.get(activeId);
     const node = index === undefined ? undefined : draft.messages[index];

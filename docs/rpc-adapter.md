@@ -309,7 +309,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 | `off`（默认） | 直接放行，与历史行为一致；不生成提案、不打扰用户 |
 | `confirm` | 生成**没有文件 diff** 的提案（`files: []`），卡片展示工具名 + 参数摘要（`argsPreview`，截断到 400 字符），选项 Apply / Reject；拒绝时模型收到「用户拒绝了 <tool> 的调用」 |
 
-- 与 `autoApproveOther` 的关系：`confirm` 产生的提案没有命中规则（`reason` 为空），所以可以被自动批复；
+- 与 `otherApproval=autoApprove` 的关系：`confirm`/`autoApprove` 产生的提案没有命中规则（`reason` 为空），所以可以被自动应用；
   **带命中规则的危险命令提案永不自动批复**（§4.5）。
 - `allowUnsafe` 仍然优先：它一开，连 `confirm` 也不再询问。
 - 会话级「Apply all」对同一工具名生效（与写入类一致）。
@@ -322,8 +322,8 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 | 项 | 规则 |
 | --- | --- |
 | 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复 |
-| 分类 | `edit`/`write` → `write` 档；`bash` → `bash` 档；其它工具名 → `other` 档（需等 `F03` 把 MCP 纳入审批链路才有作用对象） |
-| 配置 | `piBridge.autoApprove.write/bash/other`，默认全 `false`；改完立即生效（每次提案到达重读） |
+| 分类 | `edit`/`write` → `write` 档；`bash` → `bash` 档；其它工具名 → `other` 档（`otherApproval=off` 时不产生提案） |
+| 配置 | `piBridge.editApproval` / `bashApproval` / `otherApproval` 的 `autoApprove` 档；改完立即生效（每次提案到达重读） |
 | 次数上限 | **不设**（用户决策）。要加需先改本节与 `settings-mapping.md §3` |
 | 与 `auto` 档的关系 | `editApproval=auto` / `bashApproval=auto` 是"不生成提案、直接放行"的快路径；自动批复只接管"会弹确认"的档位。两者不叠加、不互相降级 |
 | 优先级 | `allowUnsafe` 在 guard 里最先执行；**带命中规则的危险命令提案不进自动批复**（它的选项是「运行 / 编辑后运行 / 拒绝」，没有 Apply），必须由真人按下 |
@@ -459,7 +459,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 - [ ] 抽屉高度可拖拽，折叠后消息流恢复全高，滚动位置不跳
 
 ---
-### 5.9 客户端形态升级：多选选项表 → checkbox 表单
+## 5.9 客户端形态升级：多选选项表 → checkbox 表单
 
 pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自由文本。`ask_user_question` 这类扩展
 因此在 RPC 下把多选题降级成一段 `input`：
@@ -493,6 +493,21 @@ pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自�
 > 这是**客户端侧**的渲染升级，不是协议扩展：线上永远只有 `select` / `input`。新增类似降级（例如带描述的
 > 单选）沿用同一思路——先能识别，再只改渲染，回包格式不动。回归见 `test/multi-select.test.ts`。
 
+
+## 5.10 问卷（`ask_questions`）
+
+Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js` 加载自己的问卷扩展，
+注册 `ask_questions` 工具；扩展调用一次 `ctx.ui.input`，把问题列表编码成
+`pi-bridge:ask:<JSON>` 标题。
+
+- 客户端 `decodeAskForm` 识别前缀，升级成内部的 `askForm` 卡片（1–4 题、单/多选、可选自由输入）；
+- 1–2 题单页展示；3 题以上切换成「上一题 / 下一题 / 确认答案」向导，保留已填答案；
+- 提交回包仍是 `{ value }`，内容是答案 JSON（`{ [id]: string | string[] }`）；
+- 扩展把答案 JSON 作为工具结果返回给模型；
+- 工具描述与 `before_agent_start` 的 `promptGuidelines` 都要求模型**优先**使用
+  `ask_questions`，而不是 TUI 的 `ask_user_question` 或纯文本提问。
+
+编码与校验在 `src/shared/ask-form.ts`，UI 在 `DialogLayer` 的 `AskForm`。
 
 ## 6. 运行状态机
 

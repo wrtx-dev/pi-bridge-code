@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.0.15 — 2026-12-03
+
+### 工程
+
+- 交付流程收紧：每次 commit 前必须用只读 subagent 审查最终暂存树，P0/P1/P2 当轮修完并在
+  最终暂存树重跑四道门与 review；复审重复命中原项按阻断计；P3 可登记；直到某一轮没有未解决的 P0/P1/P2 才可提交；`subagentEnabled=false` 不是豁免。
+- 新增工具使用红线 R14：禁止用 `bash` 替代 `read`/`edit`/`write`，`bash` 只用于测试、构建、git 与进程探测等命令操作。
+
+### 破坏性变更
+
+- 审批设置合并：删除 `piBridge.autoApproveWrite` / `autoApproveBash` / `autoApproveOther`，改用
+  `editApproval` / `bashApproval` / `otherApproval` 的 `autoApprove` 档（保留提案并自动应用）。
+  旧的 `true` 需改选对应枚举；`auto` 仍表示直接放行、不生成提案。
+
+### 修复
+
+- **恢复会话/改开关后 `pi_subagent` 不出现**：启动参数与 env 现在每次 start/restart 重新组装，
+  `restartPi` 不再复用旧 argv；改 `goalEnabled`/`subagentEnabled` 后重启即生效。
+- **早期消息被裁剪时没有常驻提示**：消息流顶部显示「已折叠更早的 N 条消息」，避免误以为工具卡片丢失。
+- **`ask_user_question` 选「自定义答案」时输入框被整段问题/预览顶出视口**：扩展把问题、选项和
+  preview 全部塞进 `input` 的 title；长标题现在只显示首行，其余折叠成「展开完整问题与选项」，
+  输入框始终可见、可输入。
+
+## 0.0.14 — 2026-12-02
+
+### 修复
+
+- **恢复已有会话时 `pi_subagent` 工具消失**：pi 会按 transcript 里记录的 system message 还原激活工具表，
+  旧会话里没有这个工具，注册后也不会出现在工具表。shim 现在在 `session_start` 补 `setActiveTools`，
+  并在 `before_agent_start` 把工具补进 `systemPromptOptions.selectedTools`（同时更新提示词与工具声明）。
+  新会话不受影响；0.0.13 及更早的已恢复会话在升级后会恢复该工具。
+
+## 0.0.13 — 2026-12-02
+
+### 新增
+
+- **TUI 内置命令的宿主补齐（D28，只做 RPC 可实现的两类）**：`/model` `/thinking` `/name` `/copy`
+  `/session` `/export` `/fork` `/clone` `/resume` `/tree` `/import` `/settings` `/!!`；
+  命令由宿主拦截执行，不把斜杠命令当消息发给 pi；`get_commands` 同名时 pi 优先
+- `/session` 只读信息面板（名称/文件/模型/用量/上下文/进程）；`/export` 支持 HTML（RPC）与 JSONL（会话文件）；
+  `/import` 校验 session 头 + cwd 不匹配确认；`/fork` `/clone` `/resume` `/tree` 复用历史/fork 面板
+- `/model` `/thinking` 使用 QuickPick；`/name` InputBox；`!!` 走 `bash excludeFromContext`
+- 会话替换（fork/clone/switch/import）统一清理：暂停 goal、取消待决对话框、重置账本/子代理/面板，并重拉命令
+
+### 工程
+
+- `docs/proposals/tui-commands.md` 落定；`/session` 面板 HTML 与 session 文件头校验抽成纯函数并单测
+- R13 三轮只读 subagent 审查（19→6 次工具调用后无阻断项）
+
 ## 0.0.12 — 2026-12-02
 
 ### 新增
@@ -67,7 +116,10 @@
 
 ### 工程
 
-- 新增交付流程红线 R13：每个功能/修复批次在合并前必须用只读 subagent 跑一次干净 review
+- 新增 `docs/proposals/tui-commands.md`：TUI 内置命令的宿主补齐方案（只做 RPC 可实现的 1/2 类，含逐命令实现、冲突策略、会话替换重建与分期）
+
+
+- 新增交付流程红线 R13：每次 commit 前用只读 subagent 审查本次 diff，修完回归并复审至无未解决问题（0.0.15 在此基础上收紧为最终暂存树、P0/P1/P2 当轮清零、`subagentEnabled=false` 不是豁免）
   （`docs/engineering.md §4.1`），结论与证据写进 TODO 板
 
 - 命令 shim 与 guard 一样以 `-e` 显式注入，缺失时只降级为"命令不进补全"

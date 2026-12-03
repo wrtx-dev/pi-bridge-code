@@ -879,6 +879,27 @@
   font-weight: 600;
   color: var(--vscode-foreground);
   font-size: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dialogTitleMore summary {
+  cursor: pointer;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  user-select: none;
+}
+
+.dialogTitleBody {
+  margin-top: 4px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-weight: 400;
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  opacity: 0.85;
 }
 
 .dialogMessage {

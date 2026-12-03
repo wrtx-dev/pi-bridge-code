@@ -141,6 +141,26 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/dismiss", id: "ui-drawer" });
   });
 
+  it("input 的长标题折叠：输入框不被整段问题/预览顶出视口", async () => {
+    const longTitle = [
+      "[界面形态] 界面主形态选哪种？",
+      "",
+      "1. 单轨波形编辑器 — 推荐",
+      "2. 多轨",
+      "--- 1. 单轨预览 ---",
+      "| | | | |",
+      "Type your answer:",
+    ].join("\n");
+    await mountWith(readyState({ dialogs: [{ id: "ui-long", method: "input", title: longTitle }] }));
+    expect(screen.getByText("展开完整问题与选项")).toBeTruthy();
+    expect(screen.getByText("[界面形态] 界面主形态选哪种？")).toBeTruthy();
+    // 输入框仍然存在且可输入。
+    const input = document.querySelector("input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "自定义" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/respond", id: "ui-long", response: { value: "自定义" } });
+  });
+
   it("input 卡片 Esc 只回一次 dismiss", async () => {
     await mountWith(
       readyState({ dialogs: [{ id: "ui-input", method: "input", title: "补充说明", placeholder: "输入" }] }),
@@ -581,6 +601,22 @@ describe("webview App", () => {
     expect(screen.getByText("路由").tagName).toBe("STRONG");
   });
 
+  it("子代理运行但 phase 仍为 thinking 时，状态行显示正在调用的工具", async () => {
+    await mountWith(readyState({ run: "running", phase: { kind: "thinking" } }), [
+      {
+        kind: "tool",
+        id: "pi-agent-live",
+        toolCallId: "pi-agent-live",
+        toolName: "pi-agent",
+        args: { task: "找入口" },
+        status: "running",
+        trace: [],
+        ts: 1,
+      },
+    ]);
+    expect(screen.getByText("调用 pi-agent")).toBeTruthy();
+  });
+
   it("子代理运行中直接展开过程，点按钮可隐藏/再看", async () => {
     await mountWith(readyState(), [
       {
@@ -862,6 +898,114 @@ describe("webview App", () => {
     expect(screen.getByText(/wrtx-dev/)).toBeTruthy();
   });
 
+  it("ask_questions 问卷一次显示多题，提交 JSON 答案", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-ask",
+            method: "askForm",
+            title: "用哪个数据库？",
+            questions: [
+              {
+                id: "db",
+                question: "用哪个数据库？",
+                options: [{ label: "SQLite" }, { label: "Postgres" }],
+              },
+              { id: "note", question: "其它要求", options: [], allowOther: true },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText("用哪个数据库？")).toBeTruthy();
+    expect(screen.getByText("其它要求")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /SQLite/ }));
+    fireEvent.change(screen.getByPlaceholderText("或直接输入答案"), { target: { value: "要迁移脚本" } });
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-ask",
+      response: { value: JSON.stringify({ db: "SQLite", note: "要迁移脚本" }) },
+    });
+  });
+
+  it("askForm 选项与自定义答案互斥，不会勾着选项却回文本", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-ask-exclusive",
+            method: "askForm",
+            title: "选择或输入",
+            questions: [
+              {
+                id: "q",
+                question: "选择或输入",
+                options: [{ label: "A" }],
+                allowOther: true,
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /A/ }));
+    fireEvent.change(screen.getByPlaceholderText("或直接输入答案"), { target: { value: "自定义" } });
+    expect((screen.getByRole("radio", { name: /A/ }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-ask-exclusive",
+      response: { value: JSON.stringify({ q: "自定义" }) },
+    });
+  });
+
+  it("3 题以上用向导：上一步保留答案，最后确认后提交", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-wizard",
+            method: "askForm",
+            title: "第一题",
+            questions: [
+              { id: "q1", question: "第一题", options: [{ label: "A1" }, { label: "A2" }] },
+              { id: "q2", question: "第二题", options: [{ label: "B1" }, { label: "B2" }] },
+              { id: "q3", question: "第三题", options: [], allowOther: true },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getByText("第 1 / 3 题")).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /A1/ }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    expect(screen.getByText("第 2 / 3 题")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "上一步" }));
+    expect((screen.getByRole("radio", { name: /A1/ }) as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    fireEvent.click(screen.getByRole("radio", { name: /B2/ }));
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    fireEvent.change(screen.getByPlaceholderText("或直接输入答案"), { target: { value: "自由答案" } });
+    fireEvent.click(screen.getByRole("button", { name: "确认答案" }));
+    expect(screen.getByText("自由答案")).toBeTruthy();
+    // 确认页可以回退修改，不是只能取消。
+    fireEvent.click(screen.getByRole("button", { name: "上一步" }));
+    expect(screen.getByText("第 3 / 3 题")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "确认答案" }));
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-wizard",
+      response: { value: JSON.stringify({ q1: "A1", q2: "B2", q3: "自由答案" }) },
+    });
+  });
+
   it("多选降级渲染成 checkbox，勾选后回包是编号串", async () => {
     await mountWith(
       readyState({
@@ -991,12 +1135,12 @@ describe("webview App", () => {
   it("状态抽屉显示自动批复策略（按档位显示有/—）", async () => {
     await mountWith(
       readyState({
-        settings: { ...readyState().settings, autoApprove: { write: true, bash: false, other: false } },
+        settings: { ...readyState().settings, approval: { write: "autoApprove", bash: "deny-dangerous", other: "off" } },
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: "详情" }));
-    expect(screen.getByText(/写入\s有/)).toBeTruthy();
-    expect(screen.getByText(/shell\s—/)).toBeTruthy();
+    expect(screen.getByText(/写入\s自动批复/)).toBeTruthy();
+    expect(screen.getByText(/shell\s拒绝危险/)).toBeTruthy();
   });
 
   it("RSS 超过阈值时提供重启入口", async () => {
@@ -1209,17 +1353,12 @@ describe("webview App", () => {
     const write = screen.getByRole("button", { name: /写入/ });
     const bash = screen.getByRole("button", { name: /shell/ });
 
-    // 默认全关
-    expect(write.getAttribute("aria-pressed")).toBe("false");
-    expect(bash.getAttribute("aria-pressed")).toBe("false");
+    // 默认写盘=预览；点击循环到下一档（逐工具）。
+    expect(write.textContent).toContain("预览");
+    expect(bash.textContent).toContain("拒绝危险");
 
     fireEvent.click(write);
-    expect(postMessage).toHaveBeenCalledWith({
-      kind: "auto-approve/set",
-      write: true,
-      bash: false,
-      other: false,
-    });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "approval/mode", key: "write", value: "perTool" });
 
     // 宿主回写状态后按钮变成选中态
     await act(async () => {
@@ -1228,14 +1367,13 @@ describe("webview App", () => {
           data: {
             kind: "state",
             state: readyState({
-              settings: { ...readyState().settings, autoApprove: { write: true, bash: false, other: false } },
+              settings: { ...readyState().settings, approval: { write: "autoApprove", bash: "deny-dangerous", other: "off" } },
             }),
           },
         }),
       );
     });
-    expect(screen.getByRole("button", { name: /写入/ }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: /写入/ }).textContent).toContain("✓");
+    expect(screen.getByRole("button", { name: /写入/ }).textContent).toContain("自动批复");
   });
 
   it("输入提示在输入框上方", async () => {
@@ -1381,6 +1519,21 @@ describe("webview App", () => {
     fireEvent.change(textarea, { target: { value: "做完再看这个" } });
     fireEvent.keyDown(textarea, { key: "Enter", altKey: true });
     expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "做完再看这个", pills: [], mode: "followUp" });
+  });
+
+  it("运行中提示按实际键位显示，不把 Enter 和 Ctrl+Enter 都说成排队", async () => {
+    await mountWith(readyState({ run: "running" }));
+    expect(screen.getAllByText(/运行中：Enter 插入引导 · ⌥\/Alt\+Enter 排队后续/).length).toBeGreaterThan(0);
+
+    await mountWith(
+      readyState({
+        run: "running",
+        settings: { ...readyState().settings, streamingDefault: "followUp", queueModifier: "mod" },
+      }),
+    );
+    expect(
+      screen.getAllByText(/运行中：Enter 排队后续 · ⌘\/Ctrl\+Enter 插入引导/).length,
+    ).toBeGreaterThan(0);
   });
 
   it("运行中按 Esc 回 abort（宿主负责 clear_queue）", async () => {

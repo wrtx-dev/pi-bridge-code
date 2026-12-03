@@ -19,6 +19,8 @@ export interface LaunchConfig {
   guardScript?: string;
   /** 命令 shim 路径（只注册 `/pi-goal` 等）；存在时以第二个 `-e` 加载。 */
   commandScript?: string;
+  /** 问卷扩展路径（注册 ask_questions）；存在时再以 `-e` 加载。 */
+  askScript?: string;
 }
 
 /** 生成 `pi` 的完整参数（不含可执行文件本身）。 */
@@ -40,6 +42,7 @@ export function buildPiArgs(config: LaunchConfig): string[] {
   if (config.guardScript) args.push("-e", config.guardScript);
   // 命令 shim 与 guard 分开注入：只声明命令，零写入；缺失时命令不出现在补全里。
   if (config.commandScript) args.push("-e", config.commandScript);
+  if (config.askScript) args.push("-e", config.askScript);
 
   args.push(...config.extraArgs.map((arg) => arg.trim()).filter(Boolean));
   return args;

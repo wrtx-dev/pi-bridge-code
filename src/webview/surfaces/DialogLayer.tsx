@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { DialogRequest, DialogResponse } from "../../shared/protocol";
 import { postToHost } from "../bridge";
+import { encodeAskAnswers, type AskFormAnswers } from "../../shared/ask-form";
 import { serializeMultiSelect } from "../../shared/multi-select";
 import { useT, type TFn } from "../i18n";
 import { useAppStore } from "../state/store";
@@ -48,12 +49,191 @@ export function DialogLayer(): ReactNode {
   const layout = useAppStore((store) => store.state.settings.extensionUiLayout);
   const head = dialogs[0];
   if (!head) return null;
+  if (head.method === "askForm") return <AskForm key={head.id} request={head} />;
   const pending = dialogs.length - 1;
   // key 用请求 id：切到下一个请求时本地输入状态必须清空，避免串台。
   return choosePresentation(head, layout) === "drawer" && head.method === "select" ? (
     <SelectDrawer key={head.id} request={head} pending={pending} />
   ) : (
     <DialogCard key={head.id} request={head} pending={pending} />
+  );
+}
+
+/** Pi Bridge 问卷：一次展示多题，选项 + 可选自由输入。 */
+function AskForm({
+  request,
+}: {
+  request: Extract<DialogRequest, { method: "askForm" }>;
+}): ReactNode {
+  const t = useT();
+  const [answers, setAnswers] = useState<AskFormAnswers>({});
+  const [custom, setCustom] = useState<Record<string, string>>({});
+  const [step, setStep] = useState(0);
+
+  const questions = request.questions;
+  // 1–2 题一屏看完；3 题以上用向导，避免长选项/预览把卡片撑爆。
+  const wizard = questions.length >= 3;
+  const total = questions.length;
+  const summary = wizard && step >= total;
+  const current = questions[Math.min(step, total - 1)];
+
+  const choose = (id: string, label: string, multi: boolean): void => {
+    setCustom((current) => {
+      if (current[id] === undefined) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    setAnswers((current) => {
+      if (!multi) return { ...current, [id]: label };
+      const list = Array.isArray(current[id]) ? (current[id] as string[]) : [];
+      return {
+        ...current,
+        [id]: list.includes(label) ? list.filter((item) => item !== label) : [...list, label],
+      };
+    });
+  };
+
+  const valueOf = (id: string): string | string[] | undefined => {
+    const text = custom[id]?.trim() ?? "";
+    return text || answers[id];
+  };
+
+  const submit = (): void => {
+    const result = Object.create(null) as AskFormAnswers;
+    for (const question of questions) {
+      const value = valueOf(question.id);
+      if (value !== undefined) result[question.id] = value;
+    }
+    postToHost({ kind: "dialog/respond", id: request.id, response: { value: encodeAskAnswers(result) } });
+  };
+
+  const cancel = (): void => postToHost({ kind: "dialog/dismiss", id: request.id });
+
+  const renderQuestion = (question: NonNullable<typeof current>): ReactNode => {
+    const multi = question.multiSelect === true;
+    const chosen = answers[question.id];
+    return (
+      <div key={question.id} className={styles.dialogQuestion}>
+        {question.header ? <div className={styles.dialogHeader}>{question.header}</div> : null}
+        <div className={styles.dialogTitle}>{question.question}</div>
+        {question.options.length > 0 ? (
+          <div className={styles.dialogCheckboxes} role="group" aria-label={question.question}>
+            {question.options.map((option) => {
+              const selected = multi
+                ? Array.isArray(chosen) && chosen.includes(option.label)
+                : chosen === option.label;
+              return (
+                <label key={option.label} className={styles.dialogCheckbox}>
+                  <input
+                    type={multi ? "checkbox" : "radio"}
+                    checked={selected}
+                    onChange={() => choose(question.id, option.label, multi)}
+                  />
+                  <span className={styles.dialogCheckboxText}>
+                    <span>{option.label}</span>
+                    {option.description ? (
+                      <span className={styles.dialogCheckboxDesc}>{option.description}</span>
+                    ) : null}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        ) : null}
+        {question.allowOther ? (
+          <input
+            className={styles.dialogInput}
+            value={custom[question.id] ?? ""}
+            placeholder={t("dialog.askForm.custom")}
+            aria-label={t("dialog.askForm.custom")}
+            onChange={(event) => {
+              const value = event.target.value;
+              setCustom((current) => ({ ...current, [question.id]: value }));
+              if (value.trim()) {
+                // 自定义答案与选项互斥：避免勾了选项、回包却只有文本。
+                setAnswers((current) => {
+                  if (current[question.id] === undefined) return current;
+                  const next = { ...current };
+                  delete next[question.id];
+                  return next;
+                });
+              }
+            }}
+          />
+        ) : null}
+      </div>
+    );
+  };
+
+  return (
+    <div
+      className={styles.dialogCard}
+      role="dialog"
+      aria-modal="false"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        cancel();
+      }}
+    >
+      <div className={styles.dialogHeader}>
+        <span>{t("dialog.askForm.heading")}</span>
+        {wizard ? (
+          <span>
+            {summary ? t("dialog.askForm.summary") : t("dialog.askForm.step", { current: step + 1, total })}
+          </span>
+        ) : null}
+      </div>
+
+      {summary ? (
+        <div className={styles.dialogQuestion}>
+          {questions.map((question) => {
+            const value = valueOf(question.id);
+            return (
+              <div key={question.id} className={styles.dialogMessage}>
+                <div className={styles.dialogTitle}>{question.question}</div>
+                <div>
+                  {value === undefined
+                    ? t("dialog.askForm.unanswered")
+                    : Array.isArray(value)
+                      ? value.join(" · ")
+                      : value}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : wizard ? (
+        current ? renderQuestion(current) : null
+      ) : (
+        questions.map((question) => renderQuestion(question))
+      )}
+
+      <div className={styles.dialogRow}>
+        <button type="button" className={styles.button} onClick={cancel}>
+          {t("dialog.select.cancel")}
+        </button>
+        {wizard && step > 0 ? (
+          <button type="button" className={styles.button} onClick={() => setStep((value) => value - 1)}>
+            {t("dialog.askForm.back")}
+          </button>
+        ) : null}
+        {wizard && !summary ? (
+          <button
+            type="button"
+            className={`${styles.button} ${styles.primary}`}
+            onClick={() => setStep((value) => value + 1)}
+          >
+            {step === total - 1 ? t("dialog.askForm.review") : t("dialog.askForm.next")}
+          </button>
+        ) : (
+          <button type="button" className={`${styles.button} ${styles.primary}`} onClick={submit}>
+            {t("dialog.input.submit")}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -114,9 +294,21 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
       </div>
 
       <div className={styles.dialogTitle} id={`dialog-title-${request.id}`}>
-        {request.method === "select" && request.proposal
-          ? `${t("approval.title")} · ${request.proposal.toolName}`
-          : request.title}
+        {request.method === "select" && request.proposal ? (
+          `${t("approval.title")} · ${request.proposal.toolName}`
+        ) : request.method === "input" && request.title.split("\n").length > 3 ? (
+          // 扩展会把整段问题 + 选项 + preview 塞进 input 的 title（ask_user_question
+          // 的"自定义答案"）。整段铺开会把输入框顶出视口，这里只留首行，其余折叠。
+          <>
+            <div>{request.title.split("\n")[0]}</div>
+            <details className={styles.dialogTitleMore}>
+              <summary>{t("dialog.title.showFull")}</summary>
+              <div className={styles.dialogTitleBody}>{request.title}</div>
+            </details>
+          </>
+        ) : (
+          request.title
+        )}
       </div>
 
       {request.method === "select" && request.proposal ? (

@@ -395,11 +395,21 @@ export function Composer(): ReactNode {
           ? t("composer.disabled.connecting")
           : running
             ? t("composer.runningHint", {
-                mode: t(state.settings.streamingDefault === "steer" ? "composer.mode.steer" : "composer.mode.followUp"),
-                mod:
+                primaryKey: state.settings.sendKey === "mod+enter" ? "⌘/Ctrl+Enter" : "Enter",
+                mode: t(
+                  state.settings.streamingDefault === "steer"
+                    ? "composer.mode.steer"
+                    : "composer.mode.followUp",
+                ),
+                altKey:
                   state.settings.sendKey === "mod+enter" || state.settings.queueModifier === "alt"
-                    ? "⌥/Alt"
-                    : "⌘/Ctrl",
+                    ? "⌥/Alt+Enter"
+                    : "⌘/Ctrl+Enter",
+                altMode: t(
+                  state.settings.streamingDefault === "steer"
+                    ? "composer.mode.followUp"
+                    : "composer.mode.steer",
+                ),
               })
             : state.settings.sendKey === "mod+enter"
               ? t("composer.enabledHintMod")

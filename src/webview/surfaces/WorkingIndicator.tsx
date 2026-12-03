@@ -16,6 +16,14 @@ export function WorkingIndicator(): ReactNode {
   const run = useAppStore((store) => store.state.run);
   const phase = useAppStore((store) => store.state.phase);
   const startedAt = useAppStore((store) => store.state.runStartedAt);
+  // 扩展工具（pi_subagent）的 start/end 可能没有及时更新 phase；以仍在运行的工具卡片兜底。
+  const activeTool = useAppStore((store) => {
+    for (let index = store.messages.length - 1; index >= 0; index -= 1) {
+      const node = store.messages[index];
+      if (node?.kind === "tool" && node.status === "running") return node.toolName;
+    }
+    return null;
+  });
   const running = run === "running" || run === "waiting-user";
   const [now, setNow] = useState(() => Date.now());
 
@@ -38,7 +46,9 @@ export function WorkingIndicator(): ReactNode {
           ? t("working.retrying", { attempt: phase.attempt, max: phase.maxAttempts })
           : phase?.kind === "waiting"
             ? t("working.waiting")
-            : t("working.thinking");
+            : activeTool
+              ? t("working.tool", { tool: activeTool })
+              : t("working.thinking");
 
   const elapsed = startedAt === null ? null : formatDuration(Math.max(0, now - startedAt));
 

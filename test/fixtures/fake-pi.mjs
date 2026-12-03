@@ -32,6 +32,8 @@ let streaming = false;
 let aborted = false;
 /** 模拟"模型最后一条回复"：默认空串（视为未完成），`FAKE_PI_GOAL_DONE=1` 时返回完成标记。 */
 let lastAssistantText = "";
+let sessionFile = process.env.FAKE_PI_SESSION_FILE || undefined;
+let sessionName;
 const promptLog = process.env.FAKE_PI_PROMPT_LOG ?? "";
 
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -62,6 +64,8 @@ function handle(command) {
         steeringMode: "one-at-a-time",
         followUpMode: "one-at-a-time",
         sessionId: "fake-session",
+        sessionFile,
+        sessionName,
         autoCompactionEnabled: true,
         messageCount: 0,
         pendingMessageCount: 0,
@@ -76,9 +80,21 @@ function handle(command) {
     case "get_available_thinking_levels":
       respond("get_available_thinking_levels", command.id, { levels: ["low", "high"] });
       return;
-    case "get_commands":
-      respond("get_commands", command.id, { commands: [] });
+    case "bash":
+      if (process.env.FAKE_PI_BASH_LOG) {
+        appendFileSync(process.env.FAKE_PI_BASH_LOG, `${JSON.stringify(command)}\n`);
+      }
+      respond("bash", command.id, {
+        output: `ran: ${command.command}`,
+        exitCode: 0,
+        cancelled: false,
+      });
       return;
+    case "get_commands": {
+      const commands = process.env.FAKE_PI_COMMANDS ? JSON.parse(process.env.FAKE_PI_COMMANDS) : [];
+      respond("get_commands", command.id, { commands });
+      return;
+    }
     case "get_last_assistant_text":
       respond("get_last_assistant_text", command.id, { text: lastAssistantText });
       return;
@@ -96,13 +112,15 @@ function handle(command) {
     case "get_tree":
       respond("get_tree", command.id, { tree: [], leafId: null });
       return;
+    case "steer":
+    case "follow_up":
     case "prompt": {
-      // 记录收到的 prompt，测试用来断言"续跑真的发了 / 命令没有被发给 pi"。
-      if (promptLog) appendFileSync(promptLog, `${JSON.stringify({ message: command.message })}\n`);
+      // 记录收到的 prompt/steer/follow_up，测试用来断言"命令没有被转发"。
+      if (promptLog) appendFileSync(promptLog, `${JSON.stringify({ type: command.type, message: command.message })}\n`);
       respond("prompt", command.id, { disposition: "started" });
       streaming = true;
       replay();
-      if (process.env.FAKE_PI_GOAL_DONE === "1") lastAssistantText = "GOAL_DONE";
+      lastAssistantText = process.env.FAKE_PI_GOAL_DONE === "1" ? "GOAL_DONE" : "fake assistant reply";
       return;
     }
     case "abort":
@@ -115,8 +133,13 @@ function handle(command) {
       respond("clear_queue", command.id, { steering: [], followUp: [] });
       return;
     case "set_model":
-    case "set_thinking_level":
+      respond("set_model", command.id, { model });
+      return;
     case "set_session_name":
+      sessionName = typeof command.name === "string" ? command.name : sessionName;
+      respond("set_session_name", command.id, undefined);
+      return;
+    case "set_thinking_level":
     case "set_steering_mode":
     case "set_follow_up_mode":
     case "set_auto_compaction":
@@ -125,8 +148,13 @@ function handle(command) {
     case "abort_bash":
       respond(command.type, command.id, undefined);
       return;
+    case "switch_session":
+      if (typeof command.sessionPath === "string") sessionFile = command.sessionPath;
+      respond("switch_session", command.id, { cancelled: false });
+      return;
     case "fork":
     case "clone":
+      sessionFile = `${sessionFile ?? "/tmp/fake-session"}.${command.type}`;
       respond(command.type, command.id, { cancelled: false });
       return;
     case "export_html":

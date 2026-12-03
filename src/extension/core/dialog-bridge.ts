@@ -18,6 +18,7 @@ import {
 import { t } from "../../shared/i18n";
 import type { ClockPort } from "../ports/clock";
 import { asObject, type ExtensionUiRequestRecord } from "../rpc/records";
+import { decodeAskForm } from "../../shared/ask-form";
 import { parseMultiSelectRequest } from "../../shared/multi-select";
 import type { SessionViewModel } from "./session-view-model";
 
@@ -30,8 +31,8 @@ export interface DialogBridgePorts {
   sendResponse(id: string, response: DialogResponse): void;
   /** 展示 VS Code 通知（`notify` 方法）。 */
   notify(level: Notice["level"], text: string): void;
-  /** 追加流内通知。 */
-  appendNotice(level: Notice["level"], text: string): void;
+  /** 追加通知；transient 时只弹 toast（不长期留在消息流）。 */
+  appendNotice(level: Notice["level"], text: string, options?: { transient?: boolean }): void;
   /** 写入输入框（`set_editor_text`）。 */
   setComposerText(text: string): void;
   /** `editor` 请求：在编辑器区打开面板（关闭面板不取消请求）。 */
@@ -128,7 +129,12 @@ export class DialogBridge {
     const [item] = this.queue.splice(index, 1);
     if (!item) return;
     this.clearTimer(item);
-    this.ports.sendResponse(id, response);
+    // 客户端回包按请求 method 再校验一次，避免 {confirmed} 混进 input 等（§5.6）。
+    const normalized = normalizeDialogResponse(item.request.method, response);
+    if (!("value" in normalized) && !("confirmed" in normalized) && !("cancelled" in normalized)) {
+      this.ports.log(`[extension-ui] 非法回包 ${id}`);
+    }
+    this.ports.sendResponse(id, normalized);
     this.syncQueue();
   }
 
@@ -185,7 +191,8 @@ export class DialogBridge {
       // 在 pi 侧超时前 500ms 主动取消，避免两边同时动作（§5.4）。
       const localTimeout = Math.max(0, timeout - 500);
       item.timer = this.ports.clock.setTimeout(() => {
-        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"));
+        // 超时是一次性结果：只弹 toast，不留在消息流里等用户点掉。
+        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"), { transient: true });
         this.respond(wire.id, { cancelled: true });
       }, localTimeout);
     }
@@ -193,9 +200,13 @@ export class DialogBridge {
     this.queue.push(item);
     // `editor` 走编辑器面板；面板关闭不取消请求，队列里仍然保留。
     if (request.method === "editor") this.ports.openEditor?.(request);
-    // 写盘审批：异步读提案，读到后原地升级队列项（用户看到文件与 +/− 行数）。
+    // 写盘审批：先读提案再发布，避免自动批复时先闪一帧审批卡/等待态。
     if (request.method === "select" && request.title.startsWith(PROPOSAL_TITLE_PREFIX)) {
-      void this.attachProposal(item);
+      void this.attachProposal(item).catch((error) => {
+        this.ports.log(`[extension-ui] 提案读取失败: ${String(error)}`);
+        this.respond(item.wire.id, { cancelled: true });
+      });
+      return;
     }
     this.syncQueue();
     // 到达不写流：待决状态已由卡片/抽屉、头部「还有 N 个」与视图标题栏 badge 表达。
@@ -207,13 +218,15 @@ export class DialogBridge {
   private async attachProposal(item: QueuedDialog): Promise<void> {
     const toolCallId = item.request.title.slice(PROPOSAL_TITLE_PREFIX.length);
     const proposal = await this.ports.loadProposal?.(toolCallId);
-    if (!proposal) return;
+    if (!proposal) {
+      this.syncQueue();
+      return;
+    }
     const index = this.queue.findIndex((queued) => queued.wire.id === item.wire.id);
     if (index === -1) return;
     const current = this.queue[index];
     if (!current || current.request.method !== "select") return;
     current.request = { ...current.request, proposal };
-    this.syncQueue();
     // 自动批复放在提案就绪之后：没有 proposal 就没有可审计的目标，不能盲批（§4.5）。
     // 顺序很重要：先自动批复再开 diff 面板。反过来会让"已经自动应用"的写盘
     // 仍然弹出一个带 Apply/Reject 的面板，用户点了却因为请求已结束而被忽略。
@@ -226,6 +239,8 @@ export class DialogBridge {
       this.respond(current.request.id, { value: accept });
       return;
     }
+    // 先发布提案再通知宿主：宿主按 vm.dialogs 查找，顺序反了就拿不到提案。
+    this.syncQueue();
     this.ports.onProposalAttached?.(current.request.id);
   }
 
@@ -294,6 +309,11 @@ export function toDialogRequest(wire: ExtensionUiRequestRecord): DialogRequest |
     }
     case "input": {
       const placeholder = wire.placeholder;
+      // Pi Bridge 问卷：标题里是 JSON；识别后升级成多问题表单。
+      const questions = decodeAskForm(title);
+      if (questions) {
+        return { id: wire.id, method: "askForm", title: questions[0]?.question ?? "", questions, timeout };
+      }
       // 多选降级（ask_user_question）：识别得到的升级成 checkbox 表单，回包仍是 `{value}`。
       const multi = parseMultiSelectRequest(title, placeholder);
       if (multi) {
@@ -327,7 +347,11 @@ export function normalizeDialogResponse(method: string, response: DialogResponse
   if ("cancelled" in response) return { cancelled: true };
   if (method === "confirm" && "confirmed" in response) return { confirmed: response.confirmed };
   if (
-    (method === "select" || method === "input" || method === "editor" || method === "multiSelect") &&
+    (method === "select" ||
+      method === "input" ||
+      method === "editor" ||
+      method === "multiSelect" ||
+      method === "askForm") &&
     "value" in response
   ) {
     return { value: response.value };
