@@ -22,6 +22,10 @@ interface ToolSpec {
   label: string;
   description: string;
   parameters: Record<string, unknown>;
+  /** 系统提示 `<tools>` 区的一行说明（模型据此知道有这个工具）。 */
+  promptSnippet: string;
+  /** 工具专属规则，追加到 `<rules>` 区（必须点名工具）。 */
+  promptGuidelines: string[];
 }
 
 const DIAGNOSTICS_TOOL: ToolSpec = {
@@ -40,6 +44,10 @@ const DIAGNOSTICS_TOOL: ToolSpec = {
     },
     additionalProperties: false,
   },
+  promptSnippet: "Read VS Code diagnostics (compiler/linter errors) without running a build",
+  promptGuidelines: [
+    "Use vscode_diagnostics to check the current compile/lint errors before guessing why code is broken, and after edits to confirm they are gone.",
+  ],
 };
 
 /** 摘要工具：只由 `input` 钩子调用，不暴露给模型。 */
@@ -64,6 +72,10 @@ const EDITOR_TOOL: ToolSpec = {
     },
     additionalProperties: false,
   },
+  promptSnippet: "Read the file/selection the user is looking at in the editor",
+  promptGuidelines: [
+    "Use vscode_editor when the user says 'this code', 'what I selected' or 'the file I have open' instead of asking them to paste it.",
+  ],
 };
 
 /** 已实现的工具集合；新增能力时在这里登记，并在宿主侧同名实现。 */
@@ -98,6 +110,8 @@ interface ShimApi {
     label: string;
     description: string;
     parameters: Record<string, unknown>;
+    promptSnippet?: string;
+    promptGuidelines?: string[];
     execute: (
       toolCallId: string,
       params: Record<string, unknown>,
@@ -194,6 +208,11 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
   // 去重后只保留"宿主要求 + 本 shim 已实现"的交集：批次没到的能力不会假装存在。
   const available = [...new Set(names)].filter((name) => TOOLS[name]);
   const skipped = [...new Set(requested.filter((name) => !TOOLS[CAPABILITY_ALIASES[name] ?? name]))];
+  // 一行启动日志：用户在 Output「Pi Bridge (pi)」里能确认 shim 真的加载了、注册了哪些工具。
+  // stderr 只给人看，不进协议（rpc-adapter §11 铁律 10 的同类）。
+  console.warn(
+    `[pi-bridge-vscode] tools=${available.join(",") || "-"} summary=${available.length > 0 ? "on" : "off"}`,
+  );
   if (skipped.length > 0) {
     // stderr 只给人看，不进协议（rpc-adapter §11 铁律 10 的同类）。
     console.warn(`[pi-bridge-vscode] 未实现/未知能力已跳过: ${skipped.join(", ")}`);
@@ -206,6 +225,8 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
       label: spec.label,
       description: spec.description,
       parameters: spec.parameters,
+      promptSnippet: spec.promptSnippet,
+      promptGuidelines: spec.promptGuidelines,
       execute: async (_toolCallId, params, signal, _onUpdate, ctx) => {
         if (!ctx?.ui || ctx.hasUI === false) {
           return { content: [{ type: "text", text: "vscode bridge: no interactive UI available" }], isError: true };

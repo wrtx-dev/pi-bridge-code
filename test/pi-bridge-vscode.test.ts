@@ -10,7 +10,13 @@ import { decodeHostCall, encodeHostReply } from "../src/shared/host-call";
 
 /** 收集注册的工具与事件处理器。 */
 function makeApi() {
-  const tools = new Map<string, { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; isError?: boolean }> }>();
+  type Registered = {
+    name: string;
+    execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
+    promptSnippet?: string;
+    promptGuidelines?: string[];
+  };
+  const tools = new Map<string, Registered>();
   const inputs: Array<(event: { text: string; source?: string; streamingBehavior?: string }, ctx?: unknown) => unknown> = [];
   const guidelines: Array<(event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void> = [];
   return {
@@ -19,7 +25,7 @@ function makeApi() {
     guidelines,
     api: {
       registerTool: (tool: unknown) => {
-        const typed = tool as { name: string; execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; isError?: boolean }> };
+        const typed = tool as Registered;
         tools.set(typed.name, typed);
       },
       on: (event: string, handler: unknown) => {
@@ -48,6 +54,16 @@ describe("pi-bridge-vscode shim", () => {
     const { api, tools } = makeApi();
     shim(api as never, {} as NodeJS.ProcessEnv);
     expect(tools.size).toBe(0);
+  });
+
+  it("注册时带 promptSnippet 与点名工具的 guideline（模型才知道有这个工具）", () => {
+    const { api, tools } = makeApi();
+    shim(api as never, { [TOOLS_ENV]: "diagnostics,editor" } as NodeJS.ProcessEnv);
+    const diagnostics = tools.get("vscode_diagnostics");
+    expect(diagnostics?.promptSnippet).toContain("diagnostics");
+    expect(diagnostics?.promptGuidelines?.some((line) => line.startsWith("Use vscode_diagnostics"))).toBe(true);
+    const editor = tools.get("vscode_editor");
+    expect(editor?.promptGuidelines?.some((line) => line.startsWith("Use vscode_editor"))).toBe(true);
   });
 
   it("工具调用走宿主往返：标题是 pi-bridge:host:，结果原样回给模型", async () => {
