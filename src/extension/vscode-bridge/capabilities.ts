@@ -36,12 +36,26 @@ function countEntries(entries: readonly ProblemEntry[]): Record<string, number> 
   return counts;
 }
 
-/** 当前活动编辑器的一行描述：`src/a.ts L42-48 (typescript)`。 */
+/**
+ * 这个编辑器是否是"用户真的在看一个文件"。
+ *
+ * Output 面板、webview（比如我们自己的侧边栏）、git diff、untitled 也有 `activeTextEditor`，
+ * 但把它们的路径/缩进当事实告诉模型会误导（实测：`active: extension-output-…#1-Pi Bridge L1`）。
+ */
+function isFileEditor(editor: vscode.TextEditor | undefined): boolean {
+  if (!editor) return false;
+  const scheme = (editor.document.uri as { scheme?: unknown }).scheme;
+  // 桩里的 Uri 没有 scheme：当作文件（测试注入的都是文件）。
+  if (typeof scheme !== "string") return true;
+  return scheme === "file" || scheme === "vscode-remote" || scheme === "vscode-vfs";
+}
+
+/** 当前活动编辑器的一行描述：`src/a.ts L42-48 (typescript)`；非文件编辑器返回 null。 */
 function describeActiveEditor(editor: vscode.TextEditor | undefined): string | null {
-  if (!editor) return null;
-  const document = editor.document;
+  if (!isFileEditor(editor)) return null;
+  const document = (editor as vscode.TextEditor).document;
   const path = vscode.workspace.asRelativePath(document.uri, false);
-  const selection = editor.selection;
+  const selection = (editor as vscode.TextEditor).selection;
   const start = selection.start.line + 1;
   // 与 `#piSelection` / Add / Fix 同口径：整行选中时结束在下一行行首，不多报一行。
   const end = selectionEndLine(selection.start.line, selection.end.line, selection.end.character);
@@ -65,7 +79,8 @@ function dirtyDocuments(): { listed: string[]; total: number } {
  * 否则退回配置——`editor.detectIndentation` 默认开，只读配置会和实际文件相反。
  */
 function describeEditorConfig(): string {
-  const editor = vscode.window.activeTextEditor;
+  // 只看文件编辑器：Output/webview 的 options 与缩进无关，拿它报"生效值"是误导。
+  const editor = isFileEditor(vscode.window.activeTextEditor) ? vscode.window.activeTextEditor : undefined;
   const config = vscode.workspace.getConfiguration("editor", editor?.document.uri);
   const tabSize = editor?.options.tabSize ?? config.get<number | string>("tabSize", 4);
   const insertSpaces = editor?.options.insertSpaces ?? config.get<boolean>("insertSpaces", true);
@@ -165,13 +180,25 @@ export function createVscodeCapabilities(): HostCapabilities {
     "vscode_editor": async (params) => {
       const what = typeof params.what === "string" ? params.what : "active";
       if (what === "visible") {
-        const editors = vscode.window.visibleTextEditors.map((editor) => {
+        const editors = vscode.window.visibleTextEditors.filter(isFileEditor).map((editor) => {
           const path = vscode.workspace.asRelativePath(editor.document.uri, false);
           return `- ${path} (${editor.document.languageId})${editor.document.isDirty ? " [unsaved]" : ""}`;
         });
         return { text: editors.length > 0 ? `Visible editors:\n${editors.join("\n")}` : "No visible editors." };
       }
       if (what === "selection" || what === "active") {
+        const active = vscode.window.activeTextEditor;
+        if (!active) {
+          return { text: formatSelectionReport(collectEditorContext(active)) };
+        }
+        // Output/webview 焦点不算"用户在看代码"：返回可操作文案，别把日志路径塞给模型。
+        if (!isFileEditor(active)) {
+          return {
+            text:
+              "No file editor is focused (focus may be on an output/webview panel). " +
+              "Open a file and select code, or use vscode_diagnostics for workspace state.",
+          };
+        }
         // 同一个格式化函数：无编辑器时它自己会给出可操作文案。
         return { text: formatSelectionReport(collectEditorContext(vscode.window.activeTextEditor)) };
       }

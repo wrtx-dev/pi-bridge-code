@@ -140,6 +140,15 @@ describe("context.summary", () => {
     expect(text.split("\n").some((line) => line.trim() === "")).toBe(false);
   });
 
+  it("焦点在 Output 面板时不当成文件：active 为 none、缩进退回全局默认", () => {
+    const outputDoc = editorWith(["log line"]);
+    (outputDoc.document.uri as unknown as { scheme: string }).scheme = "output";
+    vscode.__stub.activeTextEditor = outputDoc;
+    const text = buildContextSummary();
+    expect(text).toContain("active: none");
+    expect(text).toContain("(global default; files may auto-detect)");
+  });
+
   it("诊断计数包含 hints，并标出焦点文件与行号", () => {
     vscode.__stub.activeTextEditor = editorWith(["a", "b", "c"], { start: [1, 0], end: [2, 0] });
     vscode.__stub.allDiagnostics = [
@@ -165,6 +174,15 @@ describe("vscode_editor", () => {
   it("没有编辑器时给出可操作文案", async () => {
     const result = await capabilities["vscode_editor"]!({});
     expect(result.text).toContain("No active editor");
+  });
+
+  it("焦点在非文件面板（outpu/webview）时明确说没有文件编辑器", async () => {
+    const outputDoc = editorWith(["log line"]);
+    (outputDoc.document.uri as unknown as { scheme: string }).scheme = "output";
+    vscode.__stub.activeTextEditor = outputDoc;
+    const result = await capabilities["vscode_editor"]!({});
+    expect(result.text).toContain("No file editor is focused");
+    expect(result.text).not.toContain("log line");
   });
 
   it("visible 列出编辑器并标注未保存", async () => {
