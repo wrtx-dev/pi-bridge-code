@@ -80,6 +80,8 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
 
   // `pi_subagent`：让主 agent 主动调用只读子代理（实验项随 agent 开关一起启用）。
   let toolRegistered = false;
+  /** 工具不在表里的提示只写一次：每轮都写 stderr 会变成噪声。 */
+  let warnedMissing = false;
   let subagentConfig: ReturnType<typeof parseSubagentToolConfig> = null;
   if (enabled.has("agent")) {
     subagentConfig = parseSubagentToolConfig(process.env);
@@ -93,11 +95,6 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     }
   }
 
-  /**
-   * 恢复已有会话时，pi 会按 transcript 里记录的 system message 还原"激活的工具"，
-   * 那时 `pi_subagent` 还不存在，于是注册了也不会出现在工具表里。
-   * 在 session_start / 每轮开始前把它补回去（只在确实注册成功时）。
-   */
   /**
    * 一次性诊断：把当前 active/all 工具写到扩展的 globalStorage（非 pi 目录），
    * 用于定位"恢复会话后工具不出现"到底卡在注册、激活还是声明刷新。
@@ -126,19 +123,34 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     }
   };
 
+  /**
+   * 确认 `pi_subagent` 在工具表里且已激活；返回是否可写进提示词。
+   *
+   * 恢复已有会话时，pi 会按 transcript 里记录的 system message 还原“激活的工具”，
+   * 那时 `pi_subagent` 还不存在，于是注册了也不会出现在工具表里。
+   * 所以在 session_start / 每轮开始前把它补回去（只在确实注册成功时）。
+   *
+   * @param reregister 是否重新注册（会话开始时刷工具表，避免每轮替换导致提示词抖动）
+   */
   const ensureToolActive = (reregister: boolean): boolean => {
     if (!toolRegistered || !subagentConfig) return false;
     try {
-      // 恢复会话时旧 transcript loadout 可能把工具判定为 removed；只在会话开始时
-      // 重新 register（替换）强制刷新，避免每轮都替换工具造成提示词抖动。
+      // 恢复会话时旧 transcript loadout 可能把工具判定为 removed；重新 register（替换）强制刷新。
       if (reregister) pi.registerTool?.(createSubagentTool(subagentConfig));
       const all = pi.getAllTools?.();
       if (all && !all.some((tool) => tool.name === "pi_subagent")) {
-        // 工具被 --tools/--no-tools 过滤或注册失败：留一行可检索的诊断。
-        process.stderr.write("[agent] pi_subagent is not registered (check --tools/--no-tools or extension load errors)\n");
+        // 工具被 --tools/--no-tools 过滤或注册失败：留一行可检索的诊断（只写一次，避免每轮刷屏）。
+        if (!warnedMissing) {
+          warnedMissing = true;
+          process.stderr.write("[agent] pi_subagent is not registered (check --tools/--no-tools or extension load errors)\n");
+        }
         return false;
       }
-      const active = pi.getActiveTools?.() ?? [];
+      const active = pi.getActiveTools?.();
+      // 拿不到激活集（旧版 pi）：工具是 load 阶段注册的，按“可用”处理（与 vscode shim 一致）。
+      if (active === undefined) return true;
+      // 激活集为空 = 还没装载好：不能只塞我们的工具（会把 read/grep 挤掉），也不声明。
+      if (active.length === 0) return false;
       if (!active.includes("pi_subagent")) {
         if (!pi.setActiveTools) return false;
         pi.setActiveTools([...new Set([...active, "pi_subagent"])]);

@@ -115,7 +115,7 @@ interface SessionViewModel {
   identity: { sessionId: string; sessionFile: string; name?: string };
   model: Model | null;
   thinking: { current: Level; available: Level[] };
-  run: "idle" | "running" | "waiting-user" | "aborted" | "retry-wait";
+  run: "idle" | "running" | "waiting-user" | "aborted";   // 与 `shared/protocol.ts` 的 `RunState` 一致；“忙”只看 running/waiting-user（`blocksIdleCommand`）
   messages: MessageNode[];          // 见 3.1
   queue: { steering: string[]; followUp: string[] };
   stats: { tokens: Stats; cost: number; contextPercent: number | null };
@@ -221,7 +221,7 @@ type Block =
 | 输入 | 行为 |
 | --- | --- |
 | `Enter` | 发送（`Shift+Enter` 换行）。可在设置里切换为 `⌘/Ctrl+Enter` 发送 |
-| 运行时 `Enter` | 默认 `steer`（插入引导）；另一个修饰键 + `Enter` = `follow_up`。修饰键由 `piBridge.queueModifier` 决定：`alt`（默认，`⌥/Alt+Enter`）或 `mod`（`⌘/Ctrl+Enter`）；发送键本身是 `mod+enter` 时固定用 Alt。下拉可切换默认动作 |
+| 运行时 `Enter` | 默认 `steer`（插入引导）；另一个修饰键 + `Enter` = 相反动作（默认 `follow_up`，`streamingDefault` 设为 `followUp` 时反之）。修饰键由 `piBridge.queueModifier` 决定：`alt`（默认，`⌥/Alt+Enter`）或 `mod`（`⌘/Ctrl+Enter`）；发送键本身是 `mod+enter` 时固定用 Alt。下拉可切换默认动作 |
 | `Esc` | 有运行 → `clear_queue` + `abort`，把队列文本回填输入框；无运行 → 收起补全/清空输入 |
 | `@` | 打开文件补全（tab 切到「命令」） |
 | `/`（行首或空白后） | 打开命令补全 |
@@ -238,7 +238,7 @@ type Block =
 Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs/proposals/tui-commands.md`）：
 
 - 纯 RPC：`/model` `/thinking` `/compact` `/new` `/fork` `/clone` `/name` `/copy` `/session` `!` `!!`；
-- RPC + 本地文件：`/resume` `/export` `/tree`（只读 + fork-from-entry）`/import` `/settings`；
+- RPC + 本地文件：`/resume` `/export` `/tree`（只读 + fork-from-entry）`/import` `/settings`（打开 Pi Bridge 设置面板；pi 自己的 `/settings` 不做）；
 - **冲突**：`get_commands` 已有同名命令时以 pi 为准，宿主命令不注册；
 - 交互：选择/输入用 VS Code QuickPick / InputBox，树与会话详情用编辑器只读面板；不新增第二套 webview 对话框协议；
 - 不做：`scoped-models`、`trust`、`login/logout`、`share`、`reload`、`debug`、`bug`、`changelog`、`hotkeys`。
@@ -256,21 +256,11 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 | pill 类型 | 图标 | 生成方式 | 移除 |
 | --- | --- | --- | --- |
 | 文件引用 | `@` | 补全选择 / 拖拽文件 | 点击 × |
-| 选区 | `⧉` | 命令「引用选区」「引用当前文件」/ 右键菜单 | 点击 × |
+| 选区 | `⧉` | 命令「引用选区」（`piBridge.referenceSelection`） | 点击 × |
 | 图片 | `🖼` | 粘贴 / 拖拽 | 点击 × |
 | 目录 | `▸` | 拖拽文件夹 | 点击 × |
 
-选区 pill 悬停显示 `src/auth.ts:12-28`，点击在编辑器中高亮该范围。发送后 pill 固化为用户消息下方的只读标签。
-
-### 4.4.1 MCP / 扩展工具的卡片
-
-工具卡片对**所有工具**同一路径：内置工具、`-e` shim 注册的工具（如 `pi_subagent`）、MCP 的
-`mcp__<server>__<tool>` 都走 `tool_execution_start/end`。
-
-- 未知工具：头部显示工具名 + 参数 JSON 摘要，输出默认折叠；
-- MCP：名字已含 server/tool，摘要再附第一个字符串参数；`result.content` 取文本，
-  只有 `structuredContent` 时退化成紧凑 JSON，不让卡片空白；
-- 历史重放：`toolResult` 消息的 `toolCallId/toolName/isError/details` 都会转发，卡片可重建。
+选区 pill 悬停显示 `src/auth.ts:12-28`（工作区外文件是 `[external] <名>`）、发送后 pill 固化为用户消息下方的只读标签。点击只用来移除（×）；**跳转高亮不做**：需要 webview → 宿主的 reveal 通道，实际回跳用编辑器里的 diff/撤销入口就够了。
 
 ### 4.4 工具卡片
 
@@ -289,6 +279,7 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 | 工具 | 输出 | 理由 |
 | --- | --- | --- |
 | `bash` `grep` `find` `ls` MCP 未知工具 | 显示（默认折叠，点击展开） | 输出本身就是结果 |
+| `vscode_diagnostics` `vscode_editor` | 显示（默认折叠） | 未注册专属 renderer，走兜底（`output` 缺省 `true`）；工具结果上限 64k 字符（宿主桥） |
 | `read` `write` `edit` | 不自动显示；失败时仍可展开输出 | `read` 的摘要是路径、内容是给模型看的；`write`/`edit` 的细节在 diff 面板，铺在卡片里等于把 diff 抄两遍 |
 | 任何工具 `status === "error"` | 默认折叠，点击展开；头部状态 chip 标红 | 失败原因需要时展开查看 |
 
@@ -305,6 +296,16 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 
 **不做**（留理由）：卡片内联 diff（属于编辑器区 `DiffPanel`，侧边栏 400px 放不下——按需重开面板见
 `docs/todo.md F01`）、卡片上的 `[中止]`（停止走输入区■，bash 单独中止需要 `abort_bash` 的独立入口，留到有需求再做）。
+
+### 4.4.1 MCP / 扩展工具的卡片
+
+工具卡片对**所有工具**同一路径：内置工具、`-e` shim 注册的工具（如 `pi_subagent`、`vscode_diagnostics`）、MCP 的
+`mcp__<server>__<tool>` 都走 `tool_execution_start/end`。
+
+- 未知工具（含 `vscode_*`）：头部显示工具名 + 参数 JSON 摘要，输出默认折叠；
+- MCP：名字已含 server/tool，摘要再附第一个字符串参数；`result.content` 取文本，
+  只有 `structuredContent` 时退化成紧凑 JSON，不让卡片空白；
+- 历史重放：`toolResult` 消息的 `toolCallId/toolName/isError/details` 都会转发，卡片可重建。
 
 ### 4.5 审批（diff 视图）
 
@@ -364,14 +365,10 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 
 ### 4.7 队列条
 
-- 头部：`插话 N · 后续 M` + 「清空」；下面是**每一条**排队消息（不折叠成"首条 + 计数"）。
+- 头部：`插话 N · 后续 M` + 「清空」（某一组为 0 时不显示）；下面是**每一条**排队消息（不折叠成"首条 + 计数"）。
 - 顺序固定：先 steering，再 followUp；每行左侧是自己那组的小标签，右侧是原文（单行省略，悬停看全文）。
 - 超过 5 行时列表内部滚动（`max-height: 96px`），不挤压消息流。
-- 数据只来自 `queue_update`，不做乐观更新；运行结束后整条消失。
-
-- steering（橙）与 followUp（蓝）分组显示，各显示首条摘要 + `+N`。
-- 每条可删除（`clear_queue` 后按文本重发剩余项，或等待 pi 的 `queue_update`）。
-- 运行时点发送按钮 → 提示“将插入引导（steer）”。
+- 数据只来自 `queue_update`，不做乐观更新；发送键在运行时变停止键（■），键位与两个模式见 §4.1。
 
 ### 4.9 输入区（D21）
 
@@ -379,14 +376,14 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 
 - 外层一个圆角容器，**边框只画在容器上**，文本域自身无边框
 - 顶部是上下文 pill 行（选区/图片/@ 引用），中间文本域，底部工具条
-- 左上角：`+` 添加文件（打开 VS Code 文件选择器，插入 `@相对路径`）
+- 左上角：`+` 添加文件（打开 VS Code 文件选择器，工作区内插入 `@相对路径`；工作区外保留**绝对路径**——pi 要靠它去读，属于用户亲手选的文件）
 - 底部工具条左侧：模型 / thinking 下拉（模型名允许更宽）；右侧：停止 / 发送（发送按钮在容器内右下角）
 - 不再有独立的 `@` / `/` 按钮
 - 输入框上方依次是：队列条 → 自动批复快捷开关 → 提示文案 → 单容器输入区；
   快捷开关只占一行（高约 20px），窄侧边栏时自动换行而不是横向挤压
 - 提示行左侧只显示两态：工作中（spinner）/ 等待输入（静态圆点）；阶段与时长不再展示，右侧仍是键位提示；
   阶段细节不再进入输入区；空闲时显示“等待输入”。
-- 提示文案（Enter/⌘Enter、运行中 steer）放在容器下方一行，不挤进容器；浏览历史时这一行变成
+- 提示文案（Enter/⌘Enter、运行中 steer、`waiting-user` 下「等待你回答：…」）放在容器下方一行，不挤进容器；浏览历史时这一行变成
   「历史 2/12 · Esc 退出」，让用户知道当前看的是历史而不是新草稿
 - 输入历史（D24）：`↑↓` 浏览**本会话**已发送的用户消息（文本去重、最多 100 条），不落盘；
   历史里的消息只回填文本，原来的 pill（选区/图片）不会跟着回来——需要上下文时重新 `@` 或引用选区
@@ -402,6 +399,9 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 | **Fix with Pi Bridge** | 只在快速修复子菜单，且当前范围有诊断时出现（`isPreferred`，排在前面） | 生成“修这段代码里的问题”的请求（围栏 + Problems 列表）并**直接发送**；连接未就绪时退化为追加到输入框并提示 |
 
 规则：
+
+- **路径与“哪些编辑器算编辑器”只有一份口径**（`copilot/workspace-uri.ts` 的 `isFileEditor` / `displayDocumentPath`）：工作区内是相对路径，工作区外是 `[external] <文件名>`，`untitled:` 是 `[untitled] <文件名>`。后两种**不加 `@`**（pi 展不开，只会白跑一轮），但代码块照传。焦点在 Output / webview / git diff 上时两个入口都当“没有编辑器”处理。同样的口径也用在「引用选区」 pill、`#piSelection` 与 `vscode_editor` 上。
+- 快速修复的文档选择器从 `FILE_DOCUMENT_SCHEMES` 派生（`file` / `vscode-remote` / `vscode-vfs` / `untitled`）：草稿与远端窗口同样能用（D9）。
 
 - 两个命令都**不携带参数**：VS Code 会把带参数的 CodeAction 命令塞进 CommandsConverter 缓存，
   动作列表销毁后执行会报 “Actual command not found”。处理器自己从激活编辑器重建范围与诊断。
@@ -426,7 +426,7 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 
 - **只读**：Chat 里没有审批位置（D3/D11），写盘、diff 与 git 撤销只能回侧边栏；
 - **harness 边界**：`@pi` 只在 Chat 的 **Session Target = Local** 下出现；默认的 Copilot harness 不支持 `contributes.chatParticipants`（上游已弃用，Local 计划 2027-02 移除）。三个工具是 extension tools，两种 harness 都可用；
-- **引用只收工作区内的文件/选区**：工作区外、`untitled:`、不支持的引用形态一律丢弃，并在回答开头用一行说明「已忽略 N 个」；
+- **引用只收工作区内的文件/选区**：工作区外、`untitled:`、不支持的引用形态一律丢弃，并在回答开头用一行说明「已忽略 N 个」；**这只管 `@` 引用**——Add/Fix、`#piSelection` 与「引用选区」会带上 `untitled` 草稿的代码（路径标 `[untitled]`，不带 `@`）。
 - **行号与 `#piSelection` 同口径**：选中整行时结束在下一行行首，不多报一行（`selectionEndLine`）；
 - 单飞：同一时刻只允许一个 Copilot 发起的只读进程；
 - **超时**：`subagentTimeoutMs` 在 Copilot 入口被夹到 300s（`0` 也视为 300s）——Chat 里没有停止入口，否则单飞锁可能被永久占住；侧边栏与 `pi_subagent` 仍保留用户的 `0`；

@@ -56,10 +56,10 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
 | 命令 | 用途 | UI 入口 | 备注 |
 | --- | --- | --- | --- |
 | `prompt` | 发消息 | 输入框 Enter / 发送按钮 | 运行中必须带 `streamingBehavior`，否则 `success:false` |
-| `steer` | 运行中插入修正 | 运行时的发送按钮变成「插入引导」 | 不接 extension 命令（那些必须走 `prompt`） |
-| `follow_up` | 追加到本轮之后 | 输入框右键「作为后续指令」 | 同上 |
-| `abort` | 中止当前运行 | ■ 停止按钮 / Esc（双击） | 先 `clear_queue` 再 `abort`，把队列文本还给输入框 |
-| `clear_queue` | 清空队列 | Esc（单击） | 返回值要回填输入框 |
+| `steer` | 运行中插入修正 | 发送键（Enter 或 ⌘/Ctrl+Enter）默认动作；`streamingDefault=followUp` 时两者互换。发送键此时变停止键 ■ | 不接 extension 命令（那些必须走 `prompt`） |
+| `follow_up` | 追加到本轮之后 | 另一个修饰键 + Enter（相反动作） | 同上 |
+| `abort` | 中止当前运行 | ■ 停止按钮 / Esc（补全弹层或历史浏览时只关闭，不中止） | 先 `clear_queue` 再 `abort`，把队列文本还给输入框 |
+| `clear_queue` | 清空队列 | 队列条「清空」（**不**中止运行） | 返回值要回填输入框 |
 | `bash` | 直接跑 shell 并进上下文 | 输入框 `!` 前缀 | 可选 `excludeFromContext`；带 `id` 才能关联流式输出 |
 | `abort_bash` | 中止 shell | bash 卡片上的停止按钮 | |
 
@@ -95,7 +95,7 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
 | `get_messages` | 全量消息 | 恢复会话、webview 重建 |
 | `get_session_stats` | token/费用/上下文 | 底部状态行（节流 2s） |
 | `get_last_assistant_text` | 最后一条助手文本 | 「复制回答」按钮 |
-| `get_commands` | 可用斜杠命令 | `/` 弹层、启动时缓存 |
+| `get_commands` | 可用斜杠命令 | `/` 弹层、启动时缓存（**宿主命令另走 D28 清单**，与这里的 `get_commands` 合并展示） |
 | `entry_appended` 之外的 entry 读取见 3.6 | | |
 
 ### 3.5 会话
@@ -198,7 +198,17 @@ pi --mode rpc --no-session --no-extensions --no-mcp --no-skills \
 | `setTitle` | 无视（VS Code 标题由我们控制），但记录日志 |
 | `set_editor_text` | 写入输入框（用于“把这段塞进编辑器”） |
 
+`input` 的 `timeout` / `signal` 由 pi 侧实现（RPC 模式下超时自动结算为 `undefined`）；宿主桥依赖这一点给调用加上界，迟到回包会被丢弃。
+
 **所有 dialog 类请求必须回包**，`extension_ui_response` 复用请求的 `id`。
+
+`method === "input"` 且标题以 `pi-bridge:host:` 开头、载荷能解码时，宿主**在入队之前**处理这类请求：
+
+- 不进对话框 FIFO、不占"等待用户"状态、不改 `run` 状态（前台/后台会话一视同仁）；
+- 仍然必须回包（成功/错误/超时都是回包），进程退出时随既有取消逻辑处理；
+- 载荷解不出来时直接回 `{cancelled:true}` 并记日志，不把巨型 JSON 渲染成输入框。
+
+除此之外的九种方法行为完全不变（FIFO 串行的前提仍然成立）。
 
 ## 4. 审批协议（guard 扩展 ↔ 客户端）
 
@@ -227,8 +237,12 @@ pi                        guard                       extension host            
 guard 的配置通过环境变量传入（pi 进程继承 env）：`PI_BRIDGE_GUARD_CONFIG_FILE` 指向
 `<globalStorage>/guard-config.json`（优先，guard 每次调用重新读取，改策略不需要重启 pi），
 `PI_BRIDGE_GUARD_CONFIG` 提供启动时的 JSON 快照作为回退。字段为 `editApproval` / `bashApproval` /
-`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `spoolDir` / `timeoutMs` / `maxBeforeBytes` /
-`locale`（拒因文案语言，zh-CN/en）。语言设置变化时宿主重写配置，guard 在下一次 `tool_call` 生效。
+`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `readOnlyTools` / `spoolDir` / `timeoutMs` / `maxBeforeBytes` /
+`locale`（拒因文案语言，zh-CN/en）。`readOnlyTools` 由宿主按**当前能力表**派生并随配置下发（当前为
+`vscode_diagnostics` / `vscode_editor`）：只读工具在 `otherApproval=confirm` 下也不进审批链——
+它们不写盘，进审批只会“多写一份提案 + 等 120s 超时”，与 D30 的只读口径相反。
+不用无条件前缀放行：`vscode_terminal`（执行类）以及将来的 `vscode_lsp` rename/format（写类）
+必须留在审批/硬拒绝路径上，所以白名单只能显式下发。
 guard 由宿主以 `-e <extensionPath>/dist/pi-guard.js` 显式加载，
 不受 `--no-extensions` 影响。guard 在 `timeoutMs`（默认 120s）内没收到回包就 `block`，
 reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
@@ -315,6 +329,9 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
   **带命中规则的危险命令提案永不自动批复**（§4.5）。
 - `allowUnsafe` 仍然优先：它一开，连 `confirm` 也不再询问。
 - 会话级「Apply all」对同一工具名生效（与写入类一致）。
+- 只读工具永不进审批链：`read`/`grep`/`find`/`ls` 等静态白名单，加上宿主桥按能力表下发的
+  `readOnlyTools`（当前 `vscode_diagnostics` / `vscode_editor`，见 §4.2）。它们是只读调用，
+  拉进审批只会多写一份提案、把只读动作伪装成危险操作，并在用户不点时超时阻断。
 
 ### 4.5 自动批复（D23）
 
@@ -390,7 +407,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | --- | --- | --- | --- | --- |
 | `select` | 阻塞 | `title` `options[]` `timeout?` | 内联卡或抽屉：`↑↓` 选择、`Enter` 确认、`Esc` 取消；抽屉底部固定 [取消] 与选项计数 | `{value}` / `{cancelled:true}` |
 | `confirm` | 阻塞 | `title` `message` `timeout?` | 内联卡：标题 + 正文 + 主/次按钮；`Enter` = 主按钮 | `{confirmed}` / `{cancelled:true}` |
-| `input` | 阻塞 | `title` `placeholder` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
+| `input` | 阻塞 | `title` `placeholder` `timeout?` `signal?` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
 | `editor` | 阻塞 | `title` `prefill` | 编辑器面板：等宽、`⌘/Ctrl+Enter` 提交，关闭保留草稿 | `{value}` / `{cancelled:true}` |
 | `notify` | 单向 | `message` `notifyType` | VS Code 通知 + 界面内 toast（info/warning/error），同文 10s 去重；消息流不写（§6.3） | 不回 |
 | `setStatus` | 单向 | `statusKey` `statusText?` | 头部状态 chip，按 `statusKey` 覆盖；`statusText` 缺失即清除 | 不回 |
@@ -403,6 +420,29 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 ### 5.4 串行化、超时与取消
 
 交互**按到达顺序 FIFO 串行**：同一时刻只有一个"等待用户"。并行会让用户回答 A 时 B 已超时，pi 侧状态错乱。
+
+**唯一的例外**是宿主桥（D30）的 `pi-bridge:host:` 调用，见 §5.4.1。
+
+### 5.4.1 例外：宿主桥预分流（D30）
+
+`method === "input"` 且标题以 `pi-bridge:host:` 开头、载荷能解码时，宿主**在入队之前**处理：
+
+- 不进对话框 FIFO、不占"等待用户"状态、不改 `run` 状态（前台/后台会话一视同仁）；
+- 仍然必须回包（成功 / 错误 / 超时都是回包），进程退出时随既有取消逻辑处理；
+- 载荷解不出来时直接回 `{cancelled:true}` 并记日志，不把巨型 JSON 渲染成输入框。
+
+预算与上限（数字是契约，改它们要同步 `src/shared/host-call.ts` 与本表）：
+
+| 项目 | 值 | 超了怎么办 | 常量 / 文件 |
+| --- | --- | --- | --- |
+| 单次结果文本 | ≤ 64,000 字符 | 截断 + 末尾标注省略了多少字，并提示模型窄化请求 | `MAX_HOST_CALL_RESULT_CHARS`（`shared/host-call.ts`） |
+| 单次超时 | 默认 10s，请求可上调，夹到 30s | 回 `timed out after …; fall back to reading files` | `HOST_CALL_TIMEOUT_MS` / `resolveHostCallTimeout`（`shared/host-call.ts`） |
+| shim 侧看门狗 | 预算 + 2s | 直接结算为“宿主未回答” | `callHost`（`pi-bridge-vscode/extension.ts`） |
+| 每轮摘要预算 | 1.2s | fail-open：不注入摘要，原样发送用户消息 | `SUMMARY_TIMEOUT_MS`（`pi-bridge-vscode/extension.ts`） |
+| 诊断条数 | 默认 50、最多 200 | 截断并标注 | `core/copilot.ts` |
+| 摘要脏文件 | 只列 5 个 | 只报数量（`+N more`） | `SUMMARY_DIRTY_LIMIT`（`vscode-bridge/capabilities.ts`） |
+
+除此之外的九种方法行为完全不变，§5.4 的 FIFO 前提仍然成立。
 
 待决队列存在 extension host（`SessionViewModel.dialogs`），webview 只是渲染层。侧边栏隐藏、重建、切换会话都不能丢包——重建后重新渲染队首。队列长度 > 1 时，卡片/抽屉头部显示「还有 N 个待处理」，状态栏同步提示。
 
@@ -534,7 +574,7 @@ clear   ▼                      ▼
                            stopped
 ```
 
-UI 必须区分的四个状态：`running`（可中止）、`queued`（有 steering/followUp 待发）、`waiting-user`（审批/对话框阻塞中）、`idle`。**`waiting-user` 不能显示成“运行中”**，否则用户不知道 pi 在等自己。
+UI 必须区分的四个状态：`running`（可中止）、`waiting-user`（审批/对话框阻塞中）、`idle`、`aborted`（一轮已结束但还没发新消息）。`queued` 是队列数据（`queue` 非空），不是 `run` 态。**`waiting-user` 不能显示成“运行中”**，否则用户不知道 pi 在等自己。“忙/不忙”只看 `running`/`waiting-user`（`blocksIdleCommand`）。
 
 ## 7. 事件 → UI 映射
 
@@ -550,7 +590,7 @@ UI 必须区分的四个状态：`running`（可中止）、`queued`（有 steer
 | `tool_execution_update` | 卡片内追加 `partialResult`（bash 之外的工具少见） |
 | `tool_execution_end` | 卡片终态（`isError` 红色 + `durationMs`） |
 | `bash_execution_update` | 直接追加到对应 bash 卡片的输出区（按 `id` 关联） |
-| `queue_update` | 渲染队列条（steering 橙色 / followUp 蓝色），显示条数与首条摘要 |
+| `queue_update` | 渲染队列条（先 steering 再 followUp，逐条一条一行） |
 | `thinking_level_changed` | 静默同步头部控件 |
 | `session_info_changed` | 更新标题 |
 | `compaction_start` | 显示“正在压缩…（reason）” |

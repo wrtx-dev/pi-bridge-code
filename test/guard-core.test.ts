@@ -98,6 +98,42 @@ describe("配置解析", () => {
     const config = parseGuardConfig(JSON.stringify({ protectedGlobs: ["secrets/**"] }));
     expect(config.protectedGlobs).toEqual(["secrets/**"]);
   });
+
+  it("readOnlyTools 由宿主下发；缺省/空数组为空（不能用 vscode_ 前缀乱放行）", () => {
+    expect(parseGuardConfig(undefined).readOnlyTools).toEqual([]);
+    expect(parseGuardConfig(JSON.stringify({ readOnlyTools: ["  "] })).readOnlyTools).toEqual([]);
+    expect(
+      parseGuardConfig(JSON.stringify({ readOnlyTools: ["vscode_diagnostics", "vscode_editor"] })).readOnlyTools,
+    ).toEqual(["vscode_diagnostics", "vscode_editor"]);
+  });
+
+  it("otherApproval=confirm 下只读的 vscode_* 不进审批链（不写提案、不弹卡）", async () => {
+    const harness = makeHarness({ answer: "Reject" });
+    const event: ToolCallEvent = { toolName: "vscode_diagnostics", toolCallId: "tc-diag", input: { limit: 5 } };
+    await expect(
+      handleToolCall(
+        event,
+        makeConfig({ otherApproval: "confirm", readOnlyTools: ["vscode_diagnostics", "vscode_editor"] }),
+        harness.host,
+        new Set(),
+      ),
+    ).resolves.toBeUndefined();
+    expect(harness.asks).toEqual([]);
+    expect(harness.proposals).toEqual([]);
+  });
+
+  it("没在白名单里的 vscode_ 工具仍走审批（terminal 不因前缀被放行）", async () => {
+    const harness = makeHarness({ answer: "Reject" });
+    const event: ToolCallEvent = { toolName: "vscode_terminal", toolCallId: "tc-term", input: { command: "ls" } };
+    const result = await handleToolCall(
+      event,
+      makeConfig({ otherApproval: "confirm", readOnlyTools: ["vscode_diagnostics"] }),
+      harness.host,
+      new Set(),
+    );
+    expect(harness.asks.length).toBe(1);
+    expect(result?.block).toBe(true);
+  });
 });
 
 describe("路径与规则匹配", () => {

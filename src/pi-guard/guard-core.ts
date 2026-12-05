@@ -28,6 +28,16 @@ const NON_APPROVAL_TOOLS = new Set([
   "pi_subagent",
 ]);
 
+/**
+ * 这个工具名是否“只读/交互类”：静态白名单，或宿主下发的只读工具（当前是 `vscode_*` 里的两个读工具）。
+ *
+ * 不用“`vscode_` 前缀全放行”：`vscode_terminal`（执行）与 `vscode_lsp` 的 rename/format（写）
+ * 必须留在审批/硬拒绝路径上（D30）。
+ */
+function isNonApprovalTool(toolName: string, config: GuardConfig): boolean {
+  return NON_APPROVAL_TOOLS.has(toolName) || (config.readOnlyTools?.includes(toolName) ?? false);
+}
+
 export interface GuardConfig {
   editApproval: EditApproval;
   bashApproval: BashApproval;
@@ -35,6 +45,11 @@ export interface GuardConfig {
   allowUnsafe: boolean;
   protectedGlobs: string[];
   bashDenyPatterns: string[];
+  /**
+   * 宿主桥下发的**只读**工具名（D30）：它们在 `otherApproval=confirm` 下也不进审批链。
+   * 由宿主按当前能力表派生，不读用户配置；缺省为空（只有静态白名单生效）。
+   */
+  readOnlyTools?: string[];
   /** proposal 落盘的根目录。 */
   spoolDir: string;
   /** 等用户决策的上限；超时按 block 处理。 */
@@ -152,6 +167,7 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
     allowUnsafe: false,
     protectedGlobs: [...DEFAULT_PROTECTED_GLOBS],
     bashDenyPatterns: [...DEFAULT_BASH_DENY_PATTERNS],
+    readOnlyTools: [],
     spoolDir: "",
     timeoutMs: DEFAULT_TIMEOUT_MS,
     maxBeforeBytes: DEFAULT_MAX_BEFORE_BYTES,
@@ -185,6 +201,7 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
     allowUnsafe: obj.allowUnsafe === true,
     protectedGlobs: globs,
     bashDenyPatterns: deny,
+    readOnlyTools: nonEmptyStrings(obj.readOnlyTools) ?? [],
     spoolDir: typeof obj.spoolDir === "string" ? obj.spoolDir : "",
     timeoutMs:
       typeof obj.timeoutMs === "number" && Number.isFinite(obj.timeoutMs) && obj.timeoutMs >= 1000
@@ -797,7 +814,7 @@ async function decide(
 
   // MCP / 未知工具（F03）：默认不拦；`otherApproval=confirm` 时进审批链，但没有文件 diff。
   if (event.toolName !== "edit" && event.toolName !== "write") {
-    if (config.otherApproval === "off" || NON_APPROVAL_TOOLS.has(event.toolName)) return undefined;
+    if (config.otherApproval === "off" || isNonApprovalTool(event.toolName, config)) return undefined;
     if (allowlist.has(event.toolName)) return undefined;
 
     const proposal = await buildProposal(event, config, host);

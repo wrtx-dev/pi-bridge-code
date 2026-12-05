@@ -157,6 +157,13 @@ function launchFields(read: ConfigReader, locale: Locale): SettingField[] {
       value: read.get("subagentEnabled", false),
       hint: t(locale, "settings.subagentEnabled.hint"),
     },
+    {
+      key: "vscodeToolsEnabled",
+      layer: "L2",
+      kind: "boolean",
+      value: read.get("vscodeToolsEnabled", true),
+      hint: t(locale, "settings.vscodeToolsEnabled.hint"),
+    },
   ];
 }
 

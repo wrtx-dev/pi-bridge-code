@@ -138,6 +138,25 @@ function hashText(text: string): string {
 }
 
 /**
+ * 去掉开头的 `<vscode_context source="pi-bridge">…</vscode_context>` 块（D30 的每轮摘要）。
+ *
+ * 摘要由 shim 在 `input` 钩子里 prefix 进用户文本，pi 会把它当成用户消息回吐；
+ * 剥掉后 `[[pi-goal]]` 仍在开头，目标脚手架与折叠判断都不受影响。
+ *
+ * 只剥"长得像我们注入的那一块"（首行 `diagnostics:`）且后面仍有正文的消息：
+ * 用户手写/粘贴的同名标签、以及把导出里的整块单独重发，都不会被静默吞掉。
+ */
+export function stripVscodeContext(text: string): string {
+  // 只吃块后最多两个换行（不能用 `\s*`，那会吞掉正文首行缩进）。
+  const match = /^\s*<vscode_context source="pi-bridge">\r?\n(diagnostics:[\s\S]*?)<\/vscode_context>(?:\r?\n){0,2}/.exec(
+    text,
+  );
+  if (!match) return text;
+  const rest = text.slice(match[0].length);
+  return rest.trim().length > 0 ? rest : text;
+}
+
+/**
  * 用户消息 id：内容指纹 + 时间戳。
  *
  * 缺少时间戳时追加当前序号：连发两条相同的"继续"不会合并。
@@ -315,7 +334,9 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
     setNode(draft, id, {
       kind: "user",
       id,
-      text: messageText(message),
+      // pi 会把 shim 注入的 <vscode_context> 一起回吐：它是内部现场，不进消息流/目标证据。
+      // 注意 `/export` 由 pi 侧生成，带的是原文，仍会包含这块（与 `[[pi-goal]]` 同一取舍）。
+      text: stripVscodeContext(messageText(message)),
       ts: message.timestamp ?? 0,
       ...(images > 0 ? { imageCount: images } : {}),
     });

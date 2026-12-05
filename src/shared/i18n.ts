@@ -45,6 +45,10 @@ export const MESSAGES = {
     en: "Running — {primaryKey} {mode} · {altKey} {altMode} · Esc stops",
     "zh-CN": "运行中：{primaryKey} {mode} · {altKey} {altMode} · Esc 停止",
   },
+  "composer.waitingHint": {
+    en: "Waiting for your answer — {primaryKey} {mode} · {altKey} {altMode} · Esc stops",
+    "zh-CN": "等待你回答：{primaryKey} {mode} · {altKey} {altMode} · Esc 停止",
+  },
   "composer.removePill": { en: "Remove context", "zh-CN": "移除上下文" },
   "composer.attach": { en: "Attach file", "zh-CN": "添加文件" },
   "composer.attachLabel": { en: "Reference", "zh-CN": "引用文件" },
@@ -410,6 +414,10 @@ export const MESSAGES = {
   "agent.failed": { en: "Subagent failed: {reason}", "zh-CN": "子代理失败：{reason}" },
   "agent.empty": { en: "Nothing to send back", "zh-CN": "没有可回注的内容" },
   "agent.waitIdle": { en: "Wait for the current turn to finish", "zh-CN": "等当前这一轮结束再发" },
+  "settings.vscodeToolsEnabled.hint": {
+    en: "Read-only tools for live VS Code state; restart pi to apply",
+    "zh-CN": "读取 VS Code 实时状态的只读工具；重启 pi 生效",
+  },
   "copilot.empty": {
     en: "Ask pi a question about this workspace.",
     "zh-CN": "问 pi 一个关于当前工作区的问题。",

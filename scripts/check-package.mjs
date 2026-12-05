@@ -42,6 +42,7 @@ for (const required of [
   "dist/pi-guard.js",
   "dist/pi-bridge-agent.js",
   "dist/pi-bridge-ask.js",
+  "dist/pi-bridge-vscode.js",
   "dist/webview/index.html",
   "README.md",
   "LICENSE",

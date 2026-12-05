@@ -55,10 +55,11 @@ Pi Bridge 想做三件事：
 ### 诚实的上下文注入
 
 - `@` 文件引用——只发路径，内容由 pi 用它自己的规则展开
-- `/` 斜杠命令——只透传 `get_commands` 返回的内容（prompt 模板、skill、扩展命令）
+- `/` 斜杠命令——透传 pi 的 `get_commands`（prompt 模板、skill、扩展命令），加上侧边栏自己处理的宿主命令（`/model`、`/compact`、`/new`、`/fork`、`/settings` 等）
 - **编辑器选区引用**——变成带 `path=` / `lines=` 的围栏代码块
+- **现场 VS Code 上下文**——`vscode_diagnostics`（语言服务器诊断，不跑构建）与 `vscode_editor`（焦点文件、选区、可见编辑器），外加每轮一小段诊断/焦点/未保存摘要；用 `piBridge.vscodeToolsEnabled` 关掉
 - **截图粘贴**：`⌘/Ctrl+V` 直接把剪贴板图片作为附件
-- **shell 直通**：`!` 前缀直接执行命令，输出进入模型上下文
+- **shell 直通**：`!` 前缀直接执行命令，输出进入模型上下文（`!!` 不进上下文）
 - **输入历史**：`↑` 调出上一条消息，`↓` 往回翻，`Esc` 还原草稿
 
 ### 会话与分叉
@@ -217,6 +218,7 @@ code --install-extension khChen.pi-bridge
 ## 安全与隐私
 
 - **没有遥测。** 扩展自己不发送任何数据；你输入的内容只会去**你自己**为 `pi` 配置的模型提供商。
+- **工作区现场默认外发，可以关。** `piBridge.vscodeToolsEnabled`（默认开）会在每轮注入一小段现场块——诊断计数、焦点文件与行号、未保存文件名、缩进/EOL/trim——并注册两个只读工具 `vscode_diagnostics` 与 `vscode_editor`（后者能把选中代码交出去）。这些内容与你的消息去同一个模型提供商。注入块**故意不进侧边栏消息流与目标证据**（它是宿主现场，不是对话），但 `/export` 由 pi 侧生成，仍会包含这块。不想发就把 `piBridge.vscodeToolsEnabled` 设为 `false`（需重启 pi 才把工具从工具表里拿掉）。`piBridge.terminalToolEnabled` 在终端工具上线前无效果。
 - **不碰凭据。** 认证属于 `pi auth`，扩展从不读取或保存 API Key。
 - **默认拦住写入。** guard 扩展加载在 `pi` 进程里，在写盘之前就阻塞工具调用，所以"批准"确实意味着"此前什么都没写"。
 - **guard 异常一律失败关闭**：它自己出错时是 block，而不是放行。
@@ -228,7 +230,7 @@ code --install-extension khChen.pi-bridge
 
 | 限制 | 原因 |
 | --- | --- |
-| pi 的终端内置命令（`/login`、`/mcp`、`/share`、`/settings`）不可用 | 它们由 pi 的终端界面处理，不在 RPC 通道里 |
+| pi 的终端内置命令（`/login`、`/mcp`、`/share`）与 pi 自己的 `/settings`（写 `settings.json`）不可用 | 它们由 pi 的终端界面处理，不在 RPC 通道里；侧边栏的 `/settings` 打开的是 Pi Bridge 设置面板 |
 | 仅支持单个工作区根 | 多根工作区不支持；远程工作区（SSH / devcontainer / Codespaces）已支持——装在远端主机即可 |
 | 撤销需要 git 仓库 | 本版本没有影子副本快照 |
 | `otherApproval=autoApprove` | MCP / 未知工具会生成提案（工具名 + 参数预览），宿主自动回 Apply |

@@ -4,9 +4,19 @@ import { DialogBridge, normalizeDialogResponse, toDialogRequest } from "../src/e
 import { SessionViewModel } from "../src/extension/core/session-view-model";
 import type { ExtensionUiRequestRecord } from "../src/extension/rpc/records";
 import { createFakeClock } from "./helpers";
+import { HOST_CALL_PREFIX, encodeHostCall, encodeHostReply } from "../src/shared/host-call";
 
 /** 组装 bridge + 真实 VM，记录回包与通知。 */
-function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean; isActive?: () => boolean } = {}) {
+function setup(
+  options: {
+    dialogTimeoutMs?: number;
+    notifyToast?: boolean;
+    isActive?: () => boolean;
+    hostCall?: (request: { tool: string; params: Record<string, unknown> }) => Promise<
+      { ok: true; data: unknown } | { ok: false; error: string }
+    >;
+  } = {},
+) {
   const vm = new SessionViewModel("zh-CN");
   const fake = createFakeClock();
   const sent: Array<{ id: string; response: DialogResponse }> = [];
@@ -27,6 +37,7 @@ function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean; isAct
     dialogTimeoutMs: options.dialogTimeoutMs ?? 0,
     notifyToast: options.notifyToast ?? true,
     ...(options.isActive ? { isActive: options.isActive } : {}),
+    ...(options.hostCall ? { hostCall: options.hostCall as never } : {}),
   });
 
   return { vm, bridge, fake, sent, notified, logs, getComposerText: () => composerText };
@@ -36,6 +47,104 @@ function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean; isAct
 function request(overrides: Partial<ExtensionUiRequestRecord> & { id: string; method: string }): ExtensionUiRequestRecord {
   return { type: "extension_ui_request", title: "Request", ...overrides };
 }
+
+describe("DialogBridge 宿主桥（D30）", () => {
+  it("`pi-bridge:host:` 的 input 在入队前分流：不进对话框队列、不回 cancelled", async () => {
+    const calls: string[] = [];
+    const { bridge, sent, vm } = setup({
+      hostCall: async (request) => {
+        calls.push(request.tool);
+        return { ok: true, data: { text: "12 errors" } };
+      },
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-host",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_diagnostics", params: { limit: 2 } }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toEqual(["vscode_diagnostics"]);
+    // 队列里没有"等待用户"的对话框。
+    expect(vm.getState().dialogs ?? []).toHaveLength(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.response).toEqual({ value: encodeHostReply({ ok: true, data: { text: "12 errors" } }) });
+  });
+
+  it("宿主桥抛错也回包（否则 pi 侧工具永久挂起）", async () => {
+    const { bridge, sent } = setup({
+      hostCall: async () => {
+        throw new Error("bridge down");
+      },
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-host-2",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_diagnostics", params: {} }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toHaveLength(1);
+    const value = (sent[0]?.response as { value?: string }).value ?? "";
+    expect(value).toContain("bridge down");
+  });
+
+  it("在飞的宿主调用被 cancelAll 收掉：只回一次 cancelled，迟到结果不再回包", async () => {
+    const deferred: { resolve?: (value: { ok: true; data: unknown }) => void } = {};
+    const { bridge, sent } = setup({
+      hostCall: () =>
+        new Promise((resolve) => {
+          deferred.resolve = resolve;
+        }),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-late",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_diagnostics", params: {} }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    bridge.cancelAll(false);
+    bridge.cancelAll(false); // 幂等：不产生第二条回包
+    deferred.resolve?.({ ok: true, data: { text: "late" } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toEqual([{ id: "ui-late", response: { cancelled: true } }]);
+  });
+
+  it("切后台只取消对话框，不取消在飞的宿主调用", async () => {
+    const deferred: { resolve?: (value: { ok: true; data: unknown }) => void } = {};
+    const { bridge, sent } = setup({
+      hostCall: () =>
+        new Promise((resolve) => {
+          deferred.resolve = resolve;
+        }),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-bg-call",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_diagnostics", params: {} }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    bridge.cancelAll(false, { hostCalls: false });
+    deferred.resolve?.({ ok: true, data: { text: "done" } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toHaveLength(1);
+    expect((sent[0]?.response as { value?: string }).value).toContain("done");
+  });
+
+  it("前缀带上了但载荷坏掉：直接回取消（不把巨型 JSON 渲染成输入框）", () => {
+    const { bridge, vm, sent, logs } = setup({});
+    bridge.handleRequest(request({ id: "ui-bad", method: "input", title: `${HOST_CALL_PREFIX}not-json` }));
+    expect((vm.getState().dialogs ?? []).length).toBe(0);
+    expect(sent).toEqual([{ id: "ui-bad", response: { cancelled: true } }]);
+    expect(logs.some((line) => line.includes("载荷无法解析"))).toBe(true);
+  });
+});
 
 describe("DialogBridge", () => {
   it("后台写盘提案留在队列，由 approval timeout 兜底，不立刻假拒绝", () => {

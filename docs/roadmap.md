@@ -192,10 +192,14 @@
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
 > 已发布：Marketplace pre-release `0.0.1` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）；
-> `0.0.2` 已作为 pre-release 候选合入 `main` 并打 tag（下一稳定版按市场规则需换号，即 `0.0.3`）。
+> 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`、`0.0.12`（最新 stable = `0.0.12`）；`0.0.6` 是 hotfix 演练 tag，未上架。
+> `0.0.13`–`0.0.16` 均为 pre-release（`pre-release/v<版本>` 分支，不打 tag；早期分支已提前删除，严格按流程应在下一个稳定版发布后删），`0.0.17` 是下一个预发布（分支与版本号由 T128 建）。
+> 下一稳定版取预发布之后的下一个未使用号（`0.0.18`，口径见 `docs/git-workflow.md §6`）。
 > 待做：可访问性人工巡检与干净环境验收（`docs/todo.md` M01 / M02），hotfix 演练。
 
 ### M5 收口计划（执行中）
+
+**能力外露（D30）落点**：C1（`vscode_diagnostics` + `vscode_editor` + 每轮摘要）随 0.0.17 预发布交付，进度与验收见 `docs/todo.md` §1.41（T114–T115）与 §1.42（T120–T127）；C2–C5（脏缓冲区保护 / LSP 只读导航 / LSP 写类审批 / 可见终端）仍为 `⬜`，未开始。真机验收在 `todo.md` M10。
 
 | 阶段 | 内容 | 验收 | 状态 |
 | --- | --- | --- | --- |
@@ -205,7 +209,7 @@
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销；`smoke:vscode` 进 `publish.yml`；Windows job 与 bench 的长期红已修，`main` CI 全绿） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（0.0.1 stable、0.0.2 pre-release、0.0.4 pre-release、0.0.5 stable 已发布（0.0.3 未发布即撤回；0.0.5 于 2026-12-01 14:25Z 上架）；tag 与 release 分支齐备；hotfix 演练未做） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7`/`0.0.12` 已发布并打 tag（`0.0.3` 未发布即撤回）；`0.0.13`–`0.0.16` 已作为 pre-release 发布，`0.0.17` 为下一个；release 分支齐备；hotfix 演练未做） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 

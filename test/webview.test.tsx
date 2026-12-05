@@ -1605,6 +1605,13 @@ describe("webview App", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("等待输入时不说成“运行中”，但仍给出排队键位与 Esc", async () => {
+    await mountWith(readyState({ run: "waiting-user" }));
+    // 审批/对话框阻塞中：指示器是“等待输入”，提示也不能说“运行中”。
+    expect(screen.queryByText(/运行中：/)).toBeNull();
+    expect(screen.getAllByText(/等待你回答：Enter 插入引导 · ⌥\/Alt\+Enter 排队后续 · Esc 停止/).length).toBeGreaterThan(0);
+  });
+
   it("运行中按 Esc 回 abort（宿主负责 clear_queue）", async () => {
     await mountWith(readyState({ run: "running" }));
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });

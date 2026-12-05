@@ -95,6 +95,16 @@ describe("Add / Fix 的载荷", () => {
     expect(payload).not.toMatch(/^Fix the following/m);
   });
 
+  it("非工作区路径不加 @（`@[untitled] X` 会让 pi 白跑一轮找文件）", () => {
+    for (const path of ["[untitled] Untitled-1", "[external] other.ts"]) {
+      const add = buildAddPayload(context({ path }));
+      expect(add.startsWith(path)).toBe(true);
+      expect(add).not.toContain("@");
+      const fix = buildFixPrompt(context({ path }));
+      expect(fix).toContain(`in ${path} (L12):`);
+    }
+  });
+
   it("Fix：明确意图 + 行号 + 问题列表", () => {
     const prompt = buildFixPrompt(
       context({

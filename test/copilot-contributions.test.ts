@@ -136,6 +136,16 @@ describe("languageModelTools 贡献点", () => {
     }
   });
 
+  it("子代理 role 是自由字符串（自定义角色不能用 enum 钉死）", () => {
+    const subagent = tools.find((tool) => tool.name === "pi-bridge_subagent") as
+      | { inputSchema?: { properties?: Record<string, unknown> } }
+      | undefined;
+    const role = subagent?.inputSchema?.properties?.role as { type?: string; enum?: unknown } | undefined;
+    expect(role?.type).toBe("string");
+    // `piBridge.subagentRoles` 支持任意自定义 id，枚举会让它们在 Chat 里用不了。
+    expect(role?.enum).toBeUndefined();
+  });
+
   it("when 引用的配置键真实存在（拼错只会恒假，贡献点照样被接受）", () => {
     const properties = pkg.contributes.configuration?.properties ?? {};
     for (const tool of tools) {

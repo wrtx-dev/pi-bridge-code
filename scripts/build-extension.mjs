@@ -65,6 +65,18 @@ const agentOptions = {
   logLevel: "info",
 };
 
+const vscodeOptions = {
+  entryPoints: ["src/pi-bridge-vscode/extension.ts"],
+  outfile: "dist/pi-bridge-vscode.js",
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node20",
+  sourcemap,
+  minify: !watch,
+  logLevel: "info",
+};
+
 if (!watch) {
   // 清掉上一次构建的残留（尤其是 debug 构建的 .map），避免打进 vsix。
   await rm("dist/extension.js", { force: true });
@@ -74,6 +86,8 @@ if (!watch) {
   await rm("dist/pi-bridge-agent.js.map", { force: true });
   await rm("dist/pi-bridge-ask.js", { force: true });
   await rm("dist/pi-bridge-ask.js.map", { force: true });
+  await rm("dist/pi-bridge-vscode.js", { force: true });
+  await rm("dist/pi-bridge-vscode.js.map", { force: true });
 }
 
 if (watch) {
@@ -85,10 +99,15 @@ if (watch) {
   await agentCtx.watch();
   const askCtx = await context(askOptions);
   await askCtx.watch();
-  console.log("[build:extension] watching src/extension + src/pi-guard + src/pi-bridge-agent + src/pi-bridge-ask");
+  const vscodeCtx = await context(vscodeOptions);
+  await vscodeCtx.watch();
+  console.log(
+    "[build:extension] watching src/extension + src/pi-guard + src/pi-bridge-agent + src/pi-bridge-ask + src/pi-bridge-vscode",
+  );
 } else {
   await build(options);
   await build(guardOptions);
   await build(agentOptions);
   await build(askOptions);
+  await build(vscodeOptions);
 }

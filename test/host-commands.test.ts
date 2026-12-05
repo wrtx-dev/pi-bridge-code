@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { matchHostCommand, HOST_COMMANDS } from "../src/shared/host-commands";
+import { blocksIdleCommand, matchHostCommand, HOST_COMMANDS } from "../src/shared/host-commands";
+import type { RunState } from "../src/shared/protocol";
 import { mergeCommands } from "../src/extension/core/slash";
 import { PiSession } from "../src/extension/core/session";
 import { SessionViewModel } from "../src/extension/core/session-view-model";
@@ -41,6 +42,16 @@ describe("宿主命令解析（D28）", () => {
     expect(merged.find((item) => item.name === "model")?.description).toBe("pi 的 model");
     expect(merged.some((item) => item.name === "thinking")).toBe(true);
     expect(HOST_COMMANDS.some((item) => item.name === "session")).toBe(true);
+  });
+
+  it("空闲门禁只看 running / waiting-user：aborted 不算在跑（中止后还能 fork/换会话）", () => {
+    expect(blocksIdleCommand("running")).toBe(true);
+    expect(blocksIdleCommand("waiting-user")).toBe(true);
+    expect(blocksIdleCommand("idle")).toBe(false);
+    // Esc 中止后 `run` 会停在 aborted（下一轮 agent_start 才回 idle）：此时拒掉 /fork 是错的。
+    expect(blocksIdleCommand("aborted")).toBe(false);
+    // 未知值（跨进程/旧版 webview）按“忙”处理：误拒比放行会话替换便宜。
+    expect(blocksIdleCommand("bogus" as RunState)).toBe(true);
   });
 });
 

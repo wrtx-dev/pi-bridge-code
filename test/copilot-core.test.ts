@@ -136,7 +136,7 @@ describe("formatSelectionReport", () => {
   };
 
   it("没有编辑器时给出可操作提示", () => {
-    expect(formatSelectionReport(null)).toContain("No active editor");
+    expect(formatSelectionReport(null)).toContain("No file editor is focused");
   });
 
   it("带上路径、行号、围栏代码与范围内问题", () => {

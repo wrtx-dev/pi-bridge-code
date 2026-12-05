@@ -23,6 +23,8 @@ export interface LaunchConfig {
   commandScript?: string;
   /** 问卷扩展路径（注册 ask_questions）；存在时再以 `-e` 加载。 */
   askScript?: string;
+  /** VS Code 能力 shim（D30）；存在且开关打开时以 `-e` 加载。 */
+  vscodeScript?: string;
 }
 
 /** 生成 `pi` 的完整参数（不含可执行文件本身）。 */
@@ -51,6 +53,8 @@ export function buildPiArgs(config: LaunchConfig): string[] {
   // 命令 shim 与 guard 分开注入：只声明命令，零写入；缺失时命令不出现在补全里。
   if (config.commandScript) args.push("-e", config.commandScript);
   if (config.askScript) args.push("-e", config.askScript);
+  // 宿主桥（D30）：只声明 vscode_* 工具，实际执行全在宿主侧。
+  if (config.vscodeScript) args.push("-e", config.vscodeScript);
 
   args.push(...config.extraArgs.map((arg) => arg.trim()).filter(Boolean));
   return args;

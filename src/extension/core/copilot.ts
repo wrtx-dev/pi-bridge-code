@@ -191,7 +191,9 @@ function describeProblemFilter(query: ProblemQuery): string {
  */
 export function formatSelectionReport(context: EditorContext | null): string {
   if (!context) {
-    return "No active editor. Open a file and select code (or place the cursor on a line) and try again.";
+    // 焦点可能在 Output/webview/git diff 上（它们也有 activeTextEditor，但不是文件）：
+    // 直接说“没有活动编辑器”会让用户误以为窗口里没开文件。
+    return "No file editor is focused (focus may be on an output/webview panel). Open a file and select code (or place the cursor on a line) and try again.";
   }
   const lines = context.startLine === context.endLine ? `L${context.startLine}` : `L${context.startLine}-${context.endLine}`;
   const cut = context.code.length > MAX_REFERENCE_CHARS;

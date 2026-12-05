@@ -42,19 +42,51 @@ export interface CopilotToolDeps {
 }
 
 /**
+ * 这个 URI 的诊断是否进“工作区口径”。
+ *
+ * 归属判断交给 `getWorkspaceFolder`（见 `workspace-uri.ts`）；没有打开文件夹时
+ * （`code file.ts` / diff 窗口）退回只看 `file` scheme，不能把所有诊断都丢掉。
+ * 计数与物化两条路径必须共用它：两处各写一遍，迟早“摘要说 12”而“工具说 30”（D16）。
+ */
+function includeUri(uri: vscode.Uri, hasFolder: boolean): boolean {
+  if (hasFolder ? !isWorkspaceEntry(uri) : !isFileUri(uri)) return false;
+  return vscode.workspace.asRelativePath(uri, false).length > 0;
+}
+
+/**
+ * 只数诊断条数（按严重级分组），不构造条目。
+ *
+ * 每轮摘要只要 4 个数字：走 `collectProblemEntries()` 会为**每条**诊断构造对象、
+ * 对每个 URI 算一次相对路径。语言服务未就绪/大仓库时诊断可达数万条，而这是
+ * “用户每发一条消息都要跑一次”的路径（R9），所以单独留一条只计数的循环。
+ */
+export function countProblemEntries(): Record<string, number> {
+  const counts: Record<string, number> = { error: 0, warning: 0, info: 0, hint: 0 };
+  const hasFolder = (vscode.workspace.workspaceFolders?.length ?? 0) > 0;
+  for (const [uri, diagnostics] of vscode.languages.getDiagnostics()) {
+    if (!includeUri(uri, hasFolder)) continue;
+    for (const diagnostic of diagnostics) {
+      const severity = severityNameOf(diagnostic.severity);
+      counts[severity] = (counts[severity] ?? 0) + 1;
+    }
+  }
+  return counts;
+}
+
+/**
  * 收集工作区内的全部诊断。
  *
  * 归属判断交给 `getWorkspaceFolder`（见 `workspace-uri.ts`）；没有打开文件夹时
  * （`code file.ts` / diff 窗口）退回只看 `file` scheme，不能把所有诊断都丢掉。
- * 路径统一用相对路径；多根工作区下同名文件会显示成同一条（与 §3.2「单根工作区」一致）。
+ * 路径：有工作区文件夹时用相对路径；没有文件夹时（`code file.ts`）只能用原路径
+ * （`asRelativePath` 此时返回绝对路径，与 T115 “无工作区文件夹要明说” 配套）。
  */
 export function collectProblemEntries(): ProblemEntry[] {
   const hasFolder = (vscode.workspace.workspaceFolders?.length ?? 0) > 0;
   const entries: ProblemEntry[] = [];
   for (const [uri, diagnostics] of vscode.languages.getDiagnostics()) {
-    if (hasFolder ? !isWorkspaceEntry(uri) : !isFileUri(uri)) continue;
+    if (!includeUri(uri, hasFolder)) continue;
     const relative = vscode.workspace.asRelativePath(uri, false);
-    if (!relative) continue;
     for (const diagnostic of diagnostics) {
       entries.push({
         path: relative,

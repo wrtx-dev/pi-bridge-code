@@ -18,6 +18,13 @@ import {
 import { t } from "../../shared/i18n";
 import type { ClockPort } from "../ports/clock";
 import { asObject, type ExtensionUiRequestRecord } from "../rpc/records";
+import {
+  decodeHostCall,
+  encodeHostReply,
+  isHostCallTitle,
+  type HostCallReply,
+  type HostCallRequest,
+} from "../../shared/host-call";
 import { decodeAskForm } from "../../shared/ask-form";
 import { parseMultiSelectRequest } from "../../shared/multi-select";
 import type { SessionViewModel } from "./session-view-model";
@@ -55,6 +62,8 @@ export interface DialogBridgePorts {
   /** `notify` 是否额外弹 webview toast（消息流不承载通知，T52）。 */
   /** `notify` 是否额外弹 webview toast（false 时只弹 VS Code 通知，T52）。 */
   notifyToast: boolean;
+  /** 宿主桥（D30）：`pi-bridge:host:` 的 `input` 在入队前分流，不进对话框 FIFO。 */
+  hostCall?: (request: HostCallRequest) => Promise<HostCallReply>;
 }
 
 /** 通知去重窗口（rpc-adapter.md §5.3：同文 10s 内不重复弹）。 */
@@ -68,6 +77,8 @@ interface QueuedDialog {
 
 export class DialogBridge {
   private readonly queue: QueuedDialog[] = [];
+  /** 在飞的宿主桥调用（取消/释放时统一回 cancelled）。 */
+  private readonly hostCalls = new Set<string>();
   private readonly lastNotified = new Map<string, number>();
   private disposed = false;
 
@@ -76,9 +87,46 @@ export class DialogBridge {
     private readonly ports: DialogBridgePorts,
   ) {}
 
+  /** 执行宿主桥调用并回包；永远回包（错误/超时都算结果），否则 pi 侧工具挂起。 */
+  private handleHostCall(id: string, request: HostCallRequest): void {
+    const hostCall = this.ports.hostCall;
+    if (!hostCall) {
+      this.ports.sendResponse(id, { value: encodeHostReply({ ok: false, error: "host bridge unavailable" }) });
+      return;
+    }
+    // 端口实现可能是同步抛错的函数：包一层 Promise，保证仍然回包。
+    this.hostCalls.add(id);
+    void Promise.resolve()
+      .then(() => hostCall(request))
+      .then(
+        (reply) => {
+          if (!this.hostCalls.delete(id)) return; // 已被取消：不要再回包
+          this.ports.sendResponse(id, { value: encodeHostReply(reply) });
+        },
+        (error: unknown) => {
+          if (!this.hostCalls.delete(id)) return;
+          const message = error instanceof Error ? error.message : String(error);
+          this.ports.sendResponse(id, { value: encodeHostReply({ ok: false, error: message }) });
+        },
+      );
+  }
+
   /** 处理一条扩展 UI 请求；阻塞方法入队，单向方法就地生效。 */
   handleRequest(wire: ExtensionUiRequestRecord): void {
     if (this.disposed) return;
+    // 宿主桥在入队之前分流：这类调用不是"等用户"，不能占 FIFO、不能改 run 状态。
+    if (wire.method === "input" && typeof wire.title === "string" && isHostCallTitle(wire.title)) {
+      const request = decodeHostCall(wire.title);
+      if (request) {
+        this.handleHostCall(wire.id, request);
+        return;
+      }
+      // 解不出来的载荷如果退回普通对话框，用户会看到一个无法回答的巨型 JSON：
+      // 直接回取消，并留下日志（正常路径不会出现）。
+      this.ports.log("[host-call] 标题带前缀但载荷无法解析，已回包取消");
+      this.ports.sendResponse(wire.id, { cancelled: true });
+      return;
+    }
     switch (wire.method) {
       case "confirm":
       case "select":
@@ -149,12 +197,23 @@ export class DialogBridge {
     this.respond(id, { cancelled: true });
   }
 
+  /** 取消所有在飞的宿主桥调用（运行中止/进程退出）：与对话框同样必须回包。 */
+  private cancelHostCalls(): void {
+    for (const id of this.hostCalls) this.ports.sendResponse(id, { cancelled: true });
+    this.hostCalls.clear();
+  }
+
   /**
    * 进程退出、会话切换、运行中止时清空队列。
    *
    * @param notifyUser 是否在流里留下一条"交互已取消"记录
+   * @param options.hostCalls 是否同时取消在飞的宿主桥调用（缺省 true：中止/退出必须回包；
+   *   `false` 只给"切后台"用——只读调用跑完仍有价值）
    */
-  cancelAll(notifyUser: boolean): void {
+  cancelAll(notifyUser: boolean, options: { hostCalls?: boolean } = {}): void {
+    // 切后台只取消对话框（用户看不见的确认必须收掉）；在飞的只读宿主调用继续跑完，
+    // 否则模型会把"切会话"当成"宿主不可用"并降级（C5 的写类能力更不能半途取消执行）。
+    if (options.hostCalls !== false) this.cancelHostCalls();
     if (this.queue.length === 0) return;
     const pending = [...this.queue];
     this.queue.length = 0;
@@ -173,9 +232,10 @@ export class DialogBridge {
     return this.queue.length;
   }
 
-  /** 释放：不再回包（通道已关闭），只清理定时器与队列。 */
+  /** 释放：通道已关闭，不再回包；只清理定时器、队列与在飞的宿主调用。 */
   dispose(): void {
     this.disposed = true;
+    this.hostCalls.clear();
     for (const item of this.queue) this.clearTimer(item);
     this.queue.length = 0;
     this.vm.setDialogs([]);

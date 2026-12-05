@@ -42,6 +42,8 @@ export const __stub = {
   allDiagnostics: [] as Array<[unknown, unknown[]]>,
   /** 编辑器入口用例：记录注册过的 code action provider。 */
   codeActionProviders: [] as unknown[],
+  /** 同时记录 provider 的文档选择器（scheme 白名单要能断言）。 */
+  codeActionSelectors: [] as unknown[],
   /** Copilot 集成：记录注册过的语言模型工具与参与者。 */
   languageModelTools: new Map<string, unknown>(),
   chatParticipants: new Map<string, { handler: (...args: unknown[]) => unknown; dispose(): void }>(),
@@ -50,6 +52,8 @@ export const __stub = {
   statusBarItems: [] as Array<{ text: string; tooltip?: string; command?: string; show(): void; dispose(): void }>,
   outputChannels: [] as Array<{ name: string; lines: string[]; disposed: boolean }>,
   config: new Map<string, unknown>(),
+  /** `showOpenDialog` 的返回值：`undefined` = 用户取消。 */
+  openDialogResult: undefined as unknown,
 };
 
 /** 造一个 disposable；扩展只关心它有没有 dispose。 */
@@ -83,6 +87,9 @@ export const ConfigurationTarget = { Global: 1, Workspace: 2, WorkspaceFolder: 3
 
 export const DiagnosticSeverity = { Error: 0, Warning: 1, Information: 2, Hint: 3 } as const;
 
+/** 文档换行符（D30 的摘要要用）。 */
+export const EndOfLine = { LF: 1, CRLF: 2 } as const;
+
 export const CodeActionKind = { QuickFix: "quickfix" } as const;
 
 export class CodeAction {
@@ -95,9 +102,9 @@ export class CodeAction {
 }
 
 export const languages = {
-  /** 记录注册过的 provider，测试可以断言"确实挂上了"。 */
+  /** 记录注册过的 provider，测试可以断言"确实挂上了"与选择的文档范围。 */
   registerCodeActionsProvider(selector: unknown, provider: unknown): { dispose(): void } {
-    void selector;
+    __stub.codeActionSelectors.push(selector);
     __stub.codeActionProviders.push(provider);
     return disposable();
   },
@@ -171,6 +178,8 @@ export const window = {
   set activeTextEditor(value: unknown) {
     __stub.activeTextEditor = value;
   },
+  /** 可见编辑器（`vscode_editor what=visible`）。 */
+  visibleTextEditors: [] as Array<unknown>,
   createOutputChannel,
   createStatusBarItem() {
     const item = {
@@ -192,10 +201,14 @@ export const window = {
   showInformationMessage: async () => undefined,
   showWarningMessage: async () => undefined,
   showErrorMessage: async () => undefined,
+  /** 文件选择器（📎 附件入口）：测试通过 `__stub.openDialogResult` 注入返回值。 */
+  showOpenDialog: async () => __stub.openDialogResult,
 };
 
 export const workspace = {
   workspaceFolders: [{ uri: Uri.file(process.cwd()), name: "workspace", index: 0 }],
+  /** 打开的文档（摘要用的脏文件统计）。 */
+  textDocuments: [] as Array<unknown>,
   getConfiguration() {
     return {
       get<T>(key: string, fallback: T): T {

@@ -42,7 +42,7 @@ interface HostCommand {
   yieldToPi?: boolean;
   /** 解析参数；纯函数，便于单测 */
   parse(args: string): { ok: true; value: unknown } | { ok: false; message: string };
-  /** 需要会话空闲才能执行（fork/clone/import/tree 跳转） */
+  /** 需要会话空闲才能执行（fork / clone / resume / import） */
   requiresIdle?: boolean;
   run(ctx: CommandContext, value: unknown): Promise<CommandOutcome>;
 }
@@ -70,7 +70,7 @@ interface HostCommand {
 
 ### 1.4 通用执行约束
 
-- `requiresIdle` 的命令在 `run === "running" | "waiting-user"` 时直接拒绝，提示"等这一轮结束"；
+- `requiresIdle` 的命令在 `run === "running" | "waiting-user"` 时直接拒绝，提示"等这一轮结束"（`aborted` 是一轮已结束，不拦）；
 - 所有 RPC 调用包一层超时（10s）与错误映射：`CommandRejected` / `ProtocolError` → toast + OutputChannel；
 - 会话替换类命令（`fork` / `clone` / `switch_session` / `new_session`）执行后必须：
   1. 停掉当前 goal（`pause`）与子代理（取消）；
@@ -107,7 +107,7 @@ interface HostCommand {
 | `/export [path]` | 导出 HTML；`.jsonl` 导出 | `.html` → `export_html { outputPath }`；`.jsonl` → 复制 `get_state.sessionFile`（pi 会话文件本身是 JSONL） | 覆盖确认；远程工作区写盘失败→toast；导出路径需在允许范围内（保存对话框自然满足） | HTML/JSONL 两条路径、取消、失败 |
 | `/tree` | 查看会话树；从某个 entry **fork 新分支** | `get_tree` 读树；面板渲染缩进树；动作 "从此处 fork" 调 `fork { entryId, position: "at" }` | **不能在同一会话内跳转 leaf**（`navigateTree` 不是 RPC）；用 fork 是显式的新会话，文案必须写清 | 树渲染、fork、空树、失败 |
 | `/import <path>` | 导入 JSONL 并切换 | 复制/校验 JSONL → 放到 `sessionDir` → `switch_session` | 没有 `importFromJsonl` RPC；cwd 元数据缺失时可能打不开；需确认覆盖当前会话 | 复制、非法 JSONL、cwd 缺失提示、切换 |
-| `/settings` | 打开 Pi Bridge 设置面板 | 调现有 `piBridge.openSettingsPanel` 命令（无 RPC） | 与 TUI 的 pi settings 不是同一套；文案要说明"这是 Pi Bridge 设置" | 命令映射、面板打开 |
+| `/settings` | 打开 Pi Bridge 设置面板 | 调现有 `piBridge.openSettingsPanel` 命令（无 RPC） | 与 TUI 的 pi settings 不是同一套；文案要说明"这是 Pi Bridge 设置"（pi 自己的 `/settings` 写 `settings.json`，仍不做） | 命令映射、面板打开 |
 
 > `/export` 的 JSONL 直接复制会话文件与 TUI `exportToJsonl` 的差异：TUI 会做一次规范化导出；直接复制可能包含 `custom`/`usage` 条目。计划在 P3 校验：若文件是 pi 原生 JSONL 则复制；否则提示"仅支持原生会话文件"。
 

@@ -48,7 +48,7 @@ import {
 } from "../shared/agent-roles";
 import { buildPrompt } from "./core/prompt-builder";
 import { parseSlashIntent } from "./core/slash";
-import { matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
+import { blocksIdleCommand, matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
 import {
   GUARD_SETTING_KEYS,
   readClientSettings,
@@ -58,8 +58,11 @@ import {
 } from "./core/settings-values";
 import { autoApproveCategory, planAutoApproval } from "./core/auto-approve";
 import { registerEditorActions } from "./editor-actions";
+import { displayDocumentPath, isFileEditor } from "./copilot/workspace-uri";
 import { selectionEndLine, trimSelectionText } from "./core/editor-actions";
 import { registerCopilotIntegration } from "./copilot";
+import { runHostCall } from "./core/host-call";
+import { createVscodeCapabilities, readOnlyHostTools, selectCapabilities } from "./vscode-bridge/capabilities";
 import { loadThumbnail } from "./core/thumbnails";
 import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
@@ -144,6 +147,8 @@ export class PiBridgeHost implements vscode.Disposable {
   private copilot: vscode.Disposable | null = null;
   /** Copilot 发起的只读进程：单飞，并在宿主停用时统一取消。 */
   private readonly copilotRuns = new Set<SubagentRun>();
+  /** VS Code 能力表（D30）：lazy 建一次，进程内复用。 */
+  private capabilities: ReturnType<typeof createVscodeCapabilities> | null = null;
   /** 单飞锁：在探测 pi 之前就置位，避免并发请求各开一个进程。 */
   private copilotBusy = false;
   private workspaceCwd: string | null = null;
@@ -190,7 +195,8 @@ export class PiBridgeHost implements vscode.Disposable {
     this.pool = new SessionPool<SessionEntry>({
       getIdleTimeout: () => vscode.workspace.getConfiguration("piBridge").get<number>("idleTimeoutMs", 600_000),
       getMaxIdle: () => vscode.workspace.getConfiguration("piBridge").get<number>("maxIdleProcesses", 2),
-      isBusy: (entry) => entry.vm.getState().run !== "idle",
+      // 与宿主命令同一个“忙”口径：`aborted` 不算忙（否则中止过的后台会话永远不回收）。
+      isBusy: (entry) => blocksIdleCommand(entry.vm.getState().run),
       onDeactivate: (entry) => {
         entry.session.cancelDialogs();
         // 后台会话不能继续自动推进目标/跑子代理；否则切走后仍在花 token。
@@ -634,6 +640,19 @@ export class PiBridgeHost implements vscode.Disposable {
     else this.vm.flash("warn", t(locale, "agent.failed", { reason: result.stderr.slice(0, 120) || "error" }));
   }
 
+  /**
+   * VS Code 能力表（D30）。按当前设置过滤：终端能力只有开关打开时才进表，
+   * 否则 pi 进程里任何扩展都能用 `pi-bridge:host:` 直接调用它（绕过 env 白名单）。
+   */
+  private vscodeCapabilities(): ReturnType<typeof createVscodeCapabilities> {
+    this.capabilities ??= createVscodeCapabilities();
+    const settings = vscode.workspace.getConfiguration("piBridge");
+    return selectCapabilities(this.capabilities, {
+      vscodeToolsEnabled: settings.get<boolean>("vscodeToolsEnabled", true),
+      terminalToolEnabled: settings.get<boolean>("terminalToolEnabled", false),
+    });
+  }
+
   /** 用户配置的角色覆盖（`piBridge.subagentRoles`）。 */
   private agentRoleOverrides(): ReturnType<typeof parseAgentRoleOverrides> {
     return parseAgentRoleOverrides(vscode.workspace.getConfiguration("piBridge").get<unknown>("subagentRoles", {}));
@@ -786,8 +805,8 @@ export class PiBridgeHost implements vscode.Disposable {
       this.vm.flash("warn", t(locale, "agent.empty"));
       return;
     }
-    // 运行中发送会被 pi 拒绝或排队，先让用户等这一轮结束。
-    if (this.vm.getState().run !== "idle") {
+    // 运行中发送会被 pi 拒绝或排队；但 `aborted` 是一轮已结束（Esc 中止后仍停在该态），不能拒。
+    if (blocksIdleCommand(this.vm.getState().run)) {
       this.vm.flash("warn", t(locale, "agent.waitIdle"));
       return;
     }
@@ -1174,7 +1193,7 @@ export class PiBridgeHost implements vscode.Disposable {
     await vscode.env.openExternal(vscode.Uri.parse(url));
   }
 
-  /** 📎 添加文件：打开文件选择器，把相对路径以 `@path` 插入输入框。 */
+  /** 📎 添加文件：打开文件选择器，把路径以 `@path` 插入输入框。 */
   private async attachFiles(): Promise<void> {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri;
     const picked = await vscode.window.showOpenDialog({
@@ -1188,7 +1207,13 @@ export class PiBridgeHost implements vscode.Disposable {
     for (const uri of picked) {
       this.provider.postWhenReady({
         kind: "composer/mention",
-        path: vscode.workspace.asRelativePath(uri, false),
+        // 工作区内用相对路径；工作区外**故意保留绝对路径**：附件是用户亲手选的文件，
+        // pi 靠这个路径去读它，改成 `[external] 文件名` 反而读不到（与 D16 的“显示路径”不同语义）。
+        // 已知限制：多根工作区下 pi 的 cwd 只有第一个 root，第二个 root 里的相对路径可能解析错，
+        // 但单根是架构约定（D9），且这里不比改动前更差。
+        path: vscode.workspace.getWorkspaceFolder(uri)
+          ? vscode.workspace.asRelativePath(uri, false)
+          : uri.fsPath,
       });
     }
   }
@@ -1373,7 +1398,7 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
     const locale = this.vm.getState().locale;
-    if (command.requiresIdle && this.vm.getState().run !== "idle") {
+    if (command.requiresIdle && blocksIdleCommand(this.vm.getState().run)) {
       this.vm.flash("warn", t(locale, "command.busy"));
       return;
     }
@@ -1990,7 +2015,9 @@ export class PiBridgeHost implements vscode.Disposable {
   /** 「引用选区」命令：读编辑器选区，变成带 path/lines 的 pill（docs/architecture.md §6.1）。 */
   private async referenceSelection(): Promise<void> {
     const editor = vscode.window.activeTextEditor;
-    if (!editor) {
+    // 与 `vscode_editor` / `#piSelection` / Add-Fix 同一份口径：Output/webview/git diff
+    // 也有 `activeTextEditor`，把日志当成“选中的代码”送进对话是错的（D16）。
+    if (!isFileEditor(editor) || !editor) {
       this.vm.flash("warn", t(this.vm.getState().locale, "composer.selectionOnly"));
       return;
     }
@@ -2007,7 +2034,8 @@ export class PiBridgeHost implements vscode.Disposable {
       selection.end.line,
       selection.end.character,
     );
-    const path = vscode.workspace.asRelativePath(document.uri, false);
+    // 路径口径只留一份：工作区外不报绝对路径，untitled 标出来（R5）。
+    const path = displayDocumentPath(document.uri, document.fileName ?? document.uri.fsPath);
     const startLine = selection.start.line + 1;
     // 与 `#piSelection` / Add / Fix 同口径：选中整行时不多报一行。
     const endLine = selectionEndLine(selection.start.line, selection.end.line, selection.end.character);
@@ -2044,8 +2072,12 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 读 guard 配置（C 层）：审批策略、保护路径、危险命令、spool/超时。 */
-  private readGuardConfig(): ReturnType<typeof readGuardSettings> {
-    return readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale());
+  private readGuardConfig(): ReturnType<typeof readGuardSettings> & { readOnlyTools: string[] } {
+    return {
+      ...readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale()),
+      // 只读的 `vscode_*` 不该进审批链（D30）：白名单由能力表派生，新增执行类工具不会被顺带放行。
+      readOnlyTools: readOnlyHostTools(this.vscodeCapabilities()),
+    };
   }
 
   /** 原子写 guard 配置；写失败返回 false（guard 继续使用旧文件，调用方不得报"已保存"）。 */
@@ -2137,6 +2169,18 @@ export class PiBridgeHost implements vscode.Disposable {
     const commandFlags = [goalEnabled ? "goal" : "", agentEnabled ? "agent" : ""].filter(Boolean).join(",");
     const commandAvailable = commandFlags.length > 0 && existsSync(commandScript);
 
+    // VS Code 能力（D30）：主开关默认开。开关的两个分支都在 `vscodeCapabilities()` 里
+    // （主开关 + 终端专用开关），这里只读"筛选后的表"。
+    const vscodeToolsEnabled = vscode.workspace
+      .getConfiguration("piBridge")
+      .get<boolean>("vscodeToolsEnabled", true);
+    const vscodeScript = join(this.context.extensionUri.fsPath, "dist", "pi-bridge-vscode.js");
+    // 能力表是唯一真源：新增能力只需改 capabilities.ts，这里自动跟进。
+    const capabilityNames = Object.keys(this.vscodeCapabilities()).filter((name) => name.startsWith("vscode_"));
+    // 能力表已在 `vscodeCapabilities()` 里按开关筛过，这里只把名字翻成短名。
+    const vscodeTools = capabilityNames.map((name) => name.replace(/^vscode_/, "")).join(",");
+    const vscodeAvailable = vscodeToolsEnabled && vscodeTools.length > 0 && existsSync(vscodeScript);
+
     const liveModel = vm.getState().model;
     const args = buildPiArgs({
       ...config,
@@ -2146,6 +2190,7 @@ export class PiBridgeHost implements vscode.Disposable {
       guardScript: guardAvailable ? guardScript : undefined,
       commandScript: commandAvailable ? commandScript : undefined,
       askScript: askAvailable ? askScript : undefined,
+      vscodeScript: vscodeAvailable ? vscodeScript : undefined,
       // 让 pi 认为搜索工具齐备，避免它自动加 "Use bash for file operations"。
       extraTools: ["grep", "find", "ls"],
     });
@@ -2157,6 +2202,7 @@ export class PiBridgeHost implements vscode.Disposable {
       extraEnv.PI_BRIDGE_GUARD_CONFIG = JSON.stringify(guardConfig);
     }
     if (commandAvailable) extraEnv.PI_BRIDGE_COMMANDS = commandFlags;
+    if (vscodeAvailable) extraEnv.PI_BRIDGE_VSCODE_TOOLS = vscodeTools;
     if (commandAvailable && agentEnabled) {
       const model = vm.getState().model;
       extraEnv.PI_BRIDGE_SUBAGENT = JSON.stringify({
@@ -2177,7 +2223,7 @@ export class PiBridgeHost implements vscode.Disposable {
       }
     }
     this.outputs.log(
-      `[commands] shim=${commandAvailable ? commandScript : "off"} ask=${askAvailable ? askScript : "off"} flags=${commandFlags || "-"} subagentEnv=${agentEnabled ? "on" : "off"}`,
+      `[commands] shim=${commandAvailable ? commandScript : "off"} ask=${askAvailable ? askScript : "off"} flags=${commandFlags || "-"} subagentEnv=${agentEnabled ? "on" : "off"} vscode=${vscodeAvailable ? vscodeTools : "off"}`,
     );
     return { args, extraEnv, executable };
   }
@@ -2268,6 +2314,14 @@ export class PiBridgeHost implements vscode.Disposable {
       onSessionReplaced: () => this.onSessionReplaced(vm),
       onSessionFileChanged: (previousFile) => void this.rekeySessionEntry(vm, previousFile),
       isActive: (): boolean => this.active?.session === session,
+      hostCall: (request) => {
+        // 先取筛选后的表：它同时把全量表填好（`this.capabilities ??=`），供“被开关关掉”的判定用。
+        const table = this.vscodeCapabilities();
+        return runHostCall(request, table, {
+          log: (line) => this.outputs.log(line),
+          knownCapabilities: this.capabilities ?? {},
+        });
+      },
     });
 
     const entry: SessionEntry = {
