@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { PiSession } from "../src/extension/core/session";
 import { SessionPool, type SessionPoolEntry } from "../src/extension/core/session-pool";
 import { SessionViewModel } from "../src/extension/core/session-view-model";
+import { blocksIdleCommand } from "../src/shared/host-commands";
 
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
 
@@ -56,7 +57,7 @@ describe("多会话进程池（假 pi 集成）", () => {
     const pool = new SessionPool<Entry>({
       getIdleTimeout: () => 0,
       getMaxIdle: () => 2,
-      isBusy: (entry) => entry.vm.getState().run !== "idle",
+      isBusy: (entry) => blocksIdleCommand(entry.vm.getState().run),
       onDeactivate: () => undefined,
       onActivate: (entry) => activated.push(entry.key),
       onNoActive: () => undefined,

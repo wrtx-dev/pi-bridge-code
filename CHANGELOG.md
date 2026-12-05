@@ -4,6 +4,12 @@
 
 ### 新增
 
+- **VS Code 能力宿主桥（D30，C1）**：`-e dist/pi-bridge-vscode.js` 注册两个只读工具，并在每轮 idle 输入前注入一段现场摘要（诊断计数 / 焦点文件 / 脏文件 / 缩进·EOL·trim）。**默认开启**（所以升级即生效），关法是 `piBridge.vscodeToolsEnabled=false`（每次启动读，改完需重启 pi）。
+  - `vscode_diagnostics`：直接读语言服务器报的诊断，不用跑构建，可按严重级/路径过滤、限量（默认 50、最多 200）。
+  - `vscode_editor`：读焦点文件与选区（或可见编辑器列表）及范围内的诊断。
+  - 宿主在**入队前**分流（不占对话框队列、不改 run 状态），结果 ≤ 64k 字符（超出截断标注），单次预算 10s。
+  - 代价：摘要在发送路径上同步等宿主，宿主侧预算 1.2s；宿主不响应时两条兜底同时起算（pi `input` 侧给 500ms 余量、shim 看门狗 2s），最坏等 ~3.2s 后 fail-open 原样发送，不会无限等。
+  - `piBridge.terminalToolEnabled` 是预置项：已出现在设置 UI，C5（`vscode_terminal`）上线前无效果。
 - Copilot Chat 集成（逆向通道）：`@pi` 参与者与三个只读工具。
   - `@pi <问题>`：一次性只读 `pi` 进程（`read`/`grep`/`find`/`ls`），回答流式写入 Chat；结束时附「在 Pi Bridge 中继续」按钮。**需要 Chat 的 Session Target 选 `Local`**（默认的 Copilot harness 不支持 chat participants，上游已弃用）。
   - `#piSelection`：读取当前选区（空选中取光标行）+ 范围内的诊断。
@@ -14,10 +20,12 @@
 ### 工程
 
 - 能力接入评估与设计：`docs/proposals/vscode-capabilities.md`。
+- 每轮摘要只计诊断条数（不再为每条诊断构造对象）；摘要与工具、Add/Fix、引用选区共用同一份路径口径（工作区内相对 / `[external]` / `[untitled]`）。
 
 ### 修复
 
-- VS Code 能力桥（D30）C1 评审 6 项：恢复旧会话后 `vscode_*` 工具重新注册并补回 `selectedTools`；只读工具不再进审批链（`otherApproval=confirm` 下不写提案、不弹卡）；焦点在 Output/webview 时不再当成“选中的代码”（`vscode_editor` / `#piSelection` / Add-Fix / 「引用选区」共用同一份口径与路径写法）；关掉主开关后工具回“已关闭”而不是“能力不存在”；每轮摘要只数诊断、不再物化全部条目；摘要脏文件不再把绝对路径与虚拟文档塞给模型。
+- VS Code 能力桥（D30）C1 评审 8 项（4 个 P1/P2 + 4 个 P3）：恢复旧会话后 `vscode_*` 工具重新注册并补回 `selectedTools`；只读工具不再进审批链（`otherApproval=confirm` 下不写提案、不弹卡；由本版本写入 guard 配置后生效，升级后需重启 pi 进程）；焦点在 Output/webview 时不再当成“选中的代码”（`vscode_editor` / `#piSelection` / Add-Fix / 「引用选区」共用同一份口径与路径写法）；关掉主开关后工具回“已关闭”而不是“能力不存在”；每轮摘要只数诊断、不再物化全部条目；摘要脏文件不再把绝对路径与虚拟文档塞给模型；文档收敛（`terminalToolEnabled` 未上线前无效、能力桥的预算与路径口径写入契约文档）。
+- 子代理 shim 同步修掉一个同款 bug：旧版 pi 上 `getActiveTools()` 不可用时会用空数组覆盖激活集，恢复会话 + 开 `/pi-agent` 后主会话可能只剩 `pi_subagent`。
 - `#piSubagent` 的 `role` 改为自由字符串，`piBridge.subagentRoles` 里的自定义角色在 Chat 里也能用。
 
 ## 0.0.16 — 2026-12-03

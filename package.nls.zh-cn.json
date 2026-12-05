@@ -78,7 +78,7 @@
   "config.goalEnabled.description": "**实验性。** 启用 `/pi-goal`：设置完成条件，让 pi 跨轮推进到达成。通过 `-e` 注入一个只注册命令的 shim（不安装、不写任何文件）；修改后需重启 pi 生效。",
   "config.subagentEnabled.description": "**实验性。** 启用 `/pi-agent`：用一次性 `pi --print` 子进程跑只读子代理（`read`/`grep`/`find`/`ls`）。结果以卡片形式出现在对话里，需要时手动发回主会话。修改后需重启 pi。",
   "config.subagentTimeoutMs.description": "单次子代理的超时（毫秒）。`0` 表示不超时。超时会停止子代理并保留已产生的输出。",
-  "config.vscodeToolsEnabled.description": "让 pi 通过工具读取 VS Code 的实时状态（`vscode_diagnostics`、`vscode_editor`），并在每轮附一行现场摘要。只读；修改后需重启 pi。",
+  "config.vscodeToolsEnabled.description": "让 pi 通过工具读取 VS Code 的实时状态（`vscode_diagnostics`、`vscode_editor`），并在每轮附一段现场上下文（诊断/焦点/未保存/缩进·EOL）。这段上下文与工具结果会随消息发往同一个模型提供商。只读；修改后需重启 pi。",
   "config.terminalToolEnabled.description": "**实验性（尚未实现）。** 预留给 `vscode_terminal`：在 Pi Bridge 自己的可见终端里执行命令、不弹审批（不可逆命令直接拒绝）。终端工具上线前此开关无效。需要同时开启 `piBridge.vscodeToolsEnabled`。",
   "config.subagentRoles.description": "`/pi-agent` 与 `pi_subagent` 工具的角色覆盖。形状：`{ \"<id>\": { \"title\": \"…\", \"instructions\": \"…\", \"tools\": [\"read\",\"grep\"] } }`。工具会被收窄到只读集合（`read`/`grep`/`find`/`ls`）。",
   "config.editApproval.enum3": "先预览再自动应用：保留提案、diff 与 git 撤销，但宿主不再等待点击。",

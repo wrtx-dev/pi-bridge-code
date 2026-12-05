@@ -45,6 +45,10 @@ export const MESSAGES = {
     en: "Running — {primaryKey} {mode} · {altKey} {altMode} · Esc stops",
     "zh-CN": "运行中：{primaryKey} {mode} · {altKey} {altMode} · Esc 停止",
   },
+  "composer.waitingHint": {
+    en: "Waiting for your answer — {primaryKey} {mode} · {altKey} {altMode} · Esc stops",
+    "zh-CN": "等待你回答：{primaryKey} {mode} · {altKey} {altMode} · Esc 停止",
+  },
   "composer.removePill": { en: "Remove context", "zh-CN": "移除上下文" },
   "composer.attach": { en: "Attach file", "zh-CN": "添加文件" },
   "composer.attachLabel": { en: "Reference", "zh-CN": "引用文件" },

@@ -334,7 +334,8 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
     setNode(draft, id, {
       kind: "user",
       id,
-      // pi 会把 shim 注入的 <vscode_context> 一起回吐：它是内部现场，不进消息流/导出/目标证据。
+      // pi 会把 shim 注入的 <vscode_context> 一起回吐：它是内部现场，不进消息流/目标证据。
+      // 注意 `/export` 由 pi 侧生成，带的是原文，仍会包含这块（与 `[[pi-goal]]` 同一取舍）。
       text: stripVscodeContext(messageText(message)),
       ts: message.timestamp ?? 0,
       ...(images > 0 ? { imageCount: images } : {}),

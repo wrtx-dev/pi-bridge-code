@@ -48,7 +48,7 @@ import {
 } from "../shared/agent-roles";
 import { buildPrompt } from "./core/prompt-builder";
 import { parseSlashIntent } from "./core/slash";
-import { matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
+import { blocksIdleCommand, matchHostCommand, type HostCommandInfo } from "../shared/host-commands";
 import {
   GUARD_SETTING_KEYS,
   readClientSettings,
@@ -195,7 +195,8 @@ export class PiBridgeHost implements vscode.Disposable {
     this.pool = new SessionPool<SessionEntry>({
       getIdleTimeout: () => vscode.workspace.getConfiguration("piBridge").get<number>("idleTimeoutMs", 600_000),
       getMaxIdle: () => vscode.workspace.getConfiguration("piBridge").get<number>("maxIdleProcesses", 2),
-      isBusy: (entry) => entry.vm.getState().run !== "idle",
+      // 与宿主命令同一个“忙”口径：`aborted` 不算忙（否则中止过的后台会话永远不回收）。
+      isBusy: (entry) => blocksIdleCommand(entry.vm.getState().run),
       onDeactivate: (entry) => {
         entry.session.cancelDialogs();
         // 后台会话不能继续自动推进目标/跑子代理；否则切走后仍在花 token。
@@ -804,8 +805,8 @@ export class PiBridgeHost implements vscode.Disposable {
       this.vm.flash("warn", t(locale, "agent.empty"));
       return;
     }
-    // 运行中发送会被 pi 拒绝或排队，先让用户等这一轮结束。
-    if (this.vm.getState().run !== "idle") {
+    // 运行中发送会被 pi 拒绝或排队；但 `aborted` 是一轮已结束（Esc 中止后仍停在该态），不能拒。
+    if (blocksIdleCommand(this.vm.getState().run)) {
       this.vm.flash("warn", t(locale, "agent.waitIdle"));
       return;
     }
@@ -1397,7 +1398,7 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
     const locale = this.vm.getState().locale;
-    if (command.requiresIdle && this.vm.getState().run !== "idle") {
+    if (command.requiresIdle && blocksIdleCommand(this.vm.getState().run)) {
       this.vm.flash("warn", t(locale, "command.busy"));
       return;
     }

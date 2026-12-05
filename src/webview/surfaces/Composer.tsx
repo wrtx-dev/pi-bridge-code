@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import type { CompletionItem, PromptMode, ThinkingLevel } from "../../shared/protocol";
+import { blocksIdleCommand } from "../../shared/host-commands";
 import { postToHost } from "../bridge";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
@@ -113,7 +114,21 @@ export function Composer(): ReactNode {
     setHistoryIndex(null);
   }, [sessionId]);
 
-  const running = state.run === "running" || state.run === "waiting-user";
+  // 门禁口径（“会不会拒”）只留一份（`shared/host-commands.ts`）：`aborted` 是一轮已结束，不算运行中。
+  // 展示口径在 `WorkingIndicator`：`waiting-user` 不能说成“运行中”，所以提示文案只看 `run === "running"`。
+  const running = blocksIdleCommand(state.run);
+  const showsRunningHint = state.run === "running";
+  const showsWaitingHint = state.run === "waiting-user";
+  // 运行中与等待输入用的是同一套键位（Enter=steer、修饰键=followUp），只差前缀文案。
+  const hintKeys = {
+    primaryKey: state.settings.sendKey === "mod+enter" ? "⌘/Ctrl+Enter" : "Enter",
+    mode: t(state.settings.streamingDefault === "steer" ? "composer.mode.steer" : "composer.mode.followUp"),
+    altKey:
+      state.settings.sendKey === "mod+enter" || state.settings.queueModifier === "alt"
+        ? "⌥/Alt+Enter"
+        : "⌘/Ctrl+Enter",
+    altMode: t(state.settings.streamingDefault === "steer" ? "composer.mode.followUp" : "composer.mode.steer"),
+  };
   const bashMode = value.trimStart().startsWith("!");
   const disabled = state.connection === "missing" || state.connection === "crashed";
   const popupOpen = trigger !== null && items.length > 0;
@@ -393,27 +408,14 @@ export function Composer(): ReactNode {
         ? t("composer.disabled.crashed")
         : state.connection === "starting"
           ? t("composer.disabled.connecting")
-          : running
-            ? t("composer.runningHint", {
-                primaryKey: state.settings.sendKey === "mod+enter" ? "⌘/Ctrl+Enter" : "Enter",
-                mode: t(
-                  state.settings.streamingDefault === "steer"
-                    ? "composer.mode.steer"
-                    : "composer.mode.followUp",
-                ),
-                altKey:
-                  state.settings.sendKey === "mod+enter" || state.settings.queueModifier === "alt"
-                    ? "⌥/Alt+Enter"
-                    : "⌘/Ctrl+Enter",
-                altMode: t(
-                  state.settings.streamingDefault === "steer"
-                    ? "composer.mode.followUp"
-                    : "composer.mode.steer",
-                ),
-              })
-            : state.settings.sendKey === "mod+enter"
-              ? t("composer.enabledHintMod")
-              : t("composer.enabledHint");
+          : showsRunningHint
+            ? t("composer.runningHint", hintKeys)
+            : showsWaitingHint
+              // 审批/对话框阻塞中：键位仍然是 steer/followUp，但不能说成“运行中”。
+              ? t("composer.waitingHint", hintKeys)
+              : state.settings.sendKey === "mod+enter"
+                ? t("composer.enabledHintMod")
+                : t("composer.enabledHint");
 
   return (
     <div className={styles.composer}>

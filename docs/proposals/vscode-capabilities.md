@@ -3,8 +3,8 @@
 > 范围：pi 还缺哪些"只有 VS Code 知道"的能力，应该以什么形态接进来。
 > 基线：VS Code API `^1.95`（`package.json` 的 `engines.vscode`）、pi 1.7.0、pi-bridge 0.0.16。
 > 状态：§1–§4 是评估结论；§5 是本批次的落地设计（`feature/copilot-integration`，T106–T109）。
-> **契约说明**：本次按要求未修改 `AGENTS.md`。新增能力需要的 `§3.1` 目标项与 ADR（拟 D30）
-> 记在 §5.5「契约待并入」；合入前需要一次性并入，否则契约与实现会脱节（R1）。
+> **契约已并入**（R1）：`AGENTS.md §3.1` 目标、§3.2 非目标、D27（四个只读入口）与
+> D30（宿主能力外露）均已写入；并入明细保留在 §5.6（全部 ✅），作为下一轮回归对照。
 
 ---
 
@@ -52,8 +52,8 @@
 
 | # | 能力 | API | pi 拿不到的原因 | 建议形态 | 成本 / 风险 |
 | --- | --- | --- | --- | --- | --- |
-| A1 | 诊断（Problems） | `languages.getDiagnostics()` + `onDidChangeDiagnostics` | LSP 状态在编辑器内存里；pi 只能自己跑 tsc/eslint，慢且口径不同 | 工具 `problems`（+ 每轮一句摘要） | 低。LSP 未就绪不能报"0 问题"。**Copilot 侧的 `#piProblems` 已落地（§5），pi 侧（C1）未做** |
-| A2 | 编辑器上下文 | `activeTextEditor`、`visibleTextEditors`、`tabGroups` | "用户在看哪一行"是纯内存状态 | 工具 `read_selection`（+ 抽屉一行状态） | 低。禁止每轮全量注入（token 爆）。**Copilot 侧的 `#piSelection` 已落地（§5），pi 侧（C1）未做** |
+| A1 | 诊断（Problems） | `languages.getDiagnostics()` + `onDidChangeDiagnostics` | LSP 状态在编辑器内存里；pi 只能自己跑 tsc/eslint，慢且口径不同 | 工具 `problems`（+ 每轮一句摘要） | 低。LSP 未就绪不能报"0 问题"。**Copilot 侧 `#piProblems` 与 pi 侧 C1（`vscode_diagnostics`）均已落地（§5 / §6）** |
+| A2 | 编辑器上下文 | `activeTextEditor`、`visibleTextEditors`、`tabGroups` | "用户在看哪一行"是纯内存状态 | 工具 `read_selection`（+ 抽屉一行状态） | 低。禁止每轮全量注入（token 爆）。**Copilot 侧 `#piSelection` 与 pi 侧 C1（`vscode_editor`）均已落地** |
 | A3 | **脏缓冲区保护** | `workspace.textDocuments[].isDirty`、`onDidChangeTextDocument` | pi 读的是磁盘；用户未保存的修改看不见，写盘还会互相覆盖 | `read` 前提示版本不一致；guard 对脏文件弹审批 | 低-中。**唯一会让用户丢数据的缺口**，优先级最高 |
 | A4 | 编辑器配置 | `getConfiguration("editor")`（缩进 / EOL / trim） | 磁盘上没有"这个项目要多宽" | 写进 guard config，落盘前规范化 | 极低。可消掉整文件重排 diff |
 
@@ -200,14 +200,14 @@ VS Code 1.95 会为这两类贡献点**自动派生**激活事件（`onLanguageM
 做全量存在性断言；`when` 的真正效果（在 Chat 里是否被提供给模型）没有公开 API 可查，留给人工验收（M09）。
 发布前应在真实 1.95 宿主里手点一次（Todo 已登记）。
 
-### 5.6 契约待并入（合入前处理）
+### 5.6 契约并入记录（R1）
 
-| 位置 | 待补内容 | 状态 |
+| 位置 | 内容 | 状态 |
 | --- | --- | --- |
-| `AGENTS.md §3.1` | 目标新增一项："Copilot Chat 集成：`lm.registerTool` 只读工具 + `@pi` 参与者" | ⬜ 待并入（本批按用户要求不改该文件） |
-| `AGENTS.md §3.2` | 非目标补一行："不在 Copilot Chat 内提供写盘/审批（写盘仍只在侧边栏）" | ⬜ 待并入 |
-| `AGENTS.md §4` | 拟 **D30**：`VS Code → pi` 的逆向通道只暴露只读能力，写操作一律回到侧边栏审批 | ⬜ 待并入 |
-| `AGENTS.md §4` D27 | 只读一次性进程的入口已从两条变为三条（`/pi-agent`、`pi_subagent`、`#piSubagent`），另有 `@pi` 走同一条只读进程但**不属于子代理能力、不设开关**（它是 Chat 的第一类入口，默认开才有意义；不想要就不用它） | ⬜ 待并入 |
+| `AGENTS.md §3.1` | 目标新增一项："Copilot Chat 集成：`lm.registerTool` 只读工具 + `@pi` 参与者" | ✅ 已并入 |
+| `AGENTS.md §3.2` | 非目标补一行："不在 Copilot Chat 内提供写盘/审批（写盘仍只在侧边栏）" | ✅ 已并入 |
+| `AGENTS.md §4` | 拟 **D30**：`VS Code → pi` 的逆向通道只暴露只读能力，写操作一律回到侧边栏审批；宿主能力外露另立 D30 正文 | ✅ 已并入（D30 讲宿主桥；Copilot 只读约束落在 §3.2 非目标，两者不混写） |
+| `AGENTS.md §4` D27 | 只读一次性进程的入口已从两条变为四条（`/pi-agent`、`pi_subagent`、`#piSubagent`、`@pi`）；`@pi` 不设子代理开关 | ✅ 已并入 |
 | `docs/rpc-adapter.md §3.6` | 已补一句：`#piSubagent` 与 `@pi` 是同一套只读进程的另外两个入口 | ✅ 本次已写 |
 | `docs/ui-and-state.md §4.11` | 已补 Copilot 入口的行为与规则 | ✅ 本次已写 |
 | `docs/settings-mapping.md` | 无新增设置（复用 `subagentEnabled` / `subagentTimeoutMs` / `subagentRoles`） | ✅ 无需改动 |
@@ -227,7 +227,7 @@ VS Code 1.95 会为这两类贡献点**自动派生**激活事件（`onLanguageM
 
 | 问题 | 决定 |
 | --- | --- |
-| 投递形态 | **工具 + 每轮摘要**：按需工具 + idle 输入前注入一行现场摘要 |
+| 投递形态 | **工具 + 每轮摘要**：按需工具 + idle 输入前注入一段 6 行现场摘要（诊断计数 / 焦点 / 脏文件 / 缩进·EOL·trim） |
 | 开关 | `piBridge.vscodeToolsEnabled` 默认 **true**；`piBridge.terminalToolEnabled` 默认 **false** |
 | 终端审批 | **不弹审批**，只保证"在 Pi Bridge 自己的可见终端里跑、用户可 Ctrl-C"；仍保留**不可逆命令硬拒绝**（不是审批：直接返回错误） |
 | LSP 范围 | 只读导航 + **rename/format**（写类必须回 proposal → diff → Apply） |
@@ -287,7 +287,7 @@ vscode_diagnostics(params)
 > 工作区粒度，不是"任意终端"。 (2) 我们的 `PI_BRIDGE_*` 全由 `-e` 注入的 shim 读取，手跑的 `pi` 不带
 > `-e` 时这些变量没人消费；即使带上，guard 的 spool 目录是**会话级**的，串到用户自己的 `pi` 反而会写错地方。
 
-1. **A3 + A4**：脏缓冲区保护与编辑器配置（正确性，成本最低）。
-2. **A1 + A2**：诊断工具与编辑器上下文（走 C1，先把分流/spool/取消做对）。
+1. **A3**：脏缓冲区保护（唯一会让用户丢数据的缺口，成本最低；A4 编辑器配置摘要已随 C1 交付）。
+2. ~~A1 + A2~~ ✅ 已随 C1 交付（`vscode_diagnostics` / `vscode_editor` + 每轮摘要）。
 3. **B1**：LSP 导航可行性验证，通过再进契约。
 4. **B2 / B3**：写类能力，必须接回 proposal 审批与 git 撤销。

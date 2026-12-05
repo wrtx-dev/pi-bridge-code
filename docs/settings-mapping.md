@@ -154,7 +154,7 @@ pi 的 settings 分三类处理。**下表就是“支持所有设置项”的�
 
 面板底部固定文案：
 
-> 5 项实时生效（L1） · 7 项客户端即时（C） · 12 项需重启 pi（L2，面板内 12 项；`terminalToolEnabled` 走 settings.json，C5 后进面板） · 3 项只读（L3）。其余 pi 设置项与终端界面相关，在 RPC 模式下不适用。全部原始配置见 `settings.json`。
+> 5 项实时生效（L1） · 7 项客户端即时（C） · 12 项需重启 pi（L2，面板内 12 项；`terminalToolEnabled` 只写 settings.json / VS Code 设置 UI，C5 后进面板） · 3 项只读（L3）。其余 pi 设置项与终端界面相关，在 RPC 模式下不适用。全部原始配置见 `settings.json`。
 >
 > `terminalToolEnabled` 已在 `package.json` 的 `contributes.configuration` 里（会出现在 VS Code 设置 UI），
 > 但 C5 之前能力表里没有 `vscode_terminal`，所以打开它也不会生效——描述里已明写这一点，避免看起来像假开关。

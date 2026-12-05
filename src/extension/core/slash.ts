@@ -1,8 +1,8 @@
 /**
  * 斜杠命令分派：本地命令自己处理，其余原样作为 `prompt.message` 发给 pi。
  *
- * 只透传 `get_commands` 的返回值（决策 D6）：不模拟 pi 的终端内置命令，
- * 也不替用户改写命令文本。
+ * 以 pi 的 `get_commands` 为准（D6）；TUI 内置命令只补 RPC / 本地文件能实现的子集（D28，
+ * 见 `shared/host-commands.ts`），不替用户改写命令文本。
  */
 import type { SlashCommandInfo } from "../../shared/protocol";
 import { HOST_COMMANDS } from "../../shared/host-commands";

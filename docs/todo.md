@@ -398,17 +398,17 @@
 
 > 背景：用户要求「评估还能接哪些 VS Code 能力」并先落盘，然后实现逆向通道：
 > `lm.registerTool` + `contributes.languageModelTools` 三个只读工具，以及 `contributes.chatParticipants` 的 `@pi` 参与者。
-> 方案见 `docs/proposals/vscode-capabilities.md §5`；按用户要求本批**不改 `AGENTS.md`**，待并入项记在该文件 §5.6。
+> 方案见 `docs/proposals/vscode-capabilities.md §5`；本批当时按用户要求**未改 `AGENTS.md`**（待并入项记在该文件 §5.6），**后续批次已并入 §3.1/§3.2/D27/D30**。
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T106 | VS Code 能力接入评估落盘：口径、已接入基线、候选分档、四条通道与硬约束、本批设计与契约待并入项 | 评估文档 | ① `docs/proposals/vscode-capabilities.md` 覆盖 Tier A/B/不做三档且每条给 API 与理由；② 通道方案含 C1 五条硬约束与 MCP 不可行的理由；③ §5.6 列清 `AGENTS.md` 待并入项（本批按用户要求不改该文件） | `docs/proposals/vscode-capabilities.md`：§1 口径 / §2 基线 / §3 分档（A1–A4、B1–B5、不做 7 条）/ §4 通道（C1–C4 + 五条硬约束 + MCP 不可行）/ §5 落地设计（含数据外发边界、版本口径、§5.6 待并入表）/ §6 后续顺序 | ✅ |
+| T106 | VS Code 能力接入评估落盘：口径、已接入基线、候选分档、四条通道与硬约束、本批设计与契约并入记录 | 评估文档 | ① `docs/proposals/vscode-capabilities.md` 覆盖 Tier A/B/不做三档且每条给 API 与理由；② 通道方案含 C1 五条硬约束与 MCP 不可行的理由；③ §5.6 列清 `AGENTS.md` 并入项（本批当时未改，后续批次已逐个并入 D27/D30 与 §3.1/§3.2） | `docs/proposals/vscode-capabilities.md`：§1 口径 / §2 基线 / §3 分档（A1–A4、B1–B5、不做 7 条）/ §4 通道（C1–C4 + 五条硬约束 + MCP 不可行）/ §5 落地设计（含数据外发边界、版本口径、§5.6 待并入表）/ §6 后续顺序 | ✅ |
 | T107 | Copilot Chat 只读工具：`problems` / `readSelection` / `subagent` 三个 `languageModelTools` + `lm.registerTool` | 能力（逆向通道） | ① 贡献点字段符合 VS Code 1.95 校验（`name` 匹配 `^[\w-]+$`、必须有 `displayName`/`modelDescription`）；② 诊断按严重级/路径排序并设上限，零条时说明「LSP 可能未就绪」；③ 选区为空选中时取光标行，带路径与行号；④ 子代理复用 `subagentEnabled`/`subagentTimeoutMs`/`subagentRoles` 与 32k 文本上限；⑤ 任何异常都转成可读文本，不向 Copilot 抛错；⑥ `lm` 不存在时整块跳过（不影响侧边栏） | `src/extension/core/copilot.ts`（纯逻辑：筛选/排序/上限/格式化/裁剪）+ `src/extension/copilot/tools.ts`（三个工具，全部 try 包住，工作区归属过滤）+ `src/extension/copilot/index.ts`（容错与可重复 dispose）+ `package.json`/`package.nls*.json`（贡献点与双语）+ `docs/ui-and-state.md §4.11`；用例：`copilot-core.test.ts` 30、`copilot-tools.test.ts` 14、`copilot-index.test.ts` 3、`activate.test.ts`（按 `package.json` 断言三个工具已注册）；真机：`npm run smoke:vscode` 在 `test/smoke/extension-smoke.cjs` 里断言 `vscode.lm.tools` 含三个声明工具（含 `when` 失效默认关的 `pi-bridge_subagent`，实测 1.149 列出已注册工具、不做 `when` 过滤）；1.95 字段口径与 `@types/vscode` 漂移说明见 proposal §5.5 | ✅ |
 | T108 | `@pi` Copilot Chat 参与者（只读一次性进程，流式输出 + 回侧边栏按钮） | 能力（逆向通道） | ① `contributes.chatParticipants` 只用跨版本稳定的字段；② 文本增量流式写入 `ChatResponseStream`，无增量时回退最终文本；③ `request.references` 的文件转 `@相对路径`、选区转围栏代码块；④ 取消 token 与超时都能结束子进程；⑤ 单飞：并发请求只有一个进程；⑥ 结束附「在 Pi Bridge 中继续」按钮（命令把重组后的请求送进输入框） | `src/extension/copilot/participant.ts`、`src/extension/core/subagent.ts`（`text_delta` 转发 + settled 守卫）、`src/extension/host.ts`（`runReadOnlyProcess` 单飞/预取消/停用即取消、`continueInChat`）、`src/extension/views/sidebar.ts`（`appendComposer` 缓存与 ready 补发）；用例：`copilot-participant.test.ts` 13、`sidebar-composer.test.ts` 10、`subagent.test.ts` 11（含增量消费者抛错）；**真机回归**：`npm run smoke:vscode` 新增“贡献点被宿主拒绝”日志断言，已用“加回 `locations`”验证会变红、去掉后变绿（见下）；`@pi` 真正的对话需人工在装了 Copilot Chat 的窗口验（见 §2 人工项 M09）；**harness 边界**：只在 Session Target=Local 出现，默认 Copilot harness 不支持 chat participants（上游已弃用） | ✅ |
 | T111 | 修复：dev host 报 `Extension 'khChen.pi-bridge' CANNOT use API proposal: chatParticipantAdditions` + `chatParticipant must be declared in package.json: piBridge.pi` | bug（贡献点版本兼容） | ① 根因：`chatParticipants[].locations` 从 1.95 起就受提案 `chatParticipantAdditions` 控制（1.95 的贡献点 schema 里没有该字段），声明即让整个贡献点被丢弃；② 修法：不写 `locations`（缺省位置按 1.95 源码是 panel，1.149 未读回解析值），只用 `id/name/fullName/description/isSticky/disambiguation`；③ 防回归：`test/copilot-contributions.test.ts`（白名单） + 冒烟扫日志断言无“贡献点被拒” | 日志证据：`~/.pi-bridge-dev-profile/logs/20261204T013629/window1/renderer.log` 第 11/16 行两条错误；源码：VS Code 1.149 `chatExtensionPointHandler` 对 `locations` 做 `chatParticipantAdditions` 提案检查（`workbench.desktop.main.js`）；修复后重跑 `smoke:vscode` 通过；临时加回 `locations` → 冒烟以“贡献点被宿主拒绝”失败（两条错误原样复现）。**证据粒度**：`isSticky`/`disambiguation` 在 1.149 被接受（修复后日志零命中）；`isDefault`/`modes` 属 `defaultChatParticipant` 提案来自读源码，未在宿主里逐项实测；1.149 未逐项验证解析后的 location 值 | ✅ |
 | T109 | 本批收尾：四道门、R13 只读 subagent 审查、文档/CHANGELOG 同步、提交并推送 | 流程（R12/R13） | ① `typecheck → lint → test → build` 全绿；② review 无未解决 P0/P1/P2；③ `docs/proposals/vscode-capabilities.md`、`docs/todo.md`、`CHANGELOG.md`、README×2 与实现一致；④ 提交说明含 `review:` 行并按 R12 立即 push | 门禁：typecheck / lint / `628 passed / 8 skipped` / build（extension 246KB，webview gzip 81.6KB，体积达标）/ `smoke:vscode` 通过（15 条命令，activate 29–71ms）。R13 共 20 轮（P0/P1/P2 每轮当轮清零；逐轮 P× 明细见提交说明与 §4）：第 1 轮 5×P2 + 11×P3；第 3/4 轮各 1×P2；第 5 轮 1×P2（无文件夹窗口丢弃全部诊断）；第 16 轮 1×P2（Add/Fix 未传 locale 导致中文界面回退英文）；其余轮次均为 No P0/P1/P2 + 5–12×P3；全部 P0/P1/P2 当轮修完，剩余 P3 登记在 T112。| ✅ |
 | T110 | 登记本批未覆盖的测试缺口与硬化项（P3） | 覆盖缺口 | ① 宿主级用例：`runReadOnlyProcess` 的单飞（第二次返回 busy）、`dispose()` 取消 `copilotRuns`、token 取消 → `run.cancel()`；② 需要真实 `PiBridgeHost` + 假 pi 进程（`host.integration.test.ts` 的同一套 harness），单独一批做；③ `#piProblems` 的收集阶段仍会对全工作区诊断建对象并全量排序，大工作区（数万条）会占用宿主线程；修正需把计数与收集拆开并加上限；④ 单飞锁对**工具**入口也返回 busy，一轮里并发两个 `#piSubagent` 时第二个直接失败，改成「await 在跑那一个」体验更好 | 未做：①② 都在 `host.ts` 私有方法上，需复用假 pi harness；③④ 属独立改动（性能重构 / 语义调整），且改完同样要跑 R13 | ⬜ 待办 |
-| T112 | 冒烟/贡献点守卫的已知硬化项（P3，登记） | 覆盖缺口 | ① 无窗口日志时 5s 空转会拖长冒烟（可降到 1.5–2s）；② 等 500ms 后未重新 `collectWindowLogs`，期间新建的 exthost.log 可能漏读；③ schema 层的属性报错常在续行（不带扩展 id），当前同 line AND 身份会漏；④ 每轮把日志全文重读，应改为按 size/mtime 或只读尾部；⑤ `pi-bridge_subagent` 已改为全量断言（实测 1.149 `lm.tools` 不做 `when` 过滤），但该行为未在 1.95 复核；⑥ 白名单里 `icon`/`categoryName` 仍以注释保留（未用键，启用前需两侧核 schema）；⑦ `pendingOps` 超过 200 条改为「需要整份快照」的分支没有用例（需注入 >200 op 的批量）；⑧ 摘要仍在发送路径上同步 await（宿主卡住时最坏 ~2.9s 才放行），候选优化是「上一轮缓存 + 后台刷新」；⑨ `runHostCall` 的超时不取消能力（无 AbortSignal），C4 写类上线前必须补；⑩ `PiSession.cancelDialogs()` 传 `{hostCalls:false}` 没有 session 级用例（改回默认不会变红）；⑪ 摘要为了计数会全量构造 `ProblemEntry`（每轮一次，大工作区有开销，与 ③ 同类）；⑫ `stripVscodeContext` 只处理"块在开头"，多个 shim 前缀化后块可能落到中间（当前 -e 顺序固定，暂不触发） | 未做：以上只影响冒烟这类**本地手动**校验的精度/耗时，不影响产品行为。已修：身份派生守卫、note 流向对齐（成功只 stdout / 失败才 stderr）、`commands` 嵌套与唯一性、`examples` 非空、`lm.tools` 全量断言（含 subagent）、`when` 配置键交叉校验。仍在：⑤ 的 1.95 复核、⑥ 与续行报错回看 | ⬜ 待办 |
+| T112 | 冒烟/贡献点守卫的已知硬化项（P3，登记） | 覆盖缺口 | ① 无窗口日志时 5s 空转会拖长冒烟（可降到 1.5–2s）；② 等 500ms 后未重新 `collectWindowLogs`，期间新建的 exthost.log 可能漏读；③ schema 层的属性报错常在续行（不带扩展 id），当前同 line AND 身份会漏；④ 每轮把日志全文重读，应改为按 size/mtime 或只读尾部；⑤ `pi-bridge_subagent` 已改为全量断言（实测 1.149 `lm.tools` 不做 `when` 过滤），但该行为未在 1.95 复核；⑥ 白名单里 `icon`/`categoryName` 仍以注释保留（未用键，启用前需两侧核 schema）；⑦ `pendingOps` 超过 200 条改为「需要整份快照」的分支没有用例（需注入 >200 op 的批量）；⑧ 摘要仍在发送路径上同步 await（宿主卡住时最坏 ~3.2s 才放行），候选优化是「上一轮缓存 + 后台刷新」；⑨ `runHostCall` 的超时不取消能力（无 AbortSignal），C4 写类上线前必须补；⑩ `PiSession.cancelDialogs()` 传 `{hostCalls:false}` 没有 session 级用例（改回默认不会变红）；⑪ 摘要为了计数会全量构造 `ProblemEntry`（每轮一次，大工作区有开销，与 ③ 同类）；⑫ `stripVscodeContext` 只处理"块在开头"，多个 shim 前缀化后块可能落到中间（当前 -e 顺序固定，暂不触发） | 未做：以上只影响冒烟这类**本地手动**校验的精度/耗时，不影响产品行为。已修：身份派生守卫、note 流向对齐（成功只 stdout / 失败才 stderr）、`commands` 嵌套与唯一性、`examples` 非空、`lm.tools` 全量断言（含 subagent）、`when` 配置键交叉校验。仍在：⑤ 的 1.95 复核、⑥ 与续行报错回看 | ⬜ 待办 |
 | T113 | 跟着上游走：`chatParticipants` 在 Copilot harness 已弃用（Local 计划 2027-02 移除），评估是否把 `@pi` 迁到 agent plugin（skills + MCP）或纯 extension tools | 架构（上游兼容） | ① 结论要写清迁移成本与收益：agent plugin 需要发布插件包（skills + MCP server），而我们的只读能力已在 extension tools 里；② 若保留 `@pi` 只为 Local harness，README 必须长期标注弃用时间；③ 不引入提案 API（`chatSessionsProvider` 等） | 未做：本轮先在 README/CHANGELOG/ui-and-state/proposal §5.1b 标注 harness 边界；迁移是独立批次，需重新过契约与 R13 | ⬜ 待办 |
 
 ---
@@ -422,6 +422,7 @@
 | M04 | 远端实机验收：devcontainer 走 `architecture.md §3.4` 的 6 条清单（连接/流式/审批落盘/撤销/导出定位/窄宽） | 需要真实 devcontainer 或 SSH 主机，本机没有 | 🔵 |
 | M03 | Marketplace 后台动作：publisher 绑定仓库/`publish.yml`、OIDC 信任、干净环境安装验证 | Marketplace 后台：OIDC 信任已验证（0.0.4 pre-release 发布成功）；剩干净环境安装验证 | 🔵 |
 | M09 | Copilot Chat 真机验收（T107/T108）：① Chat 的 Session Target 切 `Local` 后 `@pi <问题>` 能流式回答并出现「在 Pi Bridge 中继续」按钮；② 默认 Copilot harness 里 `#piProblems` / `#piSelection` / `#piSubagent`（开 `subagentEnabled`）在 Tools 里可用并返回正确内容 | 需要 Copilot 登录态与模型配额；本机自动化只能验证“已注册”（`vscode.lm.tools` 含三个工具）。**注意**：默认 Copilot harness 不支持 chat participants（上游已弃用），所以 `@pi` 只在 Local 下可验 | 🔵 |
+| M10 | D30 C1 真机验收（T114–T115、T120–T127；**不含**未交付的 T116–T119）：① 旧会话恢复后 `vscode_diagnostics` / `vscode_editor` 真的可调用（不是只在 `<rules>` 里被提到）；② `otherApproval=confirm` 下读诊断/选区不弹审批卡、spool 无提案；③ 焦点在 Output/webview /git diff 时「引用选区」/`#piSelection`/Add-Fix 都当“没有编辑器”；④ untitled 草稿的 Add/Fix 带 `[untitled] <名>` 且不带 `@`；⑤ 会话中关掉 `vscodeToolsEnabled`（不重启）后调用工具回“被设置关掉了”而非“能力不存在” | 需要真实 VS Code + 真实 pi 进程：自动化只能验证“注册 / 回包 / 降级逻辑”，工具是否真在恢复会话的工具表里、审批卡是否真的不出现只能肉眼确认（`PI_BRIDGE_LIVE=1 npx vitest run test/live-vscode-bridge.test.ts` 只能盖到摘要往返） | 🔵 |
 
 ---
 
@@ -442,10 +443,10 @@
 
 ---
 
-## 1.42 批次四十三：C1 静态评审修复（D30）
+## 1.42 批次四十三：C1 静态评审修复 + 0.0.17 预发布收口（D30）
 
-> 背景：C1 交付后按 R13 做只读评审，结论 5 个 P1/P2 + 3 个 P3（见本批次各项「验收标准」）。
-> 本批次只修评审项，不扩能力面（C3/C5 仍按 T117–T119 排期）。
+> 背景：C1 交付后按 R13 做只读评审，结论 4 个 P1/P2 + 4 个 P3（P 等级写在本批次「项」列的括号里）；随后文档评审（第二轮）又提了 1 个 P1 + 4 个 P2 + 8 个 P3（README 隐私、CHANGELOG 默认值与代价、M10 范围、计数口径、§4.4 分档等），均已当轮修完。
+> 只修评审项，不扩能力面（C3/C5 仍按 T117–T119 排期）；收尾接 0.0.17 预发布（T128）。
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
@@ -457,12 +458,19 @@
 | T125 | `#piSubagent` 的 `role` 被 `enum` 钉死，自定义角色用不了（P3） | bug（可用性） | ① 贡献点 schema 改 `type: "string"`（去掉 `enum`），描述里列出内置 `explore`/`review`/`test` 并说明可用 `piBridge.subagentRoles` 的自定义 id；② 未知 id 仍回退默认角色 | `package.json`（`inputSchema.properties.role` 去 `enum`）、`docs/proposals/vscode-capabilities.md`（写清自由字符串的理由）。用例：`copilot-contributions.test.ts` 新增“role 是自由字符串” | ✅ |
 | T126 | `dirtyDocuments()` 不过滤 scheme / 归属，可能把绝对路径写进摘要（P3） | bug（信息卫生，R5） | ① 虚拟文档（`git:`/`output:`/`vscode-settings` 等）不计入脏文件；② 工作区外文件**不计**（不能让 `asRelativePath` 把绝对路径写进摘要）；③ `untitled` 报 `[untitled] <显示名>` | `src/extension/vscode-bridge/capabilities.ts`（`dirtyLabel` 走 `isFileDocument` + `displayDocumentPath`，工作区外直接不计）。用例：`vscode-bridge.test.ts` 1（四类文档混在一起：只留工作区文件与 `[untitled]`） | ✅ |
 | T127 | 文档说 `terminalToolEnabled` 「C5 前不放进设置面板」，实现里却 `contributes` 了（P3） | 文档 ↔ 实现漂移 | ① `package.nls*` 描述与 `docs/settings-mapping.md` 口径一致（预置项、C5 前无效）；② 不再声称“不放进设置面板” | `docs/settings-mapping.md`（设置表与“读取时机”段改为“已在 `contributes` 里、C5 前无效”，删掉“不放进面板”的说法）；`package.nls*.json` 原文已经是“尚未实现”，无需改 | ✅ |
+| T128 | 0.0.17 预发布收口：feature → develop 合并、`pre-release/v0.0.17` 升版、CHANGELOG 定稿、四道门 + R13 审查、push | 发布收口 | ① `develop` 线性（squash 一个提交）；② `pre-release/v0.0.17` 的 `package.json`/`package-lock.json`/`CHANGELOG.md` 三处版本一致；③ 四道门全绿、R13 无未解决 P0/P1/P2；④ 分支已 push，Actions 选该分支 `pre_release=true` 即可发 | 待填 | 🟨 |
+| T129 | 会话替换的空闲门禁没盖住历史面板：`/tree`、侧边栏 webview 的 `open-history`、`piBridge.openHistory` 都能在运行中打开面板，而 `handleHistoryAction`（fork / clone / open-session）不查运行态 | bug（正确性） | ① 面板里的 fork / clone / 切会话在 `running`/`waiting-user` 下被拒并提示“等这一轮结束”；② `aborted`（Esc 中止）仍放行（与 `blocksIdleCommand` 同口径）；③ 门禁要两层：给 `tree` 标 `requiresIdle`，**且**在 `openHistoryPanel()` + `handleHistoryAction` 也拦（否则面板已开时仍可绕过）；④ 集成用例走 fake pi：prompt → abort → 等 `run === "aborted"` → `/fork` 不被 `command.busy` 拒；⑤ webview 侧补 `run:"aborted"` 用例（Enter 发 `mode:"send"`、Esc 不发 `abort`） | 待做：现有 `test/host-commands.test.ts` 只盖了 `blocksIdleCommand` 四态，未覆盖面板路径；`session.ts:361/372` 的本地命令门禁仍是旧的 `!== "idle"`（当前从 UI 不可达，有意保留） | ⬜ |
+| T130 | `aborted` 被当成「运行中」：命令门禁、「发给 pi」、会话池回收、输入区提示四处口径不一 | bug（正确性） | ① 新增 `blocksIdleCommand(run)`（白名单 + `never` 兜底，未知值 fail-closed）并在四处共用；② `waiting-user` 不再显示「运行中」而是「等待你回答：…」（新增 `composer.waitingHint`）；③ 用例钉住四态与等待态文案 | `src/shared/host-commands.ts`、`src/extension/host.ts`（`requiresIdle` / `resendAgentOutput` / `isBusy`）、`src/webview/surfaces/Composer.tsx`；用例：`host-commands.test.ts`（四态 + `bogus` fail-closed）、`webview.test.tsx`（waiting-user 不说“运行中”）、`session-pool.integration.test.ts`（`isBusy` 接线，注：该用例 `getIdleTimeout:0` 不会真走到 `isBusy`）；文档：`rpc-adapter §3.1 §6`、`ui-and-state §3 §4.0.2 §4.1 §4.7 §4.9` | ✅ |
 
 本轮**已登记、未做**（P3，不影响功能）：
 
 - 选区块头部 `path=<路径>` 未加引号（`prompt-builder.ts` 与 `core/copilot.ts` 两处）：含空格的文件名、`[external] <名>` 会有歧义。改格式要同步 `docs/architecture.md §6.1` 与多份断言，单开一项。
-- `docs/ui-and-state.md §4.3` 里“引用当前文件”命令与“点击高亮范围”的描述早于实现（上一批遗留漂移，与 D30 无关）。
+- `docs/ui-and-state.md §4.3` 里“引用当前文件”命令与“点击高亮范围”的描述早于实现（上一批遗留漂移）：本轮已改成实际行为（只有 `piBridge.referenceSelection`；点击 = 移除）。
 - `@pi` 参与者与 `#piProblems` 在**无工作区文件夹**时仍会用绝对路径（既有行为，`ui-and-state §4.11` 那句“只收工作区内文件”在无文件夹场景字面上不成立）。
+- `docs/todo.md §4 变更记录`整表已不按日期单调（新增行在表尾）；重排一次成本很低，但不影响读内容，登记待做。
+- `docs/rpc-adapter.md §6` 的状态机图仍画了 `retry_wait`/`preprompt`/`compactions`/`stopped` 等宿主内部子阶段，与 `RunState` 四态（上面已写明）不一致；`agent_settled` 的方向也标反了。改图要同步 `session-view-model.ts`，单开一项。
+- 队列条“运行结束后整条消失”只靠 pi 补发空 `queue_update`（宿主只覆盖式写入，除 abort 外不清空）；`fake-pi` 也没该事件。要么 settle 时本地清，要么把文档改成“等 pi 的 `queue_update`”。
+- 输入区 Esc 的优先级（补全弹层/历史浏览先关，不中止）没有 `run:"running"` 下的用例：现有「历史浏览 Esc」用例用 idle 态挂载，`not.toHaveBeenCalledWith({kind:"abort"})` 恒真。补两条：打开 `@` 弹层或 ↑ 进历史 + Esc → 断言关闭/还原草稿且不发 `abort`。
 
 ---
 
@@ -626,10 +634,13 @@
 | 2026-12-02 | 完成 T69：主 agent `pi_subagent` 工具 + 角色（explore/review/test + `agentRoles` 覆盖、只读收窄），真实 pi 冒烟通过 |
 | 2026-12-02 | 完成 T67/T68：`/pi-agent` v1（只读子进程、单飞、超时/取消、卡片 + 手动回注、实验开关默认关），`PI_BRIDGE_COMMANDS` 控制 shim 注册 |
 | 2026-12-02 | 从 `feature/pi-goal` 切 `feature/pi-agent`：同分支用于 `/pi-goal` 测试修复与 `/pi-agent` 开发 |
-| 2026-12-04 | 登记并完成 T120–T127：C1（D30）静态评审的 5 个 P1/P2 + 3 个 P3——恢复会话后工具补注册与 `selectedTools`、只读 `vscode_*` 不进审批链（`readOnlyTools` 下发）、`isFileEditor` 四处共用（含「引用选区」）、开关关闭回包语义、摘要只计数不物化、`role` 去 enum、脏文件路径口径、`terminalToolEnabled` 文档收敛 |
+| 2026-12-04 | 登记并完成 T120–T127：C1（D30）静态评审的 4 个 P1/P2 + 4 个 P3——恢复会话后工具补注册与 `selectedTools`、只读 `vscode_*` 不进审批链（`readOnlyTools` 下发）、`isFileEditor` 四处共用（含「引用选区」）、开关关闭回包语义、摘要只计数不物化、`role` 去 enum、脏文件路径口径、`terminalToolEnabled` 文档收敛 |
 | 2026-12-02 | 登记并完成 T66：安装/更新后写设置报「没有注册配置」改为可操作提示（重载窗口） |
 | 2026-12-02 | 登记并完成 T65：危险 shell 选「运行」后卡片误显示「已拒绝」（Run/Run anyway 未映射为已批准） |
 | 2026-12-02 | 登记并完成 T64：`/pi-goal` 收为实验性可选功能（`piBridge.goalEnabled` 默认关，关闭时不注入 shim、不执行、不评审） |
 | 2026-12-02 | 用户选择「全对齐 opencode」：完成判定改独立评审进程、rounds 预算（50 兜底、resume 重置）、插话不暂停、CAS、stalls、reason、目标转义、续跑折叠；T60–T62 完成，登记 T63（跨窗口持久化） |
 | 2026-12-01 | T53 完成：三轮回归全绿，0.0.7 合入 main 并打 tag |
 | 2026-12-01 | 用户提出 loop / goal / subagents 三个需求（不装 pi 扩展）；登记 T54 并写提案 `docs/proposals/loop-goal-subagents.md` |
+| 2026-12-06 | 登记 M10：D30 C1 真机验收 5 条（恢复会话工具表、只读工具不弹审批、Output 焦点、untitled 路径、关开关回包） |
+| 2026-12-06 | 登记 T128：0.0.17 预发布收口（feature → develop squash 合并、`pre-release/v0.0.17` 升版、CHANGELOG 定稿） |
+| 2026-12-06 | 文档评审（第二轮）：1 P1 + 4 P2 + 8 P3 当轮修完——README 隐私口径（工作区现场默认外发可关）、CHANGELOG 补默认值与真实最坏耗时（~3.2s）、M10 范围收窄到已交付项、评审计数统一 4+4、`ui-and-state §4.4` 补 `vscode_*` 输出分档与 §4.4.1 顺序、`rpc-adapter §5.4.1` 补预算表（带常量名）、AGENTS D27 四个只读入口与真实 spawn 参数、proposal §5.6 改为已并入、roadmap 版本口径 |
