@@ -27,6 +27,27 @@ export interface HostCallOptions {
   log: (line: string) => void;
   /** 结果上限（测试可调小）。 */
   maxChars?: number;
+  /**
+   * 未按开关筛过的**完整**能力表：用来区分“用户把开关关了”与“宿主根本没有这个能力”。
+   * 名字只在全量表里找得到 → 回“被开关关掉了”而不是“能力不存在”，
+   * 否则模型会把用户的选择读成“宿主实现缺失”，反复重试或改用 bash 重跑编译。
+   */
+  knownCapabilities?: HostCapabilities;
+}
+
+/** 能力名 → 控制它的设置项（关掉时回包要指向具体的开关）。 */
+export function switchFor(tool: string): string {
+  return tool === "vscode_terminal" ? "terminalToolEnabled" : "vscodeToolsEnabled";
+}
+
+/** 被开关关掉时的回包：告诉模型“这是用户的决定，不是宿主缺失”，并给出降级路线。 */
+function disabledReply(tool: string): HostCallReply {
+  return {
+    ok: false,
+    error:
+      `${tool} is turned off in VS Code settings (piBridge.${switchFor(tool)}). ` +
+      `Ask the user to re-enable it and restart pi; meanwhile use read/grep instead of retrying.`,
+  };
 }
 
 /** 超时回包：模型看到"宿主没响应"，可以决定降级。 */
@@ -48,6 +69,12 @@ export async function runHostCall(
 ): Promise<HostCallReply> {
   const capability = capabilities[request.tool];
   if (!capability) {
+    // 先看全量表：能查到就说明是开关的事，不是“宿主没实现这个能力”。
+    const known = options.knownCapabilities?.[request.tool];
+    if (known) {
+      options.log(`[host-call] ${request.tool} disabled by settings`);
+      return disabledReply(request.tool);
+    }
     return { ok: false, error: `unknown VS Code capability: ${request.tool}` };
   }
   const timeoutMs = resolveHostCallTimeout(request.timeoutMs ?? HOST_CALL_TIMEOUT_MS);

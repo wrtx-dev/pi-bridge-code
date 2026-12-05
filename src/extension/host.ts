@@ -58,10 +58,11 @@ import {
 } from "./core/settings-values";
 import { autoApproveCategory, planAutoApproval } from "./core/auto-approve";
 import { registerEditorActions } from "./editor-actions";
+import { displayDocumentPath, isFileEditor } from "./copilot/workspace-uri";
 import { selectionEndLine, trimSelectionText } from "./core/editor-actions";
 import { registerCopilotIntegration } from "./copilot";
 import { runHostCall } from "./core/host-call";
-import { createVscodeCapabilities, selectCapabilities } from "./vscode-bridge/capabilities";
+import { createVscodeCapabilities, readOnlyHostTools, selectCapabilities } from "./vscode-bridge/capabilities";
 import { loadThumbnail } from "./core/thumbnails";
 import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
@@ -1191,7 +1192,7 @@ export class PiBridgeHost implements vscode.Disposable {
     await vscode.env.openExternal(vscode.Uri.parse(url));
   }
 
-  /** 📎 添加文件：打开文件选择器，把相对路径以 `@path` 插入输入框。 */
+  /** 📎 添加文件：打开文件选择器，把路径以 `@path` 插入输入框。 */
   private async attachFiles(): Promise<void> {
     const root = vscode.workspace.workspaceFolders?.[0]?.uri;
     const picked = await vscode.window.showOpenDialog({
@@ -1205,7 +1206,13 @@ export class PiBridgeHost implements vscode.Disposable {
     for (const uri of picked) {
       this.provider.postWhenReady({
         kind: "composer/mention",
-        path: vscode.workspace.asRelativePath(uri, false),
+        // 工作区内用相对路径；工作区外**故意保留绝对路径**：附件是用户亲手选的文件，
+        // pi 靠这个路径去读它，改成 `[external] 文件名` 反而读不到（与 D16 的“显示路径”不同语义）。
+        // 已知限制：多根工作区下 pi 的 cwd 只有第一个 root，第二个 root 里的相对路径可能解析错，
+        // 但单根是架构约定（D9），且这里不比改动前更差。
+        path: vscode.workspace.getWorkspaceFolder(uri)
+          ? vscode.workspace.asRelativePath(uri, false)
+          : uri.fsPath,
       });
     }
   }
@@ -2007,7 +2014,9 @@ export class PiBridgeHost implements vscode.Disposable {
   /** 「引用选区」命令：读编辑器选区，变成带 path/lines 的 pill（docs/architecture.md §6.1）。 */
   private async referenceSelection(): Promise<void> {
     const editor = vscode.window.activeTextEditor;
-    if (!editor) {
+    // 与 `vscode_editor` / `#piSelection` / Add-Fix 同一份口径：Output/webview/git diff
+    // 也有 `activeTextEditor`，把日志当成“选中的代码”送进对话是错的（D16）。
+    if (!isFileEditor(editor) || !editor) {
       this.vm.flash("warn", t(this.vm.getState().locale, "composer.selectionOnly"));
       return;
     }
@@ -2024,7 +2033,8 @@ export class PiBridgeHost implements vscode.Disposable {
       selection.end.line,
       selection.end.character,
     );
-    const path = vscode.workspace.asRelativePath(document.uri, false);
+    // 路径口径只留一份：工作区外不报绝对路径，untitled 标出来（R5）。
+    const path = displayDocumentPath(document.uri, document.fileName ?? document.uri.fsPath);
     const startLine = selection.start.line + 1;
     // 与 `#piSelection` / Add / Fix 同口径：选中整行时不多报一行。
     const endLine = selectionEndLine(selection.start.line, selection.end.line, selection.end.character);
@@ -2061,8 +2071,12 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 读 guard 配置（C 层）：审批策略、保护路径、危险命令、spool/超时。 */
-  private readGuardConfig(): ReturnType<typeof readGuardSettings> {
-    return readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale());
+  private readGuardConfig(): ReturnType<typeof readGuardSettings> & { readOnlyTools: string[] } {
+    return {
+      ...readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale()),
+      // 只读的 `vscode_*` 不该进审批链（D30）：白名单由能力表派生，新增执行类工具不会被顺带放行。
+      readOnlyTools: readOnlyHostTools(this.vscodeCapabilities()),
+    };
   }
 
   /** 原子写 guard 配置；写失败返回 false（guard 继续使用旧文件，调用方不得报"已保存"）。 */
@@ -2299,7 +2313,14 @@ export class PiBridgeHost implements vscode.Disposable {
       onSessionReplaced: () => this.onSessionReplaced(vm),
       onSessionFileChanged: (previousFile) => void this.rekeySessionEntry(vm, previousFile),
       isActive: (): boolean => this.active?.session === session,
-      hostCall: (request) => runHostCall(request, this.vscodeCapabilities(), { log: (line) => this.outputs.log(line) }),
+      hostCall: (request) => {
+        // 先取筛选后的表：它同时把全量表填好（`this.capabilities ??=`），供“被开关关掉”的判定用。
+        const table = this.vscodeCapabilities();
+        return runHostCall(request, table, {
+          log: (line) => this.outputs.log(line),
+          knownCapabilities: this.capabilities ?? {},
+        });
+      },
     });
 
     const entry: SessionEntry = {

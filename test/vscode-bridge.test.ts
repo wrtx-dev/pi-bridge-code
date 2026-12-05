@@ -9,10 +9,12 @@ import * as vscode from "./stubs/vscode";
 import {
   buildContextSummary,
   createVscodeCapabilities,
+  readOnlyHostTools,
   selectCapabilities,
+  VSCODE_READ_ONLY_TOOLS,
 } from "../src/extension/vscode-bridge/capabilities";
 import { formatProblemReport, selectProblems } from "../src/extension/core/copilot";
-import { collectProblemEntries, normalizeProblemQuery } from "../src/extension/copilot/tools";
+import { collectProblemEntries, countProblemEntries, normalizeProblemQuery } from "../src/extension/copilot/tools";
 
 /** 一条诊断（0-based 行列）。 */
 function diagnostic(line: number, message: string, severity = 0) {
@@ -51,6 +53,7 @@ afterEach(() => {
   vscode.__stub.activeTextEditor = undefined;
   vscode.__stub.diagnostics = [];
   vscode.__stub.allDiagnostics = [];
+  (vscode.workspace as { textDocuments: unknown[] }).textDocuments = [];
   vscode.__stub.config.clear();
   (vscode.workspace as { workspaceFolders: unknown }).workspaceFolders = [
     { uri: vscode.Uri.file(process.cwd()), name: "workspace", index: 0 },
@@ -77,6 +80,17 @@ describe("selectCapabilities", () => {
   it("终端开关打开后才出现，且摘要始终随主开关", () => {
     const kept = selectCapabilities(table, { vscodeToolsEnabled: true, terminalToolEnabled: true });
     expect(Object.keys(kept).sort()).toEqual(["context.summary", "vscode_diagnostics", "vscode_editor", "vscode_terminal"]);
+  });
+
+  it("只读白名单只含能力表里真实存在的只读工具（guard 靠它跳过审批）", () => {
+    expect(VSCODE_READ_ONLY_TOOLS).toEqual(["vscode_diagnostics", "vscode_editor"]);
+    expect(readOnlyHostTools(createVscodeCapabilities()).sort()).toEqual(["vscode_diagnostics", "vscode_editor"]);
+    // 能力关掉时不该留在白名单里；执行类（terminal）永远不在里边。
+    expect(readOnlyHostTools(selectCapabilities(table, { vscodeToolsEnabled: false, terminalToolEnabled: true }))).toEqual([]);
+    expect(readOnlyHostTools(selectCapabilities(table, { vscodeToolsEnabled: true, terminalToolEnabled: true }))).toEqual([
+      "vscode_diagnostics",
+      "vscode_editor",
+    ]);
   });
 });
 
@@ -159,6 +173,66 @@ describe("context.summary", () => {
     expect(text).toContain("1 hints");
     expect(text).toContain("active: src/a.ts L2 (typescript)");
   });
+
+  it("计数走只计数路径，结果与物化条目完全一致（不许两处数出两个数）", () => {
+    vscode.__stub.allDiagnostics = [
+      [
+        vscode.Uri.file(`${process.cwd()}/src/a.ts`),
+        [diagnostic(0, "e", 0), diagnostic(1, "w", 1), diagnostic(2, "i", 2), diagnostic(3, "h", 3)],
+      ],
+      // 工作区外文件不计（两个路径必须同一份归属判断）。
+      [vscode.Uri.file("/elsewhere/b.ts"), [diagnostic(0, "noise", 0)]],
+    ];
+    const counts = countProblemEntries();
+    const expected: Record<string, number> = { error: 0, warning: 0, info: 0, hint: 0 };
+    for (const entry of collectProblemEntries()) expected[entry.severity] = (expected[entry.severity] ?? 0) + 1;
+    expect(counts).toEqual(expected);
+    expect(counts).toEqual({ error: 1, warning: 1, info: 1, hint: 1 });
+  });
+
+  it("没有工作区文件夹时计数走 scheme 兜底（与物化版同口径）", () => {
+    (vscode.workspace as { workspaceFolders: unknown }).workspaceFolders = [];
+    vscode.__stub.allDiagnostics = [
+      [vscode.Uri.file(`${process.cwd()}/src/a.ts`), [diagnostic(0, "e", 0)]],
+      [Object.assign(vscode.Uri.file("output:1"), { scheme: "output" }), [diagnostic(0, "log", 2)]],
+    ];
+    const expected: Record<string, number> = { error: 0, warning: 0, info: 0, hint: 0 };
+    for (const entry of collectProblemEntries()) expected[entry.severity] = (expected[entry.severity] ?? 0) + 1;
+    expect(countProblemEntries()).toEqual(expected);
+    expect(countProblemEntries()).toEqual({ error: 1, warning: 0, info: 0, hint: 0 });
+  });
+
+  it("工作区外文件的活动编辑器报 [external] 文件名（不报绝对路径）", () => {
+    const editor = editorWith(["x"], { start: [0, 0], end: [0, 1] });
+    (editor.document as { uri: unknown }).uri = vscode.Uri.file("/elsewhere/a.ts");
+    vscode.__stub.activeTextEditor = editor;
+    const text = buildContextSummary();
+    expect(text).toContain("active: [external] a.ts L1 (typescript)");
+    expect(text).not.toContain("/elsewhere/a.ts");
+  });
+
+  it("脏文件只报本工作区的文件：虚拟文档不计、工作区外不给绝对路径、untitled 标 [untitled]", () => {
+    const file = (path: string, extra: Record<string, unknown> = {}) => ({
+      uri: vscode.Uri.file(path),
+      fileName: path,
+      isDirty: true,
+      ...extra,
+    });
+    (vscode.workspace as { textDocuments: unknown[] }).textDocuments = [
+      file(`${process.cwd()}/src/a.ts`),
+      file("/elsewhere/other.ts"),
+      file(`${process.cwd()}/out.log`, { uri: Object.assign(vscode.Uri.file(`${process.cwd()}/out.log`), { scheme: "output" }) }),
+      file("/tmp/Untitled-1", {
+        isUntitled: true,
+        uri: Object.assign(vscode.Uri.file("/tmp/Untitled-1"), { scheme: "untitled" }),
+      }),
+    ];
+    const text = buildContextSummary();
+    expect(text).toContain("unsaved changes: src/a.ts, [untitled] Untitled-1");
+    // 工作区外文件不能把绝对路径塞给模型。
+    expect(text).not.toContain("/elsewhere/other.ts");
+    expect(text).not.toContain("out.log");
+  });
 });
 
 describe("vscode_editor", () => {
@@ -173,7 +247,7 @@ describe("vscode_editor", () => {
 
   it("没有编辑器时给出可操作文案", async () => {
     const result = await capabilities["vscode_editor"]!({});
-    expect(result.text).toContain("No active editor");
+    expect(result.text).toContain("No file editor is focused");
   });
 
   it("焦点在非文件面板（outpu/webview）时明确说没有文件编辑器", async () => {

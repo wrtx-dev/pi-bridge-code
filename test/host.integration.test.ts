@@ -129,8 +129,10 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       }).applySetting("editApproval", "enum", "auto");
       const guardConfig = JSON.parse(
         await readFile(join(temp, "storage", "guard-config.json"), "utf8"),
-      ) as { editApproval?: string };
+      ) as { editApproval?: string; readOnlyTools?: string[] };
       expect(guardConfig.editApproval).toBe("auto");
+      // 只读的 vscode_* 必须随配置下发（T121）：丢掉它 guard 会重新拦只读调用。
+      expect(guardConfig.readOnlyTools).toEqual(["vscode_diagnostics", "vscode_editor"]);
 
       // 工作区覆盖时不再写 Global，避免"提示未生效但用户设置已被改"。
       vscode.__stub.config.set("workspace:editApproval", "preview");
@@ -167,6 +169,58 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
           (node) => node.kind === "tool" && node.toolName === "bash" && (node.output ?? "").includes("ran: echo hi"),
         ),
       );
+
+      // 「引用选区」：与 `vscode_editor` / `#piSelection` / Add-Fix 共用一份口径。
+      const makeEditor = (uri: unknown, code: string) => ({
+        document: {
+          uri,
+          fileName: (uri as { fsPath: string }).fsPath,
+          languageId: "typescript",
+          getText: () => code,
+          lineAt: () => ({ text: code }),
+        },
+        selection: Object.assign(new vscode.Range(0, 0, 1, 0), { isEmpty: false }),
+      });
+      const referenceSelection = vscode.__stub.commands.get("piBridge.referenceSelection");
+      expect(typeof referenceSelection).toBe("function");
+
+      // 焦点在 Output 面板：当“没有编辑器”，不能把日志当成选中代码。
+      const outputUri = Object.assign(vscode.Uri.file(`${process.cwd()}/out.log`), { scheme: "output" });
+      vscode.__stub.activeTextEditor = makeEditor(outputUri, "[extension] log line");
+      const postedBefore = posted.length;
+      await referenceSelection?.();
+      // 给异步补发留一拍：将来若改成 pendingPosts 补发，负向断言不能空过。
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(posted.slice(postedBefore).some((message) => message.kind === "composer/pill")).toBe(false);
+
+      // 工作区内文件：pill 的 path 必须是工作区相对路径。
+      const lastPillPath = (): string => {
+        const found = [...posted].reverse().find((message) => message.kind === "composer/pill");
+        if (!found || found.kind !== "composer/pill") return "";
+        return found.pill.kind === "selection" ? found.pill.path : "";
+      };
+      vscode.__stub.activeTextEditor = makeEditor(vscode.Uri.file(`${process.cwd()}/src/a.ts`), "const a = 1;");
+      await referenceSelection?.();
+      await waitFor(() => lastPillPath() === "src/a.ts");
+
+      // 工作区外文件：不把绝对路径报给模型（R5）。
+      vscode.__stub.activeTextEditor = makeEditor(vscode.Uri.file("/elsewhere/other.ts"), "remote");
+      await referenceSelection?.();
+      await waitFor(() => lastPillPath() === "[external] other.ts");
+      vscode.__stub.activeTextEditor = undefined;
+
+      // 📎 附件：工作区内给相对路径；工作区外**保留绝对路径**（用户亲手选的文件，pi 要靠它读）。
+      const lastMentionPath = (): string => {
+        const found = [...posted].reverse().find((message) => message.kind === "composer/mention");
+        return found?.kind === "composer/mention" ? found.path : "";
+      };
+      vscode.__stub.openDialogResult = [vscode.Uri.file(`${process.cwd()}/src/a.ts`)];
+      send({ kind: "composer/attach" });
+      await waitFor(() => lastMentionPath() === "src/a.ts");
+      vscode.__stub.openDialogResult = [vscode.Uri.file("/elsewhere/other.ts")];
+      send({ kind: "composer/attach" });
+      await waitFor(() => lastMentionPath() === "/elsewhere/other.ts");
+      vscode.__stub.openDialogResult = undefined;
     } finally {
       await host.dispose();
       vscode.__stub.config.clear();

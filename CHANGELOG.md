@@ -15,6 +15,11 @@
 
 - 能力接入评估与设计：`docs/proposals/vscode-capabilities.md`。
 
+### 修复
+
+- VS Code 能力桥（D30）C1 评审 6 项：恢复旧会话后 `vscode_*` 工具重新注册并补回 `selectedTools`；只读工具不再进审批链（`otherApproval=confirm` 下不写提案、不弹卡）；焦点在 Output/webview 时不再当成“选中的代码”（`vscode_editor` / `#piSelection` / Add-Fix / 「引用选区」共用同一份口径与路径写法）；关掉主开关后工具回“已关闭”而不是“能力不存在”；每轮摘要只数诊断、不再物化全部条目；摘要脏文件不再把绝对路径与虚拟文档塞给模型。
+- `#piSubagent` 的 `role` 改为自由字符串，`piBridge.subagentRoles` 里的自定义角色在 Chat 里也能用。
+
 ## 0.0.16 — 2026-12-03
 
 本预发布只列 0.0.16 新增改动；0.0.13–0.0.15 的历史条目保持原样。破坏性变更保留指针，方便升级用户定位。

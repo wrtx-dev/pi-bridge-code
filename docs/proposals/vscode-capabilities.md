@@ -147,6 +147,8 @@ Copilot Chat 里没有审批通道：`guard` 的阻塞审批只能在侧边栏�
 约束：
 - 工具名 `^[\w-]+$`（VS Code 1.95 的贡献点校验）；`toolReferenceName` 让用户能 `#piProblems`。
 - `modelDescription` 用英文内联（模型面向），`displayName` / `userDescription` 走 `package.nls*.json`。
+- 子代理工具的 `role` 是**自由字符串**（不用 `enum`）：内置 `explore`/`review`/`test`，
+  还可以是 `piBridge.subagentRoles` 里的自定义 id；未知 id 回退默认角色。用 `enum` 会把用户自定义角色挡在 Chat 之外。
 - 子代理工具带 `when: "config.piBridge.subagentEnabled"`，并复用 D27 的开关与角色（`piBridge.subagentRoles`）。
 - 单个工具调用不得抛错：任何异常都转成可读文本，避免污染 Copilot 的工具调用界面。
 
@@ -256,11 +258,16 @@ vscode_diagnostics(params)
 | `vscode_lsp` | `{action: "definition"\|"references"\|"documentSymbol"\|"workspaceSymbol"\|"hover"\|"rename"\|"format", path?, line?, column?, newName?, query?}` | 导航类：位置列表（path:line:col + 一行摘要）；写类：**不直接改盘**，返回 `{proposalId, files}` 并在侧边栏走审批 | command id 不存在/语言服务未注册 → 明确告知"该语言不支持"，建议退回 grep |
 | `vscode_terminal` | `{command, cwd?, waitMs?}` | 退出码 + 输出尾部（有上限） | shell integration 不可用 → 明确报错；危险模式命中 `bashDenyPatterns`（不可逆）→ **直接拒绝** |
 
+只读的两个工具（`vscode_diagnostics` / `vscode_editor`）会过 `tool_call` 钩子，但它们不写盘：
+宿主按能力表把它们的名字随 guard 配置下发（`readOnlyTools`），guard 在 `otherApproval=confirm`
+下也跳过它们。不用“`vscode_` 前缀全放行”：`vscode_terminal`（执行）与 `vscode_lsp` 的 rename/format（写）
+必须留在审批路径上。
+
 ### 6.3 Tier A 的三件"不是工具"的事
 
 - **A3 脏缓冲区保护**：宿主把「打开且有未保存修改的文件」写进 guard 配置；guard 在 `tool_call` 命中这些路径时**不静默写**（`edit/write` 一律弹审批卡，卡片文案含"该文件有未保存修改"）。读侧：`vscode_editor` 与摘要里标出脏文件数。
 - **A4 编辑器配置**：宿主读 `editor` 配置（tabSize/insertSpaces/endOfLine/trimTrailingWhitespace），注入摘要行（实际形态：`indent=2 spaces · eol=lf · trim=on`），让模型落盘时对齐。
-- **A2 摘要**：每轮 idle 输入前注入一个 6 行块 `<vscode_context>`（诊断计数、`active:` 焦点文件与行号、脏文件、编辑器缩进/EOL/trim），**只在 idle**；steer/followUp、斜杠命令、`[[pi-goal]]` 脚手架都不注入。摘要在 transcript 里被剥掉（不进消息流与目标证据）；`/export` 由 pi 侧生成，会带这段块（与 `[[pi-goal]]` 同一取舍）。
+- **A2 摘要**：每轮 idle 输入前注入一个 6 行块 `<vscode_context>`（诊断计数、`active:` 焦点文件与行号、脏文件、编辑器缩进/EOL/trim），**只在 idle**；steer/followUp、斜杠命令、`[[pi-goal]]` 脚手架都不注入。路径口径与工具/命令共用（`copilot/workspace-uri.ts`）：工作区内相对路径、工作区外 `[external] <文件名>`、`untitled` 标 `[untitled] <名>`；脏文件只计工作区文件与 untitled 草稿（虚拟文档、工作区外不计）。摘要在 transcript 里被剥掉（不进消息流与目标证据）；`/export` 由 pi 侧生成，会带这段块（与 `[[pi-goal]]` 同一取舍）。
 
 ### 6.4 分批
 

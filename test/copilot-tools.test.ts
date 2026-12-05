@@ -81,7 +81,7 @@ describe("registerCopilotTools", () => {
     const tool = vscode.__stub.languageModelTools.get(READ_SELECTION_TOOL) as {
       invoke(options: unknown, token: unknown): Promise<unknown>;
     };
-    expect(textOf(await tool.invoke({ input: {} }, {}))).toContain("No active editor");
+    expect(textOf(await tool.invoke({ input: {} }, {}))).toContain("No file editor is focused");
   });
 
   it("有选区时返回路径、行号与代码", async () => {
@@ -93,6 +93,19 @@ describe("registerCopilotTools", () => {
     const text = textOf(await tool.invoke({ input: {} }, {}));
     expect(text).toContain("src/a.ts (L2-3)");
     expect(text).toContain("b\nc");
+  });
+
+  it("焦点在 Output/webview 时不当成选区（与 vscode_editor 同一份口径）", async () => {
+    const outputDoc = editorWith(["[extension] log line"]);
+    (outputDoc.document.uri as unknown as { scheme: string }).scheme = "output";
+    vscode.__stub.activeTextEditor = outputDoc;
+    registerCopilotTools(deps());
+    const tool = vscode.__stub.languageModelTools.get(READ_SELECTION_TOOL) as {
+      invoke(options: unknown, token: unknown): Promise<unknown>;
+    };
+    const text = textOf(await tool.invoke({ input: {} }, {}));
+    expect(text).toContain("No file editor is focused");
+    expect(text).not.toContain("log line");
   });
 });
 

@@ -237,8 +237,12 @@ pi                        guard                       extension host            
 guard 的配置通过环境变量传入（pi 进程继承 env）：`PI_BRIDGE_GUARD_CONFIG_FILE` 指向
 `<globalStorage>/guard-config.json`（优先，guard 每次调用重新读取，改策略不需要重启 pi），
 `PI_BRIDGE_GUARD_CONFIG` 提供启动时的 JSON 快照作为回退。字段为 `editApproval` / `bashApproval` /
-`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `spoolDir` / `timeoutMs` / `maxBeforeBytes` /
-`locale`（拒因文案语言，zh-CN/en）。语言设置变化时宿主重写配置，guard 在下一次 `tool_call` 生效。
+`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `readOnlyTools` / `spoolDir` / `timeoutMs` / `maxBeforeBytes` /
+`locale`（拒因文案语言，zh-CN/en）。`readOnlyTools` 由宿主按**当前能力表**派生并随配置下发（当前为
+`vscode_diagnostics` / `vscode_editor`）：只读工具在 `otherApproval=confirm` 下也不进审批链——
+它们不写盘，进审批只会“多写一份提案 + 等 120s 超时”，与 D30 的只读口径相反。
+不用无条件前缀放行：`vscode_terminal`（执行类）以及将来的 `vscode_lsp` rename/format（写类）
+必须留在审批/硬拒绝路径上，所以白名单只能显式下发。
 guard 由宿主以 `-e <extensionPath>/dist/pi-guard.js` 显式加载，
 不受 `--no-extensions` 影响。guard 在 `timeoutMs`（默认 120s）内没收到回包就 `block`，
 reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
@@ -325,6 +329,9 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
   **带命中规则的危险命令提案永不自动批复**（§4.5）。
 - `allowUnsafe` 仍然优先：它一开，连 `confirm` 也不再询问。
 - 会话级「Apply all」对同一工具名生效（与写入类一致）。
+- 只读工具永不进审批链：`read`/`grep`/`find`/`ls` 等静态白名单，加上宿主桥按能力表下发的
+  `readOnlyTools`（当前 `vscode_diagnostics` / `vscode_editor`，见 §4.2）。它们是只读调用，
+  拉进审批只会多写一份提案、把只读动作伪装成危险操作，并在用户不点时超时阻断。
 
 ### 4.5 自动批复（D23）
 

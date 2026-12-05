@@ -379,7 +379,7 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 
 - 外层一个圆角容器，**边框只画在容器上**，文本域自身无边框
 - 顶部是上下文 pill 行（选区/图片/@ 引用），中间文本域，底部工具条
-- 左上角：`+` 添加文件（打开 VS Code 文件选择器，插入 `@相对路径`）
+- 左上角：`+` 添加文件（打开 VS Code 文件选择器，工作区内插入 `@相对路径`；工作区外保留**绝对路径**——pi 要靠它去读，属于用户亲手选的文件）
 - 底部工具条左侧：模型 / thinking 下拉（模型名允许更宽）；右侧：停止 / 发送（发送按钮在容器内右下角）
 - 不再有独立的 `@` / `/` 按钮
 - 输入框上方依次是：队列条 → 自动批复快捷开关 → 提示文案 → 单容器输入区；
@@ -402,6 +402,9 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 | **Fix with Pi Bridge** | 只在快速修复子菜单，且当前范围有诊断时出现（`isPreferred`，排在前面） | 生成“修这段代码里的问题”的请求（围栏 + Problems 列表）并**直接发送**；连接未就绪时退化为追加到输入框并提示 |
 
 规则：
+
+- **路径与“哪些编辑器算编辑器”只有一份口径**（`copilot/workspace-uri.ts` 的 `isFileEditor` / `displayDocumentPath`）：工作区内是相对路径，工作区外是 `[external] <文件名>`，`untitled:` 是 `[untitled] <文件名>`。后两种**不加 `@`**（pi 展不开，只会白跑一轮），但代码块照传。焦点在 Output / webview / git diff 上时两个入口都当“没有编辑器”处理。同样的口径也用在「引用选区」 pill、`#piSelection` 与 `vscode_editor` 上。
+- 快速修复的文档选择器从 `FILE_DOCUMENT_SCHEMES` 派生（`file` / `vscode-remote` / `vscode-vfs` / `untitled`）：草稿与远端窗口同样能用（D9）。
 
 - 两个命令都**不携带参数**：VS Code 会把带参数的 CodeAction 命令塞进 CommandsConverter 缓存，
   动作列表销毁后执行会报 “Actual command not found”。处理器自己从激活编辑器重建范围与诊断。
@@ -426,7 +429,7 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 
 - **只读**：Chat 里没有审批位置（D3/D11），写盘、diff 与 git 撤销只能回侧边栏；
 - **harness 边界**：`@pi` 只在 Chat 的 **Session Target = Local** 下出现；默认的 Copilot harness 不支持 `contributes.chatParticipants`（上游已弃用，Local 计划 2027-02 移除）。三个工具是 extension tools，两种 harness 都可用；
-- **引用只收工作区内的文件/选区**：工作区外、`untitled:`、不支持的引用形态一律丢弃，并在回答开头用一行说明「已忽略 N 个」；
+- **引用只收工作区内的文件/选区**：工作区外、`untitled:`、不支持的引用形态一律丢弃，并在回答开头用一行说明「已忽略 N 个」；**这只管 `@` 引用**——Add/Fix、`#piSelection` 与「引用选区」会带上 `untitled` 草稿的代码（路径标 `[untitled]`，不带 `@`）。
 - **行号与 `#piSelection` 同口径**：选中整行时结束在下一行行首，不多报一行（`selectionEndLine`）；
 - 单飞：同一时刻只允许一个 Copilot 发起的只读进程；
 - **超时**：`subagentTimeoutMs` 在 Copilot 入口被夹到 300s（`0` 也视为 300s）——Chat 里没有停止入口，否则单飞锁可能被永久占住；侧边栏与 `pi_subagent` 仍保留用户的 `0`；

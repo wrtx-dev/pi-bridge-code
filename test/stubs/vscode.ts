@@ -42,6 +42,8 @@ export const __stub = {
   allDiagnostics: [] as Array<[unknown, unknown[]]>,
   /** 编辑器入口用例：记录注册过的 code action provider。 */
   codeActionProviders: [] as unknown[],
+  /** 同时记录 provider 的文档选择器（scheme 白名单要能断言）。 */
+  codeActionSelectors: [] as unknown[],
   /** Copilot 集成：记录注册过的语言模型工具与参与者。 */
   languageModelTools: new Map<string, unknown>(),
   chatParticipants: new Map<string, { handler: (...args: unknown[]) => unknown; dispose(): void }>(),
@@ -50,6 +52,8 @@ export const __stub = {
   statusBarItems: [] as Array<{ text: string; tooltip?: string; command?: string; show(): void; dispose(): void }>,
   outputChannels: [] as Array<{ name: string; lines: string[]; disposed: boolean }>,
   config: new Map<string, unknown>(),
+  /** `showOpenDialog` 的返回值：`undefined` = 用户取消。 */
+  openDialogResult: undefined as unknown,
 };
 
 /** 造一个 disposable；扩展只关心它有没有 dispose。 */
@@ -98,9 +102,9 @@ export class CodeAction {
 }
 
 export const languages = {
-  /** 记录注册过的 provider，测试可以断言"确实挂上了"。 */
+  /** 记录注册过的 provider，测试可以断言"确实挂上了"与选择的文档范围。 */
   registerCodeActionsProvider(selector: unknown, provider: unknown): { dispose(): void } {
-    void selector;
+    __stub.codeActionSelectors.push(selector);
     __stub.codeActionProviders.push(provider);
     return disposable();
   },
@@ -197,6 +201,8 @@ export const window = {
   showInformationMessage: async () => undefined,
   showWarningMessage: async () => undefined,
   showErrorMessage: async () => undefined,
+  /** 文件选择器（📎 附件入口）：测试通过 `__stub.openDialogResult` 注入返回值。 */
+  showOpenDialog: async () => __stub.openDialogResult,
 };
 
 export const workspace = {

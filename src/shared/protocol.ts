@@ -211,7 +211,7 @@ export type ComposerPill =
   | {
       id: string;
       kind: "selection";
-      /** 相对工作区根目录的路径。 */
+      /** 路径：工作区内相对工作区根；工作区外 `[external] <文件名>`、untitled 为 `[untitled] <文件名>`。 */
       path: string;
       startLine: number;
       endLine: number;
@@ -386,7 +386,7 @@ export type HostToWebview =
   | { kind: "composer/text"; text: string }
   /** 宿主把文本追加到输入框（编辑器「Add to Pi Bridge」，D25）。 */
   | { kind: "composer/append"; text: string }
-  /** 宿主插入 `@path`（附件按钮/文件选择器）。 */
+  /** 宿主插入一条文件引用（`@` 由 webview 拼接）：工作区内是相对路径，工作区外是用户自选的绝对路径。 */
   | { kind: "composer/mention"; path: string }
   /** 命令「引用选区」等来源把 pill 推进输入框。 */
   | { kind: "composer/pill"; pill: ComposerPill }

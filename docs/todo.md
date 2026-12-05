@@ -442,6 +442,30 @@
 
 ---
 
+## 1.42 批次四十三：C1 静态评审修复（D30）
+
+> 背景：C1 交付后按 R13 做只读评审，结论 5 个 P1/P2 + 3 个 P3（见本批次各项「验收标准」）。
+> 本批次只修评审项，不扩能力面（C3/C5 仍按 T117–T119 排期）。
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T120 | 恢复旧会话后 `vscode_*` 工具不在工具表，却仍在 `<rules>` 里教模型调用（P1） | bug（正确性） | ① `session_start` 重新 `registerTool` 并在 `getActiveTools()` 缺项时 `setActiveTools` 补回；② `before_agent_start` 把确认激活的工具写进 `selectedTools`；③ 只有确认激活时才 push 点名工具的 guideline，且只点实际激活的工具；④ 拿不到 `getActiveTools` 的旧版 pi 不改激活集 | `src/pi-bridge-vscode/extension.ts`：`registerAll` / `ensureToolsActive`（追加式 `setActiveTools`、空激活集与缺 API 都不改、未确认不写 guideline）/ `session_start` / `before_agent_start`；load 阶段注册包 `try/catch`（单个失败不带走摘要）；`src/pi-bridge-agent/extension.ts` 同步修掉 `?? []` 覆盖激活集的同款 bug。用例：`pi-bridge-vscode.test.ts` 5 条（重注册 + `selectedTools`、表里没有则不声明、只点名激活项、空激活集不改、追加不替换断言 `["read","grep","vscode_diagnostics"]`）、`pi-bridge-agent.test.ts` 1 条（空激活集不调 `setActiveTools`） | ✅ |
+| T121 | guard 把只读的 `vscode_*` 当未知/MCP 工具拉进审批链（P1） | bug（正确性） | ① `otherApproval=confirm` 下 `vscode_diagnostics`/`vscode_editor` 不写提案、不弹卡；② 白名单由宿主按**能力表**下发（`readOnlyTools`），不用无条件前缀放行，`vscode_terminal` 留在审批/拒绝路径 | `src/extension/vscode-bridge/capabilities.ts`（`VSCODE_READ_ONLY_TOOLS` / `readOnlyHostTools`）、`src/pi-guard/guard-core.ts`（`isNonApprovalTool` + `readOnlyTools?` 宽容解析）、`src/extension/host.ts`（`readGuardConfig` 合并白名单随 `guard-config.json` 下发）。用例：`guard-core.test.ts` 3（解析、confirm 下不提案、terminal 仍审批）、`vscode-bridge.test.ts` 1、`host.integration.test.ts` 断言落盘字段 `readOnlyTools` | ✅ |
+| T122 | Output/webview 面板被当成「用户在看代码」只修了一条入口（P2） | bug（一致性，D16） | ① `isFileEditor` 提到共享模块并被 `vscode_editor` / `#piSelection` / Add-Fix / 「引用选区」四处共用；② `collectEditorContext` 对非文件编辑器返回 `null` | `src/extension/copilot/workspace-uri.ts`（`isFileDocument` / `isFileEditor` / `displayDocumentPath` / `FILE_SCHEMES`：工作区内相对、工作区外 `[external]`、`untitled` 可用但标 `[untitled]`）、`src/extension/editor-actions.ts`（`collectEditorContext` 过滤 + 路径口径 + 快速修复 selector 从 `FILE_DOCUMENT_SCHEMES` 派生）、`src/extension/vscode-bridge/capabilities.ts`、`src/extension/host.ts`（「引用选区」命令）、`src/extension/core/copilot.ts`（`formatSelectionReport(null)` 文案改为“没有文件编辑器被聚焦”）。用例：`editor-actions-host.test.ts` 4（output/webview/git → null；untitled 与工作区外路径；selector scheme 列表）、`copilot-tools.test.ts` 1、`host.integration.test.ts`（引用选区：Output 焦点不发 pill、工作区内相对路径、工作区外 `[external]`；📎 附件：工作区内相对、工作区外保留绝对路径） | ✅ |
+| T123 | 中途关主开关后工具回「能力不存在」而不是「被用户关掉了」（P2） | bug（可用性） | ① 命中全量表但不在筛选表 → 回「开关已关闭，重启 pi 或改用 read/grep」；② 两表都没有才回 `unknown VS Code capability`（防伪造不放松） | `src/extension/core/host-call.ts`（`knownCapabilities` 选项 + `switchFor` + `disabledReply`）、`src/extension/host.ts`（`hostCall` 同时传筛选表与全量表）。用例：`host-call.test.ts` 2（关闭 vs 未知、`vscode_terminal` 指 `terminalToolEnabled`） | ✅ |
+| T124 | 每轮摘要为 4 个计数物化全部诊断（P3） | 性能（R9） | ① 摘要走 `countProblemEntries()`，只计数不构造条目；② 与 `collectProblemEntries()` 同一份归属/路径过滤；③ `vscode_diagnostics` 仍用物化版本 | `src/extension/copilot/tools.ts`（`includeUri` 共用 + `countProblemEntries`）、`src/extension/vscode-bridge/capabilities.ts`（摘要改用计数版，删掉 `countEntries`）。用例：`vscode-bridge.test.ts` 2（有工作区 / 无工作区文件夹，两个分支都与物化版逐级比较） | ✅ |
+| T125 | `#piSubagent` 的 `role` 被 `enum` 钉死，自定义角色用不了（P3） | bug（可用性） | ① 贡献点 schema 改 `type: "string"`（去掉 `enum`），描述里列出内置 `explore`/`review`/`test` 并说明可用 `piBridge.subagentRoles` 的自定义 id；② 未知 id 仍回退默认角色 | `package.json`（`inputSchema.properties.role` 去 `enum`）、`docs/proposals/vscode-capabilities.md`（写清自由字符串的理由）。用例：`copilot-contributions.test.ts` 新增“role 是自由字符串” | ✅ |
+| T126 | `dirtyDocuments()` 不过滤 scheme / 归属，可能把绝对路径写进摘要（P3） | bug（信息卫生，R5） | ① 虚拟文档（`git:`/`output:`/`vscode-settings` 等）不计入脏文件；② 工作区外文件**不计**（不能让 `asRelativePath` 把绝对路径写进摘要）；③ `untitled` 报 `[untitled] <显示名>` | `src/extension/vscode-bridge/capabilities.ts`（`dirtyLabel` 走 `isFileDocument` + `displayDocumentPath`，工作区外直接不计）。用例：`vscode-bridge.test.ts` 1（四类文档混在一起：只留工作区文件与 `[untitled]`） | ✅ |
+| T127 | 文档说 `terminalToolEnabled` 「C5 前不放进设置面板」，实现里却 `contributes` 了（P3） | 文档 ↔ 实现漂移 | ① `package.nls*` 描述与 `docs/settings-mapping.md` 口径一致（预置项、C5 前无效）；② 不再声称“不放进设置面板” | `docs/settings-mapping.md`（设置表与“读取时机”段改为“已在 `contributes` 里、C5 前无效”，删掉“不放进面板”的说法）；`package.nls*.json` 原文已经是“尚未实现”，无需改 | ✅ |
+
+本轮**已登记、未做**（P3，不影响功能）：
+
+- 选区块头部 `path=<路径>` 未加引号（`prompt-builder.ts` 与 `core/copilot.ts` 两处）：含空格的文件名、`[external] <名>` 会有歧义。改格式要同步 `docs/architecture.md §6.1` 与多份断言，单开一项。
+- `docs/ui-and-state.md §4.3` 里“引用当前文件”命令与“点击高亮范围”的描述早于实现（上一批遗留漂移，与 D30 无关）。
+- `@pi` 参与者与 `#piProblems` 在**无工作区文件夹**时仍会用绝对路径（既有行为，`ui-and-state §4.11` 那句“只收工作区内文件”在无文件夹场景字面上不成立）。
+
+---
+
 ## 2. 里程碑剩余（roadmap 视角）
 
 | 里程碑 | 剩余 | 指向 |
@@ -602,6 +626,7 @@
 | 2026-12-02 | 完成 T69：主 agent `pi_subagent` 工具 + 角色（explore/review/test + `agentRoles` 覆盖、只读收窄），真实 pi 冒烟通过 |
 | 2026-12-02 | 完成 T67/T68：`/pi-agent` v1（只读子进程、单飞、超时/取消、卡片 + 手动回注、实验开关默认关），`PI_BRIDGE_COMMANDS` 控制 shim 注册 |
 | 2026-12-02 | 从 `feature/pi-goal` 切 `feature/pi-agent`：同分支用于 `/pi-goal` 测试修复与 `/pi-agent` 开发 |
+| 2026-12-04 | 登记并完成 T120–T127：C1（D30）静态评审的 5 个 P1/P2 + 3 个 P3——恢复会话后工具补注册与 `selectedTools`、只读 `vscode_*` 不进审批链（`readOnlyTools` 下发）、`isFileEditor` 四处共用（含「引用选区」）、开关关闭回包语义、摘要只计数不物化、`role` 去 enum、脏文件路径口径、`terminalToolEnabled` 文档收敛 |
 | 2026-12-02 | 登记并完成 T66：安装/更新后写设置报「没有注册配置」改为可操作提示（重载窗口） |
 | 2026-12-02 | 登记并完成 T65：危险 shell 选「运行」后卡片误显示「已拒绝」（Run/Run anyway 未映射为已批准） |
 | 2026-12-02 | 登记并完成 T64：`/pi-goal` 收为实验性可选功能（`piBridge.goalEnabled` 默认关，关闭时不注入 shim、不执行、不评审） |

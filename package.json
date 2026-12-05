@@ -232,12 +232,7 @@
             },
             "role": {
               "type": "string",
-              "enum": [
-                "explore",
-                "review",
-                "test"
-              ],
-              "description": "Which read-only role to use. Defaults to explore."
+              "description": "Which read-only role to use: explore, review, test, or a custom id from piBridge.subagentRoles. Defaults to explore."
             }
           },
           "required": [

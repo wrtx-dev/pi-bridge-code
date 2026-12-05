@@ -75,6 +75,33 @@ describe("collectEditorContext", () => {
   it("没有活动编辑器时返回 null", () => {
     expect(collectEditorContext(undefined)).toBeNull();
   });
+
+  it("非文件编辑器（Output/webview/git diff）返回 null：不能把日志当成选中的代码", () => {
+    // #piSelection / Add / Fix 都走这一个入口：口径只能有一份（D16）。
+    for (const scheme of ["output", "vscode-webview", "git"]) {
+      const editor = editorWith(["log line"]);
+      (editor.document.uri as unknown as { scheme: string }).scheme = scheme;
+      expect(collectEditorContext(editor as never)).toBeNull();
+    }
+  });
+
+  it("untitled 草稿仍可用，路径报 [untitled] <文件名>（不抄绝对路径）", () => {
+    const editor = editorWith(["draft"], { start: [0, 0], end: [0, 5] });
+    const document = editor.document as unknown as { uri: { scheme?: string }; fileName?: string };
+    document.uri.scheme = "untitled";
+    document.fileName = "/tmp/Untitled-1";
+    const context = collectEditorContext(editor as never);
+    expect(context?.path).toBe("[untitled] Untitled-1");
+    expect(context?.code).toBe("draft");
+  });
+
+  it("工作区外文件路径报 [external] <文件名>（不把绝对路径送进对话）", () => {
+    const editor = editorWith(["remote"], { start: [0, 0], end: [0, 6] });
+    (editor.document as { uri: unknown }).uri = vscode.Uri.file("/elsewhere/other.ts");
+    const context = collectEditorContext(editor as never);
+    expect(context?.path).toBe("[external] other.ts");
+    expect(context?.path).not.toContain("/elsewhere/");
+  });
 });
 
 describe("CodeActionProvider", () => {
@@ -86,6 +113,14 @@ describe("CodeActionProvider", () => {
     log: () => undefined,
     getLocale: () => "zh-CN",
   };
+
+  it("快修挂在 file/untitled/远端三种 scheme 上（否则草稿或远端窗口拿不到 Add/Fix）", () => {
+    vscode.__stub.codeActionSelectors.length = 0;
+    const disposables = registerEditorActions(ports as never);
+    for (const item of disposables) item.dispose();
+    const selector = vscode.__stub.codeActionSelectors.at(-1) as Array<{ scheme: string }>;
+    expect(selector.map((item) => item.scheme)).toEqual(["file", "vscode-remote", "vscode-vfs", "untitled"]);
+  });
 
   /** 取出注册进来的 provider。 */
   function provider() {

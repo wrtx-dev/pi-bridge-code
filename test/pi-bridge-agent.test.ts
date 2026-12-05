@@ -17,27 +17,30 @@ afterEach(() => {
 });
 
 /** 收集注册结果的假 pi；带最小的工具表 API 以便测试会话恢复补激活。 */
-function fakePi(options: { active?: string[]; all?: string[] } = {}) {
+function fakePi(options: { active?: string[]; all?: string[]; omit?: string[] } = {}) {
   const commands: string[] = [];
   const tools: string[] = [];
   let active = [...(options.active ?? [])];
   const handlers = new Map<string, (event: unknown) => void>();
   const setActiveCalls: string[][] = [];
+  const api: Record<string, unknown> = {
+    registerCommand: (name: string) => commands.push(name),
+    registerTool: (tool: { name: string }) => tools.push(tool.name),
+    getAllTools: () => (options.all ?? [...tools]).map((name) => ({ name })),
+    getActiveTools: () => active,
+    setActiveTools: (names: string[]) => {
+      active = [...names];
+      setActiveCalls.push([...names]);
+    },
+    on: (event: string, handler: (event: unknown) => void) => {
+      handlers.set(event, handler);
+    },
+  };
+  // 模拟旧版 pi：缺某个 API 时 shim 必须降级而不是崩。
+  for (const key of options.omit ?? []) delete api[key];
   return {
     calls: { commands, tools, handlers, setActiveCalls, active: () => active },
-    api: {
-      registerCommand: (name: string) => commands.push(name),
-      registerTool: (tool: { name: string }) => tools.push(tool.name),
-      getAllTools: () => (options.all ?? [...tools]).map((name) => ({ name })),
-      getActiveTools: () => active,
-      setActiveTools: (names: string[]) => {
-        active = [...names];
-        setActiveCalls.push([...names]);
-      },
-      on: (event: string, handler: (event: unknown) => void) => {
-        handlers.set(event, handler);
-      },
-    },
+    api,
   };
 }
 
@@ -70,6 +73,38 @@ describe("pi-bridge-agent shim", () => {
     const options: { selectedTools?: string[] } = { selectedTools: ["read"] };
     calls.handlers.get("before_agent_start")?.({ systemPromptOptions: options });
     expect(options.selectedTools).toEqual(["read"]);
+  });
+
+  it("激活集为空时不调 setActiveTools，也不写 selectedTools（否则主会话只剩子代理工具）", () => {
+    process.env.PI_BRIDGE_COMMANDS = "agent";
+    process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;
+    const { api, calls } = fakePi({ active: [], all: ["read", "pi_subagent"] });
+    piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
+    calls.handlers.get("session_start")?.({ reason: "resume" });
+    expect(calls.setActiveCalls).toEqual([]);
+    const options: { selectedTools?: string[] } = { selectedTools: ["read"] };
+    calls.handlers.get("before_agent_start")?.({ systemPromptOptions: options });
+    expect(options.selectedTools).toEqual(["read"]);
+  });
+
+  it("旧版 pi 缺 API：不崩、不覆盖激活集，声明与激活能力分开降级", () => {
+    process.env.PI_BRIDGE_COMMANDS = "agent";
+    process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;
+
+    // 缺 getActiveTools：工具是 load 阶段注册的，按可用处理 → 写 selectedTools。
+    const noActive = fakePi({ active: ["read"], all: ["read", "pi_subagent"], omit: ["getActiveTools"] });
+    piBridgeAgent(noActive.api as unknown as Parameters<typeof piBridgeAgent>[0]);
+    const options1: { selectedTools?: string[] } = { selectedTools: ["read"] };
+    noActive.calls.handlers.get("before_agent_start")?.({ systemPromptOptions: options1 });
+    expect(options1.selectedTools).toEqual(["read", "pi_subagent"]);
+    expect(noActive.calls.setActiveCalls).toEqual([]);
+
+    // 缺 setActiveTools：补不了激活 → 不能声明。
+    const noSet = fakePi({ active: ["read"], all: ["read", "pi_subagent"], omit: ["setActiveTools"] });
+    piBridgeAgent(noSet.api as unknown as Parameters<typeof piBridgeAgent>[0]);
+    const options2: { selectedTools?: string[] } = { selectedTools: ["read"] };
+    noSet.calls.handlers.get("before_agent_start")?.({ systemPromptOptions: options2 });
+    expect(options2.selectedTools).toEqual(["read"]);
   });
 
   it("agent 开启时注册 pi-agent 与 pi_subagent，不注册 pi-goal", () => {

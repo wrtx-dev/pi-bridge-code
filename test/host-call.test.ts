@@ -66,6 +66,33 @@ describe("runHostCall", () => {
     });
   });
 
+  it("全量表里有、筛选表里没有 → 回“被开关关掉了”而不是“能力不存在”", async () => {
+    const full = { vscode_diagnostics: async () => ({ text: "d" }) };
+    const reply = await runHostCall({ v: 1, tool: "vscode_diagnostics", params: {} }, {}, {
+      log,
+      knownCapabilities: full,
+    });
+    expect(reply.ok).toBe(false);
+    if (reply.ok) return;
+    expect(reply.error).toContain("turned off");
+    expect(reply.error).toContain("piBridge.vscodeToolsEnabled");
+    expect(reply.error).toContain("restart pi");
+    // 防伪造不放松：全量表里也没有的名字仍然是“未知能力”。
+    await expect(
+      runHostCall({ v: 1, tool: "vscode_evil", params: {} }, {}, { log, knownCapabilities: full }),
+    ).resolves.toEqual({ ok: false, error: "unknown VS Code capability: vscode_evil" });
+  });
+
+  it("终端开关名单独指路（terminalToolEnabled）", async () => {
+    const reply = await runHostCall({ v: 1, tool: "vscode_terminal", params: {} }, {}, {
+      log,
+      knownCapabilities: { vscode_terminal: async () => ({ text: "t" }) },
+    });
+    expect(reply.ok).toBe(false);
+    if (reply.ok) return;
+    expect(reply.error).toContain("piBridge.terminalToolEnabled");
+  });
+
   it("成功时把文本放进 data.text，并裁剪超限结果", async () => {
     const capabilities = { demo: async () => ({ text: "y".repeat(50) }) };
     const reply = await runHostCall({ v: 1, tool: "demo", params: {} }, capabilities, { log, maxChars: 10 });

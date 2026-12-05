@@ -19,7 +19,7 @@ export interface EditorDiagnostic {
 
 /** 一次编辑器操作要带进对话的上下文。 */
 export interface EditorContext {
-  /** 工作区相对路径（`@` 引用用这个）。 */
+  /** 展示用路径（`displayDocumentPath` 的结果）：工作区内相对、工作区外 `[external] 名`、untitled `[untitled] 名`。 */
   path: string;
   /** 语言 id，用于代码围栏。 */
   language: string;
@@ -116,12 +116,26 @@ function lineLabel(context: Pick<EditorContext, "startLine" | "endLine">): strin
 }
 
 /**
+ * 路径在载荷里的写法。
+ *
+ * 工作区内的相对路径才是 pi 能展开的 `@` 引用；`[untitled] …` / `[external] …` 带上 `@`
+ * 只会让 pi 白跑一轮“找不到文件”（`copilot/participant.ts` 的引用筛选在有文件夹时只收工作区文件）。
+ *
+ * @param path `displayDocumentPath` 的结果
+ */
+function pathReference(path: string): string {
+  // 只认这两个标记前缀：工作区里真名以 `[` 开头的文件（如 `[slug].ts`）仍然该带 `@`。
+  const marked = path.startsWith("[untitled] ") || path.startsWith("[external] ");
+  return marked ? path : `@${path}`;
+}
+
+/**
  * 「Add to Pi Bridge」的载荷：路径 + 代码 + （有诊断时）问题列表。
  *
  * 只追加到输入框，不发送——发不发送由用户决定（D25）。
  */
 export function buildAddPayload(context: EditorContext, locale: Locale = "en"): string {
-  const parts = [`@${context.path}`, codeBlock(context)];
+  const parts = [pathReference(context.path), codeBlock(context)];
   if (context.diagnostics.length > 0) {
     parts.push(`Problems:\n${formatProblems(context.diagnostics, locale)}`);
   }
@@ -135,7 +149,7 @@ export function buildAddPayload(context: EditorContext, locale: Locale = "en"): 
  */
 export function buildFixPrompt(context: EditorContext, locale: Locale = "en"): string {
   const parts = [
-    `Fix the following problem in @${context.path} (${lineLabel(context)}):`,
+    `Fix the following problem in ${pathReference(context.path)} (${lineLabel(context)}):`,
     codeBlock(context),
   ];
   if (context.diagnostics.length > 0) {

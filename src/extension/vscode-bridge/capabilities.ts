@@ -11,16 +11,33 @@ import {
   formatProblemReport,
   formatSelectionReport,
   selectProblems,
-  type ProblemEntry,
 } from "../core/copilot";
 import { collectEditorContext } from "../editor-actions";
 import { selectionEndLine } from "../core/editor-actions";
-import { collectProblemEntries, normalizeProblemQuery } from "../copilot/tools";
+import { countProblemEntries, collectProblemEntries, normalizeProblemQuery } from "../copilot/tools";
+import { displayDocumentPath, isFileDocument, isFileEditor, isWorkspaceEntry } from "../copilot/workspace-uri";
 import type { HostCapabilities } from "../core/host-call";
 import { VSCODE_CONTEXT_CLOSE, VSCODE_CONTEXT_OPEN } from "../../shared/host-call";
 
 /** 摘要里最多列几个脏文件（再多只报数量）。 */
 const SUMMARY_DIRTY_LIMIT = 5;
+
+/**
+ * 宿主桥里**只读**的能力：guard 在 `otherApproval=confirm` 下不该拦它们（D30）。
+ *
+ * 白名单写在这里而不是 guard 里，是因为 guard 不知道“哪些工具是扩展现加的”；
+ * 也不能用 `vscode_` 前缀全放行——`vscode_terminal`（执行）与 `vscode_lsp` 的写动作必须留在审批路径上。
+ */
+export const VSCODE_READ_ONLY_TOOLS = ["vscode_diagnostics", "vscode_editor"] as const;
+
+/**
+ * 当前能力表里的只读工具名（供 guard 配置下发）。
+ *
+ * @param table 已按开关筛过的能力表；关掉的能力不该出现在白名单里
+ */
+export function readOnlyHostTools(table: HostCapabilities): string[] {
+  return VSCODE_READ_ONLY_TOOLS.filter((name) => name in table);
+}
 
 /** EOL 值映射成短名；配置里可能是 "auto"、`\n`、`\r\n`。 */
 function eolName(value: string): string {
@@ -29,32 +46,11 @@ function eolName(value: string): string {
   return value === "auto" ? "auto" : String(value);
 }
 
-/** 诊断计数的就地累计。 */
-function countEntries(entries: readonly ProblemEntry[]): Record<string, number> {
-  const counts: Record<string, number> = { error: 0, warning: 0, info: 0, hint: 0 };
-  for (const entry of entries) counts[entry.severity] = (counts[entry.severity] ?? 0) + 1;
-  return counts;
-}
-
-/**
- * 这个编辑器是否是"用户真的在看一个文件"。
- *
- * Output 面板、webview（比如我们自己的侧边栏）、git diff、untitled 也有 `activeTextEditor`，
- * 但把它们的路径/缩进当事实告诉模型会误导（实测：`active: extension-output-…#1-Pi Bridge L1`）。
- */
-function isFileEditor(editor: vscode.TextEditor | undefined): boolean {
-  if (!editor) return false;
-  const scheme = (editor.document.uri as { scheme?: unknown }).scheme;
-  // 桩里的 Uri 没有 scheme：当作文件（测试注入的都是文件）。
-  if (typeof scheme !== "string") return true;
-  return scheme === "file" || scheme === "vscode-remote" || scheme === "vscode-vfs";
-}
-
 /** 当前活动编辑器的一行描述：`src/a.ts L42-48 (typescript)`；非文件编辑器返回 null。 */
 function describeActiveEditor(editor: vscode.TextEditor | undefined): string | null {
   if (!isFileEditor(editor)) return null;
   const document = (editor as vscode.TextEditor).document;
-  const path = vscode.workspace.asRelativePath(document.uri, false);
+  const path = displayDocumentPath(document.uri, document.fileName ?? document.uri.fsPath);
   const selection = (editor as vscode.TextEditor).selection;
   const start = selection.start.line + 1;
   // 与 `#piSelection` / Add / Fix 同口径：整行选中时结束在下一行行首，不多报一行。
@@ -63,12 +59,27 @@ function describeActiveEditor(editor: vscode.TextEditor | undefined): string | n
   return `${path} ${ranges} (${document.languageId})`;
 }
 
+/**
+ * 一个脏缓冲区在摘要里的标签；不属于“这个工作区的文件 + untitled 草稿”时返回 null。
+ *
+ * 虚拟文档（`git:` / `output:` / `vscode-settings`）与工作区外文件不计：它们都不是
+ * “这次改动的工作区文件”（工作区外的相对路径会变成绝对路径，R5）。
+ *
+ * @param document 打开的文本文档
+ */
+function dirtyLabel(document: vscode.TextDocument): string | null {
+  if (!isFileDocument(document)) return null;
+  // untitled 没有归属，但也算用户的草稿；其它文档必须归属于当前工作区。
+  if (!document.isUntitled && !isWorkspaceEntry(document.uri)) return null;
+  return displayDocumentPath(document.uri, document.fileName ?? document.uri.fsPath);
+}
+
 /** 有未保存修改的文件（A3 的读侧）；超出上限只保留数量提示。 */
 function dirtyDocuments(): { listed: string[]; total: number } {
   const all = vscode.workspace.textDocuments
     .filter((document) => document.isDirty)
-    .map((document) => vscode.workspace.asRelativePath(document.uri, false))
-    .filter((path) => path.length > 0);
+    .map((document) => dirtyLabel(document))
+    .filter((label): label is string => label !== null);
   return { listed: all.slice(0, SUMMARY_DIRTY_LIMIT), total: all.length };
 }
 
@@ -105,7 +116,8 @@ function describeEditorConfig(): string {
  * 模型需要知道"这台机器上根本没有这些信息"。
  */
 export function buildContextSummary(): string {
-  const counts = countEntries(collectProblemEntries());
+  // 只要 4 个计数：走 `countProblemEntries`，不为每条诊断构造对象（R9：每轮都要跑）。
+  const counts = countProblemEntries();
   const active = describeActiveEditor(vscode.window.activeTextEditor);
   const dirty = dirtyDocuments();
   const hasFolder = (vscode.workspace.workspaceFolders?.length ?? 0) > 0;
@@ -181,26 +193,17 @@ export function createVscodeCapabilities(): HostCapabilities {
       const what = typeof params.what === "string" ? params.what : "active";
       if (what === "visible") {
         const editors = vscode.window.visibleTextEditors.filter(isFileEditor).map((editor) => {
-          const path = vscode.workspace.asRelativePath(editor.document.uri, false);
+          const path = displayDocumentPath(editor.document.uri, editor.document.fileName ?? editor.document.uri.fsPath);
           return `- ${path} (${editor.document.languageId})${editor.document.isDirty ? " [unsaved]" : ""}`;
         });
         return { text: editors.length > 0 ? `Visible editors:\n${editors.join("\n")}` : "No visible editors." };
       }
       if (what === "selection" || what === "active") {
         const active = vscode.window.activeTextEditor;
-        if (!active) {
-          return { text: formatSelectionReport(collectEditorContext(active)) };
-        }
-        // Output/webview 焦点不算"用户在看代码"：返回可操作文案，别把日志路径塞给模型。
-        if (!isFileEditor(active)) {
-          return {
-            text:
-              "No file editor is focused (focus may be on an output/webview panel). " +
-              "Open a file and select code, or use vscode_diagnostics for workspace state.",
-          };
-        }
-        // 同一个格式化函数：无编辑器时它自己会给出可操作文案。
-        return { text: formatSelectionReport(collectEditorContext(vscode.window.activeTextEditor)) };
+        // 没有编辑器 / Output·webview 焦点都不算“用户在看代码”：返回同一句可操作文案
+        // （与 `#piSelection` 共用 `formatSelectionReport(null)`，别把日志路径塞给模型）。
+        if (!isFileEditor(active)) return { text: formatSelectionReport(null) };
+        return { text: formatSelectionReport(collectEditorContext(active)) };
       }
       return { text: `vscode_editor: unknown what "${what}" (use active | visible | selection)` };
     },

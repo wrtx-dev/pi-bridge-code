@@ -98,7 +98,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.goalEnabled` | `boolean` / `false` | **实验性。** 开启后才注入 `/pi-goal` 的命令 shim（`-e`）并在消息流显示目标横幅；关闭时 pi 侧完全看不到这个命令。改完需重启 pi（启动参数） |
 | `piBridge.subagentEnabled` | `boolean` / `false` | **实验性。** 开启后才注入 `/pi-agent` 的命令声明并允许宿主跑只读子代理；关闭时命令不存在。改完需重启 pi |
 | `piBridge.vscodeToolsEnabled` | `boolean` / `true` | 是否注入 VS Code 能力 shim（`-e dist/pi-bridge-vscode.js`）与每轮摘要。关闭时 pi 侧完全看不到 `vscode_*` 工具。改完需重启 pi（启动参数） |
-| `piBridge.terminalToolEnabled` | `boolean` / `false` | **实验性，C5 上线前无效。** 预留给 `vscode_terminal`（可见终端执行、不弹审批、不可逆命令拒绝）。C5 之前不放进设置面板，避免假开关；需同时开启 `vscodeToolsEnabled` |
+| `piBridge.terminalToolEnabled` | `boolean` / `false` | **实验性，C5 上线前无效。** 预留给 `vscode_terminal`（可见终端执行、不弹审批、不可逆命令拒绝）。它在 `contributes.configuration` 里已存在（会出现在 VS Code 设置 UI），但 C5 前不进口能力表、也不进设置面板；需同时开启 `vscodeToolsEnabled` |
 | `piBridge.subagentTimeoutMs` | `number` / `120000` | 单次子代理（`/pi-agent` 与 `pi_subagent`）超时（毫秒）。**`0` = 不超时**；超时停止子进程并保留已产生的输出。Copilot 入口（`#piSubagent` / `@pi`）会把该值夹到 300s（`0` 也视为 300s），因为 Chat 里没有停止入口 |
 | `piBridge.subagentRoles` | `object` / `{}` | 角色覆盖：`{ "<id>": { "title", "instructions", "tools" } }`；`tools` 会被收窄到只读集（`read`/`grep`/`find`/`ls`）。内置 `explore`/`review`/`test` |
 | `piBridge.goalMaxRounds` | `number` / `50` | `/pi-goal` 的**兜底轮数**：自目标设置或上次 `resume` 起算，最多续跑多少轮（每轮含一次评审请求）。`resume` 会把计数重置为 1（对齐 opencode）。只在创建目标时读取，改设置不影响已在跑的目标 |
@@ -155,6 +155,9 @@ pi 的 settings 分三类处理。**下表就是“支持所有设置项”的�
 面板底部固定文案：
 
 > 5 项实时生效（L1） · 7 项客户端即时（C） · 12 项需重启 pi（L2，面板内 12 项；`terminalToolEnabled` 走 settings.json，C5 后进面板） · 3 项只读（L3）。其余 pi 设置项与终端界面相关，在 RPC 模式下不适用。全部原始配置见 `settings.json`。
+>
+> `terminalToolEnabled` 已在 `package.json` 的 `contributes.configuration` 里（会出现在 VS Code 设置 UI），
+> 但 C5 之前能力表里没有 `vscode_terminal`，所以打开它也不会生效——描述里已明写这一点，避免看起来像假开关。
 
 ---
 

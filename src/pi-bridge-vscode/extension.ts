@@ -131,10 +131,16 @@ interface ShimApi {
       | { action: "handled" }
       | Promise<{ action: "continue" } | { action: "transform"; text: string } | { action: "handled" }>,
   ): void;
+  /** 恢复会话后 pi 会按 transcript 还原工具表：需要一个重新注册的时机。 */
+  on?(event: "session_start", handler: (event: { reason?: unknown }) => void): void;
   on?(
     event: "before_agent_start",
-    handler: (event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void,
+    handler: (event: { systemPromptOptions?: { promptGuidelines?: string[]; selectedTools?: string[] } }) => void,
   ): void;
+  /** 当前工具表 / 激活集：用来确认工具在恢复旧会话后仍可调用。 */
+  getAllTools?(): Array<{ name?: unknown }>;
+  getActiveTools?(): string[];
+  setActiveTools?(names: string[]): void;
 }
 
 /** 解析 `PI_BRIDGE_VSCODE_TOOLS`；缺省为空（不注册任何工具）。 */
@@ -218,8 +224,16 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
     console.warn(`[pi-bridge-vscode] 未实现/未知能力已跳过: ${skipped.join(", ")}`);
   }
 
-  for (const name of available) {
-    const spec = TOOLS[name] as ToolSpec;
+  /**
+   * 注册一个工具（可以重复调用）。
+   *
+   * 恢复旧会话时要再调一次：pi 会按 transcript 里记录的 system message 还原“激活的工具表”，
+   * 而本 shim 是 load 阶段注册的，晚于还原，于是旧会话里看不到 `vscode_*`——但 `<rules>`
+   * 里仍在教模型调用它（`unknown tool` 或干脆忽略摘要）。
+   *
+   * @param spec 工具声明（执行全部转给宿主）
+   */
+  const registerTool = (spec: ToolSpec): void => {
     pi.registerTool?.({
       name: spec.name,
       label: spec.label,
@@ -238,6 +252,74 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
           ...(result.isError ? { isError: true } : {}),
         };
       },
+    });
+  };
+
+  /** 注册能力表里的全部工具；单个失败不带走其余（也不把整个 shim 搞挂）。 */
+  const registerAll = (): void => {
+    for (const name of available) {
+      try {
+        registerTool(TOOLS[name] as ToolSpec);
+      } catch {
+        // 注册失败最多是“模型看不到这个工具”，每轮摘要仍要能跑。
+      }
+    }
+  };
+  registerAll();
+
+  /** 工具在表里/激活失败只提示一次：每轮都写 stderr 会变成噪声。 */
+  let warnedMissing = false;
+
+  /**
+   * 确认工具真的在 pi 的工具表里且已激活；返回**可以写进提示词**的工具名。
+   *
+   * 规则是“确认了才声明”：没注册成功（`--tools` 过滤、加载失败）或没激活成功时，
+   * 不能只把名字塞进 `<rules>` / `selectedTools`——那样模型会看到一个不可调用的声明。
+   *
+   * @param reregister 是否重新注册（只在会话开始时 true，用于刷新 pi 的工具表）
+   * @returns `names` 可写进 `selectedTools`；`verified` 才能 push 点名工具的 guideline
+   */
+  const ensureToolsActive = (reregister: boolean): { names: string[]; verified: boolean } => {
+    // 旧版 pi 没有 `registerTool`：一个工具也没注册，绝不能声明。
+    if (available.length === 0 || !pi.registerTool) return { names: [], verified: false };
+    try {
+      // 恢复会话时旧 transcript 的 loadout 可能把工具当成 removed，重新 register 才能刷新。
+      if (reregister) registerAll();
+      const all = pi.getAllTools?.();
+      const active = pi.getActiveTools?.();
+      // 激活集为空：不能只塞我们的工具，那会把 read/grep 挤掉；这一轮什么都不声明。
+      if (active && active.length === 0) return { names: [], verified: false };
+      // 拿不到工具表（旧版 pi）时无法确认：按“load 阶段注册成功”写 selectedTools，但不写 guideline。
+      if (!all) return { names: available, verified: false };
+      const present = available.filter((name) => all.some((tool) => tool.name === name));
+      if (present.length === 0) {
+        if (!warnedMissing) {
+          warnedMissing = true;
+          // stderr 只给人看，不进协议（rpc-adapter §11 铁律 10 的同类）。
+          console.warn(
+            `[pi-bridge-vscode] 工具不在 pi 的工具表里（检查 --tools/--no-tools 或扩展加载报错）: ${available.join(", ")}`,
+          );
+        }
+        return { names: [], verified: false };
+      }
+      // 拿不到激活集：不改激活集，但也不“确认”已激活（只写 selectedTools）。
+      if (!active) return { names: present, verified: false };
+      const missing = present.filter((name) => !active.includes(name));
+      if (missing.length > 0) {
+        if (!pi.setActiveTools) return { names: [], verified: false };
+        pi.setActiveTools([...new Set([...active, ...missing])]);
+      }
+      return { names: present, verified: true };
+    } catch {
+      // 补激活失败不影响 pi 运行：最多是模型这一轮看不到工具。
+      return { names: [], verified: false };
+    }
+  };
+
+  if (available.length > 0) {
+    // 恢复旧会话后必须重新注册：工具表是 pi 按 transcript 重建的，晚于 shim 的 load 阶段。
+    pi.on?.("session_start", () => {
+      ensureToolsActive(true);
     });
   }
 
@@ -259,13 +341,22 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
     return { action: "transform", text: `${summary.text}\n\n${text}` };
   });
 
-  // 工具纪律：先读现场再猜。
+  // 工具纪律：先读现场再猜。只在工具确实激活（`verified`）时才点名，否则会出现“规则要求调用未声明的工具”。
   pi.on?.("before_agent_start", (event) => {
-    if (available.length === 0) return;
-    const guidelines = event.systemPromptOptions?.promptGuidelines;
+    const { names, verified } = ensureToolsActive(false);
+    if (names.length === 0) return;
+    const options = event.systemPromptOptions;
+    // selectedTools 是可变集合：pi 会按它同时刷新工具声明与提示词（恢复会话时提示词仍来自 transcript）。
+    const selected = options?.selectedTools;
+    if (Array.isArray(selected)) {
+      for (const name of names) {
+        if (!selected.includes(name)) selected.push(name);
+      }
+    }
+    if (!verified) return;
+    const guidelines = options?.promptGuidelines;
     if (!Array.isArray(guidelines)) return;
-    const rule =
-      "Before guessing about compile errors or the file the user is looking at, call vscode_diagnostics / vscode_editor: they read VS Code's live state (language servers, open editors) which is fresher than re-running a build.";
+    const rule = `Before guessing about compile errors or the file the user is looking at, call ${names.join(" / ")}: they read VS Code's live state (language servers, open editors) which is fresher than re-running a build.`;
     if (!guidelines.includes(rule)) guidelines.push(rule);
   });
 }
