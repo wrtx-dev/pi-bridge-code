@@ -10,6 +10,7 @@
   "command.cycleThinking.title": "循环切换推理等级",
   "command.revertLastChange.title": "撤销上一次应用的写入",
   "command.openHistory.title": "打开会话历史",
+  "command.showSystemPrompt.title": "查看系统提示词",
   "command.openSettingsPanel.title": "打开 Pi Bridge 设置",
   "config.executablePath.description": "`pi` 可执行文件路径。留空时依次探测 `PI_BIN` 环境变量、`PATH` 中的 `pi`、`~/.pi/agent/bin/pi`。",
   "config.extraArgs.description": "追加到 `pi --mode rpc` 的命令行参数（高级）。",

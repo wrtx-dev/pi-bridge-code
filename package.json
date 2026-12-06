@@ -126,6 +126,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "piBridge.showSystemPrompt",
+        "title": "%command.showSystemPrompt.title%",
+        "category": "Pi Bridge",
+        "icon": "$(file-text)"
+      },
+      {
         "command": "piBridge.openSettingsPanel",
         "title": "%command.openSettingsPanel.title%",
         "category": "Pi Bridge",
@@ -631,8 +637,13 @@
           "when": "view == piBridge.chat"
         },
         {
-          "command": "piBridge.openSettingsPanel",
+          "command": "piBridge.showSystemPrompt",
           "group": "navigation@4",
+          "when": "view == piBridge.chat"
+        },
+        {
+          "command": "piBridge.openSettingsPanel",
+          "group": "navigation@5",
           "when": "view == piBridge.chat"
         }
       ]

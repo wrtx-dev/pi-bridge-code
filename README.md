@@ -57,6 +57,7 @@ This is not "yet another chat window". The value is turning an agent's execution
 - `@` file mentions — only the path is sent; pi expands it with its own rules
 - Slash commands — pi's `get_commands` (prompt templates, skills, extension commands) plus the host-side commands the sidebar handles itself (`/model`, `/compact`, `/new`, `/fork`, `/settings` …)
 - **Editor selection reference** — becomes a fenced code block with `path=` / `lines=` metadata
+- **System prompt viewer** — a read-only panel (title-bar action `$(file-text)`) shows the current session's system prompt by replaying every system message from the live context (later messages patch sections by name), section by section; nothing extra is written to disk or injected into the conversation
 - **Live VS Code context** — `vscode_diagnostics` (language-server problems, no build) and `vscode_editor` (focused file, selection, visible editors), plus a short per-turn summary of diagnostics/focus/unsaved files; turn it off with `piBridge.vscodeToolsEnabled`
 - **Paste a screenshot** with `⌘/Ctrl+V` — sent as an image attachment
 - **Shell passthrough** — prefix with `!` to run a command directly; output goes into the model's context (`!!` keeps it out of context)
@@ -194,6 +195,7 @@ Model and thinking level are not settings — they are live controls in the comp
 | Pi Bridge: New Session | `⌥⌘N` / `Alt+Ctrl+N` |
 | Pi Bridge: Open Session History | `⌥⌘H` / `Alt+Ctrl+H` |
 | Pi Bridge: Restart pi | `⌥⌘⇧R` / `Alt+Ctrl+Shift+R` |
+| Pi Bridge: Show System Prompt | — |
 | Pi Bridge: Open Pi Bridge Settings | `⌥⌘G` / `Alt+Ctrl+G` |
 | Pi Bridge: Cycle Model | `⌥⌘M` / `Alt+Ctrl+M` |
 | Pi Bridge: Cycle Thinking Level | `⌥⌘T` / `Alt+Ctrl+T` |

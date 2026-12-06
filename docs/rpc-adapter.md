@@ -92,7 +92,7 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
 | 命令 | 用途 | UI 入口 |
 | --- | --- | --- |
 | `get_state` | 探活 + 会话身份 + 运行态 | 启动握手、会话切换后、每次 `agent_settled` |
-| `get_messages` | 全量消息 | 恢复会话、webview 重建 |
+| `get_messages` | **当前上下文**的消息（已按当前分支与压缩边界重建，含 `role:"system"`；形状异常时抛错，不静默返回空数组） | 恢复会话、webview 重建、系统提示词面板（D31：replay 其中的 system 消息） |
 | `get_session_stats` | token/费用/上下文 | 底部状态行（节流 2s） |
 | `get_last_assistant_text` | 最后一条助手文本 | 「复制回答」按钮 |
 | `get_commands` | 可用斜杠命令 | `/` 弹层、启动时缓存（**宿主命令另走 D28 清单**，与这里的 `get_commands` 合并展示） |

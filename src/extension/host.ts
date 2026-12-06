@@ -70,6 +70,13 @@ import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
 import { DiffPanel } from "./views/diff-panel";
 import { HistoryPanel, type HistoryPanelAction } from "./views/history-panel";
+import { SystemPromptPanel, type SystemPromptAction } from "./views/system-prompt-panel";
+import {
+  buildSystemPromptPanelData,
+  systemPromptCopyText,
+  type SystemPromptPanelData,
+  type SystemPromptSource,
+} from "./core/system-prompt";
 import type { HistoryPanelData } from "./views/history-panel-html";
 import { SettingsPanel } from "./views/settings-panel";
 import { SessionPanel } from "./views/session-panel";
@@ -125,6 +132,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly editorPanel: EditorDialogPanel;
   private readonly diffPanel: DiffPanel;
   private readonly historyPanel: HistoryPanel;
+  private readonly systemPromptPanel: SystemPromptPanel;
   private readonly settingsPanel: SettingsPanel;
   private readonly sessionPanel: SessionPanel;
   private readonly disposables: vscode.Disposable[] = [];
@@ -179,6 +187,11 @@ export class PiBridgeHost implements vscode.Disposable {
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
+    this.systemPromptPanel = new SystemPromptPanel({
+      onAction: (action) => void this.handleSystemPromptAction(action),
+      getLocale: () => this.vm.getState().locale,
+      log: (line) => this.outputs.log(line),
+    });
     this.sessionPanel = new SessionPanel({
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
@@ -207,6 +220,8 @@ export class PiBridgeHost implements vscode.Disposable {
         this.editorPanel.close();
         this.diffPanel.close();
         this.sessionPanel.close();
+        // 系统提示词面板展示的是当前会话的上下文：切走就关，避免“看着 A 复制出 B”。
+        this.systemPromptPanel.close();
       },
       onActivate: (entry) => {
         this.bindActiveVm(entry.vm);
@@ -245,6 +260,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.editorPanel,
       this.diffPanel,
       this.historyPanel,
+      this.systemPromptPanel,
       this.settingsPanel,
       this.sessionPanel,
       { dispose: () => this.activeVmSubscription?.() },
@@ -375,6 +391,7 @@ export class PiBridgeHost implements vscode.Disposable {
     register("piBridge.referenceSelection", () => this.referenceSelection());
     register("piBridge.revertLastChange", () => this.revertLastChange());
     register("piBridge.openHistory", () => this.openHistoryPanel());
+    register("piBridge.showSystemPrompt", () => this.openSystemPromptPanel());
     register("piBridge.openSettingsPanel", () => this.openSettingsPanel());
     register("piBridge.cycleModel", () => this.session?.cycleModel());
     register("piBridge.cycleThinking", () => this.session?.cycleThinking());
@@ -1228,6 +1245,78 @@ export class PiBridgeHost implements vscode.Disposable {
     this.historyPanel.show(data);
   }
 
+  /**
+   * 打开系统提示词面板（D31）：拉当前会话的上下文并把 system 消息 replay 成提示词。
+   * 不新增 RPC、不写盘；拉不到时面板内部给可操作提示。
+   */
+  private async openSystemPromptPanel(): Promise<void> {
+    // 用 sessionId 做快照：fork / clone / switch / import 在同一个 PiSession 实例上换会话，
+    // 但 sessionId 会变；`this.session` 不变，不能只比对象。
+    const sessionId = this.vm.getState().identity.sessionId;
+    const session = this.session;
+    const data = await this.systemPromptData();
+    if (this.session !== session || this.vm.getState().identity.sessionId !== sessionId) return;
+    this.systemPromptPanel.show(data);
+  }
+
+  /**
+   * 组当前会话的系统提示词面板数据。
+   *
+   * 数据源是 RPC `get_messages`（pi 已按当前分支与压缩边界重建的上下文，含 system 消息），
+   * 组装与降级都在 `buildSystemPromptPanelData` 里，宿主只负责取和渲染。
+   */
+  private async systemPromptData(): Promise<SystemPromptPanelData> {
+    const state = this.vm.getState();
+    const session = this.session;
+    const source: SystemPromptSource = {
+      sessionName: state.identity.name ?? "",
+      modelName: state.model?.name ?? state.model?.id ?? "",
+      // 与状态抽屉/状态行同一个权威数字（D16），不再自己数 user 节点。
+      messageCount: state.counts.messages,
+      hasSession: session !== null,
+    };
+    if (!session) return buildSystemPromptPanelData(source);
+    try {
+      source.messages = await session.fetchRawMessages();
+    } catch (error) {
+      source.error = error instanceof Error ? error.message : String(error);
+    }
+    return buildSystemPromptPanelData(source);
+  }
+
+  /** 面板动作：复制用面板当前数据（不再重拉），刷新才重新拉。 */
+  private async handleSystemPromptAction(action: SystemPromptAction): Promise<void> {
+    const locale = this.vm.getState().locale;
+    if (action === "refresh") {
+      const sessionId = this.vm.getState().identity.sessionId;
+      const session = this.session;
+      const data = await this.systemPromptData();
+      if (this.session !== session || this.vm.getState().identity.sessionId !== sessionId) return;
+      this.systemPromptPanel.show(data);
+      return;
+    }
+    // 复制用面板里的那份数据：长会话每次点复制都重走 `get_messages` 是浪费，
+    // 而且会把“看的是哪一份”变得不可预测（要新的就点刷新）。
+    const data = this.systemPromptPanel.data ?? (await this.systemPromptData());
+    const text = systemPromptCopyText(data, action);
+    if (text === null) {
+      this.vm.flash("warn", t(locale, "systemPrompt.noMessage"));
+      return;
+    }
+    await vscode.env.clipboard.writeText(text).then(
+      () => {
+        this.vm.flash("info", t(locale, "systemPrompt.copied"));
+        this.outputs.log(`[system-prompt] copied ${action} (${text.length} chars)`);
+      },
+      (error: unknown) => {
+        // 剪贴板可能被系统拒绝：不能静默，否则用户以为复制成功了。
+        const reason = error instanceof Error ? error.message : String(error);
+        this.outputs.log(`[system-prompt] clipboard failed: ${reason}`);
+        this.vm.flash("warn", t(locale, "systemPrompt.copyFailed"));
+      },
+    );
+  }
+
   /** 组装历史面板数据；无会话时返回 null。 */
   private async historyData(): Promise<HistoryPanelData | null> {
     const session = this.session;
@@ -1283,6 +1372,7 @@ export class PiBridgeHost implements vscode.Disposable {
   /** 打开会话的实际流程；同一 file 的并发调用已被 SingleFlight 合并。 */
   private async openSessionFileOnce(file: string): Promise<void> {
     this.historyPanel.close();
+    this.systemPromptPanel.close();
     const existing = this.pool
       .all()
       .find((entry) => entry.key === file || entry.vm.getState().identity.sessionFile === file);
@@ -1350,6 +1440,9 @@ export class PiBridgeHost implements vscode.Disposable {
     this.diffPanel.close();
     this.editorPanel.close();
     this.sessionPanel.close();
+    // 进程内换会话（fork / clone / switch / import）不走进程池的 onDeactivate：
+    // 这里也要关，否则面板还是旧会话的上下文，“复制”会拿错东西。
+    this.systemPromptPanel.close();
     const running = this.subagents.get(vm);
     running?.run.cancel();
     this.subagents.delete(vm);
@@ -2497,6 +2590,7 @@ export class PiBridgeHost implements vscode.Disposable {
     this.editorPanel.close();
     this.diffPanel.close();
     this.historyPanel.close();
+    this.systemPromptPanel.close();
     await this.pool.disposeAll("dispose");
   }
 

@@ -8,10 +8,10 @@
 > ⚠️ 不要手改 SVG。所有 SVG 由 `generate.py` 生成；要改视觉，改脚本后重新生成。
 
 ```bash
-python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
+python3 docs/prototypes/generate.py     # 重新生成 14 个 SVG
 ```
 
-生成器用同一份布局代码输出明暗两套配色，保证两套永远同步。标注编号画在画布左右留白处并用引线指入画面，因此不会遮挡界面内容。共 6 个界面 × 2 套 = 12 个 SVG。
+生成器用同一份布局代码输出明暗两套配色，保证两套永远同步。标注编号画在画布左右留白处并用引线指入画面，因此不会遮挡界面内容。共 7 个界面 × 2 套 = 14 个 SVG。
 
 ## 1. 文件清单
 
@@ -23,6 +23,7 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 | Diff 审批视图 | `diff-review.dark.svg` | `diff-review.light.svg` | 编辑器区 WebviewPanel | 1040 × 700 |
 | 历史与会话树 | `history-fork.dark.svg` | `history-fork.light.svg` | 编辑器区 WebviewPanel | 900 × 620 |
 | 设置面板 | `settings.dark.svg` | `settings.light.svg` | 编辑器区 WebviewPanel | 620 × 980 |
+| 系统提示词面板 | `system-prompt.dark.svg` | `system-prompt.light.svg` | 编辑器区 WebviewPanel | 760 × 720 |
 
 配色基准：深色取 VS Code Default Dark Modern，浅色取 Default Light Modern。实现里必须用 `--vscode-*` 变量，不得硬编码这里的色值（详见 `AGENTS.md §2` R3）。
 
@@ -30,7 +31,7 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 
 | # | 标注 |
 | --- | --- |
-| ① | VS Code 视图标题栏（chrome）：容器标题 `Pi Bridge`（与辅助栏 tab 共用）+ 历史/新建/重启/设置图标；会话名在状态抽屉 |
+| ① | VS Code 视图标题栏（chrome）：容器标题 `Pi Bridge`（与辅助栏 tab 共用）+ 历史/新建/重启/系统提示词/设置图标；会话名在状态抽屉 |
 | ② | 工具卡片：`read` 显示折叠摘要，`bash` 带输出与耗时，全部来自 `tool_execution_*` 事件 |
 | ③ | 写入审批卡：真实基线 diff 预览 + Apply / Reject，由 guard 阻塞式 `tool_call` 驱动 |
 | ④ | `@` / `/` 补全弹层：只插入路径，文件内容交给 pi 展开 |
@@ -127,6 +128,21 @@ python3 docs/prototypes/generate.py     # 重新生成 8 个 SVG
 | ⑦ | 底部口径：L1 实时 / C 客户端 / L2 需重启 / L3 只读，四类分开交代 |
 
 四种标记（**L1 / C / L2 / L3**）的完整映射表见 `docs/settings-mapping.md`。**标记是本设计最关键的信息层级**：不要为了“看起来统一”而把 L2 项做成假开关，也不要让 C 项伪装成会影响模型行为的设置。
+
+## 6.1 系统提示词面板（`system-prompt.*.svg`）
+
+| # | 标注 |
+| --- | --- |
+| ① | 标题动作：复制全文 / 复制 JSON（replay 结果）/ 刷新——全在宿主侧执行，不引入新协议 |
+| ② | 元信息：会话名、模型、消息数，并标明“只读 · 当前会话上下文”（replay 自 `get_messages`） |
+| ③ | 分段导航：按 replay 后的插入序（content 在前，然后 preamble / tools / rules / docs / project_context / skills / cwd …） |
+| ④ | 正文只读等宽：按 pi 的语义 replay 所有 system 消息；超长段仅在展示上折叠并标注，复制仍是全文 |
+| ⑤ | 底部口径：只读、不写回、不注入对话 |
+
+补充说明：
+
+- 入口在视图标题栏第四个动作（`navigation@4`；标题栏共五个：历史、新建、重启、系统提示词、设置）；不占快捷键，命令面板始终可用。
+- 只展示**当前会话**的提示词；系统提示词是若干 system 消息的 replay 结果（`content` 追加、`sections` 按名补丁），所以面板要标出“由 N 条 system 消息 replay 得到”。
 
 ## 7. 设计规范摘要
 

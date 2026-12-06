@@ -57,6 +57,7 @@ Pi Bridge 想做三件事：
 - `@` 文件引用——只发路径，内容由 pi 用它自己的规则展开
 - `/` 斜杠命令——透传 pi 的 `get_commands`（prompt 模板、skill、扩展命令），加上侧边栏自己处理的宿主命令（`/model`、`/compact`、`/new`、`/fork`、`/settings` 等）
 - **编辑器选区引用**——变成带 `path=` / `lines=` 的围栏代码块
+- **系统提示词查看器**——标题栏 `$(file-text)` 动作打开一个只读面板：把当前上下文的 system 消息按 pi 的语义 replay（后来的消息按名改分段），按分段展示并标明 replay 条数；不写盘、不注入对话
 - **现场 VS Code 上下文**——`vscode_diagnostics`（语言服务器诊断，不跑构建）与 `vscode_editor`（焦点文件、选区、可见编辑器），外加每轮一小段诊断/焦点/未保存摘要；用 `piBridge.vscodeToolsEnabled` 关掉
 - **截图粘贴**：`⌘/Ctrl+V` 直接把剪贴板图片作为附件
 - **shell 直通**：`!` 前缀直接执行命令，输出进入模型上下文（`!!` 不进上下文）
@@ -197,6 +198,7 @@ code --install-extension khChen.pi-bridge
 | Pi Bridge: 新建会话 | `⌥⌘N` / `Alt+Ctrl+N` |
 | Pi Bridge: 打开会话历史 | `⌥⌘H` / `Alt+Ctrl+H` |
 | Pi Bridge: 重启 pi | `⌥⌘⇧R` / `Alt+Ctrl+Shift+R` |
+| Pi Bridge: 查看系统提示词 | — |
 | Pi Bridge: 打开 Pi Bridge 设置 | `⌥⌘G` / `Alt+Ctrl+G` |
 | Pi Bridge: 循环切换模型 | `⌥⌘M` / `Alt+Ctrl+M` |
 | Pi Bridge: 循环切换推理等级 | `⌥⌘T` / `Alt+Ctrl+T` |

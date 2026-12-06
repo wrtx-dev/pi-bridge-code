@@ -308,9 +308,12 @@ export class RpcClient {
   }
 
   getMessages(): Promise<PiMessage[]> {
-    return this.request<{ messages?: unknown }>("get_messages").then((data) =>
-      Array.isArray(data.messages) ? (data.messages as PiMessage[]) : [],
-    );
+    return this.request<{ messages?: unknown }>("get_messages").then((data) => {
+      // 形状不对时抛错，不要退化成空数组：调用方（历史重放）会把空数组当成“这条分支真的没消息”，
+      // 从而清空消息树；系统提示词面板也会把“拿不到”误报成“还没有 system 消息”。
+      if (!Array.isArray(data?.messages)) throw new Error("get_messages returned no messages array");
+      return data.messages as PiMessage[];
+    });
   }
 
   getSessionStats(): Promise<SessionStatsData> {

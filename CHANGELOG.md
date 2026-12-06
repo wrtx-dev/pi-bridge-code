@@ -4,6 +4,7 @@
 
 ### 新增
 
+- **系统提示词面板（D31）**：视图标题栏新增动作（`navigation@4`，标题栏共五个；命令 `piBridge.showSystemPrompt`）在编辑器区打开**当前会话**的系统提示词：按 `get_messages` 的当前上下文 replay 所有 system 消息（`content` 追加、`sections` 按名补丁），分段展示并标明 replay 条数；可复制全文、复制 JSON、刷新。面板只读，不写盘、不注入对话。
 - **VS Code 能力宿主桥（D30，C1）**：`-e dist/pi-bridge-vscode.js` 注册两个只读工具，并在每轮 idle 输入前注入一段现场摘要（诊断计数 / 焦点文件 / 脏文件 / 缩进·EOL·trim）。**默认开启**（所以升级即生效），关法是 `piBridge.vscodeToolsEnabled=false`（每次启动读，改完需重启 pi）。
   - `vscode_diagnostics`：直接读语言服务器报的诊断，不用跑构建，可按严重级/路径过滤、限量（默认 50、最多 200）。
   - `vscode_editor`：读焦点文件与选区（或可见编辑器列表）及范围内的诊断。

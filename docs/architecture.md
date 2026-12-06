@@ -12,7 +12,8 @@
 │  │  activate.ts                                              │   │
 │  │    ├── SidebarViewProvider ──── Webview(React) ──────┐    │   │
 │  │    ├── DiffPanel (WebviewPanel)                      │    │   │
-│  │    ├── HistoryPanel (WebviewPanel)                   │    │   │
+│  │    ├── HistoryPanel / SettingsPanel (WebviewPanel)   │    │   │
+│  │    ├── SystemPromptPanel (WebviewPanel)              │    │   │
 │  │    ├── Commands / StatusBar / OutputChannel          │    │   │
 │  │    │                                                 │    │   │
 │  │    ├── SessionManager ──┬── PiProcess #1 ──┐         │    │   │
@@ -112,7 +113,7 @@ WorkspaceFolder (单根)
 | `homedir()`（`~/.pi/agent/sessions`、guard 配置） | 远端 HOME |
 | `globalStorage`（guard spool、guard-config、诊断日志） | 远端存储 |
 | git 撤销、RSS 采样（`ps` / `tasklist`）、`!` shell 直通 | 远端执行 |
-| 侧边栏 webview、diff / 历史 / 设置面板 | 面板在客户端渲染，数据来自远端 |
+| 侧边栏 webview、diff / 历史 / 设置 / 系统提示词面板 | 面板在客户端渲染，数据来自远端 |
 
 **唯一的差异是“把文件交给客户端应用打开”**：远端路径客户端访问不到，所以导出 HTML 后不再
 `openExternal(file:)`，改为在资源管理器里定位并提示路径可复制（由 `core/remote.ts` 决定这个分支）。

@@ -773,6 +773,19 @@ export class PiSession {
     }
   }
 
+  /**
+   * 当前上下文的原始消息（含 `role: "system"` 的 system 消息）。
+   *
+   * 给系统提示词面板（D31）用：pi 的 `get_messages` 已按**当前分支与压缩边界**重建，
+   * 所以直接 replay 这些 system 消息就能得到“现在真正生效的提示词”，不需要重写 pi 的
+   * 上下文构建逻辑。拿不到时抛错，由调用方降级。
+   */
+  async fetchRawMessages(): Promise<unknown[]> {
+    const client = this.client;
+    if (!client) throw new Error("pi is not connected");
+    return await client.getMessages();
+  }
+
   /** 可 fork 的用户消息列表（历史面板）。 */
   async fetchForkMessages(): Promise<Array<{ entryId: string; text: string }>> {
     const client = this.client;

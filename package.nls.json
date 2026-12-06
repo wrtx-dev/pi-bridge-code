@@ -10,6 +10,7 @@
   "command.cycleThinking.title": "Cycle Thinking Level",
   "command.revertLastChange.title": "Revert Last Applied Write",
   "command.openHistory.title": "Open Session History",
+  "command.showSystemPrompt.title": "Show System Prompt",
   "command.openSettingsPanel.title": "Open Pi Bridge Settings",
   "config.executablePath.description": "Path to the `pi` executable. When empty, probes the `PI_BIN` env var, then `pi` on `PATH`, then `~/.pi/agent/bin/pi`.",
   "config.extraArgs.description": "Extra CLI arguments appended to `pi --mode rpc` (advanced).",

@@ -471,6 +471,15 @@
 - `docs/rpc-adapter.md §6` 的状态机图仍画了 `retry_wait`/`preprompt`/`compactions`/`stopped` 等宿主内部子阶段，与 `RunState` 四态（上面已写明）不一致；`agent_settled` 的方向也标反了。改图要同步 `session-view-model.ts`，单开一项。
 - 队列条“运行结束后整条消失”只靠 pi 补发空 `queue_update`（宿主只覆盖式写入，除 abort 外不清空）；`fake-pi` 也没该事件。要么 settle 时本地清，要么把文档改成“等 pi 的 `queue_update`”。
 - 输入区 Esc 的优先级（补全弹层/历史浏览先关，不中止）没有 `run:"running"` 下的用例：现有「历史浏览 Esc」用例用 idle 态挂载，`not.toHaveBeenCalledWith({kind:"abort"})` 恒真。补两条：打开 `@` 弹层或 ↑ 进历史 + Esc → 断言关闭/还原草稿且不发 `abort`。
+- 系统提示词面板的宿主侧守卫：`onSessionReplaced` / `onDeactivate` / `openSessionFileOnce` / `disposeAllSessions` 四处 `close()` 与剪贴板失败分支目前没有用例（面板单位测试不碰 host，需复用 `host.integration` 的 harness）；用户在「刷新」的 await 期间关掉面板时，返回后仍会重建面板（需一个“用户已关”标记）；守卫拦下陈旧快照时是静默的（无 toast），连续点刷新时两个 in-flight 响应可能按完成序覆盖（都是快照，影响极小）。
+
+---
+
+## 1.43 批次四十四：系统提示词面板（D31）
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T131 | 视图标题栏新增动作（`navigation@4`）+ `piBridge.showSystemPrompt`：在编辑器区只读展示**当前会话**的系统提示词（数据源 = RPC `get_messages` 的当前上下文，按 pi 语义 replay 所有 system 消息） | 观察能力（D31） | ① view/title 新增动作（`navigation@4`，标题栏共五个）可见且有 codicon，命令面板也能调；无会话/无消息/无 system 消息/拉取失败 四种降级文案分开；② 面板只读：展示全文 + 分段导航，复制全文/复制 JSON/刷新 都走宿主侧，复制用当前数据（不重拉）；③ replay 语义与 pi 一致：`content` 追加（展示为首段 `content`）、`sections` 按名覆盖、`null` 删除、`toolsAdded`/`toolsRemoved`（对象）增删；单段 >40k 字符**仅展示折叠**，复制仍是全文；④ 不新增 RPC、不写盘、不把提示词注入对话，**换会话/切分支即关闭**；⑤ 原型补第七屏 `system-prompt.{dark,light}.svg` 与标题栏新图标 | `src/extension/core/system-prompt.ts`（`replaySystemPrompt` / `displaySections`）、`src/extension/views/system-prompt-panel{,-html}.ts`、`src/extension/core/session.ts`（`fetchRawMessages`）、`src/extension/host.ts`（命令、数据、剪贴板/刷新）、`package.json`（命令 `$(file-text)` + `navigation@4`，设置改到 `@5`）/`package.nls*`/`src/shared/i18n.ts`；用例：`system-prompt.test.ts` 16、`system-prompt-panel.test.ts` 8、`activate.test.ts`（命令已注册）、`readme-commands.test.ts`（README 命令表覆盖）；**真机验证**：`pi --mode rpc --session <file>` + `get_messages` → replay，单条会话 7 段/7,903 字符，5 条 system 消息的会话 replay 出 7 段/14 个工具/22,872 字符；原型：`system-prompt.{dark,light}.svg` 新生成，其余屏标题栏同步第五个图标 | ✅ |
 
 ---
 
@@ -644,3 +653,4 @@
 | 2026-12-06 | 登记 M10：D30 C1 真机验收 5 条（恢复会话工具表、只读工具不弹审批、Output 焦点、untitled 路径、关开关回包） |
 | 2026-12-06 | 登记 T128：0.0.17 预发布收口（feature → develop squash 合并、`pre-release/v0.0.17` 升版、CHANGELOG 定稿） |
 | 2026-12-06 | 文档评审（第二轮）：1 P1 + 4 P2 + 8 P3 当轮修完——README 隐私口径（工作区现场默认外发可关）、CHANGELOG 补默认值与真实最坏耗时（~3.2s）、M10 范围收窄到已交付项、评审计数统一 4+4、`ui-and-state §4.4` 补 `vscode_*` 输出分档与 §4.4.1 顺序、`rpc-adapter §5.4.1` 补预算表（带常量名）、AGENTS D27 四个只读入口与真实 spawn 参数、proposal §5.6 改为已并入、roadmap 版本口径 |
+| 2026-12-06 | 登记并完成 T131（D31）：视图标题栏新增动作（`navigation@4`）+ `piBridge.showSystemPrompt`，只读面板展示当前会话的系统提示词（先按“读会话 JSONL 最后一条 system”实现，**复审后改为 `get_messages` + replay**，见 T131 行）；原型补第七屏与标题栏新图标 |
