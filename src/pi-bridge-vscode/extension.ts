@@ -9,6 +9,7 @@
  * 不 import 任何 pi 包（`AGENTS.md §5` 的硬性禁止），只按最小结构声明用到的 API。
  */
 import { GOAL_MARKER } from "../shared/constants";
+import { SHIM_BUNDLES, toolOwnedByOtherExtension } from "../shared/tool-owner";
 import {
   HOST_CALL_TIMEOUT_MS,
   decodeHostReply,
@@ -138,7 +139,7 @@ interface ShimApi {
     handler: (event: { systemPromptOptions?: { promptGuidelines?: string[]; selectedTools?: string[] } }) => void,
   ): void;
   /** 当前工具表 / 激活集：用来确认工具在恢复旧会话后仍可调用。 */
-  getAllTools?(): Array<{ name?: unknown }>;
+  getAllTools?(): Array<{ name?: unknown; sourceInfo?: { path?: unknown } }>;
   getActiveTools?(): string[];
   setActiveTools?(names: string[]): void;
 }
@@ -255,20 +256,39 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
     });
   };
 
-  /** 注册能力表里的全部工具；单个失败不带走其余（也不把整个 shim 搞挂）。 */
+  /** 工具在表里/激活失败只提示一次：每轮都写 stderr 会变成噪声。 */
+  let warnedMissing = false;
+  /** “同名工具已被别的扩展占名”的提示也只写一次。 */
+  let warnedForeign = false;
+  /** 已成功注册过：避免每轮重复 register 造成提示词抖动。 */
+  let registeredAny = false;
+
+  /** 同名工具是否已由别的扩展提供（pi ≥1.8 同名冲突会直接杀掉 pi）。 */
+  const ownedByOther = (name: string): boolean =>
+    toolOwnedByOtherExtension(pi.getAllTools?.(), name, SHIM_BUNDLES.vscode);
+
+  /**
+   * 注册能力表里的工具（可以重复调用）：单个失败不带走其余，已被别的扩展占名的让位。
+   *
+   * **不在 load 阶段注册**（见 `src/shared/tool-owner.ts`）。
+   */
   const registerAll = (): void => {
     for (const name of available) {
+      if (ownedByOther(name)) {
+        if (!warnedForeign) {
+          warnedForeign = true;
+          console.warn(`[pi-bridge-vscode] ${name} 已由另一个扩展提供，本 shim 跳过注册（保持只有一个提供者）`);
+        }
+        continue;
+      }
       try {
         registerTool(TOOLS[name] as ToolSpec);
+        registeredAny = true;
       } catch {
         // 注册失败最多是“模型看不到这个工具”，每轮摘要仍要能跑。
       }
     }
   };
-  registerAll();
-
-  /** 工具在表里/激活失败只提示一次：每轮都写 stderr 会变成噪声。 */
-  let warnedMissing = false;
 
   /**
    * 确认工具真的在 pi 的工具表里且已激活；返回**可以写进提示词**的工具名。
@@ -283,8 +303,8 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
     // 旧版 pi 没有 `registerTool`：一个工具也没注册，绝不能声明。
     if (available.length === 0 || !pi.registerTool) return { names: [], verified: false };
     try {
-      // 恢复会话时旧 transcript 的 loadout 可能把工具当成 removed，重新 register 才能刷新。
-      if (reregister) registerAll();
+      // 不在 load 阶段注册；首次（或会话开始要刷新工具表时）在这里注册。
+      if (reregister || !registeredAny) registerAll();
       const all = pi.getAllTools?.();
       const active = pi.getActiveTools?.();
       // 激活集为空：不能只塞我们的工具，那会把 read/grep 挤掉；这一轮什么都不声明。

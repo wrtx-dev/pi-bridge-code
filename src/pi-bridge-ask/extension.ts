@@ -6,6 +6,7 @@
  * ask_user_question。
  */
 import { encodeAskForm, sanitizeAskQuestions, type AskFormQuestion } from "../shared/ask-form";
+import { SHIM_BUNDLES, toolOwnedByOtherExtension } from "../shared/tool-owner";
 
 interface AskContext {
   hasUI?: boolean;
@@ -28,14 +29,35 @@ interface AskApi {
       ctx?: AskContext,
     ) => Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }>;
   }): void;
+  /** 会话开始/每轮前再注册（不在 load 阶段注册，见 `src/shared/tool-owner.ts`）。 */
+  on?(event: "session_start", handler: (event: { reason?: unknown }) => void): void;
   on?(event: "before_agent_start", handler: (event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void): void;
+  getAllTools?(): Array<{ name?: unknown; sourceInfo?: { path?: unknown } }>;
 }
 
 const TOOL_NAME = "ask_questions";
 
 export default function piBridgeAsk(pi: AskApi): void {
   let registered = false;
-  pi.registerTool?.({
+  let warnedForeign = false;
+
+  /** 同名工具是否已由别的扩展提供（pi ≥1.8 同名冲突会直接杀掉 pi）。 */
+  const ownedByOther = (): boolean =>
+    toolOwnedByOtherExtension(pi.getAllTools?.(), TOOL_NAME, SHIM_BUNDLES.ask);
+
+  /** 注册工具（幂等）；已被别的扩展占名时让位。 */
+  const register = (reregister = false): void => {
+    if (!pi.registerTool) return;
+    // 恢复/切换会话后 transcript 会把工具表还原成旧的 loadout：会话开始时要重新注册一次。
+    if (registered && !reregister) return;
+    if (ownedByOther()) {
+      if (!warnedForeign) {
+        warnedForeign = true;
+        process.stderr.write(`[ask] ${TOOL_NAME} 已由另一个扩展提供，本 shim 跳过注册\n`);
+      }
+      return;
+    }
+    pi.registerTool({
     name: TOOL_NAME,
     label: "Ask questions",
     description:
@@ -92,10 +114,18 @@ export default function piBridgeAsk(pi: AskApi): void {
     },
   });
   registered = true;
+  }
+
+  // 不在 load 阶段注册：session_start（或首轮前）再注册，并先让位同名工具。
+  pi.on?.("session_start", () => register(true));
 
   // 系统提示里明确偏好；工具描述之外再给一条 guideline（模型更容易遵守）。
   pi.on?.("before_agent_start", (event) => {
+    register();
     if (!registered) return;
+    // 工具不在工具表里（--tools 过滤 / 注册失败）时不能教模型调用它。
+    const all = pi.getAllTools?.();
+    if (all && !all.some((tool) => tool.name === TOOL_NAME)) return;
     const guidelines = event.systemPromptOptions?.promptGuidelines;
     const text =
       "When you need to ask the user a question, prefer the ask_questions tool (Pi Bridge form) over ask_user_question or plain text.";

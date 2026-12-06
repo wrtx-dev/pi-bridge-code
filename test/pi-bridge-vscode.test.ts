@@ -5,7 +5,8 @@
  * 摘要注入的触发条件（idle 才注入、失败 fail-open）。
  */
 import { describe, expect, it } from "vitest";
-import shim, { TOOLS_ENV, callHost, parseToolNames } from "../src/pi-bridge-vscode/extension";
+import baseShim, { TOOLS_ENV, callHost, parseToolNames } from "../src/pi-bridge-vscode/extension";
+import { SHIM_TOOL_OWNER_KEY } from "./helpers";
 import { decodeHostCall, encodeHostReply } from "../src/shared/host-call";
 
 /** 收集注册的工具与事件处理器。 */
@@ -35,6 +36,9 @@ function makeApi(options: { active?: string[]; all?: string[]; omit?: string[] }
       if (event === "input") inputs.push(handler as never);
       if (event === "before_agent_start") guidelines.push(handler as never);
       if (event === "session_start") sessionStarts.push(handler as never);
+      // 让测试的 shim() 包装器能在加载后触发 session_start（工具不在 load 阶段注册）。
+      const registry = ((api as Record<symbol, unknown>)[SHIM_TOOL_OWNER_KEY] ??= [] as unknown[]) as unknown[];
+      if (event === "session_start") registry.push(handler);
     },
     getAllTools: () => (options.all ?? [...tools.keys()]).map((name) => ({ name })),
     getActiveTools: () => active,
@@ -55,6 +59,20 @@ function makeApi(options: { active?: string[]; all?: string[]; omit?: string[] }
     active: () => active,
     api,
   };
+}
+
+/**
+ * 加载 shim 并模拟一次 `session_start`。
+ *
+ * 工具现在只在会话开始时注册（pi ≥1.8 的 load 阶段同名工具冲突会直接杀掉 pi），
+ * 所以测试也必须先"进入会话"再看工具表。
+ */
+function shim(api: unknown, env: NodeJS.ProcessEnv): void {
+  baseShim(api as never, env);
+  const handlers = ((api as Record<symbol, unknown>)[SHIM_TOOL_OWNER_KEY] ?? []) as Array<
+    (event: { reason?: unknown }) => void
+  >;
+  for (const handler of handlers) handler({ reason: "new" });
 }
 
 describe("parseToolNames", () => {

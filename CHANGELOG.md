@@ -27,6 +27,7 @@
 
 - VS Code 能力桥（D30）C1 评审 8 项（4 个 P1/P2 + 4 个 P3）：恢复旧会话后 `vscode_*` 工具重新注册并补回 `selectedTools`；只读工具不再进审批链（`otherApproval=confirm` 下不写提案、不弹卡；由本版本写入 guard 配置后生效，升级后需重启 pi 进程）；焦点在 Output/webview 时不再当成“选中的代码”（`vscode_editor` / `#piSelection` / Add-Fix / 「引用选区」共用同一份口径与路径写法）；关掉主开关后工具回“已关闭”而不是“能力不存在”；每轮摘要只数诊断、不再物化全部条目；摘要脏文件不再把绝对路径与虚拟文档塞给模型；文档收敛（`terminalToolEnabled` 未上线前无效、能力桥的预算与路径口径写入契约文档）。
 - 子代理 shim 同步修掉一个同款 bug：旧版 pi 上 `getActiveTools()` 不可用时会用空数组覆盖激活集，恢复会话 + 开 `/pi-agent` 后主会话可能只剩 `pi_subagent`。
+- 修「一直显示正在连接 pi、历史会话为空」：pi（1.7 与 1.8 同）把“两个扩展注册同名工具”当致命错误（load 阶段 → `exit(1)`），而用户自己装的 `pi-subagents` 扩展也注册 `pi_subagent` → `pi` 启动即退出。现在三个 `-e` shim 都**不在 load 阶段注册工具**（改到 `session_start` / 首轮前），并先用 `getAllTools().sourceInfo.path` 的 basename 判断同名工具是否已由**别的扩展**提供——是则让位（对方的工具照常可用）并写一行 stderr。升级后无需额外操作；装了同名扩展的用户会在 Output「Pi Bridge (pi)」看到一行让位提示。
 - `#piSubagent` 的 `role` 改为自由字符串，`piBridge.subagentRoles` 里的自定义角色在 Chat 里也能用。
 
 ## 0.0.16 — 2026-12-03

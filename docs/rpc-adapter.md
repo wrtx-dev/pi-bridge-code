@@ -124,6 +124,10 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
   （`--tools read,grep,find,ls`、`--no-extensions` 防递归、`--no-session` 不落盘）。
   这是 shim 唯一会执行动作的地方，仍不写 pi 的安装/扩展/配置目录。`-e` 是"每进程加载一次"，不是安装：
 进程退出即消失，`~/.pi/agent` 不会发生任何文件变化（探针实测 0 新增/0 变更）。
+- **同名工具让位（pi ≥1.8）**：pi 1.8 把“两个扩展注册同名工具”当**致命错误**（直接退出，
+  客户端只会看到一直“正在连接”）。所以工具**不在 load 阶段注册**：`session_start` 时才注册，
+  且先用 `getAllTools().sourceInfo.path` 判断 `pi_subagent` 是否已由**别的扩展**提供；
+  是则跳过（对方工具照常可用）并写一行 stderr。
 
 | 项 | 约定 |
 | --- | --- |
@@ -430,6 +434,8 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 - 不进对话框 FIFO、不占"等待用户"状态、不改 `run` 状态（前台/后台会话一视同仁）；
 - 仍然必须回包（成功 / 错误 / 超时都是回包），进程退出时随既有取消逻辑处理；
 - 载荷解不出来时直接回 `{cancelled:true}` 并记日志，不把巨型 JSON 渲染成输入框。
+- `-e` shim 的工具**不在 load 阶段注册**（pi 加载阶段的同名工具冲突是致命错），改到 `session_start`；
+  注册前先让位同名工具（§3.6），否则用户自己装的同名扩展会让 pi 启动即退出。
 
 预算与上限（数字是契约，改它们要同步 `src/shared/host-call.ts` 与本表）：
 
@@ -541,6 +547,9 @@ pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自�
 Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js` 加载自己的问卷扩展，
 注册 `ask_questions` 工具；扩展调用一次 `ctx.ui.input`，把问题列表编码成
 `pi-bridge:ask:<JSON>` 标题。
+
+> 注册时机同 §3.6：**不在 load 阶段注册**（pi 加载阶段的同名工具冲突是致命错），
+> 改到 `session_start` 并先让位同名工具；guideline 也只在确认工具已在工具表后才追加。
 
 - 客户端 `decodeAskForm` 识别前缀，升级成内部的 `askForm` 卡片（1–4 题、单/多选、可选自由输入）；
 - 1–2 题单页展示；3 题以上切换成「上一题 / 下一题 / 确认答案」向导，保留已填答案；

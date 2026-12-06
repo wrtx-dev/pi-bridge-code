@@ -472,6 +472,7 @@
 - 队列条“运行结束后整条消失”只靠 pi 补发空 `queue_update`（宿主只覆盖式写入，除 abort 外不清空）；`fake-pi` 也没该事件。要么 settle 时本地清，要么把文档改成“等 pi 的 `queue_update`”。
 - 输入区 Esc 的优先级（补全弹层/历史浏览先关，不中止）没有 `run:"running"` 下的用例：现有「历史浏览 Esc」用例用 idle 态挂载，`not.toHaveBeenCalledWith({kind:"abort"})` 恒真。补两条：打开 `@` 弹层或 ↑ 进历史 + Esc → 断言关闭/还原草稿且不发 `abort`。
 - 系统提示词面板的宿主侧守卫：`onSessionReplaced` / `onDeactivate` / `openSessionFileOnce` / `disposeAllSessions` 四处 `close()` 与剪贴板失败分支目前没有用例（面板单位测试不碰 host，需复用 `host.integration` 的 harness）；用户在「刷新」的 await 期间关掉面板时，返回后仍会重建面板（需一个“用户已关”标记）；守卫拦下陈旧快照时是静默的（无 toast），连续点刷新时两个 in-flight 响应可能按完成序覆盖（都是快照，影响极小）。
+- T132 遗留的 P3：`src/shared/tool-owner.ts` 没有自己的用例（`endsWith` 陷阱 / Windows `\` / 空 path / 无 sourceInfo / tools 为 undefined 五条边界）；vscode 与 ask shim 没有“同名让位”用例；vscode 的 `registerAll()` 在“全部被占名/全部抛错”时每轮重跑（可缓存归属）；`pi-bridge-ask` 的工具字面量缩进错位（纯格式）；三个 shim 重复声明 `getAllTools` 签名（可改用 `ToolOwnerEntry`）。
 
 ---
 
@@ -480,6 +481,7 @@
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | T131 | 视图标题栏新增动作（`navigation@4`）+ `piBridge.showSystemPrompt`：在编辑器区只读展示**当前会话**的系统提示词（数据源 = RPC `get_messages` 的当前上下文，按 pi 语义 replay 所有 system 消息） | 观察能力（D31） | ① view/title 新增动作（`navigation@4`，标题栏共五个）可见且有 codicon，命令面板也能调；无会话/无消息/无 system 消息/拉取失败 四种降级文案分开；② 面板只读：展示全文 + 分段导航，复制全文/复制 JSON/刷新 都走宿主侧，复制用当前数据（不重拉）；③ replay 语义与 pi 一致：`content` 追加（展示为首段 `content`）、`sections` 按名覆盖、`null` 删除、`toolsAdded`/`toolsRemoved`（对象）增删；单段 >40k 字符**仅展示折叠**，复制仍是全文；④ 不新增 RPC、不写盘、不把提示词注入对话，**换会话/切分支即关闭**；⑤ 原型补第七屏 `system-prompt.{dark,light}.svg` 与标题栏新图标 | `src/extension/core/system-prompt.ts`（`replaySystemPrompt` / `displaySections`）、`src/extension/views/system-prompt-panel{,-html}.ts`、`src/extension/core/session.ts`（`fetchRawMessages`）、`src/extension/host.ts`（命令、数据、剪贴板/刷新）、`package.json`（命令 `$(file-text)` + `navigation@4`，设置改到 `@5`）/`package.nls*`/`src/shared/i18n.ts`；用例：`system-prompt.test.ts` 16、`system-prompt-panel.test.ts` 8、`activate.test.ts`（命令已注册）、`readme-commands.test.ts`（README 命令表覆盖）；**真机验证**：`pi --mode rpc --session <file>` + `get_messages` → replay，单条会话 7 段/7,903 字符，5 条 system 消息的会话 replay 出 7 段/14 个工具/22,872 字符；原型：`system-prompt.{dark,light}.svg` 新生成，其余屏标题栏同步第五个图标 | ✅ |
+| T132 | 安装 0.0.17 后“一直正在连接 pi”：pi 1.8 把同名工具当致命冲突（用户的 `pi-subagents` 扩展也注册 `pi_subagent`），`-e` shim 在 load 阶段注册 → pi 直接退出 → 客户端握手永远不完成 | bug（兼容性，P1） | ① 三个 shim（agent / vscode / ask）都不在 load 阶段注册工具，改到 `session_start`；② 注册前用 `getAllTools().sourceInfo.path` 的 basename 判断是否已由别的扩展提供，是则让位并写一行 stderr；③ `session_start`/每轮补激活语义不变（T120）；④ 两面真机验证：让位路径能启动，非让位路径工具确实进工具表并声明给模型 | `src/shared/tool-owner.ts`、`src/pi-bridge-agent/extension.ts`、`src/pi-bridge-vscode/extension.ts`、`src/pi-bridge-ask/extension.ts`、`docs/rpc-adapter.md §3.6`；用例：`pi-bridge-agent.test.ts`（load 不注册、session_start 注册、同名让位不写 `selectedTools`）、`pi-bridge-vscode.test.ts` / `pi-bridge-ask.test.ts`（同上改为先会话后注册）；共用的归属判断 `src/shared/tool-owner.ts`（basename 判等，不用 endsWith）；真机：① 带用户的 `pi-subagents` 扩展 → pi 能启动、`get_state` 有回包、stderr 打印让位；② `-ne` 无第三方扩展 + `PI_BRIDGE_AGENT_DIAG=1` → `session_start:after` 的 `all` 含 `pi_subagent`，首轮 `provider` 的 tools 含 `pi_subagent/ask_questions/vscode_diagnostics/vscode_editor` | ✅ |
 
 ---
 

@@ -6,15 +6,20 @@ describe("pi-bridge-ask 扩展", () => {
     let tool: Parameters<NonNullable<Parameters<typeof askExtension>[0]["registerTool"]>>[0] | undefined;
     let guideline: string[] = [];
     const handlers: Array<(event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void> = [];
+    const sessionStarts: Array<() => void> = [];
     const api = {
       registerTool: (value: NonNullable<typeof tool>) => {
         tool = value;
       },
-      on: (_event: string, value: (event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void) => {
-        handlers.push(value);
+      on: (event: string, value: unknown) => {
+        if (event === "session_start") sessionStarts.push(value as () => void);
+        else handlers.push(value as (typeof handlers)[number]);
       },
     };
     askExtension(api as unknown as Parameters<typeof askExtension>[0]);
+    // 工具不在 load 阶段注册（pi ≥1.8 同名冲突致命）：先进入会话。
+    expect(tool).toBeUndefined();
+    sessionStarts[0]?.();
     const runHandler = handlers[0];
     runHandler?.({ systemPromptOptions: { promptGuidelines: (guideline = []) } });
     const firstLength = guideline.length;
