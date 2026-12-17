@@ -166,6 +166,7 @@ ${forks}
     });
   });
   document.getElementById("name").addEventListener("keydown", (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") { event.preventDefault(); post("rename", event.target.value); }
   });
 </script>

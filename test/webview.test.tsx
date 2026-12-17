@@ -1512,6 +1512,27 @@ describe("webview App", () => {
     expect(textarea.value).toBe("");
   });
 
+  it("输入法合成中的 Enter/Esc 不发送、不提交对话（T137）", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "你好" } });
+    fireEvent.keyDown(textarea, { key: "Enter", keyCode: 229 });
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "prompt" }));
+    expect(textarea.value).toBe("你好");
+    // 普通 Enter 仍能发送（不误伤）
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: "prompt", text: "你好" }));
+
+    cleanup();
+    await mountWith(readyState({ dialogs: [{ id: "ui-ime", method: "input", title: "补充" }] }));
+    const input = document.querySelector("input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "abc" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "dialog/respond" }));
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "dialog/dismiss" }));
+  });
+
   it("sendKey=mod+enter 时 Enter 不发送，⌘/Ctrl+Enter 发送", async () => {
     await mountWith(
       readyState({

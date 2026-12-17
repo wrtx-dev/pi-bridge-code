@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { DialogRequest, DialogResponse } from "../../shared/protocol";
 import { postToHost } from "../bridge";
+import { isImeComposing } from "../ime";
 import { encodeAskAnswers, type AskFormAnswers } from "../../shared/ask-form";
 import { serializeMultiSelect } from "../../shared/multi-select";
 import { useT, type TFn } from "../i18n";
@@ -172,6 +173,8 @@ function AskForm({
       role="dialog"
       aria-modal="false"
       onKeyDown={(event) => {
+        // 输入法合成中的 Esc 属于候选上屏，不能当取消。
+        if (isImeComposing(event)) return;
         if (event.key !== "Escape") return;
         event.preventDefault();
         cancel();
@@ -257,6 +260,7 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
   const cancel = (): void => postToHost({ kind: "dialog/dismiss", id: request.id });
 
   const onCardKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (isImeComposing(event)) return;
     // Esc 在整个卡片内都生效；方向键/Enter 只在卡片自身获得焦点时生效，
     // 否则按 Enter 激活"取消"按钮时会被卡片抢先选中某个选项。
     if (event.key === "Escape") {
@@ -392,6 +396,7 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
             aria-label={t("dialog.multiSelect.custom")}
             onChange={(event) => setText(event.target.value)}
             onKeyDown={(event) => {
+              if (isImeComposing(event)) return;
               if (event.key === "Escape") {
                 // 卡片根也监听 Esc，输入框处理完必须阻止冒泡，避免回包两次（R2-11）。
                 event.stopPropagation();
@@ -436,6 +441,7 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
             setEmptyConfirm(false);
           }}
           onKeyDown={(event) => {
+            if (isImeComposing(event)) return;
             if (event.key === "Escape") {
               // 卡片根节点也监听 Esc；输入框处理完必须阻止冒泡，否则回包两次（R2-11）。
               event.stopPropagation();
@@ -565,6 +571,7 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
   }, []);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (isImeComposing(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       cancel();
@@ -609,6 +616,7 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
           dragRef.current = { startY: event.clientY, startHeight: height };
         }}
         onKeyDown={(event) => {
+          if (isImeComposing(event)) return;
           if (event.key === "ArrowUp") {
             event.preventDefault();
             setHeight((value) => Math.min(80, value + (event.shiftKey ? 32 : 8)));

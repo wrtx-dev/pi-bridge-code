@@ -234,6 +234,7 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
     document.getElementById("cancel").addEventListener("click", () => send("cancel"));
   }
   window.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "close" }); }
     if (!readOnly && event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send("apply"); }
   });

@@ -119,6 +119,7 @@ export class EditorDialogPanel implements vscode.Disposable {
   document.getElementById("submit").addEventListener("click", submit);
   document.getElementById("cancel").addEventListener("click", () => vscode.postMessage({ type: "cancel" }));
   window.addEventListener("keydown", (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "cancel" }); }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); }
   });

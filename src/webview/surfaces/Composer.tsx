@@ -18,6 +18,7 @@ import {
 import type { CompletionItem, PromptMode, ThinkingLevel } from "../../shared/protocol";
 import { blocksIdleCommand } from "../../shared/host-commands";
 import { postToHost } from "../bridge";
+import { isImeComposing } from "../ime";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import { cx } from "../styles/classnames";
@@ -247,6 +248,8 @@ export function Composer(): ReactNode {
   );
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    // 输入法合成中：Enter/↑↓/Esc 属于候选上屏与选词，业务逻辑让路（T137）。
+    if (isImeComposing(event)) return;
     if (popupOpen) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
