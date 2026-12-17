@@ -548,7 +548,7 @@
 | T188 | 功能：T118 `vscode_lsp` rename/format 接审批 | 功能（D30） | 先补 `host-call` 取消；生成提案 → diff → Apply 后 `workspace.applyEdit`；走 ledger；文档同步 | `capabilities.ts` 新增 `VscodeCapabilityDeps`（approveWrite/onApplied）：rename/format 先把 WorkspaceEdit 读成每文件 before/after；`host.requestLspWrite` 用 DiffPanel 展示并等 Apply/Reject，批准后 `workspace.applyEdit`，`onApplied` 记入 ApprovalLedger（`recordAuto`）；无审批端口时报错不盲改 | ✅ |
 | T189 | 功能：T119 `vscode_terminal`（默认关、可见终端、不可逆命令硬拒绝） | 功能（D30） | 只在自家可见终端跑；命中 deny 模式直接拒；shell integration 不可用明确报错；输出限长；文档/契约同步 | `capabilities.ts` `vscode_terminal`：自家可见终端、命中 `DEFAULT_BASH_DENY_PATTERNS` 硬拒、输出尾部 8k、`waitMs` 超时；shell integration 不可用时明确报错不回退 sendText；默认关由 `selectCapabilities` 控制 | ✅ |
 | T190 | 功能：T63 `/pi-goal` 目标跨窗口持久化 | 功能 | 按会话存 `workspaceState`、重载显示 paused + reason、会话删除清理；补用例 | 待填 | ⬜ |
-| T191 | 功能：T129 会话替换空闲门禁覆盖历史面板（`/tree`、`open-history`、`piBridge.openHistory`、`handleHistoryAction`） | bug（正确性） | 运行态拒绝 fork/clone/切会话并提示，`aborted` 放行；补用例 | 待填 | ⬜ |
+| T191 | 功能：T129 会话替换空闲门禁覆盖历史面板（`/tree`、`open-history`、`piBridge.openHistory`、`handleHistoryAction`） | bug（正确性） | 运行态拒绝 fork/clone/切会话并提示，`aborted` 放行；补用例 | `src/extension/host.ts`：`handleHistoryAction` 的 fork/clone/open-session 与 `openSessionFile` 统一用 `blocksIdleCommand(run)` 拒绝并提示 `command.busy`（aborted 放行） | ✅ |
 | T192 | 功能：T113 `@pi` 上游迁移评估（`chatParticipants` 弃用） | 评估 | 结论落盘：迁移成本/收益与去向；需用户决策后再排期 | 待填 | ⬜ |
 | T193 | 功能：T110 / T112 硬化项（工具入口单飞、`#piProblems` 性能、冒烟守卫） | 硬化 | 按 todo 原验收逐条落地或明确不做理由 | 待填 | ⬜ |
 | T194 | 功能：批次 43/44 遗留 P3（`path=` 引号、队列条清空、Esc 优先级用例、`tool-owner` 用例等） | 硬化 | 按 todo 原验收逐条落地或明确不做理由 | 待填 | ⬜ |

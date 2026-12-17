@@ -1419,9 +1419,13 @@ export class PiBridgeHost implements vscode.Disposable {
     return fromEnv || join(homedir(), ".pi", "agent", "sessions");
   }
 
-  /** 切换会话：复用池里的进程；没有则新进程 + `--session`（D1）。 */
+  /** 切换会话：复用池里的进程；没有则新进程 + `--session`（D1）。运行中拒绝（T191）。 */
   private openSessionFile(file: string): Promise<void> {
     if (!file) return Promise.resolve();
+    if (blocksIdleCommand(this.vm.getState().run)) {
+      this.vm.flash("warn", t(this.vm.getState().locale, "command.busy"));
+      return Promise.resolve();
+    }
     return this.openInFlight.run(file, () => this.openSessionFileOnce(file));
   }
 
@@ -1446,6 +1450,14 @@ export class PiBridgeHost implements vscode.Disposable {
     const session = this.session;
     if (!session) return;
     const locale = this.vm.getState().locale;
+    // 会话替换类动作（fork/clone/切会话）在运行中拒绝（T191）：aborted 算空闲。
+    if (
+      (action.action === "fork" || action.action === "clone" || action.action === "open-session") &&
+      blocksIdleCommand(this.vm.getState().run)
+    ) {
+      this.vm.flash("warn", t(locale, "command.busy"));
+      return;
+    }
 
     switch (action.action) {
       case "open-session":
