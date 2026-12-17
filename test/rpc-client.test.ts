@@ -308,6 +308,37 @@ describe("RpcClient", () => {
     expect(errors.some((message) => message.includes("bad listener"))).toBe(true);
   });
 
+  it("写入挂起期间命令被结算，不产生 unhandledRejection（T141）", async () => {
+    const gate: { release?: () => void } = {};
+    const channel: RpcChannel = {
+      write: () =>
+        new Promise<void>((resolve) => {
+          gate.release = resolve;
+        }),
+      onData: () => () => undefined,
+      onClose: () => () => undefined,
+    };
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+    const rejections: unknown[] = [];
+    /** 收集本轮事件循环的未处理拒绝（修复前这里会收到 TransportError）。 */
+    const onUnhandled = (reason: unknown): void => {
+      rejections.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const pending = client.request("get_state").catch((error: unknown) => error);
+      // 写入还卡在背压里时进程关闭/崩溃：pending promise 被 reject
+      client.dispose("closed while writing");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(rejections).toEqual([]);
+      // 即使写入永不结算（背压），超时/关闭也必须立即把错误抛给调用方
+      await expect(pending).resolves.toBeInstanceOf(TransportError);
+    } finally {
+      gate.release?.();
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
   it("通道关闭时拒绝所有挂起命令", async () => {
     const { channel, close } = createMemoryChannel();
     const client = new RpcClient(channel, { clock: createFakeClock().clock });

@@ -67,6 +67,8 @@ export async function resolvePiExecutable(options: {
 
 /** 把子进程包装成 RpcChannel：写入等 drain，读取持续消费（铁律 2、3）。 */
 export function createChannel(child: ChildProcessWithoutNullStreams): RpcChannel {
+  // 常驻 stdin error 监听：写入 resolve 后的异步 EPIPE / stop 后 end 的迟到错误不会变成未捕获异常（T141）。
+  child.stdin.on("error", () => undefined);
   return {
     write(line) {
       return new Promise<void>((resolve, reject) => {
@@ -74,15 +76,26 @@ export function createChannel(child: ChildProcessWithoutNullStreams): RpcChannel
           reject(new Error("pi 的 stdin 已关闭"));
           return;
         }
+        // 背压期间子进程退出（stdin 被关）时 write 的 Promise 也必须结算，否则调用方会永久挂起（T141）。
         const onError = (error: Error): void => {
-          child.stdin.off("drain", flush);
+          cleanup();
           reject(error);
         };
+        const onClose = (): void => {
+          cleanup();
+          reject(new Error("pi 的 stdin 已关闭"));
+        };
         const flush = (): void => {
-          child.stdin.off("error", onError);
+          cleanup();
           resolve();
         };
+        const cleanup = (): void => {
+          child.stdin.off("drain", flush);
+          child.stdin.off("error", onError);
+          child.stdin.off("close", onClose);
+        };
         child.stdin.once("error", onError);
+        child.stdin.once("close", onClose);
         // write() 返回 false 时必须等 drain，否则大消息会打满管道。
         if (child.stdin.write(line, "utf8")) flush();
         else child.stdin.once("drain", flush);

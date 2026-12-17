@@ -265,16 +265,35 @@ export class RpcClient {
       }
       this.pending.set(id, pending);
     });
+    // 写入可能背压很久；期间超时、进程关闭/崩溃或 dispose 都会 reject 这个 promise。
+    // 先挂一个空 catch 声明“有处理者”，避开 Node 的 unhandledRejection（T141）；
+    // 真正的错误仍由下面竞速/await 抛给调用方。
+    void promise.catch(() => undefined);
 
+    let writeResult: Promise<void>;
     try {
-      await this.channel.write(encodeRecord({ id, type: command, ...params }));
+      writeResult = this.channel.write(encodeRecord({ id, type: command, ...params }));
     } catch (error) {
-      const pending = this.pending.get(id);
-      if (pending?.timer !== null && pending?.timer !== undefined) this.clock.clearTimeout(pending.timer);
-      this.pending.delete(id);
-      throw new TransportError(`写入失败: ${(error as Error).message}`);
+      writeResult = Promise.reject(error);
     }
-
+    const writePromise = writeResult.catch((error: unknown) => {
+      const failure = new TransportError(
+        `写入失败: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      const pending = this.pending.get(id);
+      if (pending && pending.timer !== null && pending.timer !== undefined) {
+        this.clock.clearTimeout(pending.timer);
+      }
+      if (pending) {
+        this.pending.delete(id);
+        // 同步拒绝内部 promise，避免它悬空（挂空 catch 已经保证不成为未处理拒绝）。
+        pending.reject(failure);
+      }
+      throw failure;
+    });
+    void writePromise.catch(() => undefined);
+    // 与写入并行等：超时/关闭/响应任一先到就立即返回，不因背压永不 drain 而挂住（T141）。
+    await Promise.race([writePromise, promise]);
     return (await promise) as T;
   }
 
