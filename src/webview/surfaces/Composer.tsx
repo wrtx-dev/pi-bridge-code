@@ -17,6 +17,7 @@ import {
 } from "react";
 import type { CompletionItem, PromptMode, ThinkingLevel } from "../../shared/protocol";
 import { blocksIdleCommand } from "../../shared/host-commands";
+import { isAllowedImageMime } from "../../shared/image";
 import { postToHost } from "../bridge";
 import { isImeComposing } from "../ime";
 import { useT } from "../i18n";
@@ -341,15 +342,23 @@ export function Composer(): ReactNode {
     send(mode);
   };
 
-  /** 读图片文件并加为 pill；数量与体积上限都在这里拦。 */
+  /** 读图片文件并加为 pill；MIME 白名单、数量与体积上限都在这里拦。 */
   const addImages = async (files: readonly File[]): Promise<void> => {
-    const images = files.filter((file) => file.type.startsWith("image/"));
+    // 先清旧错误，再报本次的问题：否则下方的 unsupported 提示会被立刻清掉（T150 复审）。
+    setImageError(null);
+    const candidates = files.filter((file) => file.type.startsWith("image/"));
+    if (candidates.length === 0) return;
+    // 与宿主共用同一份 MIME 白名单，添加时就提示而不是发送时静默丢弃（T150）。
+    const unsupported = candidates.filter((file) => !isAllowedImageMime(file.type));
+    const images = candidates.filter((file) => isAllowedImageMime(file.type));
+    if (unsupported.length > 0) {
+      setImageError(t("composer.imageUnsupported", { name: unsupported[0]?.name || "image" }));
+    }
     if (images.length === 0) return;
     const gen = ++imageGenRef.current;
 
     const max = state.settings.maxPromptImages;
     let remaining = Math.max(0, max - pills.filter((pill) => pill.kind === "image").length);
-    setImageError(null);
 
     for (const file of images) {
       if (remaining <= 0) {

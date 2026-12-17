@@ -104,6 +104,10 @@ export const MESSAGES = {
   "queue.aria": { en: "queued messages", "zh-CN": "排队消息" },
   "composer.imageLimit": { en: "At most {count} images per message", "zh-CN": "一条消息最多 {count} 张图片" },
   "composer.imageTooLarge": { en: "Image over 5MB: {name}", "zh-CN": "图片超过 5MB：{name}" },
+  "composer.imageUnsupported": {
+    en: "Unsupported image type (png/jpeg/gif/webp only): {name}",
+    "zh-CN": "不支持的图片类型（仅 png/jpeg/gif/webp）：{name}",
+  },
   "composer.selectionOnly": {
     en: "Select some code in the editor first",
     "zh-CN": "先在编辑器里选中一段代码",
@@ -366,6 +370,10 @@ export const MESSAGES = {
   "approval.reject": { en: "Reject", "zh-CN": "驳回" },
   "approval.applyAll": { en: "Apply all", "zh-CN": "全部应用" },
   "approval.truncated": { en: "Too large to diff", "zh-CN": "文件过大，未计算 diff" },
+  "notice.imageInvalid": {
+    en: "Image rejected (unsupported type or broken data): {name}",
+    "zh-CN": "图片被拒绝（类型不支持或数据损坏）：{name}",
+  },
   "approval.beforeTruncated": {
     en: "Original file too large to read: removals are not shown, only the new content",
     "zh-CN": "原文件过大未读入：仅展示将写入的内容，不展示删除行",

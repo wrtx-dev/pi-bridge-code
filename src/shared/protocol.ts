@@ -223,7 +223,7 @@ export type ComposerPill =
       id: string;
       kind: "image";
       mimeType: string;
-      /** base64（不含 data: 前缀）。 */
+      /** base64（不含 data: 前缀）；宿主会去空白/补齐并校验真实字节（T150）。 */
       data: string;
       name: string;
       bytes: number;

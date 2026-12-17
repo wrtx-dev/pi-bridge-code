@@ -930,6 +930,8 @@ export class PiBridgeHost implements vscode.Disposable {
         );
       } else if (warning.reason === "imageTooMany") {
         this.vm.flash("warn", t(locale, "notice.imageTooMany", { count: warning.limit }));
+      } else if (warning.reason === "imageInvalid") {
+        this.vm.flash("warn", t(locale, "notice.imageInvalid", { name: warning.detail }));
       } else {
         this.vm.flash("warn", t(locale, "notice.imageTooLarge", { name: warning.detail, mb: warning.limit }));
       }
