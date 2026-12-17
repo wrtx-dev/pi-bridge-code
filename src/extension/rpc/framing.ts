@@ -17,13 +17,18 @@ export interface RecordDecoder {
 }
 
 export interface RecordDecoderOptions {
-  /** 单条记录上限，默认 64MB（performance.md §1.6）。按字符数近似字节数，够用且不引入 Buffer 依赖。 */
+  /** 单条记录上限（字节，默认 64MB，performance.md §1.6）；UTF-8 字节数按实际编码计（T161）。 */
   maxRecordLength?: number;
   /** 解析失败时的回调；不传则直接抛 ProtocolError。 */
   onError?: (error: ProtocolError, line: string) => void;
 }
 
 const DEFAULT_MAX_RECORD_LENGTH = 64 * 1024 * 1024;
+
+/** UTF-8 字节数（不创建 Buffer 副本：Buffer.byteLength 只计数）。 */
+function utf8Bytes(text: string): number {
+  return Buffer.byteLength(text, "utf8");
+}
 
 /**
  * 创建帧解码器。
@@ -42,6 +47,8 @@ export function createRecordDecoder(
   const decoder = new TextDecoder("utf-8");
   let buffer = "";
   let pendingError: ProtocolError | null = null;
+  let consumerError: unknown = null;
+  let consumerFailed = false;
 
   // 解码失败的记录不应该让整个流永久停摆：调用方可通过 onError 决定重启进程，
   // 未提供时把错误抛给调用栈（单测与严格场景）。
@@ -61,8 +68,9 @@ export function createRecordDecoder(
         if (line.endsWith("\r")) line = line.slice(0, -1);
         if (line.length === 0) continue;
 
-        if (line.length > maxRecordLength) {
-          report(new ProtocolError(`单条记录超过 ${maxRecordLength} 字符上限，判定协议失步`), "");
+        // 按 UTF-8 字节计（CJK/emoji 实际字节可达字符数的 3 倍，T161）。
+        if (utf8Bytes(line) > maxRecordLength) {
+          report(new ProtocolError(`单条记录超过 ${maxRecordLength} 字节上限，判定协议失步`), "");
           continue;
         }
 
@@ -73,25 +81,43 @@ export function createRecordDecoder(
           report(new ProtocolError(`JSON 解析失败: ${(error as Error).message}`), line);
           continue;
         }
-        // 消费者的业务异常必须向上冒泡，不能伪装成输入 JSON 损坏。
-        onRecord(record);
+        // 消费者的业务异常仍要向上冒泡（不能伪装成输入损坏）；但先把本 chunk 剩余行与
+        // 超限守卫跑完，避免一次挖错就把已缓冲的完整记录卡在 buffer 里（T161）。
+        try {
+          onRecord(record);
+        } catch (error) {
+          if (!consumerFailed) {
+            consumerFailed = true;
+            consumerError = error;
+          }
+        }
       }
 
-      // 一直没有换行时缓冲会无限增长：同样按失步处理，避免 OOM。
-      if (buffer.length > maxRecordLength) {
-        report(new ProtocolError(`未收到换行且缓冲超过 ${maxRecordLength} 字符，判定协议失步`), "");
+      // 一直没有换行时缓冲会无限增长：同样按字节上限判定失步，避免 OOM。
+      // 字符数 > 上限时字节必超；否则只在可能超限（chars > max/3）时才做一次计数。
+      if (
+        buffer.length > maxRecordLength ||
+        (buffer.length > maxRecordLength / 3 && utf8Bytes(buffer) > maxRecordLength)
+      ) {
+        report(new ProtocolError(`未收到换行且缓冲超过 ${maxRecordLength} 字节，判定协议失步`), "");
         buffer = "";
       }
 
-      if (pendingError) {
-        const error = pendingError;
-        pendingError = null;
-        throw error;
-      }
+      // 两个错误都要取走并清状态：不能一次 push 抛一个、下一次再抛残留的旧错（T161 复审）。
+      const protocolFailure = pendingError;
+      pendingError = null;
+      const consumerFailure = consumerError;
+      consumerError = null;
+      const hadConsumerFailure = consumerFailed;
+      consumerFailed = false;
+      if (protocolFailure) throw protocolFailure;
+      if (hadConsumerFailure) throw consumerFailure;
     },
     reset() {
       buffer = "";
       pendingError = null;
+      consumerError = null;
+      consumerFailed = false;
       // 重置解码器内部状态，避免上一个进程的半个字符污染下一个进程。
       decoder.decode();
     },

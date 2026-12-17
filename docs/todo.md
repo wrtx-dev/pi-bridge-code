@@ -518,7 +518,7 @@
 | T158 | P2：`store.applyOps` 的 reset/空补丁接受任意 rev，迟到旧快照可倒退 | bug（竞态） | 仅 `rev >= transcriptRev` 接受；补用例 | `src/webview/state/store.ts`：`applyOps` 计算 `stale = rev < prevRev`，迟到旧包直接丢弃（不改状态）；reset 旧快照忽略、不回退 `transcriptRev`；增量补丁仍必须 rev+1；空补丁同样要求顺序（旧 rev 忽略、跳号返回 false 触发 resync）；`test/transcript-store.test.ts` 更新+新增用例（旧 reset 丢弃后增量仍可继续、空补丁跳号/旧 rev） | ✅ |
 | T159 | P2：系统提示词面板 `SECTION_LABEL_KEYS[name]` 查原型链可崩 | bug（健壮性） | `Object.hasOwn`/Map + 非字符串回落；补用例 | `src/extension/views/system-prompt-panel-html.ts`：`sectionLabel` 改用 `Object.prototype.hasOwnProperty.call` 并校验 key 为字符串，未知/原型链名回显原名；`test/system-prompt-panel.test.ts` 新增用例（JSON 构造自有 `__proto__` 键 + constructor/toString/custom_section，断言 navItem 标签原名）；reviewer/2轮/No findings | ✅ |
 | T160 | P2：editor 面板重开同一请求重写 html，草稿丢 | bug（交互） | 同请求存活面板只 reveal，或回传 draft；补用例 | `src/extension/views/editor-dialog-panel.ts`：同请求且面板存活时只 `reveal()` 不重写 html；webview `input` 事件回传 `{type:"draft", dialogId, value}`，宿主同步 `current.draft`（id 不匹配丢弃）；关闭后重开用最新草稿；新增 `test/editor-dialog-panel.test.ts` 2 用例 | ✅ |
-| T161 | P3：framing `onRecord` 抛错卡住缓冲并跳过守卫；64MB 按 UTF-16 长度 | bug（协议/健壮性） | try/catch 上报并续跑；按 UTF-8 字节判定；补用例 | 待填 | ⬜ |
+| T161 | P3：framing `onRecord` 抛错卡住缓冲并跳过守卫；64MB 按 UTF-16 长度 | bug（协议/健壮性） | try/catch 上报并续跑；按 UTF-8 字节判定；补用例 | `src/extension/rpc/framing.ts`：`utf8Bytes` 按 UTF-8 字节检单行与未换行缓冲（快路径避免每包全量计数）；消费回调抛错先记住、继续处理本 chunk 剩余行与 buff 守卫，最后再抛出原异常；错误文案改“字节上限”；`test/framing.test.ts` 补 2 用例（CJK 字节超限、消费抛错不卡后续） | ✅ |
 | T162 | P3：supervisor stderr 按 chunk 限长；`stop()` 不杀进程组 | bug（资源） | 按行/字节限长保留尾部；detached + 杀进程组（含回退）；补用例 | 待填 | ⬜ |
 | T163 | P3：`resolveInsideCwd` 不解析符号链接（软链可写出 cwd） | bug（安全） | 增加 realpath 端口，对目标/父目录做包含性检查；补用例 | 待填 | ⬜ |
 | T164 | P3：`truncateText` 按 UTF-16 单元切劈开代理对 | bug（数据） | 按码点切；补用例 | 待填 | ⬜ |
@@ -756,3 +756,4 @@
 | 2026-12-07 | T158 完成：store 丢弃迟到旧快照并校验空补丁 rev |
 | 2026-12-07 | T159 完成：系统提示词面板分段名不再查原型链 |
 | 2026-12-07 | T160 完成：editor 面板草稿回传与同请求不重写 html |
+| 2026-12-07 | T161 完成：framing 按 UTF-8 字节限长且消费抛错不卡缓冲 |
