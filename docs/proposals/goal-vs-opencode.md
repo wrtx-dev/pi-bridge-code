@@ -238,7 +238,7 @@ pi RPC 没有 synthetic 通道。可行的缓解（不改协议）：
 | --- | --- |
 | 评审判定 | 独立 `pi --print --no-tools` 进程；prompt 复用 opencode 的 judge 结构（去掉 `wait`）；解析失败重试一次 → 暂停 |
 | 评审输入 | `buildEvidenceDigest`：用户/助手文本 + 工具名/参数/输出，按总预算从最早丢弃（RPC 拿不到"同会话非变更生成"） |
-| rounds 预算 | `rounds` 自设置/`resume` 起算，`maxRounds` 默认 50（`piBridge.goalMaxRounds`），到上限暂停；`resume` 重置为 1 |
+| rounds 预算 | `rounds` 自设置/`resume` 起算（同为 1 基），`maxRounds` 默认 50（`piBridge.goalMaxRounds`）；每轮结束先评审（`done` 优先于超限），仅 `continue` 且到上限时才暂停；`resume` 重置为 1 |
 | 插话 | 不再暂停目标；`/pi-goal pause` 或评审判 `paused` 才停 |
 | CAS | `replaceGoal(expected, next)` 引用相等（`current !== expected`）才写入，评审期间的用户操作优先（同毫秒 pause→resume 不会误命中） |
 | 停顿 | 同理由 或 本轮无工具调用，连续 3 轮暂停 |

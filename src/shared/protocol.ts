@@ -194,7 +194,7 @@ export interface GoalState {
   status: "active" | "paused" | "complete";
   /** 为什么变成现在这个状态：评审意见，或暂停/完成的原因。 */
   reason?: string;
-  /** 自设置或上次 resume 以来发出的续跑轮数。 */
+  /** 自设置或上次 resume 起算的轮数（1 基：kickoff 与 resume 发出的续跑各算第 1 轮）。 */
   rounds: number;
   /** 兜底上限（默认 50），防止评审失灵时无限跑。 */
   maxRounds: number;

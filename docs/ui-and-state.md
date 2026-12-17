@@ -182,7 +182,7 @@ type Block =
 
 - **完成判定由独立评审进程做**：每轮结束跑一次 `pi --print --no-tools`，输入是"objective + 证据摘要"，
   输出一行 JSON（`done` / `continue` / `blocked` / `paused`）；干活的模型自称完成不算数。
-- **预算按轮次**：`rounds` 自设置或上次 `resume` 起算，默认兜底 `maxRounds=50`；到上限暂停并写 `reason`。
+- **预算按轮次**：`rounds` 自设置或上次 `resume` 起算（均从 1 开始：设置时的 kickoff 与 resume 发出的续跑各算新预算第 1 轮），默认兜底 `maxRounds=50`；每轮结束先评审（`done` 优先于超限），只有仍需继续时才在到上限时暂停并写 `reason`。
   `resume` 把 `rounds` 重置为 1（新预算），要求当前是 paused。
 - **停顿检测**：评审连续给同一理由，或本轮没有工具调用，都算没进展；连续 3 轮 → 暂停并写 `reason`。
 - **用户插话不暂停**：目标进行中发消息只是补充；要停用 `/pi-goal pause`（或让评审判定 `paused`）。

@@ -154,7 +154,7 @@ export class PiSession {
   /** 本会话进程生命周期内的崩溃次数（不随成功握手清零）。 */
   private crashCount = 0;
   private bashSeq = 0;
-  /** 当前目标（null = 没有目标）；`used` 只统计续跑轮数。 */
+  /** 当前目标（null = 没有目标）；`rounds` 自设置/resume 起算（1 基）。 */
   private goal: GoalState | null = null;
   /** 单飞：避免重启按钮与崩溃定时器同时 start，产生两个 supervisor。 */
   private startInFlight: Promise<boolean> | null = null;
@@ -496,7 +496,8 @@ export class PiSession {
       id: `${now.toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       objective: command.objective,
       status: "active",
-      rounds: 0,
+      // kickoff 算第 1 轮，与 resume 的 rounds=1 对齐（否则 start 会比 resume 多出一轮预算，T196）。
+      rounds: 1,
       maxRounds: command.maxRounds,
       stalls: 0,
       boot: this.boot,
@@ -525,9 +526,10 @@ export class PiSession {
   }
 
   /**
-   * 一轮结束后推进目标：预算 → 评审 → 判定 → 续跑。
+   * 一轮结束后推进目标：评审 → 判定（done/blocked/paused → 停顿 → 预算）→ 续跑。
    *
-   * 串行化：`agent_settled` 与续跑回包交错时用 promise 链排队，不丢结算。
+   * 最后一轮也必评审（done 优先于超限，T196）；串行化：`agent_settled` 与续跑回包
+   * 交错时用 promise 链排队，不丢结算。
    */
   private advanceGoal(): void {
     this.goalQueue = this.goalQueue
@@ -544,14 +546,8 @@ export class PiSession {
   private async advanceGoalOnce(goal: GoalState): Promise<void> {
     const locale = this.deps.getLocale();
 
-    // 预算在评审前先挡：到上限就没必要再花一次评审请求（opencode 同样在 idle 里先查）。
-    if (goal.rounds >= goal.maxRounds) {
-      const reason = `Reached the limit of ${goal.maxRounds} rounds`;
-      this.replaceGoal(goal, pauseGoal(goal, reason, this.clock.now()));
-      this.deps.vm.flash("warn", t(locale, "goal.paused", { reason }));
-      return;
-    }
-
+    // 预算不在评审前短路：刚结束的这一轮必须先评审，done 优先于超限（T196）。
+    // 预算用尽后的暂停由 tickGoal 在 done/blocked/paused 之后判定。
     const usedTools = this.toolCallsThisTurn > 0;
     const digest = buildEvidenceDigest(this.deps.vm.getMessages());
     const verdict = await this.review(goalJudgePrompt(goal, digest));

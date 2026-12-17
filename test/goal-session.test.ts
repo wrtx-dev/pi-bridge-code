@@ -120,7 +120,7 @@ describe("/pi-goal 宿主链路", () => {
     expect(await session.runLocalCommand("/pi-goal 让测试全绿")).toBe("handled");
 
     await waitFor(() => goalOf(vm)?.status === "complete");
-    expect(goalOf(vm)).toMatchObject({ rounds: 2, reason: "测试全绿" });
+    expect(goalOf(vm)).toMatchObject({ rounds: 3, reason: "测试全绿" });
     // kickoff + 2 次续跑；命令原文没有进 prompt。
     await waitFor(() => prompts().length === 3);
     expect(prompts()[0]).not.toContain("/pi-goal");
@@ -128,7 +128,7 @@ describe("/pi-goal 宿主链路", () => {
     expect(prompts()[2]).toContain("还差文档");
   }, 30_000);
 
-  it("到 rounds 上限就暂停，不再花评审请求", async () => {
+  it("到 rounds 上限的那一轮评审一次后暂停，不再续跑", async () => {
     let reviews = 0;
     const { session, vm, prompts } = await setup(
       async () => {
@@ -138,9 +138,27 @@ describe("/pi-goal 宿主链路", () => {
       { maxRounds: 1 },
     );
     await session.runLocalCommand("/pi-goal 修 lint");
+    // start 与 resume 同为 rounds=1 起算（T196）。
+    expect(goalOf(vm)?.rounds).toBe(1);
     await waitFor(() => goalOf(vm)?.status === "paused");
     expect(goalOf(vm)?.reason).toContain("limit of 1");
     expect(reviews).toBe(1);
+    expect(prompts()).toHaveLength(1);
+  }, 30_000);
+
+  it("预算用尽的那一轮仍会被评审：done 优先于超限（T196）", async () => {
+    let reviews = 0;
+    const { session, vm, prompts } = await setup(
+      async () => {
+        reviews += 1;
+        return reviews === 1 ? cont("还差最后一步") : done("最后一步完成");
+      },
+      { maxRounds: 2 },
+    );
+    await session.runLocalCommand("/pi-goal 完成 X");
+    await waitFor(() => goalOf(vm)?.status === "complete");
+    expect(goalOf(vm)).toMatchObject({ rounds: 2, reason: "最后一步完成" });
+    expect(reviews).toBe(2);
     expect(prompts()).toHaveLength(2);
   }, 30_000);
 
@@ -156,13 +174,14 @@ describe("/pi-goal 宿主链路", () => {
     // 第一次评审正常返回，之后把评审挂起：模拟"评审还在跑"，同时避免假 pi
     // 的秒回把 50 轮预算瞬间烧完。
     let calls = 0;
-    const { session, vm } = await setup(async () => {
+    const { session, vm, prompts } = await setup(async () => {
       calls += 1;
       if (calls === 1) return cont("还差一个用例");
       return new Promise<string>(() => undefined);
     });
     await session.runLocalCommand("/pi-goal 重构 decode");
-    await waitFor(() => (goalOf(vm)?.rounds ?? 0) >= 1);
+    // 等第一次评审出结果并发出续跑（prompt 2），避免插话落在 kickoff 轮在飞的时间窗。
+    await waitFor(() => prompts().length >= 2 && (goalOf(vm)?.rounds ?? 0) >= 2);
 
     await session.prompt("顺便补一条过期用例");
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -188,7 +207,7 @@ describe("/pi-goal 宿主链路", () => {
   it("resume 把 rounds 重置为 1，并要求当前是 paused", async () => {
     // 第一次评审正常返回，之后挂起：让续跑停在一个确定的时刻，避免秒回把预算/停顿刷满。
     let calls = 0;
-    const { session, vm } = await setup(async () => {
+    const { session, vm, prompts } = await setup(async () => {
       calls += 1;
       if (calls === 1) return cont("还差一个用例");
       return new Promise<string>(() => undefined);
@@ -197,14 +216,14 @@ describe("/pi-goal 宿主链路", () => {
     // 没有目标时 resume 只提示，不创建。
     expect(goalOf(vm)).toBeNull();
     await session.runLocalCommand("/pi-goal 修测试");
-    await waitFor(() => (goalOf(vm)?.rounds ?? 0) >= 1);
+    // 等第一次评审出结果并发出续跑（prompt 2），避免评审还在飞时 pause/resume 的交错。
+    await waitFor(() => prompts().length >= 2 && (goalOf(vm)?.rounds ?? 0) >= 2);
     await session.runLocalCommand("/pi-goal pause");
     const paused = goalOf(vm);
     expect(paused?.status).toBe("paused");
     await session.runLocalCommand("/pi-goal resume");
-    // 续跑立刻发出，可能已经又推进了一轮；这里只验证状态与 stalls 归零，
-    // 「resume 后 rounds=1」由 goal.test.ts 的纯函数用例锁定。
-    expect(goalOf(vm)).toMatchObject({ status: "active", stalls: 0 });
+    // 后面的评审全部挂起，所以 resume 发出的续跑不会再推进一轮；resume 应把 rounds/stalls 重置。
+    expect(goalOf(vm)).toMatchObject({ status: "active", rounds: 1, stalls: 0 });
   }, 30_000);
 
   it("resume 发送失败时回滚为 paused（命令与横幅入口，T143）", async () => {

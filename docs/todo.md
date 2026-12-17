@@ -563,7 +563,7 @@
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T196 | `/pi-goal` P1：预算前置检查导致最后一轮永不评审；`start`/`resume` 的 `rounds` 口径不对称 | bug（状态机） | 最后一轮必被评审（done 优先于超限）；start 与 resume 同为 rounds=1 起算；补用例 | 待修 | ⬜ |
+| T196 | `/pi-goal` P1：预算前置检查导致最后一轮永不评审；`start`/`resume` 的 `rounds` 口径不对称 | bug（状态机） | 最后一轮必被评审（done 优先于超限）；start 与 resume 同为 rounds=1 起算；补用例 | `src/extension/core/session.ts`：删除评审前预算短路、`start` 初始 `rounds=1`；`test/goal-session.test.ts`：更新上限用例 + 新增「预算用尽那一轮仍被评审，done 优先」；`docs/ui-and-state.md §4.0.1`、`docs/proposals/goal-vs-opencode.md §5`、`protocol.ts`/`session.ts` 注释口径同步；`npx vitest run test/goal-session.test.ts` 13 passed × 8 轮 | ✅ |
 | T197 | `/pi-goal` P2：评审后 `run !== "idle"` 把 `aborted` 当忙且提前扣 `rounds/stalls` | bug（状态机） | 用 `blocksIdleCommand` 判忙；忙时不写 tick 状态（不白烧预算）；补用例 | 待修 | ⬜ |
 | T198 | `/pi-goal` P2：评审期间插话触发重复评审与轮次/停顿双计 | bug（竞态） | 队列单飞合并 + 运行中跳过过期推进；补用例 | 待修 | ⬜ |
 | T199 | `/pi-goal` P2：切会话/fork 后旧目标串台，新会话持久化目标读不到 | bug（隔离） | applyState 后清旧目标（不写新 key）再恢复新会话目标；补用例 | 待修 | ⬜ |
@@ -823,3 +823,4 @@
 | 2026-12-07 | T168 完成（T143 引用 CAS 已覆盖）；T169 换会话刷新失败标 crashed；T170 修复 !! 排除标记丢失；T171 session-file 健壮性 |
 | 2026-12-07 | 0.0.17 已作为 pre-release 发布，升版到 **0.0.18**：`develop` 同步 pre-release/v0.0.17 全部提交后切 `pre-release/v0.0.18`；package/lock/CHANGELOG/roadmap 同步，M11 改为发 0.0.18 |
 | 2026-12-08 | 全量评审（5 分片只读 subagent，含 `/pi-goal` 端到端专项）结论落盘 `docs/review-0.0.18.md`；登记批次四十六 T196–T242（goal 专项 1 P1 + 7 P2 + 6 P3；其余 1 P1 + 12 P2 + 20 P3） |
+| 2026-12-08 | T196 完成：goal 删除评审前预算短路、start 与 resume 同以 rounds=1 起算，最后一轮必评审（done 优先于超限） |
