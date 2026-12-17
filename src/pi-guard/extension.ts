@@ -43,8 +43,35 @@ interface GuardContext {
   };
 }
 
+/** 会话 allowlist 上限：超过时按最久未使用淘汰（R9 无界增长按 bug）。 */
+const MAX_SESSION_ALLOWLISTS = 32;
+
+/**
+ * 取会话 id；拿不到时按 ctx 对象分配一个不共享的隔离桶（T140）。
+ *
+ * 绝不回落到共享常量：否则 pi 不带 sessionManager 时所有会话会共用一条 allowlist。
+ */
+function createSessionIdResolver(): (ctx: GuardContext) => string {
+  const fallbackIds = new WeakMap<object, string>();
+  let seq = 0;
+  return (ctx) => {
+    const fromApi = ctx.sessionManager?.getSessionId?.();
+    if (typeof fromApi === "string" && fromApi.length > 0) return fromApi;
+    let id = fallbackIds.get(ctx);
+    if (!id) {
+      seq += 1;
+      id = `unknown-${seq}`;
+      fallbackIds.set(ctx, id);
+    }
+    return id;
+  };
+}
+
 export default function piBridgeGuard(pi: GuardExtensionApi): void {
-  const allowlist = new Set<string>();
+  // Apply all 的 allowlist 按会话隔离（T140）：同一进程内的 switch_session / fork / clone / new_session
+  // 不共享审批放行；切回旧会话时保留它自己的集合（懒存入，上限 32）。
+  const allowlists = new Map<string, Set<string>>();
+  const resolveSessionId = createSessionIdResolver();
   const inlineConfig = process.env.PI_BRIDGE_GUARD_CONFIG;
   const configFile = process.env.PI_BRIDGE_GUARD_CONFIG_FILE;
 
@@ -63,9 +90,11 @@ export default function piBridgeGuard(pi: GuardExtensionApi): void {
   pi.on("tool_call", async (event, ctx) => {
     const config = await loadConfig();
     const spoolRoot = config.spoolDir || join(tmpdir(), "pi-bridge-guard-spool");
+    const sessionId = resolveSessionId(ctx);
+    const allowlist = allowlists.get(sessionId) ?? new Set<string>();
     const host: GuardHost = {
       cwd: typeof ctx.cwd === "string" && ctx.cwd.length > 0 ? ctx.cwd : process.cwd(),
-      sessionId: ctx.sessionManager?.getSessionId?.() ?? "session",
+      sessionId,
       now: () => Date.now(),
 
       // 区分"文件不存在 / 可读 / 过大"三种状态：过大时不算 diff，避免审批路径上读爆内存。
@@ -98,6 +127,17 @@ export default function piBridgeGuard(pi: GuardExtensionApi): void {
         }),
     };
 
-    return handleToolCall(event, config, host, allowlist);
+    const decision = await handleToolCall(event, config, host, allowlist);
+    // 懒存入：只有真的产生 Apply all 放行才占条目；重新插入以标记最近使用，并淘汰最旧会话。
+    if (allowlist.size > 0) {
+      allowlists.delete(sessionId);
+      allowlists.set(sessionId, allowlist);
+      while (allowlists.size > MAX_SESSION_ALLOWLISTS) {
+        const oldest = allowlists.keys().next().value;
+        if (oldest === undefined) break;
+        allowlists.delete(oldest);
+      }
+    }
+    return decision;
   });
 }
