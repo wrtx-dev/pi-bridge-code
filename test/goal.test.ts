@@ -11,6 +11,7 @@ import {
   goalKickoffPrompt,
   goalSummary,
   MAX_OBJECTIVE,
+  MAX_ROUNDS_LIMIT,
   MAX_STALLS,
   objectiveBlock,
   parseGoalArgs,
@@ -64,6 +65,13 @@ describe("parseGoalArgs", () => {
     expect(parseGoalArgs("  ")).toEqual({ kind: "status" });
     expect(parseGoalArgs("status")).toEqual({ kind: "status" });
     expect(parseGoalArgs("x".repeat(MAX_OBJECTIVE + 1))).toEqual({ kind: "invalid", reason: "tooLong" });
+  });
+
+  it("轮数上限钳制到 1..500（T206）", () => {
+    expect(parseGoalArgs("完成 X", 1e9)).toMatchObject({ kind: "start", maxRounds: MAX_ROUNDS_LIMIT });
+    expect(parseGoalArgs("完成 X", 0)).toMatchObject({ kind: "start", maxRounds: 50 });
+    expect(parseGoalArgs("完成 X", -3)).toMatchObject({ kind: "start", maxRounds: 1 });
+    expect(parseGoalArgs("完成 X", 12.9)).toMatchObject({ kind: "start", maxRounds: 12 });
   });
 });
 

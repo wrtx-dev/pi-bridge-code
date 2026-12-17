@@ -1202,7 +1202,6 @@ export class PiBridgeHost implements vscode.Disposable {
         idleTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
         maxIdleProcesses: [0, 10],
         drawerHeight: [30, 80],
-        goalMaxRounds: [1, 500],
         dialogTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
       };
       const limits = range[key];

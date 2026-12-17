@@ -24,6 +24,9 @@ export const MAX_OBJECTIVE = 4000;
 /** 兜底轮数上限（与 opencode 一致）。 */
 export const DEFAULT_MAX_ROUNDS = 50;
 
+/** 轮数上限的硬上界（与 `package.json` 的 maximum 一致，T206）。 */
+export const MAX_ROUNDS_LIMIT = 500;
+
 /** 连续无进展多少轮后暂停。 */
 export const MAX_STALLS = 3;
 
@@ -76,7 +79,8 @@ export function parseGoalArgs(rest: string, maxRounds = DEFAULT_MAX_ROUNDS): Goa
   return {
     kind: "start",
     objective: raw,
-    maxRounds: Math.max(1, Math.trunc(maxRounds) || DEFAULT_MAX_ROUNDS),
+    // 钳制到 1..500：settings.json 写 1e9 不能变成事实上的无限预算（T206）。
+    maxRounds: Math.min(MAX_ROUNDS_LIMIT, Math.max(1, Math.trunc(maxRounds) || DEFAULT_MAX_ROUNDS)),
   };
 }
 

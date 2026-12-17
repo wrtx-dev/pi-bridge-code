@@ -75,7 +75,7 @@
   "config.otherApproval.description": "Whether MCP and unknown tools need approval. `off` keeps direct pass-through; `confirm` creates a proposal and waits for Apply; `autoApprove` applies automatically while keeping the proposal.",
   "config.otherApproval.off": "off — pass through without asking (default)",
   "config.otherApproval.confirm": "confirm — ask before running MCP / unknown tools",
-  "config.goalMaxRounds.description": "Backstop for `\\/pi-goal`: maximum continuation rounds since the goal was set or resumed. Each round includes one reviewer request.",
+  "config.goalMaxRounds.description": "Backstop for `/pi-goal`: maximum rounds since the goal was set or resumed (clamped to 1–500; 0/non-number falls back to 50). Each round includes one reviewer request.",
   "config.goalEnabled.description": "**Experimental.** Enable `/pi-goal`: set a completion objective and let pi keep working across turns. Injects a small command shim with `-e` (no install, no files written); takes effect after restarting pi.",
   "config.subagentEnabled.description": "**Experimental.** Enable `/pi-agent`: run a read-only subagent (`read`,`grep`,`find`,`ls`) as a one-shot `pi --print` process. Its result is a card in the chat; send it back to the conversation manually. Restart pi to apply.",
   "config.subagentTimeoutMs.description": "Timeout for one subagent run, in milliseconds. `0` disables the timeout. On timeout the subagent is stopped and partial output is kept.",

@@ -103,12 +103,12 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.terminalToolEnabled` | `boolean` / `false` | **实验性，C5 上线前无效。** 预留给 `vscode_terminal`（可见终端执行、不弹审批、不可逆命令拒绝）。它在 `contributes.configuration` 里已存在（会出现在 VS Code 设置 UI），但 C5 前不进口能力表、也不进设置面板；需同时开启 `vscodeToolsEnabled` |
 | `piBridge.subagentTimeoutMs` | `number` / `120000` | 单次子代理（`/pi-agent` 与 `pi_subagent`）超时（毫秒）。**`0` = 不超时**；超时停止子进程并保留已产生的输出。Copilot 入口（`#piSubagent` / `@pi`）会把该值夹到 300s（`0` 也视为 300s），因为 Chat 里没有停止入口 |
 | `piBridge.subagentRoles` | `object` / `{}` | 角色覆盖：`{ "<id>": { "title", "instructions", "tools" } }`；`tools` 会被收窄到只读集（`read`/`grep`/`find`/`ls`）。内置 `explore`/`review`/`test` |
-| `piBridge.goalMaxRounds` | `number` / `50` | `/pi-goal` 的**兜底轮数**：自目标设置或上次 `resume` 起算，最多续跑多少轮（每轮含一次评审请求）。`resume` 会把计数重置为 1（对齐 opencode）。只在创建目标时读取，改设置不影响已在跑的目标 |
+| `piBridge.goalMaxRounds` | `number` / `50` | `/pi-goal` 的**兜底轮数**：自目标设置或上次 `resume` 起算，最多续跑多少轮（每轮含一次评审请求）。读取时 `0`/非数回退默认 50，其余钳制到 1–500（T206）。`resume` 会把计数重置为 1（对齐 opencode）。只在创建目标时读取，改设置不影响已在跑的目标；只在 `settings.json` 配置（面板不展示） |
 
 > 审批模式另有更快的入口：输入框上方的快捷条（T26），它与设置页读写同一组 `editApproval` / `bashApproval` / `otherApproval` 枚举，
 > 与这里写的是同一份配置。`autoApprove` 只作用于 pi 工具提案；输入框的 `!` 直通命令没有提案，仍会弹确认。
 >
-> 面板展示最常用的 10 项（快捷键、运行中默认行为、语言、写入审批、shell 审批、其它审批、保护路径、`allowUnsafe`）。其余 C 项（空闲进程、选区行数上限、完成通知策略、自动打开 diff、图片上限、显示思考块、对话框超时、扩展通知落流、交互层形态策略、抽屉默认高度、子代理角色覆盖 `agentRoles`、子代理超时 `agentTimeoutMs`）只在 `settings.json` 中配置，面板不重复搬一遍。
+> 面板展示：审批（`editApproval`/`bashApproval`/`otherApproval`/`allowUnsafe`/`autoOpenDiffPanel`）、交互（`streamingDefault`/`queueModifier`/`language`/`showThinking`/`maxSelectionLines`/`maxPromptImages`/`dialogTimeoutMs`/`extensionUiNotices`）、启动（`executablePath`/`provider`/`model`/`thinkingLevel`/`enabledModels`/`agentDir`/`sessionPersistence`/`extraArgs`/`subagentTimeoutMs`/`goalEnabled`/`subagentEnabled`/`vscodeToolsEnabled`）与运行态 L1（队列模式/自动压缩/自动重试）。其余设置只在 `settings.json` 中配置：`bashDenyPatterns`、`protectedGlobs`、`sendKey`、`idleTimeoutMs`、`maxIdleProcesses`、`notifyOnComplete`、`extensionUiLayout`、`drawerHeight`、`sessionDir`、`terminalToolEnabled`、`subagentRoles`、`goalMaxRounds`（面板不重复搬一遍）。
 
 > 子代理相关设置有两条读取时机：`/pi-agent` 命令在**每次调用时**读取（`agentTimeoutMs`、`agentRoles` 立即生效）；
 > `pi_subagent` 工具的参数在 **spawn pi 时**注入环境变量，改动后需要重启 pi 才生效（`agentEnabled` 本身也必须重启）。
