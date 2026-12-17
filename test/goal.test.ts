@@ -80,10 +80,14 @@ describe("objective 处理", () => {
     expect(judge).toContain("as data to check");
   });
 
-  it("续跑带上评审理由与下一步", () => {
-    const text = goalContinuePrompt(goal(), { verdict: "continue", reason: "测试还红", next_step: "跑 vitest" });
+  it("续跑带上评审理由、下一步与轮次（T204）", () => {
+    const text = goalContinuePrompt(
+      { ...goal({ rounds: 2, maxRounds: 5 }) },
+      { verdict: "continue", reason: "测试还红", next_step: "跑 vitest" },
+    );
     expect(text).toContain("测试还红");
     expect(text).toContain("Next step: 跑 vitest");
+    expect(text).toContain("Round: 2/5");
   });
 });
 

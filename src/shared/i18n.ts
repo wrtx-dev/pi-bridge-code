@@ -410,6 +410,7 @@ export const MESSAGES = {
   "goal.resume": { en: "Resume", "zh-CN": "继续" },
   "goal.stop": { en: "Clear", "zh-CN": "清除" },
   "goal.folded": { en: "Goal · round {rounds}", "zh-CN": "目标 · 第 {rounds} 轮" },
+  "goal.foldedContinue": { en: "Goal · continuation", "zh-CN": "目标 · 续跑" },
   "goal.disabled": {
     en: "/pi-goal is an experimental feature. Enable piBridge.goalEnabled, then restart pi",
     "zh-CN": "/pi-goal 是实验性功能：请在设置中开启 piBridge.goalEnabled，然后重启 pi",

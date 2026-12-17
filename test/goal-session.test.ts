@@ -270,6 +270,9 @@ describe("/pi-goal 宿主链路", () => {
     expect(prompts()[0]).not.toContain("/pi-goal");
     expect(prompts()[0]).toContain("untrusted_objective");
     expect(prompts()[2]).toContain("还差文档");
+    // 续跑轮次与实际发出的轮次一致（start rounds=1 → 第 2、3 轮，T204）。
+    expect(prompts()[1]).toContain("Round: 2/50");
+    expect(prompts()[2]).toContain("Round: 3/50");
   }, 30_000);
 
   it("到 rounds 上限的那一轮评审一次后暂停，不再续跑", async () => {
