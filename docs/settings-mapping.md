@@ -89,7 +89,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.sendKey` | `"enter" \| "mod+enter"` / `"enter"` | 发送快捷键 |
 | `piBridge.queueModifier` | `"alt" \| "mod"` / `"alt"` | 运行中「排队后续」的修饰键；`mod` = ⌘（mac）/ Ctrl（Win/Linux）。发送键本身是 `mod+enter` 时强制退回 `alt`，避免冲突 |
 | `piBridge.language` | `"auto" \| "zh-CN" \| "en"` / `"auto"` | `auto` 跟随 VS Code 语言 |
-| `piBridge.notifyOnComplete` | `"never" \| "unfocused" \| "always"` / `"unfocused"` | 完成通知策略 |
+| `piBridge.notifyOnComplete` | `"never" \| "unfocused" \| "always"` / `"unfocused"` | 完成通知策略（`/pi-goal` 目标 active 时不发通用完成通知，由目标达成/暂停通知接管：达成 T201，暂停 T202） |
 | `piBridge.otherApproval` | `"off" \| "confirm" \| "autoApprove"` / `"off"` | MCP / 未知工具是否进审批链（F03）：`confirm`/`autoApprove` 生成无 diff 的提案；`autoApprove` 保留提案并自动应用；默认 `off` 直接放行 |
 | `piBridge.autoOpenDiffPanel` | `boolean` / `true` | 首个待审批提案到达时自动打开 diff 面板 |
 | `piBridge.maxPromptImages` | `number` / `4` | 单条消息图片上限 |

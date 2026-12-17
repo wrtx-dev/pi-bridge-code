@@ -58,7 +58,7 @@
   "config.sendKey.description": "发送快捷键。",
   "config.sendKey.enum0": "Enter 发送",
   "config.sendKey.enum1": "⌘/Ctrl+Enter 发送",
-  "config.notifyOnComplete.description": "pi 完成一轮时的通知策略。",
+  "config.notifyOnComplete.description": "pi 完成一轮时的通知策略（目标进行中时不发通用完成通知，由目标通知接管）。",
   "config.notifyOnComplete.enum0": "从不通知",
   "config.notifyOnComplete.enum1": "VS Code 失焦时通知",
   "config.notifyOnComplete.enum2": "总是通知",

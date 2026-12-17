@@ -58,7 +58,7 @@
   "config.sendKey.description": "Send keybinding.",
   "config.sendKey.enum0": "Enter sends",
   "config.sendKey.enum1": "⌘/Ctrl+Enter sends",
-  "config.notifyOnComplete.description": "Notification policy when pi finishes a turn.",
+  "config.notifyOnComplete.description": "Notification policy when pi finishes a turn (suspended while a goal is active; goal notifications take over).",
   "config.notifyOnComplete.enum0": "Never notify",
   "config.notifyOnComplete.enum1": "Notify when VS Code is unfocused",
   "config.notifyOnComplete.enum2": "Always notify",

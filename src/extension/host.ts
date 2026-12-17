@@ -37,6 +37,7 @@ import { cleanUntracked, isGitRepo, isTracked, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs } from "./core/launch-args";
 import { DEFAULT_MAX_ROUNDS } from "./core/goal";
+import { shouldNotify, shouldNotifyComplete } from "./core/notify";
 import { pruneProposalSpool } from "./core/spool";
 import { writeFileAtomic } from "./core/atomic-write";
 import { readSessionFileHeader } from "./core/session-file";
@@ -1043,22 +1044,20 @@ export class PiBridgeHost implements vscode.Disposable {
     this.settingsPanel.show(this.settingsGroups());
   }
 
-  /** 按设置发送完成通知（never / 失焦时 / 总是）。 */
+  /** 按设置发送完成通知（never / 失焦时 / 总是）；目标进行中不发（T201）。 */
   private notifyComplete(vm: SessionViewModel): void {
-    const policy = vm.getState().settings.notifyOnComplete;
-    if (policy === "never") return;
-    if (policy === "unfocused" && vscode.window.state.focused) return;
     const state = vm.getState();
+    if (!shouldNotifyComplete(state.settings.notifyOnComplete, vscode.window.state.focused, state.goal?.status === "active")) {
+      return;
+    }
     const name = state.identity.name ?? t(state.locale, "header.session.untitled");
     void vscode.window.showInformationMessage(t(state.locale, "notify.complete", { name }));
   }
 
   /** 目标达成时按完成通知策略弹系统通知（与 agent_settled 同一份开关）。 */
   private notifyGoal(vm: SessionViewModel): void {
-    const policy = vm.getState().settings.notifyOnComplete;
-    if (policy === "never") return;
-    if (policy === "unfocused" && vscode.window.state.focused) return;
     const state = vm.getState();
+    if (!shouldNotify(state.settings.notifyOnComplete, vscode.window.state.focused)) return;
     const name = state.identity.name ?? t(state.locale, "header.session.untitled");
     void vscode.window.showInformationMessage(t(state.locale, "notify.goalDone", { name }));
   }

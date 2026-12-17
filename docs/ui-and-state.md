@@ -192,6 +192,7 @@ type Block =
 - **消息折叠**：pi RPC 没有 synthetic 通道，kickoff / 续跑以用户消息发送并带 `[[pi-goal]]` 前缀，
   界面折叠成一行（`目标已设置` / `目标 · 第 N 轮`），展开仍见完整提示词；导出与其它客户端保持原文。
 - **objective 当数据看**：长度上限 4000 字符，提示词里转义并包进 `<untrusted_objective>`。
+- **完成通知**：目标 active 期间不发通用的“pi 已完成”通知（避免每轮弹一次）；目标达成/暂停时按 `piBridge.notifyOnComplete` 发目标通知（T201/T202）。
 
 ### 4.0.2 子代理卡片（`/pi-agent`）
 
