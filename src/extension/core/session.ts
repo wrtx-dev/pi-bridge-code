@@ -164,6 +164,8 @@ export class PiSession {
   private launchExecutable: string | null = null;
   /** 本轮是否有工具调用（评审的停顿信号之一）。 */
   private toolCallsThisTurn = 0;
+  /** 每次 `agent_start` 与每次成功下发 `prompt()/steer/follow_up` 递增；用于丢弃跨回合或已下发新输入后的陈旧评审结果（T198）。 */
+  private turnSeq = 0;
   /** 本会话的宿主进程标识（目标在此进程内设置）。 */
   private readonly boot: string;
   /**
@@ -171,6 +173,8 @@ export class PiSession {
    * 用 promise 链排队而不是"忙则丢弃"，否则会漏掉一轮结算。
    */
   private goalQueue: Promise<void> = Promise.resolve();
+  /** 是否已有待执行的推进：已有待执行时不追加排队任务（减少无操作排队；可观测保障由串行 + `turnSeq` 陈旧丢弃提供，T198）。 */
+  private goalAdvancePending = false;
   /** 在飞评审的取消句柄（T165）：暂停/切换/dispose 时中止评审子进程。 */
   private goalReviewAbort: AbortController | null = null;
   /** pi 侧命令名（优先级高于宿主命令，D28）。 */
@@ -279,7 +283,10 @@ export class PiSession {
       this.deps.vm.applyEvent(event);
       // 目标推进的计量：每轮工具调用数用于"无进展自动暂停"，轮次边界由 agent_start 重置。
       if (event.type === "tool_execution_end") this.toolCallsThisTurn += 1;
-      if (event.type === "agent_start") this.toolCallsThisTurn = 0;
+      if (event.type === "agent_start") {
+        this.toolCallsThisTurn = 0;
+        this.turnSeq += 1;
+      }
       if (event.type === "agent_settled") {
         // 不强制：运行中最多 2s 一次，强制会突破 0.5 次/秒的预算（performance.md §1.6）。
         void this.refreshStats();
@@ -365,6 +372,8 @@ export class PiSession {
       if (options.mode === "steer") await client.steer(message, images);
       else if (options.mode === "followUp") await client.followUp(message, images);
       else await client.prompt(message, images);
+      // 新输入已下发：即使 `agent_start` 还没到，也要让在飞评审的结果失效（T198）。
+      this.turnSeq += 1;
       return true;
     } catch (error) {
       this.deps.vm.addNotice("error", errorText(error));
@@ -532,14 +541,23 @@ export class PiSession {
    * 交错时用 promise 链排队，不丢结算。
    */
   private advanceGoal(): void {
+    // 已有待执行推进时不再追加排队任务（T198）；任务开头再允许下一轮排队。
+    if (this.goalAdvancePending) return;
+    this.goalAdvancePending = true;
     this.goalQueue = this.goalQueue
       .then(async () => {
+        this.goalAdvancePending = false;
         if (this.disposed) return;
         const goal = this.goal;
         if (!goal || goal.status !== "active" || !this.client) return;
+        // 运行中的会话不拿陈旧证据评审：等该轮结束的 settle 再触发（T198）。
+        if (blocksIdleCommand(this.deps.vm.getState().run)) return;
         await this.advanceGoalOnce(goal);
       })
-      .catch((error: unknown) => this.deps.log(`[goal] 推进失败: ${errorText(error)}`));
+      .catch((error: unknown) => {
+        this.goalAdvancePending = false;
+        this.deps.log(`[goal] 推进失败: ${errorText(error)}`);
+      });
   }
 
   /** 单轮推进（由 promise 链保证串行）。 */
@@ -549,10 +567,14 @@ export class PiSession {
     // 预算不在评审前短路：刚结束的这一轮必须先评审，done 优先于超限（T196）。
     // 预算用尽后的暂停由 tickGoal 在 done/blocked/paused 之后判定。
     const usedTools = this.toolCallsThisTurn > 0;
+    const turn = this.turnSeq;
     const digest = buildEvidenceDigest(this.deps.vm.getMessages());
     const verdict = await this.review(goalJudgePrompt(goal, digest));
     // 评审期间被 dispose：不能再用已销毁的 VM 写状态（T165）。
     if (this.disposed) return;
+
+    // 评审期间开了一轮新回合：这份评审看的是旧证据，丢弃；它的 settle 已排了新的推进（T198）。
+    if (this.turnSeq !== turn) return;
 
     // 评审期间目标可能被暂停/清空/替换：以最新状态为准，旧结果作废（引用相等，T143）。
     const latest = this.goal;

@@ -565,7 +565,7 @@
 | --- | --- | --- | --- | --- | --- |
 | T196 | `/pi-goal` P1：预算前置检查导致最后一轮永不评审；`start`/`resume` 的 `rounds` 口径不对称 | bug（状态机） | 最后一轮必被评审（done 优先于超限）；start 与 resume 同为 rounds=1 起算；补用例 | `src/extension/core/session.ts`：删除评审前预算短路、`start` 初始 `rounds=1`；`test/goal-session.test.ts`：更新上限用例 + 新增「预算用尽那一轮仍被评审，done 优先」；`docs/ui-and-state.md §4.0.1`、`docs/proposals/goal-vs-opencode.md §5`、`protocol.ts`/`session.ts` 注释口径同步；`npx vitest run test/goal-session.test.ts` 13 passed × 8 轮 | ✅ |
 | T197 | `/pi-goal` P2：评审后 `run !== "idle"` 把 `aborted` 当忙且提前扣 `rounds/stalls` | bug（状态机） | 用 `blocksIdleCommand` 判忙；忙时不写 tick 状态（不白烧预算）；补用例 | `src/extension/core/session.ts`：`blocksIdleCommand(run)` 判忙时先 return（不 `replaceGoal` 故不扣预算），`aborted` 单独按「Stopped by the user」暂停并通知；`docs/ui-and-state.md §4.0.1`、`docs/proposals/goal-vs-opencode.md §5` 语义同步；`test/goal-session.test.ts` 新增 2 用例（运行中不抢发不扣预算 + 下一轮 settle 再推进；评审期间达到 aborted 态则暂停且不续跑）；`npx vitest run test/goal-session.test.ts` 15 passed × 3 轮 | ✅ |
-| T198 | `/pi-goal` P2：评审期间插话触发重复评审与轮次/停顿双计 | bug（竞态） | 队列单飞合并 + 运行中跳过过期推进；补用例 | 待修 | ⬜ |
+| T198 | `/pi-goal` P2：评审期间插话触发重复评审与轮次/停顿双计 | bug（竞态） | 队列单飞 + 运行中跳过过期推进；陈旧评审结果作废；补用例 | `src/extension/core/session.ts`：`goalAdvancePending` 不追加排队任务；`turnSeq`（`agent_start` 与成功下发 prompt 递增）丢弃跨回合/新输入后的陈旧评审；队列任务开头用 `blocksIdleCommand` 跳过运行中会话；`test/goal-session.test.ts` 新增「插话：陈旧结果作废 + 不重复评审」用例；`npx vitest run test/goal-session.test.ts` 16 passed × 5 轮 | ✅ |
 | T199 | `/pi-goal` P2：切会话/fork 后旧目标串台，新会话持久化目标读不到 | bug（隔离） | applyState 后清旧目标（不写新 key）再恢复新会话目标；补用例 | 待修 | ⬜ |
 | T200 | `/pi-goal` P2：证据摘要只截工具输出头部，丢测试结论/退出码 | bug（判定） | 工具输出头+尾保留；补用例 | 待修 | ⬜ |
 | T201 | `/pi-goal` P2：目标活跃时每轮弹"pi 已完成"通知 | bug（通知） | 目标 active 时抑制 `notifyComplete`；补用例/证据 | 待修 | ⬜ |
@@ -825,3 +825,4 @@
 | 2026-12-08 | 全量评审（5 分片只读 subagent，含 `/pi-goal` 端到端专项）结论落盘 `docs/review-0.0.18.md`；登记批次四十六 T196–T242（goal 专项 1 P1 + 7 P2 + 6 P3；其余 1 P1 + 12 P2 + 20 P3） |
 | 2026-12-08 | T196 完成：goal 删除评审前预算短路、start 与 resume 同以 rounds=1 起算，最后一轮必评审（done 优先于超限） |
 | 2026-12-08 | T197 完成：goal 评审后忙时不扣预算也不抢发续跑（`blocksIdleCommand`），`aborted` 按用户中止暂停 |
+| 2026-12-08 | T198 完成：goal 评审期间插话丢弃陈旧结果（`turnSeq` 含 prompt 下发）且不再追加排队任务 |

@@ -161,6 +161,39 @@ describe("/pi-goal 宿主链路", () => {
     expect(prompts()).toHaveLength(1);
   }, 30_000);
 
+  it("评审期间用户插话：陈旧评审结果作废、不重复评审，不双计轮次/停顿（T198）", async () => {
+    const hold1 = gate();
+    const hold2 = gate();
+    let calls = 0;
+    const { session, vm, prompts } = await setup(async () => {
+      calls += 1;
+      if (calls === 1) {
+        hold1.started.value = true;
+        await hold1.opened;
+        return cont("陈旧的 continue");
+      }
+      hold2.started.value = true;
+      await hold2.opened;
+      return done("新证据已达成");
+    });
+    expect(await session.runLocalCommand("/pi-goal 完成 W")).toBe("handled");
+    await waitFor(() => hold1.started.value);
+    // 评审在飞时用户连发两条：两次 settle 不得产生并发/重复评审。
+    await session.prompt("先问 A");
+    await session.prompt("再问 B");
+    await waitFor(() => prompts().length >= 3);
+    hold1.release();
+    await waitFor(() => hold2.started.value);
+    // 第 2 次评审挂起期间，队列单飞下不得再启动第 3 次评审。
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(calls).toBe(2);
+    hold2.release();
+    await waitFor(() => goalOf(vm)?.status === "complete");
+    // 陈旧评审（continue）不得计入：rounds 保持 1、stalls 为 0，也没发续跑。
+    expect(goalOf(vm)).toMatchObject({ status: "complete", rounds: 1, stalls: 0 });
+    expect(prompts().filter((text) => text.startsWith("[[pi-goal]]"))).toHaveLength(1);
+  }, 30_000);
+
   it("评审 continue 后续跑，done 后结束；命令本身不发给 pi", async () => {
     const verdicts = [cont("还差一个用例"), cont("还差文档"), done()];
     const { session, vm, prompts } = await setup(async () => verdicts.shift() ?? done());
