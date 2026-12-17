@@ -45,7 +45,7 @@ interface Setup {
 
 /** 起一个假 pi 会话；`review` 是评审桩，返回原始文本。 */
 async function setup(
-  review: (prompt: string) => Promise<string>,
+  review: (prompt: string, signal?: AbortSignal) => Promise<string>,
   options: { maxRounds?: number; enabled?: boolean; start?: boolean } = {},
 ): Promise<Setup> {
   const dir = mkdtempSync(join(tmpdir(), "pi-goal-"));
@@ -247,5 +247,30 @@ describe("/pi-goal 宿主链路", () => {
     await waitFor(() => goalOf(vm)?.status === "active");
     // 不只状态变化：续跑 prompt 必须真的发出
     await waitFor(() => prompts().length === before + 1);
+  }, 30_000);
+
+  it("暂停与 dispose 会中止在飞评审批（T165）", async () => {
+    let signalSeen: AbortSignal | undefined;
+    let calls = 0;
+    const { session, vm } = await setup(async (_prompt, signal) => {
+      calls += 1;
+      signalSeen = signal;
+      return new Promise<string>((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    });
+    expect(await session.runLocalCommand("/pi-goal 修测试")).toBe("handled");
+    await waitFor(() => signalSeen !== undefined);
+    const firstSignal = signalSeen;
+    await session.runLocalCommand("/pi-goal pause");
+    expect(firstSignal?.aborted).toBe(true);
+    expect(goalOf(vm)?.status).toBe("paused");
+
+    // resume 后再 dispose：在飞评审也必须被中止
+    await session.runLocalCommand("/pi-goal resume");
+    await waitFor(() => calls >= 2 && signalSeen !== firstSignal);
+    const secondSignal = signalSeen;
+    await session.dispose();
+    expect(secondSignal?.aborted).toBe(true);
   }, 30_000);
 });

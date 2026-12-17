@@ -112,7 +112,7 @@ export interface SessionDeps {
   /** `/pi-goal` 的兜底轮数上限，来自 `piBridge.goalMaxRounds`（默认 50）。 */
   getGoalMaxRounds?: () => number;
   /** 评审请求：独立进程（`pi --print --no-tools`）；测试注入桩，返回原始文本。 */
-  runReview?: (prompt: string) => Promise<string>;
+  runReview?: (prompt: string, signal?: AbortSignal) => Promise<string>;
   /** 宿主进程标识：重启后旧目标只暂停，不自动续跑（对齐 opencode 的 boot）。 */
   bootId?: string;
   /** 会话被替换（fork/clone/switch/import）后的宿主清理（账本/面板/子代理）。 */
@@ -167,6 +167,8 @@ export class PiSession {
    * 用 promise 链排队而不是"忙则丢弃"，否则会漏掉一轮结算。
    */
   private goalQueue: Promise<void> = Promise.resolve();
+  /** 在飞评审的取消句柄（T165）：暂停/切换/dispose 时中止评审子进程。 */
+  private goalReviewAbort: AbortController | null = null;
   /** pi 侧命令名（优先级高于宿主命令，D28）。 */
   private readonly remoteCommandNames = new Set<string>();
   /** `get_commands` 是否成功跑过：没跑过时宿主命令不抢 pi 的名字。 */
@@ -525,6 +527,7 @@ export class PiSession {
   private advanceGoal(): void {
     this.goalQueue = this.goalQueue
       .then(async () => {
+        if (this.disposed) return;
         const goal = this.goal;
         if (!goal || goal.status !== "active" || !this.client) return;
         await this.advanceGoalOnce(goal);
@@ -547,6 +550,8 @@ export class PiSession {
     const usedTools = this.toolCallsThisTurn > 0;
     const digest = buildEvidenceDigest(this.deps.vm.getMessages());
     const verdict = await this.review(goalJudgePrompt(goal, digest));
+    // 评审期间被 dispose：不能再用已销毁的 VM 写状态（T165）。
+    if (this.disposed) return;
 
     // 评审期间目标可能被暂停/清空/替换：以最新状态为准，旧结果作废（引用相等，T143）。
     const latest = this.goal;
@@ -580,24 +585,37 @@ export class PiSession {
     }
   }
 
-  /** 调一次评审；解析失败重试一次，仍失败返回 undefined（由 tick 暂停）。 */
+  /** 调一次评审；解析失败重试一次，仍失败返回 undefined（由 tick 暂停）。可被暂停/切换/dispose 中止。 */
   private async review(prompt: string): Promise<Verdict | undefined> {
     const run = this.deps.runReview;
     if (!run) return undefined;
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (this.disposed) return undefined;
+      const controller = new AbortController();
+      this.goalReviewAbort = controller;
       try {
-        const verdict = parseVerdict(await run(prompt));
+        const verdict = parseVerdict(await run(prompt, controller.signal));
         if (verdict) return verdict;
       } catch (error) {
         this.deps.log(`[goal] 评审失败: ${errorText(error)}`);
+        if (controller.signal.aborted) return undefined;
+      } finally {
+        if (this.goalReviewAbort === controller) this.goalReviewAbort = null;
       }
     }
     return undefined;
   }
 
-  /** 目标状态的唯一写入口：同步 VM 横幅。 */
+  /** 中止在飞的评审请求（暂停/清除/切换/dispose）。 */
+  private abortGoalReview(): void {
+    this.goalReviewAbort?.abort();
+    this.goalReviewAbort = null;
+  }
+
+  /** 目标状态的唯一写入口：同步 VM 横幅；非 active 时中止在飞评审（T165）。 */
   private setGoal(goal: GoalState | null): void {
     this.goal = goal;
+    if (goal?.status !== "active") this.abortGoalReview();
     this.deps.vm.setGoal(goal);
   }
 
@@ -1100,6 +1118,7 @@ export class PiSession {
    * 否则模型会把"用户切了会话"误判成"宿主不可用"。
    */
   cancelDialogs(): void {
+    this.abortGoalReview();
     this.dialogs?.cancelAll(false, { hostCalls: false });
   }
 
@@ -1107,6 +1126,7 @@ export class PiSession {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.abortGoalReview();
     this.clearRestartTimer();
     if (this.statsTimer !== null) {
       this.clock.clearTimeout(this.statsTimer);

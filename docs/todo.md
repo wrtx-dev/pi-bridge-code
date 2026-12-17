@@ -522,7 +522,7 @@
 | T162 | P3：supervisor stderr 按 chunk 限长；`stop()` 不杀进程组 | bug（资源） | 按行/字节限长保留尾部；detached + 杀进程组（含回退）；补用例 | `src/extension/rpc/supervisor.ts`：stderr 按行切割入环形缓冲（单行限 2000 字符、只留尾部 200 行、未换行 pending 限 4000；`recentStderr` pending 也限长且控总行数）；POSIX 以 `detached` spawn，关停用 `signalProcessTree` 对 `-pid` 发 SIGTERM/SIGKILL 失败回退单进程，直接子进程退出后仍探测并 SIGKILL 残留进程组；`test/supervisor.test.ts` 新增 2 用例（stderr 限长、孙进程随组终止）；reviewer/1轮+P2 已修 | ✅ |
 | T163 | P3：`resolveInsideCwd` 不解析符号链接（软链可写出 cwd） | bug（安全） | 增加 realpath 端口，对目标/父目录做包含性检查；补用例 | `src/pi-guard/guard-core.ts`：`GuardHost.realpath?` 端口 + `realPathInsideCwd`（目标不存在时向上找已存在祖先，未注入端口兼容旧行为，无法解析 fail-safe 拒绝），`decide` 在硬拦截处校验；`src/pi-guard/extension.ts` 用 `fs.promises.realpath` 实现（ENOENT 返回 null）；`test/guard-core.test.ts` 新用例（软链目录下新建、目标本身软链、正常路径） | ✅ |
 | T164 | P3：`truncateText` 按 UTF-16 单元切劈开代理对 | bug（数据） | 按码点切；补用例 | `src/shared/format.ts`：`truncateText` 按码点（Array.from）截断、limit 负值夹到 0；`test/format-projector.test.ts` 补 emoji/混合串用例 | ✅ |
-| T165 | P3：`goalQueue` 在 dispose/挂起后仍跑；评审进程不可取消 | bug（资源） | 链头早退 + 评审可取消；补用例 | 待填 | ⬜ |
+| T165 | P3：`goalQueue` 在 dispose/挂起后仍跑；评审进程不可取消 | bug（资源） | 链头早退 + 评审可取消；补用例 | `src/extension/core/session.ts`：`goalQueue` 链头与评审后检查 `disposed`；`SessionDeps.runReview` 增加可选 `AbortSignal`，`review` 每次创建 `AbortController`、`abortGoalReview` 在 `setGoal` 非 active / `cancelDialogs` / `dispose` 时中止；`host.runGoalReview` 透传 signal 给 `execFileAsync`；`test/goal-session.test.ts` 新增用例（pause 与 dispose 均中止在飞评审） | ✅ |
 | T166 | P3：`dispose()` 顺序在 teardown 前调 `dialogs.dispose()`（不回包） | bug（一致性） | 统一 `cancelAll → dispose → client.dispose` 顺序；补用例 | 待填 | ⬜ |
 | T167 | P3：subagent 缓冲超限整段清空会丢完整帧（含 `agent_settled`） | bug（健壮性） | 丢弃未完成行并对齐下一个换行，记 truncated；补用例 | 待填 | ⬜ |
 | T168 | P3：goal CAS 令牌只用毫秒 `updatedAt`，同毫秒碰撞 | bug（状态机） | 增加单调 `rev` 作 CAS 令牌；补用例 | 待填 | ⬜ |
@@ -760,3 +760,4 @@
 | 2026-12-07 | T162 完成：supervisor stderr 按行限长并杀进程组 |
 | 2026-12-07 | T163 完成：guard 按 realpath 拦符号链接越界 |
 | 2026-12-07 | T164 完成：truncateText 按码点截断 |
+| 2026-12-07 | T165 完成：goal 评审可中止且 dispose 后不再推进 |

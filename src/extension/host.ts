@@ -1012,7 +1012,7 @@ export class PiBridgeHost implements vscode.Disposable {
    * @param prompt 已组装好的评审提示词（含目标与证据摘要）
    * @returns 评审的原始输出（由调用方解析 JSON）
    */
-  private async runGoalReview(vm: SessionViewModel, prompt: string): Promise<string> {
+  private async runGoalReview(vm: SessionViewModel, prompt: string, signal?: AbortSignal): Promise<string> {
     const config = this.readConfig();
     const probe = await resolvePiExecutable({ configured: config.executablePath });
     if (!probe) throw new Error("pi executable not found");
@@ -1035,6 +1035,7 @@ export class PiBridgeHost implements vscode.Disposable {
       timeout: 120_000,
       maxBuffer: 4 * 1024 * 1024,
       env: process.env,
+      ...(signal ? { signal } : {}),
     });
     return stdout;
   }
@@ -2419,7 +2420,7 @@ export class PiBridgeHost implements vscode.Disposable {
       getGoalMaxRounds: () =>
         vscode.workspace.getConfiguration("piBridge").get<number>("goalMaxRounds", DEFAULT_MAX_ROUNDS),
       isGoalEnabled: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false),
-      runReview: (prompt) => this.runGoalReview(vm, prompt),
+      runReview: (prompt, signal) => this.runGoalReview(vm, prompt, signal),
       onGoalFinished: () => this.notifyGoal(vm),
       onSessionReplaced: () => this.onSessionReplaced(vm),
       onSessionFileChanged: (previousFile) => void this.rekeySessionEntry(vm, previousFile),
