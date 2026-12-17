@@ -72,6 +72,33 @@ describe("DialogBridge 宿主桥（D30）", () => {
     expect(sent[0]?.response).toEqual({ value: encodeHostReply({ ok: true, data: { text: "12 errors" } }) });
   });
 
+  it("宿主 promise 永不 settle 时本端超时也会回包（T145）", () => {
+    const { bridge, sent, fake, logs } = setup({
+      hostCall: () => new Promise(() => undefined),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-slow",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_editor", params: {}, timeoutMs: 1000 }),
+      }),
+    );
+    expect(sent).toEqual([]);
+    // 宿侧主超时 1000ms 先到；本端兜底多等 1000ms 宽限
+    fake.advance(1999);
+    expect(sent).toEqual([]);
+    fake.advance(1);
+    expect(sent).toHaveLength(1);
+    const value = (sent[0]?.response as { value?: string }).value ?? "";
+    expect(value).toContain("vscode_editor host call timed out after 2000ms");
+    expect(value).toContain("fall back");
+    expect(logs.some((line) => line.includes("超时"))).toBe(true);
+    expect(fake.pending()).toBe(0);
+    // 超时后原调用再回来也不能重复回包
+    fake.advance(10_000);
+    expect(sent).toHaveLength(1);
+  });
+
   it("宿主桥抛错也回包（否则 pi 侧工具永久挂起）", async () => {
     const { bridge, sent } = setup({
       hostCall: async () => {
@@ -93,7 +120,7 @@ describe("DialogBridge 宿主桥（D30）", () => {
 
   it("在飞的宿主调用被 cancelAll 收掉：只回一次 cancelled，迟到结果不再回包", async () => {
     const deferred: { resolve?: (value: { ok: true; data: unknown }) => void } = {};
-    const { bridge, sent } = setup({
+    const { bridge, sent, fake } = setup({
       hostCall: () =>
         new Promise((resolve) => {
           deferred.resolve = resolve;
@@ -109,6 +136,7 @@ describe("DialogBridge 宿主桥（D30）", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     bridge.cancelAll(false);
     bridge.cancelAll(false); // 幂等：不产生第二条回包
+    expect(fake.pending()).toBe(0);
     deferred.resolve?.({ ok: true, data: { text: "late" } });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(sent).toEqual([{ id: "ui-late", response: { cancelled: true } }]);
@@ -116,7 +144,7 @@ describe("DialogBridge 宿主桥（D30）", () => {
 
   it("切后台只取消对话框，不取消在飞的宿主调用", async () => {
     const deferred: { resolve?: (value: { ok: true; data: unknown }) => void } = {};
-    const { bridge, sent } = setup({
+    const { bridge, sent, fake } = setup({
       hostCall: () =>
         new Promise((resolve) => {
           deferred.resolve = resolve;
@@ -131,10 +159,13 @@ describe("DialogBridge 宿主桥（D30）", () => {
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
     bridge.cancelAll(false, { hostCalls: false });
+    // 定时器仍在（切后台不取消在飞调用）
+    expect(fake.pending()).toBe(1);
     deferred.resolve?.({ ok: true, data: { text: "done" } });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(sent).toHaveLength(1);
     expect((sent[0]?.response as { value?: string }).value).toContain("done");
+    expect(fake.pending()).toBe(0);
   });
 
   it("前缀带上了但载荷坏掉：直接回取消（不把巨型 JSON 渲染成输入框）", () => {

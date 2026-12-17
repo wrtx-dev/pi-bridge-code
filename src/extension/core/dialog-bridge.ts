@@ -21,7 +21,9 @@ import { asObject, type ExtensionUiRequestRecord } from "../rpc/records";
 import {
   decodeHostCall,
   encodeHostReply,
+  HOST_CALL_TIMEOUT_MS,
   isHostCallTitle,
+  resolveHostCallTimeout,
   type HostCallReply,
   type HostCallRequest,
 } from "../../shared/host-call";
@@ -69,6 +71,14 @@ export interface DialogBridgePorts {
 /** 通知去重窗口（rpc-adapter.md §5.3：同文 10s 内不重复弹）。 */
 const NOTIFY_DEDUPE_MS = 10_000;
 
+/**
+ * 本端兜底超时比宿主侧多等的宽限（T145）。
+ *
+ * 宿主侧 `host-call.ts` 的 `Promise.race` 才是主超时（带可操作降级提示）；
+ * 本端定时器只在宿主端口永不 settle 时兑底，不能抢在宿主提示之前回包。
+ */
+const HOST_CALL_FALLBACK_GRACE_MS = 1000;
+
 interface QueuedDialog {
   wire: ExtensionUiRequestRecord;
   request: DialogRequest;
@@ -79,6 +89,8 @@ export class DialogBridge {
   private readonly queue: QueuedDialog[] = [];
   /** 在飞的宿主桥调用（取消/释放时统一回 cancelled）。 */
   private readonly hostCalls = new Set<string>();
+  /** 每个宿主桥调用的本端超时定时器（T145）。 */
+  private readonly hostCallTimers = new Map<string, unknown>();
   private readonly lastNotified = new Map<string, number>();
   private disposed = false;
 
@@ -86,6 +98,20 @@ export class DialogBridge {
     private readonly vm: SessionViewModel,
     private readonly ports: DialogBridgePorts,
   ) {}
+
+  /**
+   * 收尾一个宿主桥调用：清定时器并从在飞集合移除。
+   *
+   * @returns 仍在在飞集合里返回 true（调用方才能回包）；已被取消/超时则 false
+   */
+  private finishHostCall(id: string): boolean {
+    const timer = this.hostCallTimers.get(id);
+    if (timer !== undefined) {
+      this.ports.clock.clearTimeout(timer);
+      this.hostCallTimers.delete(id);
+    }
+    return this.hostCalls.delete(id);
+  }
 
   /** 执行宿主桥调用并回包；永远回包（错误/超时都算结果），否则 pi 侧工具挂起。 */
   private handleHostCall(id: string, request: HostCallRequest): void {
@@ -96,15 +122,31 @@ export class DialogBridge {
     }
     // 端口实现可能是同步抛错的函数：包一层 Promise，保证仍然回包。
     this.hostCalls.add(id);
+    // 本端兜底超时：只防宿主实现永不 settle（语言服务卡住/回调不返回），比宿主侧定时器多等宽限（T145）。
+    const hostTimeoutMs = resolveHostCallTimeout(request.timeoutMs ?? HOST_CALL_TIMEOUT_MS);
+    const timeoutMs = hostTimeoutMs + HOST_CALL_FALLBACK_GRACE_MS;
+    this.hostCallTimers.set(
+      id,
+      this.ports.clock.setTimeout(() => {
+        if (!this.finishHostCall(id)) return;
+        this.ports.log(`[host-call] ${request.tool} 超时（${timeoutMs}ms）`);
+        this.ports.sendResponse(id, {
+          value: encodeHostReply({
+            ok: false,
+            error: `${request.tool} host call timed out after ${timeoutMs}ms; fall back to reading files or grep`,
+          }),
+        });
+      }, timeoutMs),
+    );
     void Promise.resolve()
       .then(() => hostCall(request))
       .then(
         (reply) => {
-          if (!this.hostCalls.delete(id)) return; // 已被取消：不要再回包
+          if (!this.finishHostCall(id)) return; // 已被取消/超时：不要再回包
           this.ports.sendResponse(id, { value: encodeHostReply(reply) });
         },
         (error: unknown) => {
-          if (!this.hostCalls.delete(id)) return;
+          if (!this.finishHostCall(id)) return;
           const message = error instanceof Error ? error.message : String(error);
           this.ports.sendResponse(id, { value: encodeHostReply({ ok: false, error: message }) });
         },
@@ -199,8 +241,10 @@ export class DialogBridge {
 
   /** 取消所有在飞的宿主桥调用（运行中止/进程退出）：与对话框同样必须回包。 */
   private cancelHostCalls(): void {
-    for (const id of this.hostCalls) this.ports.sendResponse(id, { cancelled: true });
-    this.hostCalls.clear();
+    for (const id of [...this.hostCalls]) {
+      if (!this.finishHostCall(id)) continue;
+      this.ports.sendResponse(id, { cancelled: true });
+    }
   }
 
   /**
@@ -235,6 +279,8 @@ export class DialogBridge {
   /** 释放：通道已关闭，不再回包；只清理定时器、队列与在飞的宿主调用。 */
   dispose(): void {
     this.disposed = true;
+    for (const timer of this.hostCallTimers.values()) this.ports.clock.clearTimeout(timer);
+    this.hostCallTimers.clear();
     this.hostCalls.clear();
     for (const item of this.queue) this.clearTimer(item);
     this.queue.length = 0;
