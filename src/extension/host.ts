@@ -163,6 +163,8 @@ export class PiBridgeHost implements vscode.Disposable {
   private lspApprovalSeq = 0;
   /** 单飞锁：在探测 pi 之前就置位，避免并发请求各开一个进程。 */
   private copilotBusy = false;
+  /** 工具入口（subagent）排队链：一个轮里并发多个 #piSubagent 时依次跑而不是报 busy（T193）。 */
+  private copilotChain: Promise<void> = Promise.resolve();
   private workspaceCwd: string | null = null;
   private disposed = false;
 
@@ -787,10 +789,15 @@ export class PiBridgeHost implements vscode.Disposable {
   ): Promise<{ status: string; output: string; error?: string }> {
     // 单飞锁必须在第一次 await 之前就地打上：两个调用同时到这里时，
     // 若只看 `copilotRuns.size`，探测 pi 的窗口里两边都会通过。
-    if (this.copilotBusy) {
+    // 参与者入口保持 busy 语义；工具（subagent）入口排队依次执行（T193）。
+    const queue = options.label.startsWith("subagent");
+    if (this.copilotBusy && !queue) {
       return { status: "busy", output: "", error: "another read-only pi request is still running" };
     }
-    this.copilotBusy = true;
+    const release = await this.acquireCopilotSlot(queue);
+    if (!release) {
+      return { status: "busy", output: "", error: "another read-only pi request is still running" };
+    }
     try {
       if (this.disposed) return { status: "cancelled", output: "", error: "extension is shutting down" };
       // 已取消的 token 不能再开进程：模型一次发多个工具调用后用户按停止，
@@ -846,8 +853,25 @@ export class PiBridgeHost implements vscode.Disposable {
         this.copilotRuns.delete(run);
       }
     } finally {
-      this.copilotBusy = false;
+      release();
     }
+  }
+
+  /** 获取只读进程单飞锁；非排队模式被占时返回 null（T193）。 */
+  private async acquireCopilotSlot(queue: boolean): Promise<(() => void) | null> {
+    if (!queue && this.copilotBusy) return null;
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    const previous = this.copilotChain;
+    this.copilotChain = previous.then(() => gate);
+    await previous;
+    this.copilotBusy = true;
+    return () => {
+      this.copilotBusy = false;
+      releaseGate();
+    };
   }
 
   /** 卡片「发给 pi」：把子代理输出作为一条用户消息发进主会话。 */

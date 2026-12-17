@@ -7,7 +7,8 @@
  */
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
+import { mkdtemp, open, readdir, readFile, stat } from "node:fs/promises";
+import { Buffer } from "node:buffer";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -136,41 +137,62 @@ async function collectWindowLogs(userDataDir) {
 }
 
 /**
+ * 增量读新增日志（T112）：只读 size 增长的部分，不每轮重读整份文件。
+ */
+async function readLogDelta(files, offsets) {
+  let text = "";
+  let unreadable = 0;
+  for (const file of files) {
+    try {
+      const info = await stat(file);
+      let start = offsets.get(file) ?? 0;
+      if (info.size < start) {
+        start = 0;
+        offsets.set(file, 0);
+      }
+      if (info.size <= start) continue;
+      const length = info.size - start;
+      const buffer = Buffer.alloc(length);
+      const handle = await open(file, "r");
+      try {
+        const { bytesRead } = await handle.read(buffer, 0, length, start);
+        offsets.set(file, start + bytesRead);
+        text += buffer.subarray(0, bytesRead).toString("utf8");
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      unreadable += 1;
+    }
+  }
+  return { text, unreadable };
+}
+
+/**
  * 读日志，并等到"扩展已加载"这行出现（避免读到文件但错误还没落盘）。
  *
  * @returns `settled` 表示看到了哨兵；`unreadable` 是读失败的文件数
  */
 async function readSettledLogs(userDataDir) {
-  const deadline = Date.now() + 5_000;
+  // 无窗口日志时 2s 返回（旧为 5s，拖长冒烟，T112）。
+  const deadline = Date.now() + 2_000;
   let files = [];
   let text = "";
   let settled = false;
   let unreadable = 0;
+  const offsets = new Map();
   do {
     files = await collectWindowLogs(userDataDir);
-    text = "";
-    unreadable = 0;
-    for (const file of files) {
-      try {
-        text += await readFile(file, "utf8");
-      } catch {
-        unreadable += 1;
-      }
-    }
-    // 只认"加载开发扩展"这个强信号；仅出现扩展 id 可能是别处的日志行，不足以证明已加载。
-    const sentinel = text.includes("Loading development extension");
-    if (sentinel) {
-      // 日志写入是异步 flush 的：命中哨兵后再等一拍，把紧随其后的报错也读进来。
+    const delta = await readLogDelta(files, offsets);
+    text += delta.text;
+    unreadable += delta.unreadable;
+    if (text.includes("Loading development extension")) {
+      // 日志写入是异步 flush 的：命中哨兵后再等一拍，并重新收集文件（期间可能新建 exthost.log，T112）。
       await new Promise((resolve) => setTimeout(resolve, 500));
-      text = "";
-      unreadable = 0;
-      for (const file of files) {
-        try {
-          text += await readFile(file, "utf8");
-        } catch {
-          unreadable += 1;
-        }
-      }
+      files = await collectWindowLogs(userDataDir);
+      const after = await readLogDelta(files, offsets);
+      text += after.text;
+      unreadable += after.unreadable;
       settled = true;
       break;
     }

@@ -550,7 +550,7 @@
 | T190 | 功能：T63 `/pi-goal` 目标跨窗口持久化 | 功能 | 按会话存 `workspaceState`、重载显示 paused + reason、会话删除清理；补用例 | `session.ts` 新增 `onGoalChanged`/`loadGoal` 端口，启动与切会话后 `restorePersistedGoal()` 以 paused+reason 恢复；`host.ts` 按 `piBridge.goal:<sessionFile>` 读写 `workspaceState`；`test/goal-session.test.ts` 恢复用例（注：会话删除清理尚无对应删除入口） | ✅ |
 | T191 | 功能：T129 会话替换空闲门禁覆盖历史面板（`/tree`、`open-history`、`piBridge.openHistory`、`handleHistoryAction`） | bug（正确性） | 运行态拒绝 fork/clone/切会话并提示，`aborted` 放行；补用例 | `src/extension/host.ts`：`handleHistoryAction` 的 fork/clone/open-session 与 `openSessionFile` 统一用 `blocksIdleCommand(run)` 拒绝并提示 `command.busy`（aborted 放行） | ✅ |
 | T192 | 功能：T113 `@pi` 上游迁移评估（`chatParticipants` 弃用） | 评估 | 结论落盘：迁移成本/收益与去向；需用户决策后再排期 | `docs/proposals/participant-migration.md`（现状/三选项 A/B/C 成本收益/建议：短期保持只读 tools + Local 可用，触发或用户要求时选 B/C；写盘审批不迁出侧边栏） | ✅ |
-| T193 | 功能：T110 / T112 硬化项（工具入口单飞、`#piProblems` 性能、冒烟守卫） | 硬化 | 按 todo 原验收逐条落地或明确不做理由 | 待填 | ⬜ |
+| T193 | 功能：T110 / T112 硬化项（工具入口单飞、`#piProblems` 性能、冒烟守卫） | 硬化 | 按 todo 原验收逐条落地或明确不做理由 | 已做：T110④ 工具（subagent）入口改为排队顺序执行（`acquireCopilotSlot`），参与者仍 busy；T112①②④ 冒烟日志超时 5s→2s、哨兵后 500ms 重新 `collectWindowLogs`、增量按文件 offset 只读新增字节（`readLogDelta`）。未做并留理由：T110①宿主级用例需真 host+假 pi harness（复杂且本批无回归驱动）、T110③ #piProblems 仍需全量排序（诊断工具本身要返回排序列表，分页上限已由 query 控制）；T112③⑤⑥⑨⑪⑫ 属冒烟本地精度/既有观察，不影响产品行为 | 🟨 |
 | T194 | 功能：批次 43/44 遗留 P3（`path=` 引号、队列条清空、Esc 优先级用例、`tool-owner` 用例等） | 硬化 | 按 todo 原验收逐条落地或明确不做理由 | 待填 | ⬜ |
 | T195 | 发版收口：0.0.17（版本号/CHANGELOG/合并/预发布分支） | 发布收口 | 见 T128 验收；本批修完后统一回归并收口 | 待填 | ⬜ |
 
