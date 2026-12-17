@@ -9,7 +9,7 @@
  * 不 import 任何 pi 包（`AGENTS.md §5` 的硬性禁止），只按最小结构声明用到的 API。
  */
 import { GOAL_MARKER } from "../shared/constants";
-import { SHIM_BUNDLES, toolOwnedByOtherExtension } from "../shared/tool-owner";
+import { ownBundleName, toolOwnedByOtherExtension } from "../shared/tool-owner";
 import {
   HOST_CALL_TIMEOUT_MS,
   decodeHostReply,
@@ -260,20 +260,29 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
   let warnedMissing = false;
   /** “同名工具已被别的扩展占名”的提示也只写一次。 */
   let warnedForeign = false;
+  /** 本 shim 实际注册成功的工具名（让位给别的扩展的不算，T142）。 */
+  const registeredNames = new Set<string>();
   /** 已成功注册过：避免每轮重复 register 造成提示词抖动。 */
   let registeredAny = false;
 
   /** 同名工具是否已由别的扩展提供（pi ≥1.8 同名冲突会直接杀掉 pi）。 */
   const ownedByOther = (name: string): boolean =>
-    toolOwnedByOtherExtension(pi.getAllTools?.(), name, SHIM_BUNDLES.vscode);
+    toolOwnedByOtherExtension(
+      pi.getAllTools?.(),
+      name,
+      ownBundleName("vscode"),
+      registeredNames.has(name),
+    );
 
   /**
    * 注册能力表里的工具（可以重复调用）：单个失败不带走其余，已被别的扩展占名的让位。
    *
    * **不在 load 阶段注册**（见 `src/shared/tool-owner.ts`）。
    */
-  const registerAll = (): void => {
+  const registerAll = (): string[] => {
+    const registeredNow: string[] = [];
     for (const name of available) {
+      // 已由本 shim 注册过的名字 + 条目没有路径（旧版 pi）才算自己；有条目带路径时仍按 basename 判归属。
       if (ownedByOther(name)) {
         if (!warnedForeign) {
           warnedForeign = true;
@@ -283,11 +292,14 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
       }
       try {
         registerTool(TOOLS[name] as ToolSpec);
+        registeredNames.add(name);
+        registeredNow.push(name);
         registeredAny = true;
       } catch {
         // 注册失败最多是“模型看不到这个工具”，每轮摘要仍要能跑。
       }
     }
+    return registeredNow;
   };
 
   /**
@@ -303,15 +315,23 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
     // 旧版 pi 没有 `registerTool`：一个工具也没注册，绝不能声明。
     if (available.length === 0 || !pi.registerTool) return { names: [], verified: false };
     try {
-      // 不在 load 阶段注册；首次（或会话开始要刷新工具表时）在这里注册。
-      if (reregister || !registeredAny) registerAll();
+      // 不在 load 阶段注册；首次、会话开始刷新或旧版 pi（无 getAllTools）时在这里注册。
+      let registeredNow: string[] = [];
+      if (reregister || !registeredAny || typeof pi.getAllTools !== "function") {
+        registeredNow = registerAll();
+      }
       const all = pi.getAllTools?.();
       const active = pi.getActiveTools?.();
       // 激活集为空：不能只塞我们的工具，那会把 read/grep 挤掉；这一轮什么都不声明。
       if (active && active.length === 0) return { names: [], verified: false };
-      // 拿不到工具表（旧版 pi）时无法确认：按“load 阶段注册成功”写 selectedTools，但不写 guideline。
-      if (!all) return { names: available, verified: false };
-      const present = available.filter((name) => all.some((tool) => tool.name === name));
+      // 拿不到工具表（旧版 pi）时无法确认表内容：只声明本轮刚注册成功的名字，且不写 guideline。
+      if (!all) {
+        return { names: available.filter((name) => registeredNow.includes(name)), verified: false };
+      }
+      // 只认本 shim 注册成功的名字：同名工具由别的扩展提供时即使出现在表里也不得声明/激活（T142）。
+      const present = available.filter(
+        (name) => registeredNames.has(name) && all.some((tool) => tool.name === name),
+      );
       if (present.length === 0) {
         if (!warnedMissing) {
           warnedMissing = true;

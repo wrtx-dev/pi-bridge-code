@@ -10,7 +10,7 @@ import { SHIM_TOOL_OWNER_KEY } from "./helpers";
 import { decodeHostCall, encodeHostReply } from "../src/shared/host-call";
 
 /** 收集注册的工具与事件处理器。 */
-function makeApi(options: { active?: string[]; all?: string[]; omit?: string[] } = {}) {
+function makeApi(options: { active?: string[]; all?: string[]; omit?: string[]; foreign?: string[]; bare?: string[] } = {}) {
   type Registered = {
     name: string;
     execute: (...args: unknown[]) => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
@@ -40,7 +40,22 @@ function makeApi(options: { active?: string[]; all?: string[]; omit?: string[] }
       const registry = ((api as Record<symbol, unknown>)[SHIM_TOOL_OWNER_KEY] ??= [] as unknown[]) as unknown[];
       if (event === "session_start") registry.push(handler);
     },
-    getAllTools: () => (options.all ?? [...tools.keys()]).map((name) => ({ name })),
+    getAllTools: () =>
+      (options.all ?? [...tools.keys()]).map((name) => ({
+        name,
+        // 本 shim 注册的工具带自己的产物路径；foreign=其它扩展提供；bare=旧版 pi 省略 sourceInfo。
+        ...(options.bare?.includes(name)
+          ? {}
+          : {
+              sourceInfo: {
+                path: options.foreign?.includes(name)
+                  ? "/extensions/other-provider.js"
+                  : name.startsWith("vscode_")
+                    ? "/ext/dist/pi-bridge-vscode.js"
+                    : "/ext/pi/main.js",
+              },
+            }),
+      })),
     getActiveTools: () => active,
     setActiveTools: (names: string[]) => {
       active = [...names];
@@ -206,6 +221,44 @@ describe("pi-bridge-vscode shim", () => {
     };
     const result = (await handler({ text: "hello", source: "rpc" }, ctx)) as { action: string };
     expect(result.action).toBe("continue");
+  });
+
+  it("同名工具由别的扩展提供时让位：不注册、不写 guideline/selectedTools/激活集（T142）", () => {
+    const harness = makeApi({
+      active: ["read"],
+      all: ["read", "vscode_diagnostics"],
+      foreign: ["vscode_diagnostics"],
+    });
+    shim(harness.api as never, { [TOOLS_ENV]: "diagnostics" } as NodeJS.ProcessEnv);
+    expect(harness.registerCalls).toEqual([]);
+    const options: { promptGuidelines?: string[]; selectedTools?: string[] } = {
+      promptGuidelines: [],
+      selectedTools: ["read"],
+    };
+    harness.guidelines[0]?.({ systemPromptOptions: options });
+    expect(options.selectedTools).not.toContain("vscode_diagnostics");
+    expect(options.promptGuidelines?.some((line) => line.includes("vscode_diagnostics"))).toBe(false);
+    expect(harness.setActiveCalls).toEqual([]);
+    // 即使 getActiveTools 缺项也不会把别人的工具塞进激活集
+    expect(harness.active()).toEqual(["read"]);
+    // 第二轮 session_start 仍不会再注册
+    harness.sessionStarts[0]?.({ reason: "resume" });
+    expect(harness.registerCalls).toEqual([]);
+  });
+
+  it("旧版 pi 条目缺 sourceInfo.path：注册后会话恢复仍能重新注册（T142）", () => {
+    const options: { active: string[]; all: string[]; bare: string[] } = {
+      active: ["read"],
+      all: ["read", "vscode_diagnostics"],
+      bare: [],
+    };
+    const harness = makeApi(options);
+    shim(harness.api as never, { [TOOLS_ENV]: "diagnostics" } as NodeJS.ProcessEnv);
+    expect(harness.registerCalls).toEqual(["vscode_diagnostics"]);
+    // 模拟旧版 pi：再次会话开始时 getAllTools 的条目不再带 sourceInfo.path
+    options.bare.push("vscode_diagnostics");
+    harness.sessionStarts[0]?.({ reason: "resume" });
+    expect(harness.registerCalls.filter((name) => name === "vscode_diagnostics")).toHaveLength(2);
   });
 
   it("会话恢复时重新注册工具并补回激活工具与 selectedTools", () => {

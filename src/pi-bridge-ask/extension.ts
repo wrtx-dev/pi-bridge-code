@@ -6,7 +6,7 @@
  * ask_user_question。
  */
 import { encodeAskForm, sanitizeAskQuestions, type AskFormQuestion } from "../shared/ask-form";
-import { SHIM_BUNDLES, toolOwnedByOtherExtension } from "../shared/tool-owner";
+import { ownBundleName, toolOwnedByOtherExtension } from "../shared/tool-owner";
 
 interface AskContext {
   hasUI?: boolean;
@@ -43,13 +43,14 @@ export default function piBridgeAsk(pi: AskApi): void {
 
   /** 同名工具是否已由别的扩展提供（pi ≥1.8 同名冲突会直接杀掉 pi）。 */
   const ownedByOther = (): boolean =>
-    toolOwnedByOtherExtension(pi.getAllTools?.(), TOOL_NAME, SHIM_BUNDLES.ask);
+    toolOwnedByOtherExtension(pi.getAllTools?.(), TOOL_NAME, ownBundleName("ask"), registered);
 
   /** 注册工具（幂等）；已被别的扩展占名时让位。 */
   const register = (reregister = false): void => {
     if (!pi.registerTool) return;
     // 恢复/切换会话后 transcript 会把工具表还原成旧的 loadout：会话开始时要重新注册一次。
     if (registered && !reregister) return;
+    // 已注册过 + 条目无路径（旧版 pi）算自己；带路径的条目仍按 basename 判归属。
     if (ownedByOther()) {
       if (!warnedForeign) {
         warnedForeign = true;
@@ -57,7 +58,8 @@ export default function piBridgeAsk(pi: AskApi): void {
       }
       return;
     }
-    pi.registerTool({
+    try {
+      pi.registerTool({
     name: TOOL_NAME,
     label: "Ask questions",
     description:
@@ -113,7 +115,10 @@ export default function piBridgeAsk(pi: AskApi): void {
       return { content: [{ type: "text", text: `User answers (JSON):\n${value}` }] };
     },
   });
-  registered = true;
+    registered = true;
+    } catch {
+      // 注册失败不影响 pi 运行（与 vscode shim 一致）。
+    }
   }
 
   // 不在 load 阶段注册：session_start（或首轮前）再注册，并先让位同名工具。

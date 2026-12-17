@@ -17,7 +17,7 @@
  */
 
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
-import { SHIM_BUNDLES, toolOwnedByOtherExtension } from "../shared/tool-owner";
+import { ownBundleName, toolOwnedByOtherExtension } from "../shared/tool-owner";
 import { createSubagentTool, parseSubagentToolConfig } from "./subagent-tool";
 
 /** pi 扩展 API 的最小结构；不引入 pi 的包，避免运行时依赖（AGENTS §5）。 */
@@ -92,7 +92,10 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     ? parseSubagentToolConfig(process.env)
     : null;
   /** 本 shim 的 bundle 文件名：用来以 `sourceInfo.path` 判断工具是谁注册的。 */
-  const OWN_TOOL_OWNER = SHIM_BUNDLES.agent;
+  const OWN_TOOL_OWNER = ownBundleName("agent");
+
+  /** 本 shim 是否曾经成功注册过自己的工具（重注册时不再做归属检查，T142）。 */
+  let registeredByUs = false;
 
   /**
    * `pi_subagent` 是否已经被**另一个扩展**注册。
@@ -101,7 +104,7 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
    * 到 `session_start` 时所有扩展都已加载，看 `getAllTools().sourceInfo.path` 即可分辨。
    */
   const ownedByOtherExtension = (): boolean =>
-    toolOwnedByOtherExtension(pi.getAllTools?.(), "pi_subagent", OWN_TOOL_OWNER);
+    toolOwnedByOtherExtension(pi.getAllTools?.(), "pi_subagent", OWN_TOOL_OWNER, registeredByUs);
 
   /**
    * 注册本 shim 的工具；已被别的扩展占名时让位（同名工具只能有一个提供者）。
@@ -128,6 +131,7 @@ export default function piBridgeAgent(pi: CommandExtensionApi): void {
     }
     try {
       pi.registerTool(createSubagentTool(subagentConfig));
+      registeredByUs = true;
       toolRegistered = true;
       return "registered";
     } catch {
