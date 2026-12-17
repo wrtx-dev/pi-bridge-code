@@ -47,6 +47,12 @@ describe("parseGoalArgs", () => {
     expect(parseGoalArgs("“发布”")).toMatchObject({ kind: "start", objective: "发布" });
   });
 
+  it("带引号的控制词按目标原文处理，不再被当成控制词（T205）", () => {
+    expect(parseGoalArgs('"pause"')).toMatchObject({ kind: "start", objective: "pause" });
+    expect(parseGoalArgs("“resume”")).toMatchObject({ kind: "start", objective: "resume" });
+    expect(parseGoalArgs("clear")).toEqual({ kind: "clear" });
+  });
+
   it("控制词大小写不敏感，stop 是 clear 的别名", () => {
     expect(parseGoalArgs("PAUSE")).toEqual({ kind: "pause" });
     expect(parseGoalArgs("resume")).toEqual({ kind: "resume" });
@@ -174,6 +180,22 @@ describe("tickGoal", () => {
     const tick = tickGoal(goal(), undefined, true);
     expect(tick.kind).toBe("pause");
     expect(tick.goal.reason).toContain("no usable verdict");
+  });
+
+  it("系统 reason 按 locale 本地化（T205）", () => {
+    const noVerdict = tickGoal(goal(), undefined, true, 50, 1, "zh-CN");
+    expect(noVerdict.goal.reason).toBe("评审没有给出可用结果");
+    const limit = tickGoal(goal({ rounds: 50 }), { verdict: "continue", reason: "x" }, true, 50, 1, "zh-CN");
+    expect(limit.goal.reason).toBe("已达到 50 轮上限");
+    const stalled = tickGoal(
+      goal({ stalls: MAX_STALLS - 1, reason: "x" }),
+      { verdict: "continue", reason: "x" },
+      true,
+      50,
+      1,
+      "zh-CN",
+    );
+    expect(stalled.goal.reason).toBe("没有进展：x");
   });
 });
 

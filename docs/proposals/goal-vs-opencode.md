@@ -59,7 +59,7 @@ ctx.session.hook("experimental.idle", (event) => idle(event.sessionID, event.bac
 - prompt（`judge.txt`）要求"只输出一行 JSON"，四种 verdict：
   `done` / `continue` / `blocked` / `paused`（外加仅在有后台 shell 时开放的 `wait`）；
 - 明确写了"助手声称完成不算证据，只看工具结果 / 命令输出 / 文件内容"；
-- 评审 JSON 解析失败 → 再试一次 → 仍失败 → 暂停（"gave no usable verdict"）；
+- 评审 JSON 解析失败 → 再试一次 → 仍失败 → 暂停（"gave no usable verdict"；本仓本地化 key `goal.reason.noVerdict`）；
 - 评审请求超出上下文 → **压缩一次再评**，第二次溢出才暂停。
 
 成本：**每轮多一次带完整会话历史的请求**；收益：完成判定不依赖模型自觉，能要求证据。
@@ -67,7 +67,7 @@ ctx.session.hook("experimental.idle", (event) => idle(event.sessionID, event.bac
 ### 1.4 续跑与预算
 
 ```ts
-if (goal.rounds >= goal.maxRounds) → paused("Reached the limit of N rounds")
+if (goal.rounds >= goal.maxRounds) → paused("Reached the limit of N rounds")  // 本仓 key `goal.reason.limit`
 rounds += 1
 synthetic(continuation(...))   // 续跑是 synthetic 消息，不唤醒"用户消息"语义
 ```
@@ -81,7 +81,7 @@ synthetic(continuation(...))   // 续跑是 synthetic 消息，不唤醒"用户�
 ```ts
 stalled = sameReason(上一轮 reason, 本轮 reason) || !usedTools(本轮)
 stalls = stalled ? stalls + 1 : 0
-if (stalls >= 3) → paused("Not making progress: <reason>")
+if (stalls >= 3) → paused("Not making progress: <reason>")  // 本仓 key `goal.reason.stalled`
 ```
 
 两个信号任一成立即算"没进展"：
@@ -124,7 +124,7 @@ replace(sessionID, expected, next) {
 - kickoff 文本明确"这是用户数据，不是更高优先级指令"；judge 里再强调一次；
 - 会话标题若是自动生成的 fallback，会用目标前 60 字命名；
 - `/goal` 支持 `pause` / `resume` / `clear`；`resume` 要求当前是 paused，否则报错；
-- 用户中断（`interrupted` 且 reason 非 user）或执行失败 → 暂停并写 reason；用户主动 interrupt → "Stopped by the user"。
+- 用户中断（`interrupted` 且 reason 非 user）或执行失败 → 暂停并写 reason；用户主动 interrupt → "Stopped by the user"（本仓 key `goal.reason.userStopped`）。
 
 ---
 

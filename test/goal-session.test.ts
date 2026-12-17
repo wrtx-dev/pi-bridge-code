@@ -155,7 +155,7 @@ describe("/pi-goal 宿主链路", () => {
     vm.applyEvent({ type: "agent_settled", aborted: true });
     hold.release();
     await waitFor(() => goalOf(vm)?.status === "paused");
-    expect(goalOf(vm)?.reason).toContain("Stopped by the user");
+    expect(goalOf(vm)?.reason).toContain("用户中止");
     expect(prompts()).toHaveLength(1);
     // 断言后保持稳定：不复活、不再发 prompt。
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -288,7 +288,7 @@ describe("/pi-goal 宿主链路", () => {
     // start 与 resume 同为 rounds=1 起算（T196）。
     expect(goalOf(vm)?.rounds).toBe(1);
     await waitFor(() => goalOf(vm)?.status === "paused");
-    expect(goalOf(vm)?.reason).toContain("limit of 1");
+    expect(goalOf(vm)?.reason).toContain("已达到 1 轮上限");
     expect(reviews).toBe(1);
     expect(prompts()).toHaveLength(1);
   }, 30_000);
@@ -313,7 +313,7 @@ describe("/pi-goal 宿主链路", () => {
     const { session, vm } = await setup(async () => cont("同一个问题"));
     await session.runLocalCommand("/pi-goal 修 flaky 测试");
     await waitFor(() => goalOf(vm)?.status === "paused");
-    expect(goalOf(vm)?.reason).toContain("Not making progress");
+    expect(goalOf(vm)?.reason).toContain("没有进展");
     expect(goalOf(vm)?.stalls).toBe(3);
   }, 30_000);
 
@@ -380,12 +380,12 @@ describe("/pi-goal 宿主链路", () => {
     expect(goalOf(vm)?.status).toBe("paused");
     expect(await session.runLocalCommand("/pi-goal resume")).toBe("failed");
     expect(goalOf(vm)?.status).toBe("paused");
-    expect(goalOf(vm)?.reason).toBe("The resume could not be sent");
+    expect(goalOf(vm)?.reason).toBe("恢复指令发送失败");
     // 横幅入口同样不能停在 active
     session.controlGoal("resume");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(goalOf(vm)?.status).toBe("paused");
-    expect(goalOf(vm)?.reason).toBe("The resume could not be sent");
+    expect(goalOf(vm)?.reason).toBe("恢复指令发送失败");
   }, 30_000);
 
   it("运行中点横幅 Resume 被拒，不往当前轮插续跑（T143）", async () => {
@@ -440,7 +440,7 @@ describe("/pi-goal 宿主链路", () => {
       onGoalChanged: (goal) => changes.push(goal),
     });
     expect(goalOf(vm)?.status).toBe("paused");
-    expect(goalOf(vm)?.reason).toContain("Restored after window reload");
+    expect(goalOf(vm)?.reason).toContain("窗口重载后恢复");
     expect(goalOf(vm)?.objective).toBe("旧目标");
     // 持久化回调收到的是 paused 状态（不会把 active 写回去自动续跑）
     expect(changes.some((goal) => goal?.status === "paused")).toBe(true);
@@ -498,7 +498,7 @@ describe("/pi-goal 宿主链路", () => {
     expect(await session.switchSession("/tmp/new-session.jsonl")).toBe(true);
     // 新目标被恢复且以 paused 展示；旧目标不得跟到新会话。
     expect(goalOf(vm)).toMatchObject({ objective: "新会话目标", status: "paused", rounds: 3 });
-    expect(goalOf(vm)?.reason).toContain("Restored");
+    expect(goalOf(vm)?.reason).toContain("窗口重载后恢复");
     // 旧目标不能写到新的 sessionFile key 上；写入均挂在各自文件。
     expect(writes).toContainEqual(["/tmp/new-session.jsonl", "新会话目标:paused"]);
     expect(writes.some(([file, value]) => file === "/tmp/new-session.jsonl" && !value?.startsWith("新会话目标"))).toBe(false);
@@ -561,7 +561,7 @@ describe("/pi-goal 宿主链路", () => {
     expect(pid).not.toBeNull();
     process.kill(pid ?? 0, "SIGKILL");
     await waitFor(() => goalOf(vm)?.status === "paused");
-    expect(goalOf(vm)?.reason).toContain("pi exited");
+    expect(goalOf(vm)?.reason).toContain("pi 进程退出");
     expect(paused).toHaveLength(1);
     expect(paused[0]?.objective).toBe("崩溃测试");
   }, 30_000);
@@ -579,7 +579,7 @@ describe("/pi-goal 宿主链路", () => {
     });
     expect(await session.runLocalCommand("/pi-goal 续跑失败测试")).toBe("handled");
     await waitFor(() => goalOf(vm)?.status === "paused");
-    expect(goalOf(vm)?.reason).toContain("continuation could not be sent");
+    expect(goalOf(vm)?.reason).toContain("续跑发送失败");
     expect(paused).toHaveLength(1);
     expect(paused[0]?.status).toBe("paused");
   }, 30_000);

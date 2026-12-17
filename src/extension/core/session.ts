@@ -413,7 +413,7 @@ export class PiSession {
     if (intent.kind === "goal") {
       // status/pause/clear 不发送 prompt，运行中反而最需要可用；只有 start/resume 要求空闲。
       const parsed = parseGoalArgs(intent.rest, this.deps.getGoalMaxRounds?.() ?? DEFAULT_MAX_ROUNDS);
-      // 只有 start/resume 会发 prompt；invalid 要报参数错误（tooLong/empty），不能被忙碌提示盖掉。
+      // 只有 start/resume 会发 prompt；invalid（tooLong）要报参数错误，不能被忙碌提示盖掉。
       const control = parsed.kind !== "start" && parsed.kind !== "resume";
       if (!control && mode !== "send" && blocksIdleCommand(this.deps.vm.getState().run)) {
         this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
@@ -468,12 +468,7 @@ export class PiSession {
     const command: GoalCommand = parseGoalArgs(rest, this.deps.getGoalMaxRounds?.() ?? DEFAULT_MAX_ROUNDS);
 
     if (command.kind === "invalid") {
-      this.deps.vm.flash(
-        "warn",
-        command.reason === "tooLong"
-          ? t(locale, "goal.tooLong", { limit: String(MAX_OBJECTIVE) })
-          : t(locale, "goal.empty"),
-      );
+      this.deps.vm.flash("warn", t(locale, "goal.tooLong", { limit: String(MAX_OBJECTIVE) }));
       return "handled";
     }
     if (command.kind === "status") {
@@ -486,7 +481,7 @@ export class PiSession {
         this.deps.vm.flash("info", t(locale, "goal.none"));
         return "handled";
       }
-      this.setGoal(pauseGoal(this.goal, "Paused by the user", this.clock.now()));
+      this.setGoal(pauseGoal(this.goal, t(locale, "goal.reason.userPaused"), this.clock.now()));
       return "handled";
     }
     if (command.kind === "clear") {
@@ -511,7 +506,7 @@ export class PiSession {
       // 续跑未发出：回滚为 paused（不能停在永远不会有 settle 的 active，T143）；
       // 保留 resume 前的轮数/停顿（不能用 paused 快照直接 pauseGoal，那会原样返回旧 reason）。
       const failed = { ...resumed, rounds: previous.rounds, stalls: previous.stalls };
-      this.replaceGoal(resumed, pauseGoal(failed, "The resume could not be sent", this.clock.now()));
+      this.replaceGoal(resumed, pauseGoal(failed, t(locale, "goal.reason.resumeFailed"), this.clock.now()));
       return "failed";
     }
 
@@ -532,7 +527,7 @@ export class PiSession {
     this.toolCallsThisTurn = 0;
     if (await this.prompt(`${GOAL_MARKER}${goalKickoffPrompt(goal)}`, { internal: true })) return "handled";
     // 首轮没发出去（进程不在）：保留条件但暂停，用户可 `/pi-goal resume`（CAS：期间用户清空/暂停不能覆盖）。
-    this.replaceGoal(goal, pauseGoal(goal, "The goal could not start", this.clock.now()));
+    this.replaceGoal(goal, pauseGoal(goal, t(locale, "goal.reason.startFailed"), this.clock.now()));
     return "failed";
   }
 
@@ -600,7 +595,7 @@ export class PiSession {
     const latest = this.goal;
     if (!latest || latest !== goal || latest.status !== "active") return;
 
-    const tick = tickGoal(latest, verdict, usedTools, latest.maxRounds, this.clock.now());
+    const tick = tickGoal(latest, verdict, usedTools, latest.maxRounds, this.clock.now(), locale);
     if (tick.kind === "complete") {
       if (!this.replaceGoal(latest, tick.goal)) return;
       this.deps.vm.flash("info", t(locale, "goal.complete", { reason: tick.goal.reason ?? "" }));
@@ -621,7 +616,7 @@ export class PiSession {
     // aborted 是一轮已结束但被中止（`blocksIdleCommand` 视为空闲）：不自动续跑，
     // 按用户中止暂停目标，避免横幅永远卡在 active（T197）。
     if (run === "aborted") {
-      const paused = pauseGoal(latest, "Stopped by the user", this.clock.now());
+      const paused = pauseGoal(latest, t(locale, "goal.reason.userStopped"), this.clock.now());
       if (!this.replaceGoal(latest, paused)) return;
       this.deps.vm.flash("warn", t(locale, "goal.paused", { reason: paused.reason ?? "" }));
       this.deps.onGoalPaused?.(paused);
@@ -631,7 +626,7 @@ export class PiSession {
     const text = `${GOAL_MARKER}${goalContinuePrompt(tick.goal, tick.verdict)}`;
     if (!(await this.prompt(text, { internal: true }))) {
       // CAS：期间用户 pause→resume 换成了新对象时不能把新目标暂停掉（T143）。
-      const failed = pauseGoal(tick.goal, "The continuation could not be sent", this.clock.now());
+      const failed = pauseGoal(tick.goal, t(locale, "goal.reason.continueFailed"), this.clock.now());
       if (this.replaceGoal(tick.goal, failed)) {
         // 自动续跑发送失败属自动暂停：要提示并通知宿主（T202）。
         this.deps.vm.flash("warn", t(locale, "goal.paused", { reason: failed.reason ?? "" }));
@@ -695,7 +690,7 @@ export class PiSession {
     const file = this.deps.vm.getState().identity.sessionFile ?? null;
     const stored = this.deps.loadGoal?.(file);
     if (!stored) return;
-    this.setGoal(pauseGoal(stored, "Restored after window reload", this.clock.now()), file);
+    this.setGoal(pauseGoal(stored, t(this.deps.getLocale(), "goal.reason.restored"), this.clock.now()), file);
   }
 
   /** 横幅按钮：暂停 / 继续 / 清除（与 `/pi-goal` 同一套写入）。 */
@@ -703,18 +698,21 @@ export class PiSession {
     if (!this.deps.isGoalEnabled?.() && !this.goal) return;
     const goal = this.goal;
     if (!goal) return;
+    const locale = this.deps.getLocale();
     if (action === "stop") {
       this.setGoal(null);
       return;
     }
     if (action === "pause") {
-      if (goal.status === "active") this.setGoal(pauseGoal(goal, "Paused by the user", this.clock.now()));
+      if (goal.status === "active") {
+        this.setGoal(pauseGoal(goal, t(locale, "goal.reason.userPaused"), this.clock.now()));
+      }
       return;
     }
     if (!canResume(goal)) return;
     // 运行中点横幅 Resume 不能把续跑硬插进当前轮（T143）；aborted 是一轮已结束，不阻。
     if (blocksIdleCommand(this.deps.vm.getState().run)) {
-      this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
+      this.deps.vm.flash("warn", t(locale, "agent.waitIdle"));
       return;
     }
     const previous = goal;
@@ -724,7 +722,7 @@ export class PiSession {
     void this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`, { internal: true }).then((sent) => {
       if (sent) return;
       const failed = { ...resumed, rounds: previous.rounds, stalls: previous.stalls };
-      this.replaceGoal(resumed, pauseGoal(failed, "The resume could not be sent", this.clock.now()));
+      this.replaceGoal(resumed, pauseGoal(failed, t(locale, "goal.reason.resumeFailed"), this.clock.now()));
     });
   }
 
@@ -798,7 +796,7 @@ export class PiSession {
     if (!client) return;
     // 用户主动中止 = 目标暂停：不能让它在下一次 settle 后自动接着跑。
     if (this.goal?.status === "active") {
-      this.setGoal(pauseGoal(this.goal, "Stopped by the user", this.clock.now()));
+      this.setGoal(pauseGoal(this.goal, t(this.deps.getLocale(), "goal.reason.userStopped"), this.clock.now()));
     }
     this.dialogs?.cancelAll(true);
     try {
@@ -1031,7 +1029,7 @@ export class PiSession {
   private suspendGoalForSwitch(): { active: GoalState; paused: GoalState } | null {
     const active = this.goal?.status === "active" ? this.goal : null;
     if (!active) return null;
-    const paused = pauseGoal(active, "Session switched", this.clock.now());
+    const paused = pauseGoal(active, t(this.deps.getLocale(), "goal.reason.switched"), this.clock.now());
     this.setGoal(paused);
     return { active, paused };
   }
@@ -1070,7 +1068,9 @@ export class PiSession {
   /** 切到后台前暂停活动目标（避免后台会话继续自动推进/评审）。 */
   suspendBackground(): void {
     if (this.goal?.status === "active") {
-      this.setGoal(pauseGoal(this.goal, "Session backgrounded", this.clock.now()));
+      this.setGoal(
+        pauseGoal(this.goal, t(this.deps.getLocale(), "goal.reason.background"), this.clock.now()),
+      );
     }
   }
 
@@ -1400,9 +1400,10 @@ export class PiSession {
     this.deps.vm.setStreaming(false);
     // 进程没了，目标不能还显示"进行中"：暂停，等用户恢复（避免重连后静默半死）。
     if (this.goal?.status === "active") {
-      const paused = pauseGoal(this.goal, "pi exited while the goal was active", this.clock.now());
+      const locale = this.deps.getLocale();
+      const paused = pauseGoal(this.goal, t(locale, "goal.reason.crashed"), this.clock.now());
       this.setGoal(paused);
-      this.deps.vm.flash("warn", t(this.deps.getLocale(), "goal.paused", { reason: "pi exited" }));
+      this.deps.vm.flash("warn", t(locale, "goal.paused", { reason: paused.reason ?? "" }));
       // 崩溃导致的自动暂停也要通知宿主（T202）。
       this.deps.onGoalPaused?.(paused);
     }

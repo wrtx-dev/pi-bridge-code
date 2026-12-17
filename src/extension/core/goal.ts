@@ -43,7 +43,7 @@ export type GoalCommand =
   | { kind: "resume" }
   | { kind: "clear" }
   | { kind: "status" }
-  | { kind: "invalid"; reason: "empty" | "tooLong" };
+  | { kind: "invalid"; reason: "tooLong" };
 
 /** 去掉用户粘贴时带上的包裹引号（`"…"`、`“…”`）。 */
 export function unquoteGoal(text: string): string {
@@ -63,12 +63,15 @@ export function unquoteGoal(text: string): string {
  * @param maxRounds 新目标的兜底上限（默认 50，可被 `piBridge.goalMaxRounds` 覆盖）
  */
 export function parseGoalArgs(rest: string, maxRounds = DEFAULT_MAX_ROUNDS): GoalCommand {
-  const raw = unquoteGoal(rest.trim());
-  if (raw === "" || raw.toLowerCase() === "status") return { kind: "status" };
-  const control = raw.toLowerCase();
+  const trimmed = rest.trim();
+  // 控制词在去引号前判定：`"pause"` 带引号时是目标原文，不是控制词（T205）。
+  const control = trimmed.toLowerCase();
+  if (trimmed === "" || control === "status") return { kind: "status" };
   if (control === "pause") return { kind: "pause" };
   if (control === "resume") return { kind: "resume" };
   if (control === "clear" || control === "stop") return { kind: "clear" };
+  const raw = unquoteGoal(trimmed);
+  if (raw === "") return { kind: "status" };
   if (raw.length > MAX_OBJECTIVE) return { kind: "invalid", reason: "tooLong" };
   return {
     kind: "start",
@@ -213,6 +216,7 @@ export function tickGoal(
   usedTools: boolean,
   maxRounds = goal.maxRounds,
   now = Date.now(),
+  locale: Locale = "en",
 ): GoalTick {
   const withReason = (status: GoalState["status"], reason: string): GoalState => ({
     ...goal,
@@ -222,7 +226,7 @@ export function tickGoal(
   });
 
   if (verdict === undefined) {
-    return { kind: "pause", goal: withReason("paused", "The goal reviewer gave no usable verdict") };
+    return { kind: "pause", goal: withReason("paused", t(locale, "goal.reason.noVerdict")) };
   }
   if (verdict.verdict === "done") return { kind: "complete", goal: withReason("complete", verdict.reason) };
   if (verdict.verdict === "blocked") return { kind: "pause", goal: withReason("paused", verdict.reason) };
@@ -233,11 +237,14 @@ export function tickGoal(
   if (stalls >= MAX_STALLS) {
     return {
       kind: "pause",
-      goal: { ...withReason("paused", `Not making progress: ${verdict.reason}`), stalls },
+      goal: {
+        ...withReason("paused", t(locale, "goal.reason.stalled", { reason: verdict.reason })),
+        stalls,
+      },
     };
   }
   if (goal.rounds >= maxRounds) {
-    return { kind: "pause", goal: withReason("paused", `Reached the limit of ${maxRounds} rounds`) };
+    return { kind: "pause", goal: withReason("paused", t(locale, "goal.reason.limit", { max: String(maxRounds) })) };
   }
   return {
     kind: "continue",

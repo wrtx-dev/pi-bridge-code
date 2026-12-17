@@ -186,7 +186,7 @@ type Block =
   `resume` 把 `rounds` 重置为 1（新预算），要求当前是 paused。
 - **停顿检测**：评审连续给同一理由，或本轮没有工具调用，都算没进展；连续 3 轮 → 暂停并写 `reason`。
 - **用户插话不暂停**：目标进行中发消息只是补充；要停用 `/pi-goal pause`（或让评审判定 `paused`）。
-- **用户中止（`aborted`）暂停目标**：Esc 中止或会话处于 aborted 态时不自动续跑，写 reason `Stopped by the user`。
+- **用户中止（`aborted`）暂停目标**：Esc 中止或会话处于 aborted 态时不自动续跑，写 reason（`goal.reason.userStopped`，zh-CN「用户中止」）。
 - **评审期间会话正忙**：本轮不续跑也不计预算（不扣 `rounds`/`stalls`），等该轮结束的 `agent_settled` 再重新评审。
 - **崩溃 / 宿主重启**：目标暂停并写 `reason`，不会在重连后静默自动续跑。目标按会话文件持久化到 `workspaceState`（T190）：重载后 active 以 paused + reason 恢复、paused/complete 原样恢复，不自动续跑；切会话 / fork 不继承旧目标（T199）；`goalEnabled` 关闭时目前仍会恢复（T207 待修）；会话删除清理尚无入口（T243）。
 - **消息折叠**：pi RPC 没有 synthetic 通道，kickoff / 续跑以用户消息发送并带 `[[pi-goal]]` 前缀，
