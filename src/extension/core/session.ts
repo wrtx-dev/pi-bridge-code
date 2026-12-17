@@ -153,6 +153,8 @@ export class PiSession {
   private goal: GoalState | null = null;
   /** 单飞：避免重启按钮与崩溃定时器同时 start，产生两个 supervisor。 */
   private startInFlight: Promise<boolean> | null = null;
+  /** 单飞：并发 teardown（双击重启 / dispose 抢入）只执行一次，避免抹掉新 supervisor。 */
+  private teardownInFlight: Promise<void> | null = null;
   /** 最近一次实际启动的可执行文件（RSS 刷新不能写回旧值）。 */
   private launchExecutable: string | null = null;
   /** 本轮是否有工具调用（评审的停顿信号之一）。 */
@@ -190,13 +192,31 @@ export class PiSession {
    */
   async start(): Promise<boolean> {
     if (this.startInFlight) return this.startInFlight;
-    this.startInFlight = this.doStart().finally(() => {
-      this.startInFlight = null;
-    });
-    return this.startInFlight;
+    // 正在关停时先等在飞的 teardown 完成，否则会与被关停的旧 supervisor 抢句柄。
+    const run = (this.teardownInFlight ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => this.doStart());
+    this.startInFlight = run;
+    void run.then(
+      () => {
+        if (this.startInFlight === run) this.startInFlight = null;
+      },
+      () => {
+        if (this.startInFlight === run) this.startInFlight = null;
+      },
+    );
+    return run;
   }
 
   private async doStart(): Promise<boolean> {
+    if (this.disposed) return false;
+    // 已在连接/有旧进程时先完整关停，避免覆盖句柄造成孤儿 pi 进程与 bridge 泄漏。
+    if (this.supervisor || this.client) await this.teardownProcess();
+    if (this.dialogs) {
+      this.dialogs.cancelAll(false);
+      this.dialogs.dispose();
+      this.dialogs = null;
+    }
     if (this.disposed) return false;
     this.tearingDown = false;
     // 每次尝试只参考本次进程的退出原因，避免旧 ENOENT 污染诊断/重试判定。
@@ -996,10 +1016,12 @@ export class PiSession {
     }
   }
 
-  /** 手动重启：清空重启计数，重新握手。 */
+  /** 手动重启：先接管在飞的 start（避免 teardown 把它打成 handshake 失败），再重新握手。 */
   async restart(): Promise<void> {
-    this.restartAttempts = 0;
+    const pending = this.startInFlight;
     await this.teardownProcess();
+    if (pending) await pending.catch(() => undefined);
+    this.restartAttempts = 0;
     await this.start();
   }
 
@@ -1208,6 +1230,7 @@ export class PiSession {
     if (this.disposed || this.tearingDown) return;
     this.deps.log(`[session] ${reason}`);
     this.dialogs?.cancelAll(true);
+    this.dialogs?.dispose();
     this.dialogs = null;
     this.client?.dispose(reason);
     this.client = null;
@@ -1237,22 +1260,45 @@ export class PiSession {
       this.restartTimer = null;
       // 通知放在真正重试时：若 failStart 判定 pi 缺失并取消重试，不会留下"正在重启"的假消息。
       this.deps.vm.addNotice("warn", `上次运行被中断（${reason}），正在重启…`);
-      void this.teardownProcess().then(() => this.start());
+      void this.teardownProcess()
+        .then(() => this.start())
+        .catch((error) => {
+          this.deps.log(`[restart] 失败: ${errorText(error)}`);
+        });
     }, delay);
   }
 
-  /** 关停当前进程并清空句柄；不改变 disposed 标记（供重启复用）。 */
-  private async teardownProcess(): Promise<void> {
+  /** 关停当前进程并清空句柄；不改变 disposed 标记（供重启复用）。可重入（单飞）。 */
+  private teardownProcess(): Promise<void> {
+    if (this.teardownInFlight) return this.teardownInFlight;
+    const run = this.doTeardown();
+    this.teardownInFlight = run;
+    void run.then(
+      () => {
+        if (this.teardownInFlight === run) this.teardownInFlight = null;
+      },
+      () => {
+        if (this.teardownInFlight === run) this.teardownInFlight = null;
+      },
+    );
+    return run;
+  }
+
+  private async doTeardown(): Promise<void> {
     this.tearingDown = true;
     this.clearRestartTimer();
-    // 通道还开着：先回 cancelled，避免 pi 阻塞在 select 上等关停阶梯。
-    this.dialogs?.cancelAll(false);
-    this.dialogs?.dispose();
+    // 先把句柄取到局部并置空再 await：后续启动不会再被旧 teardown 抹掉。
+    const dialogs = this.dialogs;
+    const client = this.client;
+    const supervisor = this.supervisor;
     this.dialogs = null;
-    this.client?.dispose("session restart");
     this.client = null;
-    await this.supervisor?.stop();
     this.supervisor = null;
+    // 通道还开着：先回 cancelled，避免 pi 阻塞在 select 上等关停阶梯。
+    dialogs?.cancelAll(false);
+    dialogs?.dispose();
+    client?.dispose("session restart");
+    await supervisor?.stop();
   }
 
   /** 启动阶段的失败：区分"没装 pi"与"握手失败"，并清掉半启动的进程。 */
@@ -1268,6 +1314,7 @@ export class PiSession {
     if (clearRetry) this.clearRestartTimer();
     this.client?.dispose("start failed");
     this.client = null;
+    this.dialogs?.cancelAll(false);
     this.dialogs?.dispose();
     this.dialogs = null;
     // 先等旧进程真正退出，再排重试；否则 500ms 后会在同一 session file 上拉起第二个 pi。
