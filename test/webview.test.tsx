@@ -1717,6 +1717,57 @@ describe("webview App", () => {
     await waitFor(() => expect(textarea.value).toBe("/compact "));
   });
 
+  it("补全回包按 requestId 校验：查询已变时旧结果不会插入新查询（T155）", async () => {
+    await mountWith(
+      readyState({ commands: [{ name: "compact", description: "压缩上下文", source: "local" }] }),
+    );
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "/" } });
+    await waitFor(() => {
+      expect(
+        postMessage.mock.calls.some(([message]) => (message as { kind?: string }).kind === "completion/request"),
+      ).toBe(true);
+    });
+    const request = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; requestId?: string })
+      .find((message) => message.kind === "completion/request");
+
+    // 删除触发词（改为纯文本）：等超过防抖窗口，不得再发出请求；旧回包到达也不能弹候选
+    fireEvent.change(textarea, { target: { value: "普通文本" } });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const requestCountAfterClear = postMessage.mock.calls.filter(
+      ([message]) => (message as { kind?: string }).kind === "completion/request",
+    ).length;
+    expect(requestCountAfterClear).toBe(1);
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: request?.requestId ?? "",
+            items: [{ label: "/compact", detail: "压缩上下文", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    // 换成另一个查询后，不等新请求发出就收到旧查询回包：旧结果必被丢弃（pending 已作废）
+    fireEvent.change(textarea, { target: { value: "@a" } });
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: request?.requestId ?? "",
+            items: [{ label: "/compact", detail: "旧候选", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
   it("选区 pill 渲染、随消息发送并在发送后清空", async () => {
     await mountWith(readyState());
     await act(async () => {

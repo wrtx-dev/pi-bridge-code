@@ -81,6 +81,12 @@ export function Composer(): ReactNode {
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const requestIdRef = useRef(0);
+  // 每次挂载的唯一前缀：webview 重建后计数器从 0 重新发号，旧宿主的迟到回包不能误认领（T155）。
+  const requestPrefixRef = useRef(
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+  );
   const pendingRequestRef = useRef<string | null>(null);
   /** 图片读取的代数：发送/清空/卸载后旧的 FileReader 结果必须丢弃。 */
   const imageGenRef = useRef(0);
@@ -143,9 +149,10 @@ export function Composer(): ReactNode {
     element.style.height = `${Math.min(element.scrollHeight, MAX_TEXTAREA_HEIGHT_PX)}px`;
   }, [value]);
 
-  // 补全结果按 requestId 认领，避免上一轮结果覆盖当前候选。
+  // 补全结果按 requestId 认领，避免上一轮结果覆盖当前候选（认领后作废，不能重复认领）。
   useEffect(() => {
     if (!completion || completion.requestId !== pendingRequestRef.current) return;
+    pendingRequestRef.current = null;
     setItems(completion.items);
     setSelected(0);
   }, [completion]);
@@ -153,13 +160,26 @@ export function Composer(): ReactNode {
   useEffect(() => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = null;
     };
   }, []);
 
+  /** 关掉补全：清定时器、作废在飞请求认领并收起弹层（T155）。 */
   const closeCompletion = useCallback((): void => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    pendingRequestRef.current = null;
     setTrigger(null);
     setItems([]);
   }, []);
+
+  /** 清空输入框并收起补全（Esc 空闲时用，T155）。 */
+  const clearInput = useCallback((): void => {
+    closeCompletion();
+    setValue("");
+  }, [closeCompletion, setValue]);
 
   /** 发送（或运行中 steer / followUp）；空消息直接忽略。 */
   const send = useCallback(
@@ -208,13 +228,16 @@ export function Composer(): ReactNode {
     setSelected(0);
     // 新查询到达前先清空旧候选：否则 Enter 可能插入上一条查询的结果。
     setItems([]);
-    if (!detected) {
-      setItems([]);
-      return;
+    // 查询已变：无条件取消防抖并作废在飞请求的认领（回包按 requestId 校验，旧结果不会插入新查询，T155）。
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
     }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
+    pendingRequestRef.current = null;
+    if (!detected) return;
     debounceRef.current = setTimeout(() => {
-      const requestId = `c${++requestIdRef.current}`;
+      debounceRef.current = null;
+      const requestId = `c${requestPrefixRef.current}-${++requestIdRef.current}`;
       pendingRequestRef.current = requestId;
       postToHost({
         kind: "completion/request",
@@ -312,7 +335,7 @@ export function Composer(): ReactNode {
         // 宿主会先 clear_queue 把队列文本还回输入框，再 abort（docs/rpc-adapter.md §3.1）。
         postToHost({ kind: "abort" });
       } else if (value.length > 0) {
-        setValue("");
+        clearInput();
       }
       return;
     }
