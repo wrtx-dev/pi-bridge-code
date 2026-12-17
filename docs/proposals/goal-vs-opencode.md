@@ -246,4 +246,4 @@ pi RPC 没有 synthetic 通道。可行的缓解（不改协议）：
 | objective 净化 | 4000 字上限、XML 转义、`<untrusted_objective>` 包裹、"用户数据"声明 |
 | synthetic 近似 | kickoff/续跑带 `[[pi-goal]]` 前缀，界面折叠成一行（可展开） |
 | `wait` / 后台 shell | 不做（pi RPC 无后台任务概念） |
-| 跨窗口持久化 | 未做：目标活在会话实例里，窗口重载即丢（登记 T63） |
+| 跨窗口持久化 | 已实现（T190）：按会话文件存 `workspaceState`；重载后 active 以 paused + reason 恢复、paused/complete 原样恢复（不自动续跑）；切会话 / fork 不继承旧目标（T199）；关闭开关时目前仍会恢复（T207 待修） |
