@@ -66,7 +66,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 
 ### 3.1 目标（v1 必须做到）
 
-对话闭环（启动/发送/流式/中止；本地与远程工作区） · 全部 RPC 事件有 UI · **扩展 UI 9 种方法全量**（内联卡/抽屉/面板三形态） · `@` `/` 选区 截图四类输入 · 写入审批与 git 撤销 · 会话/fork/历史 · 设置面板（L1/C/L2/L3） · 模型与 thinking 控制 · **可观测状态全量呈现**（`docs/status-surfaces.md`） · 图标与品牌资源 · **VS Code 能力外露**（诊断 / 编辑器上下文 / 脏缓冲区保护 / 编辑器配置 / LSP 导航 / 集成终端，见 D30） · **Copilot Chat 集成**（`lm.registerTool` 只读工具 + `@pi` 参与者，见 D27）。
+对话闭环（启动/发送/流式/中止；本地与远程工作区） · 全部 RPC 事件有 UI · **扩展 UI 9 种方法全量**（内联卡/抽屉/面板三形态） · `@` `/` 选区 截图四类输入 · 写入审批与 git 撤销 · 会话/fork/历史 · 设置面板（L1/C/L2/L3） · 模型与 thinking 控制 · **可观测状态全量呈现**（`docs/status-surfaces.md`） · 图标与品牌资源 · **VS Code 能力外露**（诊断 / 编辑器上下文 / 脏缓冲区保护 / 编辑器配置 / LSP 导航 / 集成终端，见 D30；进度见 `docs/todo.md` T186–T189） · **Copilot Chat 集成**（`lm.registerTool` 只读工具 + `@pi` 参与者，见 D27）。
 
 ### 3.2 非目标（不要顺手加）
 

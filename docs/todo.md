@@ -280,47 +280,47 @@
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T49 | hotfix 演练：`release/v0.0.5` → `hotfix/*` → 回 release → develop → main → `v0.0.6` | ① 分支按 `git-workflow.md §6` 走完整条链路；② 内容是一个真实小修复（不是空提交）；③ 四道门 + 冒烟全绿；④ `main` 打 patch tag，release 分支跟进同一提交 | — | ⬜ | 走完 `release/v0.0.5` → `hotfix/retry-bar-zero` → 回 release → develop → main → `v0.0.6`；内容为真实小修（重试条 0s 文案 + 1 条界面用例）；四道门 + bench + 两种冒烟 + 真实 pi 6/6 全绿；`v0.0.6` tag 打在 main，release/v0.0.5 已快进到同一提交；CI（main / release）全绿 | ✅ |
+| T49 | hotfix 演练：`release/v0.0.5` → `hotfix/*` → 回 release → develop → main → `v0.0.6` | ① 分支按 `git-workflow.md §6` 走完整条链路；② 内容是一个真实小修复（不是空提交）；③ 四道门 + 冒烟全绿；④ `main` 打 patch tag，release 分支跟进同一提交 | 走完 `release/v0.0.5` → `hotfix/retry-bar-zero` → 回 release → develop → main → `v0.0.6`；内容为真实小修（重试条 0s 文案 + 1 条界面用例）；四道门 + bench + 两种冒烟 + 真实 pi 6/6 全绿；`v0.0.6` tag 打在 main，release/v0.0.5 已快进到同一提交；CI（main / release）全绿 | ✅ |
 
 
 ## 1.35 批次三十六：图标重做（像素 π）
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T50 | 图标重做：去掉桥拱、放大 π、按像素网格重绘（主图标 + 活动栏图标同构） | ① `icon.svg` 单一路径、8px 网格、台阶边缘，无桥拱；② `icon-activity.svg` 24×24、纯 `#000000`、单一路径、2px 网格、四周 ≥2px；③ PNG 由脚本派生且尺寸/alpha 正确；④ `assets/README.md §3/§4` 同步 | — | ⬜ | `assets/icon.svg`：单条 `<path>`（13×11 的 8px 网格、横梁顶行两端内缩一格）、图形 104×88、四周 12px；`assets/icon-activity.svg`：24×24、纯 `#000000`、2px 网格、单条 path、2px 安全区；`sh scripts/render-icons.sh` 重新派生 128/256/512（尺寸与 alpha 正确）；`assets/README.md §3.2/§4` 改写设计说明。验证：lint / test（365 passed）/ build / package（15 文件 195KB，含新图标） | ✅ | `assets/icon.svg`：16px 单元 × 6×6 网格，横梁 32px 厚、腿 32px 宽、间距 16px，每块 `objectBoundingBox` 渐变（#FFFFFF→#E2ECFF），四周 16px；`assets/icon-activity.svg`：3px 单元、6×6、纯 `#000000`、3px 安全区、与主图标同构；`sh scripts/render-icons.sh` 重新派生 128/256/512；`assets/README.md §4` 重写。验证：lint / test（365 passed）/ build / package（15 文件，含新图标） | ✅ |
+| T50 | 图标重做：去掉桥拱、放大 π、按像素网格重绘（主图标 + 活动栏图标同构） | ① `icon.svg` 像素块拼成（16px 单元 × 6×6 网格、四周 16px 安全区、每块 `objectBoundingBox` 渐变），无桥拱；② `icon-activity.svg` 24×24、纯 `#000000`、像素块（多个 `<rect>`）形态、3px 单元 6×6 网格、四周 ≥3px 安全区（满足 §3.2 的 ≥2px 下限）；③ PNG 由脚本派生且尺寸/alpha 正确；④ `assets/README.md §3/§4` 同步 | `assets/icon.svg`：16px 单元 × 6×6 网格，横梁 32px 厚、腿 32px 宽、间距 16px，每块 `objectBoundingBox` 渐变（#FFFFFF→#E2ECFF），四周 16px；`assets/icon-activity.svg`：3px 单元、6×6、纯 `#000000`、3px 安全区、与主图标同构；`sh scripts/render-icons.sh` 重新派生 128/256/512；`assets/README.md §3/§4` 同步。验证：lint / test（365 passed）/ build / package（15 文件，含新图标） | ✅ |
 
 
 ## 1.36 批次三十七：消息裁剪提示改为一次性
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T51 | 「已丢弃最早的 N 条消息」常驻消息流，占位置且无法消除 | ① 改为一次性 toast（8s 自动消失，不进流内记录）；② 按 200 条一批裁剪，所以不会每来一条消息就弹一次；③ §6.3 判定表同步把 `transcript.trimmed` 移到 transient | — | ⬜ | `SessionViewModel.applyEvent` 里 `transcript.trimmed` 从 `addNotice` 改为 `flash`（一次性 toast）；裁剪仍按 `TRIM_BATCH=200` 批量进行，不会逐条弹；`ui-and-state §6.3` 判定表把它移到 transient 组；用例 `view-model.test.ts` 改为断言 `transient === true`；T99 追加常驻 `trimmed` 分隔条作为窗口边界标记，二者分工见 `ui-and-state §6.3` | ✅ |
+| T51 | 「已丢弃最早的 N 条消息」常驻消息流，占位置且无法消除 | ① 改为一次性 toast（8s 自动消失，不进流内记录）；② 按 200 条一批裁剪，所以不会每来一条消息就弹一次；③ §6.3 判定表同步把 `transcript.trimmed` 移到 transient | `SessionViewModel.applyEvent` 里 `transcript.trimmed` 从 `addNotice` 改为 `flash`（一次性 toast）；裁剪仍按 `TRIM_BATCH=200` 批量进行，不会逐条弹；`ui-and-state §6.3` 判定表把它移到 transient 组；用例 `view-model.test.ts` 改为断言 `transient === true`；T99 追加常驻 `trimmed` 分隔条作为窗口边界标记，二者分工见 `ui-and-state §6.3` | ✅ |
 
 
 ## 1.37 批次三十八：通知出口收敛（不再常驻）
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T52 | 审查所有 `addNotice` 常驻项：消息流不再渲染通知；需要注意的走 VS Code 系统通知 + OutputChannel；其余走 toast | ① `Transcript` 不渲染任何 notice；② `PiSession` 依赖新增 `report`，宿主实现为 OutputChannel + `showXxxMessage`；③ 崩溃/重启耗尽/协议失步/重试失败/撤销失败/设置写入失败/`allowUnsafe` 走 `report`；④ `ui-and-state §6.3` 重写为四个出口 | — | ⬜ | `Transcript` 删掉 notices 渲染与相关滚动依赖（`systemNotice` 仅剩助手 toolCall 占位还在用）；`SessionDeps` 新增 `report(level,text)`，宿主实现为 OutputChannel + `showXxxMessage`；改走 `report` 的站点：崩溃、重启耗尽、协议失步、重试最终失败、撤销失败/非 git、设置写入失败、`allowUnsafe`；`ui-and-state §6.3` 重写为「toast / VS Code 通知 / Output / 流」四个出口。用例：`webview` 新增「普通通知也不再进消息流（只弹 toast）」 | ✅ |
+| T52 | 审查所有 `addNotice` 常驻项：消息流不再渲染通知；需要注意的走 VS Code 系统通知 + OutputChannel；其余走 toast | ① `Transcript` 不渲染任何 notice；② `PiSession` 依赖新增 `report`，宿主实现为 OutputChannel + `showXxxMessage`；③ 崩溃/重启耗尽/协议失步/重试失败/撤销失败/设置写入失败/`allowUnsafe` 走 `report`；④ `ui-and-state §6.3` 重写为四个出口 | `Transcript` 删掉 notices 渲染与相关滚动依赖（`systemNotice` 仅剩助手 toolCall 占位还在用）；`SessionDeps` 新增 `report(level,text)`，宿主实现为 OutputChannel + `showXxxMessage`；改走 `report` 的站点：崩溃、重启耗尽、协议失步、重试最终失败、撤销失败/非 git、设置写入失败、`allowUnsafe`；`ui-and-state §6.3` 重写为「toast / VS Code 通知 / Output / 流」四个出口。用例：`webview` 新增「普通通知也不再进消息流（只弹 toast）」 | ✅ |
 
 
 ## 1.38 批次三十九：0.0.7 发布
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T53 | 0.0.7 收口：回归（含 grep 审计出的 `extensionUiNotices` 语义漂移）、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.7` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 两种冒烟 / 打包）；② 语义漂移已修（设置文案 + `noticesInStream`→`notifyToast` 改名）；③ tag 与 release 分支同提交；④ 市场发布走 `publish.yml`（`pre_release=false`） | — | ⬜ | 回归三轮：typecheck / lint / test（366 passed）/ build（gzip 74.8KB）/ bench / bench:render / 真实 pi 6/6 / package（0.0.7，15 文件 197KB）/ check:package / smoke:vscode（71ms）/ smoke:installed（50ms）；发现并修 2 处漂移（`extensionUiNotices` 文案与 `notifyToast` 命名、`status-surfaces #17` 扩展错误呈现）；版本 0.0.7，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.7` tag 与 `release/v0.0.7` 同提交 | ✅ |
+| T53 | 0.0.7 收口：回归（含 grep 审计出的 `extensionUiNotices` 语义漂移）、版本号、CHANGELOG、`develop → main`、tag 与 `release/v0.0.7` | ① 回归全绿（typecheck / lint / test / build / bench / bench:render / 真实 pi / 两种冒烟 / 打包）；② 语义漂移已修（设置文案 + `noticesInStream`→`notifyToast` 改名）；③ tag 与 release 分支同提交；④ 市场发布走 `publish.yml`（`pre_release=false`） | 回归三轮：typecheck / lint / test（366 passed）/ build（gzip 74.8KB）/ bench / bench:render / 真实 pi 6/6 / package（0.0.7，15 文件 197KB）/ check:package / smoke:vscode（71ms）/ smoke:installed（50ms）；发现并修 2 处漂移（`extensionUiNotices` 文案与 `notifyToast` 命名、`status-surfaces #17` 扩展错误呈现）；版本 0.0.7，CHANGELOG 定稿；`develop → main`（--no-ff）、`v0.0.7` tag 与 `release/v0.0.7` 同提交 | ✅ |
 
 
 ## 1.39 批次四十：新需求分析（待评审）
 
 | ID | 项 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- |
-| T54 | 需求分析：`/goal`（完成条件跨轮续跑）与 subagents；要求两个命令**注入 pi 进程**并由 `get_commands` 提供（不装任何 pi 扩展） | ① 上游定义核对（Claude Code `/goal`、opencode `steps` 语义）；② 用真实 pi 1.7.0 探针验证注入通道；③ 给出能力边界/方案/红线核对/验收/分期 | `docs/proposals/loop-goal-subagents.md`：探针证明「用户级/项目级 prompt 模板会出现在 `get_commands`（source=prompt）」、「`--prompt-template` 在 RPC 下不生效」、「`--append-system-prompt` 可用」；方案=`-e` shim（零写入，非安装）+ 宿主状态机；预算按 opencode `steps`（末步要求文字收尾）；红线核对表证明不装扩展 | 🟨 待评审（已定：`-e` shim 方案，零写入） |
+| T54 | 需求分析：`/goal`（完成条件跨轮续跑）与 subagents；要求两个命令**注入 pi 进程**并由 `get_commands` 提供（不装任何 pi 扩展） | ① 上游定义核对（Claude Code `/goal`、opencode `steps` 语义）；② 用真实 pi 1.7.0 探针验证注入通道；③ 给出能力边界/方案/红线核对/验收/分期 | `docs/proposals/loop-goal-subagents.md`：探针证明「用户级/项目级 prompt 模板会出现在 `get_commands`（source=prompt）」、「`--prompt-template` 在 RPC 下不生效」、「`--append-system-prompt` 可用」；方案=`-e` shim（零写入，非安装）+ 宿主状态机；预算语义取自 opencode `steps`（落地时统一改叫 `rounds`，末步要求文字收尾）；红线核对表证明不装扩展。结论已落地：子项 T55–T62、T64、T67–T69 均 ✅；T63（跨窗口持久化）⬜ 待办 | ✅ |
 | T55 | `/pi-goal` P1-1：命令 shim（`-e` 注入，零写入）+ 启动参数 + 构建产物 | ① `dist/pi-bridge-agent.js` 只做 `registerCommand("pi-goal")`，handler 仅提示"用 Pi Bridge"；② 启动参数追加第二个 `-e`，缺失时不影响 guard；③ 真实 pi 1.7.0 `get_commands` 返回 `source:"extension"`；④ 运行前后 `~/.pi/agent` 无任何文件变更（安装/扩展/配置三个目录）；⑤ 单测覆盖参数拼装 | `src/pi-bridge-agent/extension.ts`、`scripts/build-extension.mjs`（新增 agentOptions）、`src/extension/core/launch-args.ts`（`commandScript`）、`host.ts`（存在才注入）；验证：`pi --mode rpc -e dist/pi-bridge-agent.js` → `get_commands` 命中 `pi-goal/extension`；执行 `/pi-goal` 只产生一条 notify；`~/.pi/agent` 前后快照 0 变化；`test/launch-args.test.ts` 4 例全绿；回归：typecheck / lint / vitest 387 passed / build（gzip 75.8KB） | ✅ |
-| T56 | `/pi-goal` P1-2：宿主状态机（条件 / 步数预算 / 续跑 / 暂停 / 完成判定） | ① `/pi-goal <条件> [--steps N]`、`stop/status/resume/--steps N` 全部生效；② `steps=0` 不限，末步切换"文字收尾"指令；③ settle 后读 `get_last_assistant_text`，命中 `GOAL_DONE` 结束；④ 连续 3 轮无工具调用自动暂停；⑤ Esc 中止 = 暂停，命令本身不发给 pi | `src/extension/core/goal.ts`（纯函数）、`session.ts`（`runGoalCommand` / `advanceGoal` / `controlGoal`）、`rpc/client.ts`（`getLastAssistantText`）、`slash.ts`（`pi-goal` 本地意图）；`test/goal.test.ts` 17 例 + `prompt-builder.test.ts` 补充；回归全绿 | ✅ |
+| T56 | `/pi-goal` P1-2：宿主状态机（条件 / 步数预算 / 续跑 / 暂停 / 完成判定） | ① `/pi-goal <条件> [--rounds N]`、`stop/status/resume/--rounds N` 全部生效（历史名 `--steps`，实现为 `rounds` / `piBridge.goalMaxRounds`）；② `steps=0` 不限，末步切换"文字收尾"指令；③ settle 后读 `get_last_assistant_text`，命中 `GOAL_DONE` 结束；④ 连续 3 轮无工具调用自动暂停；⑤ Esc 中止 = 暂停，命令本身不发给 pi | `src/extension/core/goal.ts`（纯函数）、`session.ts`（`runGoalCommand` / `advanceGoal` / `controlGoal`）、`rpc/client.ts`（`getLastAssistantText`）、`slash.ts`（`pi-goal` 本地意图）；`test/goal.test.ts` 17 例 + `prompt-builder.test.ts` 补充；回归全绿 | ✅ |
 | T57 | `/pi-goal` P1-3：目标横幅（UI + 契约 + 原型） | ① `ChatState.goal` + VM `setGoal`；② 横幅槽位在 `banner` 与 `transcript` 之间，显示条件/状态/步数，按钮暂停·继续·停止；③ 设置项 `piBridge.goalMaxSteps`（`0`=不限）；④ 文档与原型同步（AGENTS D26、ui-and-state §4.0.1、settings-mapping、原型 chat-main） | `src/webview/surfaces/GoalBar.tsx` + `registry.tsx` + `app.module.css`（`.goalBar`）；`docs/prototypes/generate.py` 重新生成 chat-main 明暗两套；`package.json`/`package.nls*.json` 新增 `goalMaxSteps`（后由 T60–T62 改为 `goalMaxRounds`）；`test/goal-bar.test.tsx` 3 例；回归全绿 | ✅ |
 | T58 | `/pi-agent`（P2）：只读子代理 | ① 宿主 spawn 一次性 `pi --print --no-session --no-extensions ... --tools read,grep,find,ls`；② 结果以本地卡片进消息流（不进主会话）；③ 命令经 `-e` shim 按开关声明；④ 单飞 / 120s 超时 / 可取消；⑤ 写盘子代理不做 | 分支 `feature/pi-agent`；实现见 T67/T68；方案 `docs/proposals/loop-goal-subagents.md §5` | ✅ |
-| T67 | `/pi-agent` 命令面：实验开关 + shim 按需注册 + 设置 | ① `piBridge.subagentEnabled`（默认关）/`agentTimeoutMs`；② `PI_BRIDGE_COMMANDS=goal,agent` 控制 shim 注册，关闭项不出现在 `get_commands`；③ `/pi-agent <任务>|cancel` 解析；④ 设置面板 C 组可见 | `pi-bridge-agent/extension.ts`、`host.ts`（flags/env）、`slash.ts`、`package.json`/`package.nls*`/settings-schema；实测 `PI_BRIDGE_COMMANDS=agent` → `get_commands` 只有 `pi-agent`，`goal` 反之 | ✅ |
+| T67 | `/pi-agent` 命令面：实验开关 + shim 按需注册 + 设置 | ① `piBridge.subagentEnabled`（默认关）/`agentTimeoutMs`；② `PI_BRIDGE_COMMANDS=goal,agent` 控制 shim 注册，关闭项不出现在 `get_commands`；③ `/pi-agent <任务>\|cancel` 解析；④ 设置面板 C 组可见 | `pi-bridge-agent/extension.ts`、`host.ts`（flags/env）、`slash.ts`、`package.json`/`package.nls*`/settings-schema；实测 `PI_BRIDGE_COMMANDS=agent` → `get_commands` 只有 `pi-agent`，`goal` 反之 | ✅ |
 | T68 | `/pi-agent` 执行与卡片：子进程、单飞、超时、取消、回注 | ① `SubagentRun` 收集 stdout/stderr、SIGTERM→SIGKILL、超时；② 本地卡片 `upsertLocalNode`（运行中/完成/失败/取消）；③ 卡片「取消」「发给 pi」；④ 单飞拒绝并发 | `core/subagent.ts`、`session-view-model.ts`（upsertLocalNode）、`transcript.ts`、`tool-renderers/registry.tsx`、`host.ts`；用例：`subagent.test.ts` 6 例（参数/正常/失败/超时/取消）、webview 卡片按钮、`webview-messages` 白名单 | ✅ |
 | T69 | 主 agent 主动调用子代理：`pi_subagent` 工具 + 角色可扩展 | ① 工具经 shim `registerTool` 声明（普通 JSON Schema，`{task, role?}`）；② 主 agent 调用后输出作为工具结果回到当前轮；③ 角色 `explore`/`review`/`test` + `piBridge.subagentRoles` 覆盖，工具强制收窄到只读集；④ `/pi-agent [--role id]` 与工具共用同一份角色解析；⑤ 子进程 `--no-extensions` 防递归、`--no-session` 不落盘；⑥ 真实 pi 冒烟：工具出现在工具列表并能完成一次调用 | `shared/agent-roles.ts`、`pi-bridge-agent/subagent-tool.ts`、`pi-bridge-agent/extension.ts`、`host.ts`（`PI_BRIDGE_SUBAGENT` 环境变量 + `--role`）、`subagent.ts`（`tools` 可配置）；用例：`agent-roles.test.ts` 11 例、`subagent-tool.test.ts` 8 例、`pi-bridge-agent.test.ts` 5 例；真实 pi：`List the exact names of all tools…` → 输出含 `pi_subagent`，并成功调用一次返回 `src/shared` 文件清单；回归：typecheck / lint / vitest 445 passed ×2 / build（gzip 76.8KB）/ bench / package（18 文件 214.1KB）/ check:package / smoke:vscode（75ms）/ smoke:installed（57ms）/ live 7/7（含 shim 按开关注册）；回给模型的文本上限 32k 字符（超出截断标注） | ✅ |
 | T70 | 修复：开了自动批复后，写盘仍弹出带 Apply 的 diff 面板（新文件尤其明显） | ① 自动批复判定提前到 `onProposalAttached` 之前；② 自动批复成功直接回包并 return，不再打开 diff 面板（卡片仍可「审阅 diff ↗」）；③ 未自动批复时行为不变；④ 自动批复开启但没有批时在 Output 记录原因（no proposal / reason / policy off） | `dialog-bridge.ts attachProposal` 顺序修正 + `host.ts` 诊断日志；用例：`dialog-bridge.test.ts` 两条（自动批复不触发 attached、未自动批复仍触发）。根因：面板先于自动批复打开，且面板上的 Apply 回包到达时请求已结束，日志里表现为 `忽略已失效的回包`；回归：vitest 444 passed ×3 / build（gzip 76.8KB）/ bench / package（18 文件 213.9KB）/ check:package / 两种冒烟 | ✅ |
@@ -422,7 +422,7 @@
 | M04 | 远端实机验收：devcontainer 走 `architecture.md §3.4` 的 6 条清单（连接/流式/审批落盘/撤销/导出定位/窄宽） | 需要真实 devcontainer 或 SSH 主机，本机没有 | 🔵 |
 | M03 | Marketplace 后台动作：publisher 绑定仓库/`publish.yml`、OIDC 信任、干净环境安装验证 | Marketplace 后台：OIDC 信任已验证（0.0.4 pre-release 发布成功）；剩干净环境安装验证 | 🔵 |
 | M09 | Copilot Chat 真机验收（T107/T108）：① Chat 的 Session Target 切 `Local` 后 `@pi <问题>` 能流式回答并出现「在 Pi Bridge 中继续」按钮；② 默认 Copilot harness 里 `#piProblems` / `#piSelection` / `#piSubagent`（开 `subagentEnabled`）在 Tools 里可用并返回正确内容 | 需要 Copilot 登录态与模型配额；本机自动化只能验证“已注册”（`vscode.lm.tools` 含三个工具）。**注意**：默认 Copilot harness 不支持 chat participants（上游已弃用），所以 `@pi` 只在 Local 下可验 | 🔵 |
-| M10 | D30 C1 真机验收（T114–T115、T120–T127；**不含**未交付的 T116–T119）：① 旧会话恢复后 `vscode_diagnostics` / `vscode_editor` 真的可调用（不是只在 `<rules>` 里被提到）；② `otherApproval=confirm` 下读诊断/选区不弹审批卡、spool 无提案；③ 焦点在 Output/webview /git diff 时「引用选区」/`#piSelection`/Add-Fix 都当“没有编辑器”；④ untitled 草稿的 Add/Fix 带 `[untitled] <名>` 且不带 `@`；⑤ 会话中关掉 `vscodeToolsEnabled`（不重启）后调用工具回“被设置关掉了”而非“能力不存在” | 需要真实 VS Code + 真实 pi 进程：自动化只能验证“注册 / 回包 / 降级逻辑”，工具是否真在恢复会话的工具表里、审批卡是否真的不出现只能肉眼确认（`PI_BRIDGE_LIVE=1 npx vitest run test/live-vscode-bridge.test.ts` 只能盖到摘要往返） | 🔵 |
+| M10 | D30 C1 真机验收（T114–T115、T120–T127，含 T116①③ 的 `vscode_editor` 三问与摘要脏文件数；**不含**未交付的 T116② / T117–T119）：① 旧会话恢复后 `vscode_diagnostics` / `vscode_editor` 真的可调用（不是只在 `<rules>` 里被提到）；② `otherApproval=confirm` 下读诊断/选区不弹审批卡、spool 无提案；③ 焦点在 Output/webview /git diff 时「引用选区」/`#piSelection`/Add-Fix 都当“没有编辑器”；④ untitled 草稿的 Add/Fix 带 `[untitled] <名>` 且不带 `@`；⑤ 会话中关掉 `vscodeToolsEnabled`（不重启）后调用工具回“被设置关掉了”而非“能力不存在” | 需要真实 VS Code + 真实 pi 进程：自动化只能验证“注册 / 回包 / 降级逻辑”，工具是否真在恢复会话的工具表里、审批卡是否真的不出现只能肉眼确认（`PI_BRIDGE_LIVE=1 npx vitest run test/live-vscode-bridge.test.ts` 只能盖到摘要往返） | 🔵 |
 
 ---
 
@@ -436,7 +436,7 @@
 | --- | --- | --- | --- | --- | --- |
 | T114 | C1 基础设施：共享协议 + `-e` shim + 宿主入队前分流 + 超时/取消/容量 | 能力（宿主桥） | ① `pi-bridge:host:` 前缀的 `input` 在 `dialog-bridge` 入队前分流，不进对话框 FIFO、不影响 run 状态；② 宿主必须回包（成功/错误/超时都回），进程退出时随既有逻辑取消；③ 结果文本 ≤64k 字符（超出截断标注）；④ shim 按 `PI_BRIDGE_VSCODE_TOOLS` 只注册已实现工具；⑤ 主开关关闭时不注入 shim | `src/shared/host-call.ts`（前缀/编解码/64k 上限/超时归一）、`src/extension/core/host-call.ts`（超时 + 未知工具 + 抛错都转可读回包）、`src/extension/core/dialog-bridge.ts`（入队前分流，坏载荷直接回 `{cancelled:true}`）、`src/pi-bridge-vscode/extension.ts`（能力短名→工具名、交集注册）、`launch-args.ts` + `host.ts`（`vscodeScript` + `PI_BRIDGE_VSCODE_TOOLS` + `vscodeToolsEnabled`）、`scripts/build-extension.mjs`（新 bundle）、`scripts/check-package.mjs`（白名单 18 文件）；用例：`host-call.test.ts` 8、`pi-bridge-vscode.test.ts` 9、`dialog-bridge.test.ts` +3；门禁：typecheck / lint / 668 passed / build（extension 257KB、`pi-bridge-vscode.js` 4.3KB，新增体积预算）/ smoke / check:package（18 文件）；**真实 pi 端到端**：`PI_BRIDGE_LIVE=1 npx vitest run test/live-vscode-bridge.test.ts` 4 例全绿（摘要请求 + 1.2s 预算 + 摘要进用户消息 + `[[pi-goal]]` 跳过 + 能力关闭/未实现不发请求） | ✅ |
 | T115 | C1 能力：`vscode_diagnostics` + 每轮摘要（含 A4 编辑器配置行） | 能力 | ① 与 `#piProblems` 同口径（严重级/路径/双上限、零条说明 LSP 可能就绪中、无工作区文件夹明说）；② idle 输入前注入 6 行 `<vscode_context>`（诊断计数/焦点文件/脏文件数/缩进），steer/followUp 不注入；③ 注入失败不阻塞发送（fail-open） | `src/extension/vscode-bridge/capabilities.ts`（`vscode_diagnostics` 复用 `normalizeProblemQuery`/`selectProblems`/`formatProblemReport`；`context.summary` 组装诊断计数/焦点文件/脏文件/`indent·eol·trim`）、shim 的 `input` 钩子（idle 才注入、失败 fail-open）、`package.json`/`package.nls*`/`settings-schema`（`vscodeToolsEnabled` 默认 true、`terminalToolEnabled` 默认 false）；用例：`pi-bridge-vscode.test.ts`「idle 注入 / steer·斜杠·扩展消息跳过 / 失败 fail-open」 | ✅ |
-| T116 | C2：`vscode_editor`（A2，已在 C1 交付）+ A3 脏缓冲区保护 | 能力（正确性） | ① active/visible/selection 三问，带行号与上限；② 打开且有未保存修改的文件写进 guard 配置，`edit/write` 命中时弹审批卡并说明"有未保存修改"；③ 卡片与摘要都能看到脏文件数 | 待填 | ⬜ |
+| T116 | C2：`vscode_editor`（A2，已在 C1 交付）+ A3 脏缓冲区保护 | 能力（正确性） | ① active/visible/selection 三问，带行号与上限；② 打开且有未保存修改的文件写进 guard 配置，`edit/write` 命中时弹审批卡并说明"有未保存修改"；③ 卡片与摘要都能看到脏文件数 | ①③（`vscode_editor` 三问 + 摘要脏文件数）已在 C1 交付（`src/pi-bridge-vscode/extension.ts:57-74`、`src/extension/vscode-bridge/capabilities.ts:77-88,133-136,186-208`）；仅剩 ② guard 侧保护（本批 T186） | 🟨 部分完成（T186） |
 | T117 | C3：`vscode_lsp` 只读导航（definition/references/documentSymbol/workspaceSymbol/hover） | 能力 | ① 只读、失败明确告知"该语言不支持"并建议退回 grep；② 位置列表带 path:line:col + 一行摘要，总量上限；③ 不依赖提案 API | 待填 | ⬜ |
 | T118 | C4：`vscode_lsp` rename/format 接审批 | 能力（写类） | ① 不直接改盘：生成 proposal（每文件 before/after）→ diff 面板 → Apply 后 `workspace.applyEdit`；② 走同一份 ApprovalLedger，可 git 撤销；③ 拒绝/超时不改盘 | 待填 | ⬜ |
 | T119 | C5：`vscode_terminal`（默认关、可见终端、不可逆命令硬拒绝） | 能力（执行） | ① 只在 Pi Bridge 自己的可见终端里跑（`createTerminal` + shell integration），不劫持用户终端；② 命中 `bashDenyPatterns` 的不可逆命令直接返回错误（不审批）；③ shell integration 不可用时明确报错；④ 输出尾部有上限 | 待填 | ⬜ |
@@ -490,7 +490,7 @@
 
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| T133 | 文档漂移修正：`docs/todo.md` T49–T53 行多 2 列、T54 过期状态、F02 未标 🚫、§4 变更记录时间序；`docs/roadmap.md` 与 todo 矛盾（hotfix/A3/体积/C1）与验收清单未勾选；`AGENTS.md §3.1` 与未交付能力（T116②/T117–T119）口径；T116 标注已交付部分 | 文档 | 各表列数一致、状态与代码一致；roadmap 清单只勾已验收项并链回 todo | 待填 | ⬜ |
+| T133 | 文档漂移修正：`docs/todo.md` T49–T53 行多 2 列、T54 过期状态、F02 未标 🚫、§4 变更记录时间序；`docs/roadmap.md` 与 todo 矛盾（hotfix/A3/体积/C1）与验收清单未勾选；`AGENTS.md §3.1` 与未交付能力（T116②/T117–T119）口径；T116 标注已交付部分 | 文档 | 各表列数一致、状态与代码一致；roadmap 清单只勾已验收项并链回 todo | `docs/todo.md` T49–T53 行与表头对齐（5 列，去掉多余 2 列）且 T50 验收/证据按当前图标（6×6 网格/瓷片渐变、3px 活动栏）重写；T54 改 ✅；F02 标 🚫；T116 改 `🟨 部分完成（T186）`；M10 口径改为不含 T116②/T117–T119；§4 按日期单调重排（12-01→12-07）且 T54 登记日期唯一（12-02）；`docs/roadmap.md` M5 状态块（vsix 18 文件/218KB、HOTFIX 已完成、C1 待 T128 合入、C2–C5 排期 T186–T189、A3 完成）、M5 清单只勾有证据项（含集成测试/CI bench/体积/图标/首发/pre-release/hotfix）、加勾选口径说明；`AGENTS.md §3.1` D30 项接进度指针；`review-0.0.17.md` 处理原则分类口径同步 | ✅ |
 | T134 | P1：guard 危险 `rm` 只认 `/` 开头——`~`/`$HOME`/`..`/`cd / && rm -rf *` 全部放行 | bug（安全） | 语义化目标判定（剥引号、展开 `~`/`$HOME`、相对路径按 cwd 解析），`/`/家目录/越出 cwd 的 rm 归 `always`；补 4 条单测 | 待填 | ⬜ |
 | T135 | P1：安全与启动设置无 `scope`，仓库 `.vscode/settings.json` 可覆盖 `allowUnsafe`/审批档/`protectedGlobs`/`bashDenyPatterns`/`executablePath`/`extraArgs` | bug（安全） | 敏感键声明应用级 scope（或读取用 `inspect` 忽略 workspace 值）；`extraArgs` 形状校验；写 `guard-config.json` 来源校验；补用例与文档 | 待填 | ⬜ |
 | T136 | P1：`teardownProcess()` 无防重入且 `await` 后才清 supervisor；`doStart()` 不清理已有 supervisor/dialogs | bug（竞态/泄漏） | teardown 单飞 + 先取局部变量置空；`doStart` 先 teardown 旧实例、旧 bridge 必 dispose；补用例 | 待填 | ⬜ |
@@ -579,7 +579,7 @@
 | --- | --- | --- | --- | --- |
 | ~~F01~~ ✅ | 工具卡片「查看 diff ↗」+ 按 `toolCallId` 重开 `DiffPanel`（已落地，见 T39.1–T39.4） | 现在只有审批**待决**时能打开 diff：入口是 `dialog/open-diff`，靠队列里那条 dialog 的 id 路由；审批结束（`respond` 之后）dialog 出队，`edit`/`write` 卡片上就再没有回头看改动的入口，只能去 git 或编辑器翻 | **验收**：① 已应用/自动应用/已拒绝的 `edit`/`write` 卡片显示「查看 diff ↗」；② 点击后在编辑器区打开同一份提案的 diff（文件 rail + hunk 折叠），`readOnly` 模式不出现 Apply/Reject；③ 提案已被清理（spool 24h）或本来就是 auto 无提案时，入口显示为「提案已过期」的禁用态而不是报错；④ 不改变待决审批的现有路径（回归 `approval-ui-loop.test.tsx`） | ① webview → 宿主新消息 `{kind:"tool/open-diff", toolCallId}`（`shared/protocol.ts`）；② 宿主按 `toolCallId` 读 spool（`readProposalDetail`）拼 `DiffPanel` 数据，不依赖 dialog 队列；③ `DiffPanel` 增加 `readOnly` 模式（只读时隐藏动作行与行内评论，Esc 关闭）；④ `ApprovalLedger` 记录 toolCallId → 文件清单，供提案过期后降级成"仅文件列表 + 为什么看不到 diff" |
 | ~~F03~~ ✅ | MCP / 未知工具纳入审批链路（已落地，见 T38.1–T38.4） | guard 目前只拦 `edit`/`write`/`bash`，MCP 与其它工具不产生提案，因此 `autoApprove.other` 暂时没有作用对象 | **验收**：① `mcp__*` 与未知工具按 `otherApproval`（默认 `off` = 保持现在的直接放行）决定是否生成提案；② 开启后卡片与审批卡显示工具名 + 参数摘要（不含全文）；③ 默认值不改变现有行为（回归 `guard-core.test.ts`） | 需要先决定默认姿态（`off` 以免现有用户被打断），再补 guard 的提案分支与 i18n |
-| F02 | 工具输出"打开完整输出"（可选，看 F01 后再定） | 单条工具输出 > 200KB 直接截断，全文丢弃（`performance.md §3` 已按"不做"收敛） | 若做：全文落 `<globalStorage>/outputs/<toolCallId>.txt`，卡片显示「已截断 · 打开完整输出」，提供清理策略（随会话删除） | 需要先确认用户是否真的需要（当前无反馈），并接受临时文件的生命周期与隐私成本 |
+| F02 | 🚫 工具输出"打开完整输出"（不做，理由见 §3 与 T46） | 单条工具输出 > 200KB 直接截断，全文丢弃（`performance.md §3` 已按"不做"收敛）；无用户反馈支撑，落盘引入临时文件生命周期与隐私成本 | 不做（T46 结论）；若将来用户明确要求再重开 | — |
 
 ---
 
@@ -677,12 +677,14 @@
 | 2026-12-01 | 登记 T49：hotfix 演练（重试条 0s 文案 → 0.0.6） |
 | 2026-12-01 | T49 完成：hotfix 演练走通，`v0.0.6` 已打 tag，CI 全绿（未发布到市场） |
 | 2026-12-01 | 分支 `feature/icon-redesign`：登记 T50（像素 π 图标） |
-| 2026-12-01 | T50 完成：图标改为像素 π（去桥拱、放大、单路径），PNG 重新派生 |
+| 2026-12-01 | T50 完成：图标改为像素 π（去桥拱、像素块网格 6×6 带瓷片渐变），PNG 重新派生 |
 | 2026-12-01 | 登记 T51：消息裁剪提示改为一次性 toast |
 | 2026-12-01 | T51 完成：裁剪提示走 flash，不再占流 |
 | 2026-12-01 | 登记 T52：审查其余常驻通知，收敛到 toast / VS Code 通知 / Output |
 | 2026-12-01 | T52 完成：流内不再有任何通知；重要项走系统通知 + Output |
 | 2026-12-01 | 0.0.7 回归中发现 extensionUiNotices 文案仍写「写入会话流」，改名 notifyToast 并校正文案；登记 T53 |
+| 2026-12-01 | 用户提出 loop / goal / subagents 三个需求（不装 pi 扩展）；写提案 `docs/proposals/loop-goal-subagents.md` |
+| 2026-12-01 | T53 完成：三轮回归全绿，0.0.7 合入 main 并打 tag |
 | 2026-12-02 | 登记 T54：`/goal` 与 subagents 需求分析；探针确认 `-e` 是零写入命令注入通道（`get_commands` 返回 `source:"extension"`，`~/.pi/agent` 零变化） |
 | 2026-12-02 | 登记 T55–T57：`/pi-goal` P1（命令 shim + 宿主状态机 + 目标横幅），在 `feature/pi-goal` 开发；`-e` 加载不写 pi 安装/扩展/配置目录 |
 | 2026-12-02 | 分支规则：`/pi-goal` 与 `/pi-agent` 各自独立 feature 分支，不合在 develop 上直接开发 |
@@ -693,17 +695,6 @@
 | 2026-12-02 | 完成 T86：`pi_subagent` 工具卡片保留并展示执行过程/失败原因（details 随 tool_execution_end 回传） |
 | 2026-12-02 | 完成 T85：Markdown 支持 GFM 表格（对齐、列数补齐、转义竖线、行内格式），补解析与渲染用例 |
 | 2026-12-02 | 新增 R13：每次 commit 前用只读 subagent 做干净 review（engineering §4.1）；git-workflow 增加提交前门禁、推送、合并前再确认 |
-| 2026-12-03 | T95/T96/T97 完成：resume 工具补激活、长标题折叠、启动参数动态重建 |
-| 2026-12-03 | T99 完成：消息裁剪顶部常驻折叠提示 |
-| 2026-12-03 | 收紧 R13：最终暂存树重跑四道门+review；P0/P1/P2 当轮清零且复审重复命中按阻断；P3 可登记；`subagentEnabled=false` 不是豁免；补 T98 与证据要求 |
-| 2026-12-03 | 新增 R14/T100：禁止用 bash 替代文件读写编辑，bash 只用于命令操作 |
-| 2026-12-03 | T105：新增 pre-release/v<X.Y.Z> 预发布分支流程 |
-| 2026-12-03 | T104：工具卡片默认折叠，运行中也不主动展开 |
-| 2026-12-03 | T103：输入区状态简化为工作中/等待输入两态 |
-| 2026-12-04 | 提交前收尾：T112（冒烟/守卫硬化）、T113（跟进 upstream 弃用 chatParticipants，评估迁 agent plugin）、M09（真机验收项）；T109 证据改为 19 轮 |
-| 2026-12-04 | 登记 T106–T111：VS Code 能力接入评估落盘 + Copilot Chat 集成（`@pi` 参与者、`#piProblems`/`#piSelection`/`#piSubagent` 只读工具）；按用户要求本批不改 `AGENTS.md`，待并入项记在 `docs/proposals/vscode-capabilities.md §5.6`；T111 修掉 `chatParticipants[].locations` 触发提案拒绝导致参与者未声明的问题，并把“贡献点被拒”加入冒烟断言 |
-| 2026-12-03 | T101：主会话补 `grep/find/ls` 工具与文件工具 guideline，降低 bash 读写倾向 |
-| 2026-12-03 | T102：后台写盘提案保留到 guard 超时；shell 写文件保护路径覆盖 sed/cp/mv/perl/dd/truncate |
 | 2026-12-02 | 用项目只读 subagent 审查新代码（15 次工具调用，155s），修复其 P1/P2/P3：trace 下标重建、EPIPE、kill 时序、输出截断、自动批复接受值、文档漂移 |
 | 2026-12-02 | 登记并完成 T77–T82：v0.0.10 审查的 P1/P2 六项（spool 清理、默认安全规则、select 超时、allowlist 排序、裁剪计数、transcript rev/resync） |
 | 2026-12-02 | 登记并完成 T76：安装冒烟按 mtime 选最新 vsix（不再被 0.0.9 的字典序骗到） |
@@ -716,15 +707,25 @@
 | 2026-12-02 | 完成 T69：主 agent `pi_subagent` 工具 + 角色（explore/review/test + `agentRoles` 覆盖、只读收窄），真实 pi 冒烟通过 |
 | 2026-12-02 | 完成 T67/T68：`/pi-agent` v1（只读子进程、单飞、超时/取消、卡片 + 手动回注、实验开关默认关），`PI_BRIDGE_COMMANDS` 控制 shim 注册 |
 | 2026-12-02 | 从 `feature/pi-goal` 切 `feature/pi-agent`：同分支用于 `/pi-goal` 测试修复与 `/pi-agent` 开发 |
-| 2026-12-04 | 登记并完成 T120–T127：C1（D30）静态评审的 4 个 P1/P2 + 4 个 P3——恢复会话后工具补注册与 `selectedTools`、只读 `vscode_*` 不进审批链（`readOnlyTools` 下发）、`isFileEditor` 四处共用（含「引用选区」）、开关关闭回包语义、摘要只计数不物化、`role` 去 enum、脏文件路径口径、`terminalToolEnabled` 文档收敛 |
 | 2026-12-02 | 登记并完成 T66：安装/更新后写设置报「没有注册配置」改为可操作提示（重载窗口） |
 | 2026-12-02 | 登记并完成 T65：危险 shell 选「运行」后卡片误显示「已拒绝」（Run/Run anyway 未映射为已批准） |
 | 2026-12-02 | 登记并完成 T64：`/pi-goal` 收为实验性可选功能（`piBridge.goalEnabled` 默认关，关闭时不注入 shim、不执行、不评审） |
 | 2026-12-02 | 用户选择「全对齐 opencode」：完成判定改独立评审进程、rounds 预算（50 兜底、resume 重置）、插话不暂停、CAS、stalls、reason、目标转义、续跑折叠；T60–T62 完成，登记 T63（跨窗口持久化） |
-| 2026-12-01 | T53 完成：三轮回归全绿，0.0.7 合入 main 并打 tag |
-| 2026-12-01 | 用户提出 loop / goal / subagents 三个需求（不装 pi 扩展）；登记 T54 并写提案 `docs/proposals/loop-goal-subagents.md` |
+| 2026-12-03 | T95/T96/T97 完成：resume 工具补激活、长标题折叠、启动参数动态重建 |
+| 2026-12-03 | T99 完成：消息裁剪顶部常驻折叠提示 |
+| 2026-12-03 | 收紧 R13：最终暂存树重跑四道门+review；P0/P1/P2 当轮清零且复审重复命中按阻断；P3 可登记；`subagentEnabled=false` 不是豁免；补 T98 与证据要求 |
+| 2026-12-03 | 新增 R14/T100：禁止用 bash 替代文件读写编辑，bash 只用于命令操作 |
+| 2026-12-03 | T105：新增 pre-release/v<X.Y.Z> 预发布分支流程 |
+| 2026-12-03 | T104：工具卡片默认折叠，运行中也不主动展开 |
+| 2026-12-03 | T103：输入区状态简化为工作中/等待输入两态 |
+| 2026-12-03 | T101：主会话补 `grep/find/ls` 工具与文件工具 guideline，降低 bash 读写倾向 |
+| 2026-12-03 | T102：后台写盘提案保留到 guard 超时；shell 写文件保护路径覆盖 sed/cp/mv/perl/dd/truncate |
+| 2026-12-04 | 提交前收尾：T112（冒烟/守卫硬化）、T113（跟进 upstream 弃用 chatParticipants，评估迁 agent plugin）、M09（真机验收项）；T109 证据改为 19 轮 |
+| 2026-12-04 | 登记 T106–T111：VS Code 能力接入评估落盘 + Copilot Chat 集成（`@pi` 参与者、`#piProblems`/`#piSelection`/`#piSubagent` 只读工具）；按用户要求本批不改 `AGENTS.md`，待并入项记在 `docs/proposals/vscode-capabilities.md §5.6`；T111 修掉 `chatParticipants[].locations` 触发提案拒绝导致参与者未声明的问题，并把“贡献点被拒”加入冒烟断言 |
+| 2026-12-04 | 登记并完成 T120–T127：C1（D30）静态评审的 4 个 P1/P2 + 4 个 P3——恢复会话后工具补注册与 `selectedTools`、只读 `vscode_*` 不进审批链（`readOnlyTools` 下发）、`isFileEditor` 四处共用（含「引用选区」）、开关关闭回包语义、摘要只计数不物化、`role` 去 enum、脏文件路径口径、`terminalToolEnabled` 文档收敛 |
 | 2026-12-06 | 登记 M10：D30 C1 真机验收 5 条（恢复会话工具表、只读工具不弹审批、Output 焦点、untitled 路径、关开关回包） |
 | 2026-12-06 | 登记 T128：0.0.17 预发布收口（feature → develop squash 合并、`pre-release/v0.0.17` 升版、CHANGELOG 定稿） |
 | 2026-12-06 | 文档评审（第二轮）：1 P1 + 4 P2 + 8 P3 当轮修完——README 隐私口径（工作区现场默认外发可关）、CHANGELOG 补默认值与真实最坏耗时（~3.2s）、M10 范围收窄到已交付项、评审计数统一 4+4、`ui-and-state §4.4` 补 `vscode_*` 输出分档与 §4.4.1 顺序、`rpc-adapter §5.4.1` 补预算表（带常量名）、AGENTS D27 四个只读入口与真实 spawn 参数、proposal §5.6 改为已并入、roadmap 版本口径 |
 | 2026-12-06 | 登记并完成 T131（D31）：视图标题栏新增动作（`navigation@4`）+ `piBridge.showSystemPrompt`，只读面板展示当前会话的系统提示词（先按“读会话 JSONL 最后一条 system”实现，**复审后改为 `get_messages` + replay**，见 T131 行）；原型补第七屏与标题栏新图标 |
 | 2026-12-07 | 全量评审（功能缺口 + 5 分片静态 code review）结论落盘 `docs/review-0.0.17.md`；登记批次四十五 T133–T195（文档漂移 1、P1 代码 5、P2 22、P3 25、功能缺口 9、收口 1） |
+| 2026-12-07 | T133 完成：todo 表格列数/过期状态/变更记录时间序、roadmap 口径与清单、AGENTS §3.1 进度指针、M10 口径 |
