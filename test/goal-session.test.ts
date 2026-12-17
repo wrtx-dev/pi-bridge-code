@@ -51,7 +51,7 @@ async function setup(
     enabled?: boolean;
     start?: boolean;
     loadGoal?: (file: string | null) => GoalState | null;
-    onGoalChanged?: (goal: GoalState | null) => void;
+    onGoalChanged?: (goal: GoalState | null, sessionFile: string | null) => void;
   } = {},
 ): Promise<Setup> {
   const dir = mkdtempSync(join(tmpdir(), "pi-goal-"));
@@ -192,6 +192,68 @@ describe("/pi-goal 宿主链路", () => {
     // 陈旧评审（continue）不得计入：rounds 保持 1、stalls 为 0，也没发续跑。
     expect(goalOf(vm)).toMatchObject({ status: "complete", rounds: 1, stalls: 0 });
     expect(prompts().filter((text) => text.startsWith("[[pi-goal]]"))).toHaveLength(1);
+  }, 30_000);
+
+  it("评审期间用户插话（响应已回、agent_start 未到）：也在陈旧检查内（T198）", async () => {
+    const hold = gate();
+    let calls = 0;
+    const previousDelay = process.env.FAKE_PI_EVENT_DELAY_MS;
+    process.env.FAKE_PI_EVENT_DELAY_MS = "120";
+    cleanups.push(() => {
+      if (previousDelay === undefined) delete process.env.FAKE_PI_EVENT_DELAY_MS;
+      else process.env.FAKE_PI_EVENT_DELAY_MS = previousDelay;
+    });
+    const { session, vm, prompts } = await setup(async () => {
+      calls += 1;
+      if (calls === 1) {
+        hold.started.value = true;
+        await hold.opened;
+        return cont("陈旧的 continue");
+      }
+      return done("插话后完成");
+    });
+    expect(await session.runLocalCommand("/pi-goal 完成 V")).toBe("handled");
+    await waitFor(() => hold.started.value);
+    // 不 await：输入在“已下发”的当即就要作废旧评审，不能等响应或 agent_start。
+    const sending = session.prompt("立刻插话");
+    hold.release();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    // 旧评审已被丢弃：没有续跑、没有扣轮次。
+    expect(goalOf(vm)).toMatchObject({ status: "active", rounds: 1, stalls: 0 });
+    expect(prompts().filter((text) => text.startsWith("[[pi-goal]]"))).toHaveLength(1);
+    await sending;
+    await waitFor(() => goalOf(vm)?.status === "complete");
+    expect(calls).toBe(2);
+    expect(goalOf(vm)).toMatchObject({ status: "complete", rounds: 1, stalls: 0 });
+  }, 30_000);
+
+  it("插话下发失败：不误废在飞评审（T198）", async () => {
+    const hold = gate();
+    let calls = 0;
+    const previousReject = process.env.FAKE_PI_REJECT_PROMPT_INDEX;
+    process.env.FAKE_PI_REJECT_PROMPT_INDEX = "2";
+    cleanups.push(() => {
+      if (previousReject === undefined) delete process.env.FAKE_PI_REJECT_PROMPT_INDEX;
+      else process.env.FAKE_PI_REJECT_PROMPT_INDEX = previousReject;
+    });
+    const { session, vm, prompts } = await setup(async () => {
+      calls += 1;
+      if (calls === 1) {
+        hold.started.value = true;
+        await hold.opened;
+        return cont("还差一步");
+      }
+      return new Promise<string>(() => undefined);
+    });
+    expect(await session.runLocalCommand("/pi-goal 完成 U")).toBe("handled");
+    await waitFor(() => hold.started.value);
+    // 第 2 次 prompt 被 fake pi 拒绝：输入未下发，不应作废在飞评审。
+    expect(await session.prompt("会被拒绝的一条")).toBe(false);
+    hold.release();
+    await waitFor(() => (goalOf(vm)?.rounds ?? 0) >= 2);
+    expect(goalOf(vm)?.status).toBe("active");
+    // 续跑真的发出去了（第 3 次 prompt 成功）。
+    await waitFor(() => prompts().filter((text) => text.startsWith("[[pi-goal]]")).length === 2);
   }, 30_000);
 
   it("评审 continue 后续跑，done 后结束；命令本身不发给 pi", async () => {
@@ -378,6 +440,109 @@ describe("/pi-goal 宿主链路", () => {
     // 持久化回调收到的是 paused 状态（不会把 active 写回去自动续跑）
     expect(changes.some((goal) => goal?.status === "paused")).toBe(true);
     await session.dispose();
+  }, 30_000);
+
+  it("换会话后旧目标不串台，新会话持久化目标按 paused 恢复（T199）", async () => {
+    const oldGoal: GoalState = {
+      id: "g-old",
+      objective: "旧目标",
+      status: "active",
+      rounds: 2,
+      maxRounds: 50,
+      stalls: 0,
+      boot: "old-boot",
+      updatedAt: 1,
+    };
+    const newGoal: GoalState = {
+      id: "g-new",
+      objective: "新会话目标",
+      status: "active",
+      rounds: 3,
+      maxRounds: 50,
+      stalls: 0,
+      boot: "old-boot",
+      updatedAt: 2,
+    };
+    const previousFile = process.env.FAKE_PI_SESSION_FILE;
+    process.env.FAKE_PI_SESSION_FILE = "/tmp/old-session.jsonl";
+    cleanups.push(() => {
+      if (previousFile === undefined) delete process.env.FAKE_PI_SESSION_FILE;
+      else process.env.FAKE_PI_SESSION_FILE = previousFile;
+    });
+    const writes: Array<[string | null, string | null]> = [];
+    const { session, vm } = await setup(
+      async (_prompt, signal) =>
+        new Promise<string>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+      {
+        loadGoal: (file) => {
+          if (file === "/tmp/old-session.jsonl") return oldGoal;
+          if (file === "/tmp/new-session.jsonl") return newGoal;
+          return null;
+        },
+        onGoalChanged: (goal, sessionFile) => {
+          writes.push([sessionFile, goal ? `${goal.objective}:${goal.status}` : null]);
+        },
+      },
+    );
+    // 启动时从旧会话文件恢复旧目标（paused）。
+    expect(goalOf(vm)?.objective).toBe("旧目标");
+    expect(goalOf(vm)?.status).toBe("paused");
+    writes.length = 0;
+    expect(await session.switchSession("/tmp/new-session.jsonl")).toBe(true);
+    // 新目标被恢复且以 paused 展示；旧目标不得跟到新会话。
+    expect(goalOf(vm)).toMatchObject({ objective: "新会话目标", status: "paused", rounds: 3 });
+    expect(goalOf(vm)?.reason).toContain("Restored");
+    // 旧目标不能写到新的 sessionFile key 上；写入均挂在各自文件。
+    expect(writes).toContainEqual(["/tmp/new-session.jsonl", "新会话目标:paused"]);
+    expect(writes.some(([file, value]) => file === "/tmp/new-session.jsonl" && !value?.startsWith("新会话目标"))).toBe(false);
+    // 新会话本身无目标时，切换后必须清空旧目标。
+    expect(await session.switchSession("/tmp/third-session.jsonl")).toBe(true);
+    expect(goalOf(vm)).toBeNull();
+    // fork 同源：先回到旧会话并把目标恢复为 active，再 fork 到无目标的新文件。
+    expect(await session.switchSession("/tmp/old-session.jsonl")).toBe(true);
+    session.controlGoal("resume");
+    await waitFor(() => goalOf(vm)?.status === "active");
+    writes.length = 0;
+    // 模拟并发 refreshState 先把 VM 身份改成新文件：持久化仍必须写回目标所属旧文件（goalOwnerFile）。
+    vm.setIdentity({ ...vm.getState().identity, sessionFile: "/tmp/old-session.jsonl.fork" });
+    expect(await session.forkFrom("entry-1")).toBe(true);
+    expect(goalOf(vm)).toBeNull();
+    // active 目标必须在切会话前以 paused 写回旧 key（时间点：applyState 之前，仍为旧 sessionFile）。
+    expect(writes[0]).toEqual(["/tmp/old-session.jsonl", "旧目标:paused"]);
+    // fork 出的新文件（old-session.jsonl.fork）不得收到任何目标写入。
+    expect(writes.every(([file]) => file === "/tmp/old-session.jsonl")).toBe(true);
+  }, 30_000);
+
+  it("切换 RPC 被取消：被暂停的目标恢复 active 并重新推进（T199）", async () => {
+    const previousCancel = process.env.FAKE_PI_CANCEL_SWITCH;
+    process.env.FAKE_PI_CANCEL_SWITCH = "1";
+    cleanups.push(() => {
+      if (previousCancel === undefined) delete process.env.FAKE_PI_CANCEL_SWITCH;
+      else process.env.FAKE_PI_CANCEL_SWITCH = previousCancel;
+    });
+    let calls = 0;
+    const { session, vm } = await setup(async (_prompt, signal) => {
+      calls += 1;
+      if (calls === 1) {
+        // 第 1 次评审挂起，等切换前的 suspend 中止它；故意用宏任务延迟拒绝，
+        // 模拟真实评审子进程在 cancel 响应之后才退出。
+        return new Promise<string>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => {
+            setTimeout(() => reject(new Error("aborted")), 60);
+          });
+        });
+      }
+      return done("取消切换后恢复并达成");
+    });
+    expect(await session.runLocalCommand("/pi-goal 取消切换测试")).toBe("handled");
+    await waitFor(() => calls === 1);
+    expect(await session.switchSession("/tmp/cancel-session.jsonl")).toBe(false);
+    // 目标不应因一次被取消的切换而停在 paused：恢复 active，并且重新评审直到达成。
+    await waitFor(() => goalOf(vm)?.status === "complete");
+    expect(goalOf(vm)?.objective).toBe("取消切换测试");
+    expect(goalOf(vm)?.reason).toBe("取消切换后恢复并达成");
   }, 30_000);
 
   it("暂停与 dispose 会中止在飞评审批（T165）", async () => {

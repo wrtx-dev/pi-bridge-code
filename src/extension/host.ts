@@ -2549,11 +2549,12 @@ export class PiBridgeHost implements vscode.Disposable {
           return null;
         }
       },
-      onGoalChanged: (goal) => {
-        const file = vm.getState().identity.sessionFile;
+      onGoalChanged: (goal, file) => {
+        // 只用会话传下来的目标所属文件（T199）：切换会话时 VM 身份可能已更新，现取会写错 key。
         if (!file) return;
         try {
-          void this.context.workspaceState?.update(`piBridge.goal:${file}`, goal ?? undefined);
+          const pending = this.context.workspaceState?.update(`piBridge.goal:${file}`, goal ?? undefined);
+          void pending?.then(undefined, () => undefined);
         } catch {
           // 持久化失败不影响当前会话。
         }
