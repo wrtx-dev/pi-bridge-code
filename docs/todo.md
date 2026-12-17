@@ -504,7 +504,7 @@
 | T144 | P2：`seedMessages` 把 `agentState` 重置 idle，接管运行中会话时运行态错位 | bug（状态） | replay 不覆盖 streaming 状态，start/switch 后恢复；补用例 | `src/extension/core/session-view-model.ts` `seedMessages` 只替换消息树，不再改 `agentState`/清 run 计时（接管运行中会话时 `get_state.isStreaming` 已在握手/切换时写入）；`resetTranscript` 仍重置；`test/view-model.test.ts` 用例改为验证「重置清运行态、重放不覆盖（running 保持 / idle 保持）」 | ✅ |
 | T145 | P2：宿主桥调用无本端超时，宿主 promise 不 settle 时永久挂起 | bug（协议） | bridge 侧按 `resolveHostCallTimeout` 起定时器到点回错误并清理；补用例 | `src/extension/core/dialog-bridge.ts`：`handleHostCall` 按 `resolveHostCallTimeout(request.timeoutMs ?? HOST_CALL_TIMEOUT_MS) + 1000ms` 宽限启动本端兜底定时器（避免抢在宿主侧可操作超时提示之前回包），到点 `finishHostCall` 清定时器/移出在飞集并回 `{ok:false,error:"<tool> host call timed out after Nms; fall back to reading files or grep"}`；成功/失败/取消/切后台（保留）/dispose 均清定时器（`hostCallTimers` Map，`cancelHostCalls` 复用 `finishHostCall`）；`test/dialog-bridge.test.ts` 新增用例（不 settle 时 1000ms 宿侧先到、2000ms 本端兜底回包并断言无定时器泄漏），两处旧用例补 `pending()` 断言 | ✅ |
 | T146 | P2：subagent 每次完成后残留 3s SIGKILL timer 且无 exited 判断 | bug（泄漏） | kill timer 回调判 exited、unref、close 清定时器；补用例 | `src/extension/core/subagent.ts`：`finish` 先 `clearTimeoutTimer` 再 `kill()`（不再把刚建的 SIGKILL timer 清掉）；`exit` 与 `close` 事件均置 `exited` 并 `clearTimers()`；`cancel()` 先停超时再 kill（不会在宽限期内被错报 timeout）；SIGKILL 回调开头 `if (this.exited) return` 并 `unref()`，超时定时器也 `unref()`；提取 `clearTimeoutTimer`；`test/subagent.test.ts` 新增用例（轮询等待 close 后无未清理 3s 定时器且断言确实建过兜底定时器） | ✅ |
-| T147 | P2：自动批复猜接受值 + 后台会话（`isActive()===false`）仍自动批复 | bug（安全） | 只认白名单接受值（Apply/Run），找不到不自动批复；后台会话不自动批复；补用例 | 待填 | ⬜ |
+| T147 | P2：自动批复猜接受值 + 后台会话（`isActive()===false`）仍自动批复 | bug（安全） | 只认白名单接受值（Apply/Run），找不到不自动批复；后台会话不自动批复；补用例 | `src/extension/core/dialog-bridge.ts`：`attachProposal` 先看 `isActive()`：后台不调 `autoDecide` 且不触发 `onProposalAttached`（不弹全局 diff 面板）；先算白名单接受值（只有 `Apply`）再调 `autoDecide`，取不到就不调策略（宿主不会提前记 `auto` 账）并记日志改为等用户；loadProposal 为 null 时也记日志；`test/dialog-bridge.test.ts` 新增/更新 4 用例（普通 shell 确认回 Apply、危险选项 Run 不自动批且不调策略、无 Apply 不猜并记日志、后台不批复也不弹面板）；`docs/rpc-adapter.md §4.5` 同步接受值与后台口径 | ✅ |
 | T148 | P2：`contentIndex` 未校验（稀疏数组/OOM）+ 流式文本无上限 | bug（健壮性） | 整数范围校验、非法忽略并记日志；文本上限截断标记；补用例 | 待填 | ⬜ |
 | T149 | P2：`approvals` 在 `sessionId` 非法/缺失时回退全局扫描，可读别会话提案 | bug（安全/隐私） | sessionId 非法直接返回空；缺失只查平铺并严格匹配 toolCallId；补用例 | 待填 | ⬜ |
 | T150 | P2：图片大小信任 webview 的 `bytes`，可绕过 `maxImageBytes` | bug（安全） | 按 `data` 实际长度校验 + mime 白名单；超限丢弃并提示；补用例 | 待填 | ⬜ |
@@ -742,3 +742,4 @@
 | 2026-12-07 | T144 完成：重放消息不再覆盖运行态（接管运行中会话） |
 | 2026-12-07 | T145 完成：宿主桥调用本端超时回包并清理定时器 |
 | 2026-12-07 | T146 完成：subagent SIGKILL 宽限定时器不再残留且判 exited |
+| 2026-12-07 | T147 完成：自动批复白名单接受值 + 后台会话不自动批复 |

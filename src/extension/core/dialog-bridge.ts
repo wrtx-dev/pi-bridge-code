@@ -51,8 +51,8 @@ export interface DialogBridgePorts {
   /** 提案摘要已附着到队首时回调（宿主可自动打开 diff 面板）。 */
   onProposalAttached?(id: string): void;
   /**
-   * 是否自动批复该提案（D23）。返回 `true` 时桥自己回 `{value:"Apply"}`，
-   * 走的是与用户点 Apply 完全相同的路径；策略判定与账本记录由宿主负责。
+   * 是否自动批复该提案（D23）。返回 `true` 时宿主已把账本记成 `auto`，
+   * 桥随后用白名单接受值（`Apply`）回包；凭策略判定与账本记录由宿主负责。
    */
   autoDecide?(request: DialogRequest): boolean;
   /** 该会话是否是当前活跃会话；非活跃时非提案请求直接取消，提案保留到审批超时。 */
@@ -342,6 +342,7 @@ export class DialogBridge {
     const toolCallId = item.request.title.slice(PROPOSAL_TITLE_PREFIX.length);
     const proposal = await this.ports.loadProposal?.(toolCallId);
     if (!proposal) {
+      this.ports.log(`[auto-approve] 提案 ${toolCallId} 不在 spool 中，改为等待用户`);
       this.syncQueue();
       return;
     }
@@ -351,20 +352,21 @@ export class DialogBridge {
     if (!current || current.request.method !== "select") return;
     current.request = { ...current.request, proposal };
     // 自动批复放在提案就绪之后：没有 proposal 就没有可审计的目标，不能盲批（§4.5）。
-    // 顺序很重要：先自动批复再开 diff 面板。反过来会让"已经自动应用"的写盘
-    // 仍然弹出一个带 Apply/Reject 的面板，用户点了却因为请求已结束而被忽略。
-    if (this.ports.autoDecide?.(current.request)) {
+    // 先算白名单接受值再问策略：取不到接受值就不调 `autoDecide`（宿主不会提前记 `auto` 账，T147）。
+    const active = this.ports.isActive?.() ?? true;
+    const accept = autoAcceptValue(current.request.options);
+    if (active && accept && this.ports.autoDecide?.(current.request)) {
       this.ports.log(`[auto-approve] ${proposal.toolName} ${toolCallId}`);
-      // 用请求自己的"接受值"：写入是 Apply，shell 是 Run（没有就退回 Apply）。
-      const accept = current.request.options.includes("Apply")
-        ? "Apply"
-        : (current.request.options.find((option) => !option.startsWith("Reject")) ?? "Apply");
       this.respond(current.request.id, { value: accept });
       return;
     }
+    if (active && !accept && this.ports.autoDecide) {
+      this.ports.log(`[auto-approve] ${proposal.toolName} ${toolCallId} 找不到可接受的选项，改为等待用户`);
+    }
     // 先发布提案再通知宿主：宿主按 vm.dialogs 查找，顺序反了就拿不到提案。
     this.syncQueue();
-    this.ports.onProposalAttached?.(current.request.id);
+    // 后台会话不弹全局 diff 面板（面板是宿主单例，会被别的会话覆盖，T147）。
+    if (active) this.ports.onProposalAttached?.(current.request.id);
   }
 
   /** 把队列投影成 VM 的可渲染形态（队首 + 计数）。 */
@@ -395,6 +397,17 @@ export class DialogBridge {
       item.timer = null;
     }
   }
+}
+
+/** 自动批复允许的接受值（T147）：只有 `Apply`；`Run`/`Run anyway` 属于危险命令，永不自动批。 */
+const AUTO_ACCEPT_VALUES = ["Apply"] as const;
+
+/** 从请求选项里取白名单接受值；找不到返回 null（改等用户，不猜）。 */
+function autoAcceptValue(options: readonly string[]): string | null {
+  for (const value of AUTO_ACCEPT_VALUES) {
+    if (options.includes(value)) return value;
+  }
+  return null;
 }
 
 /** `notifyType` → 内部级别；缺省 info（rpc-extension-ui.md）。 */

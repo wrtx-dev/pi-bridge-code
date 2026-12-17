@@ -344,12 +344,13 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 
 | 项 | 规则 |
 | --- | --- |
-| 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复 |
+| 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复；**后台会话（非活跃）不自动批复**（用户看不见 diff，提案留在队列） |
+| 接受值 | 只认白名单 `Apply`（从请求自己的 options 里取）；取不到就不调策略、不记 `auto` 账，改为等待用户并记日志（T147） |
 | 分类 | `edit`/`write` → `write` 档；`bash` → `bash` 档；其它工具名 → `other` 档（`otherApproval=off` 时不产生提案） |
 | 配置 | `piBridge.editApproval` / `bashApproval` / `otherApproval` 的 `autoApprove` 档；改完立即生效（每次提案到达重读） |
 | 次数上限 | **不设**（用户决策）。要加需先改本节与 `settings-mapping.md §3` |
 | 与 `auto` 档的关系 | `editApproval=auto` / `bashApproval=auto` 是"不生成提案、直接放行"的快路径；自动批复只接管"会弹确认"的档位。两者不叠加、不互相降级 |
-| 优先级 | `allowUnsafe` 在 guard 里最先执行；**带命中规则的危险命令提案不进自动批复**（它的选项是「运行 / 编辑后运行 / 拒绝」，没有 Apply），必须由真人按下 |
+| 优先级 | `allowUnsafe` 在 guard 里最先执行；**带命中规则的危险命令提案不进自动批复**（它的选项是「运行 / 编辑后运行 / 拒绝」，选项里没有白名单的 `Apply`，因此连策略回调都不会被调用），必须由真人按下；后台会话（非活跃）不自动批复也不弹 diff 面板 |
 | 审计 | 自动批复的 toolCall 在账本里标记 `auto`，工具卡片显示「自动应用」；状态抽屉显示当前策略 |
 
 **永不做的事**：自动回 `Reject`、自动回复扩展自定义询问、自动批复 `!` 直通（那条由宿主自己按

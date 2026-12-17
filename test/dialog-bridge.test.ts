@@ -481,7 +481,7 @@ describe("DialogBridge", () => {
     bridge.dispose();
   });
 
-  it("自动批复按请求自己的接受值回包（shell 是 Run）", async () => {
+  it("自动批复：普通 shell 确认（选项 Apply/Reject）也回 Apply", async () => {
     const { vm, sent } = setup();
     const bridge = new DialogBridge(vm, {
       clock: createFakeClock().clock,
@@ -497,13 +497,125 @@ describe("DialogBridge", () => {
       autoDecide: () => true,
     });
     bridge.handleRequest(
-      request({ id: "ui-run", method: "select", title: "pi-bridge:proposal:tc-run", options: ["Run", "Reject"] }),
+      request({ id: "ui-run", method: "select", title: "pi-bridge:proposal:tc-run", options: ["Apply", "Reject"] }),
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(sent).toEqual([{ id: "ui-run", response: { value: "Run" } }]);
+    expect(sent).toEqual([{ id: "ui-run", response: { value: "Apply" } }]);
     bridge.dispose();
   });
 
+  it("危险命令选项（Run/Edit & run/Reject）永不被自动批复（T147）", async () => {
+    const { vm, sent } = setup();
+    let decided = 0;
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      notifyToast: true,
+      loadProposal: async () => ({ toolName: "bash", command: "rm -rf /", files: [] }),
+      autoDecide: () => {
+        decided += 1;
+        return true;
+      },
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-danger",
+        method: "select",
+        title: "pi-bridge:proposal:tc-danger",
+        options: ["Run", "Edit & run", "Reject"],
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // 白名单里没有 Run：连策略回调都不调，等真人按
+    expect(decided).toBe(0);
+    expect(sent).toEqual([]);
+    expect(bridge.pendingCount).toBe(1);
+    bridge.dispose();
+  });
+
+  it("自动批复不猜接受值：选项里没有 Apply 时改为等待用户并记日志（T147）", async () => {
+    const { vm, sent } = setup();
+    const attached: string[] = [];
+    const logs: string[] = [];
+    let decided = 0;
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: (line) => logs.push(line),
+      dialogTimeoutMs: 0,
+      notifyToast: true,
+      loadProposal: async () => ({ toolName: "bash", command: "ls", files: [] }),
+      autoDecide: () => {
+        decided += 1;
+        return true;
+      },
+      onProposalAttached: (id) => attached.push(id),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-odd",
+        method: "select",
+        title: "pi-bridge:proposal:tc-odd",
+        options: ["Edit & run", "Reject"],
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(decided).toBe(0);
+    expect(sent).toEqual([]);
+    expect(attached).toEqual(["ui-odd"]);
+    expect(bridge.pendingCount).toBe(1);
+    expect(logs.some((line) => line.includes("找不到可接受的选项"))).toBe(true);
+    bridge.dispose();
+  });
+
+  it("后台会话不自动批复也不弹 diff 面板（T147）", async () => {
+    const { vm, sent } = setup();
+    let decided = 0;
+    const attached: string[] = [];
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      notifyToast: true,
+      isActive: () => false,
+      loadProposal: async () => ({ toolName: "write", command: null, files: [] }),
+      autoDecide: () => {
+        decided += 1;
+        return true;
+      },
+      onProposalAttached: (id) => attached.push(id),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-bg-auto",
+        method: "select",
+        title: "pi-bridge:proposal:tc-bg-auto",
+        options: ["Apply", "Reject"],
+        timeout: 120_000,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(decided).toBe(0);
+    expect(sent).toEqual([]);
+    expect(attached).toEqual([]);
+    expect(bridge.pendingCount).toBe(1);
+    bridge.dispose();
+  });
   it("自动批复不越界：无提案的 select 与 confirm 仍等用户", async () => {
     const { vm, sent } = setup();
     const bridge = new DialogBridge(vm, {

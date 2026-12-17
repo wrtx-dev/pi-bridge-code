@@ -222,7 +222,7 @@ describe("/pi-goal 宿主链路", () => {
       return new Promise<string>(() => undefined);
     });
     await session.runLocalCommand("/pi-goal 修测试");
-    await waitFor(() => (goalOf(vm)?.rounds ?? 0) >= 1);
+    await waitFor(() => (goalOf(vm)?.rounds ?? 0) >= 1 && prompts().length >= 2);
     await session.runLocalCommand("/pi-goal pause");
     await waitFor(() => goalOf(vm)?.status === "paused");
     const before = prompts().length;
