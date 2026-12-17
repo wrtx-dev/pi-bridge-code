@@ -196,8 +196,8 @@
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
 > 已发布：Marketplace pre-release `0.0.1`、`0.0.4` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）；
 > 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`；`0.0.12` 是未发布的历史流程 tag（T89 已取消该预发布并改走 T105 流程）；`0.0.6` 是 hotfix 演练 tag，未上架。
-> `0.0.13`–`0.0.16` 均为 pre-release（`pre-release/v<版本>` 分支，不打 tag；早期分支已提前删除，严格按流程应在下一个稳定版发布后删），`0.0.17` 是下一个预发布（分支与版本号由 T128 建）。
-> 下一稳定版取预发布之后的下一个未使用号（`0.0.18`，口径见 `docs/git-workflow.md §6`）。
+> `0.0.13`–`0.0.17` 均为 pre-release（`pre-release/v<版本>` 分支，不打 tag；早期分支已提前删除，严格按流程应在下一个稳定版发布后删），`0.0.18` 是下一个预发布。
+> 下一稳定版取预发布之后的下一个未使用号（若 `0.0.18` 仍以预发布发出则为 `0.0.19`，口径见 `docs/git-workflow.md §6`）。
 > 待做：可访问性人工巡检与干净环境验收（`docs/todo.md` M01–M04 / M09 / M10）；hotfix 演练已完成（`docs/todo.md` T49）。
 
 ### M5 收口计划（执行中）

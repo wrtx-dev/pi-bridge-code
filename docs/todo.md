@@ -422,6 +422,7 @@
 | M04 | 远端实机验收：devcontainer 走 `architecture.md §3.4` 的 6 条清单（连接/流式/审批落盘/撤销/导出定位/窄宽） | 需要真实 devcontainer 或 SSH 主机，本机没有 | 🔵 |
 | M03 | Marketplace 后台动作：publisher 绑定仓库/`publish.yml`、OIDC 信任、干净环境安装验证 | Marketplace 后台：OIDC 信任已验证（0.0.4 pre-release 发布成功）；剩干净环境安装验证 | 🔵 |
 | M09 | Copilot Chat 真机验收（T107/T108）：① Chat 的 Session Target 切 `Local` 后 `@pi <问题>` 能流式回答并出现「在 Pi Bridge 中继续」按钮；② 默认 Copilot harness 里 `#piProblems` / `#piSelection` / `#piSubagent`（开 `subagentEnabled`）在 Tools 里可用并返回正确内容 | 需要 Copilot 登录态与模型配额；本机自动化只能验证“已注册”（`vscode.lm.tools` 含三个工具）。**注意**：默认 Copilot harness 不支持 chat participants（上游已弃用），所以 `@pi` 只在 Local 下可验 | 🔵 |
+| M11 | 发 `0.0.18` 预发布：在 GitHub Actions 选 `pre-release/v0.0.18` 跑 `publish.yml`（`pre_release=true`，`run_smoke` 建议保持 true）；发布后看市场页 pre-release 标记与图标/README | Marketplace 发布必须走 Actions + OIDC（本地不 `vsce publish`），且版本是否已发过需人工确认 | 🔵 |
 | M10 | D30 C1 真机验收（T114–T115、T120–T127，含 T116①③ 的 `vscode_editor` 三问与摘要脏文件数；**不含**未交付的 T116② / T117–T119）：① 旧会话恢复后 `vscode_diagnostics` / `vscode_editor` 真的可调用（不是只在 `<rules>` 里被提到）；② `otherApproval=confirm` 下读诊断/选区不弹审批卡、spool 无提案；③ 焦点在 Output/webview /git diff 时「引用选区」/`#piSelection`/Add-Fix 都当“没有编辑器”；④ untitled 草稿的 Add/Fix 带 `[untitled] <名>` 且不带 `@`；⑤ 会话中关掉 `vscodeToolsEnabled`（不重启）后调用工具回“被设置关掉了”而非“能力不存在” | 需要真实 VS Code + 真实 pi 进程：自动化只能验证“注册 / 回包 / 降级逻辑”，工具是否真在恢复会话的工具表里、审批卡是否真的不出现只能肉眼确认（`PI_BRIDGE_LIVE=1 npx vitest run test/live-vscode-bridge.test.ts` 只能盖到摘要往返） | 🔵 |
 
 ---
@@ -764,3 +765,4 @@
 | 2026-12-07 | T166 完成：dispose 经 teardown 先回 cancelled 再释放桥 |
 | 2026-12-07 | T167 完成：subagent 缓冲超限保留后续完整帧 |
 | 2026-12-07 | T168 完成（T143 引用 CAS 已覆盖）；T169 换会话刷新失败标 crashed；T170 修复 !! 排除标记丢失；T171 session-file 健壮性 |
+| 2026-12-07 | 0.0.17 已作为 pre-release 发布，升版到 **0.0.18**：`develop` 同步 pre-release/v0.0.17 全部提交后切 `pre-release/v0.0.18`；package/lock/CHANGELOG/roadmap 同步，M11 改为发 0.0.18 |
