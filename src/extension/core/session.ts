@@ -26,6 +26,7 @@ import { PiSupervisor } from "../rpc/supervisor";
 import { DialogBridge, type DialogBridgePorts } from "./dialog-bridge";
 import type { HostCallReply, HostCallRequest } from "../../shared/host-call";
 import { mergeCommands, parseSlashIntent } from "./slash";
+import { blocksIdleCommand } from "../../shared/host-commands";
 import {
   buildEvidenceDigest,
   canResume,
@@ -111,7 +112,7 @@ export interface SessionDeps {
   /** `/pi-goal` 的兜底轮数上限，来自 `piBridge.goalMaxRounds`（默认 50）。 */
   getGoalMaxRounds?: () => number;
   /** 评审请求：独立进程（`pi --print --no-tools`）；测试注入桩，返回原始文本。 */
-  runReview?: (prompt: string) => Promise<string>;
+  runReview?: (prompt: string, signal?: AbortSignal) => Promise<string>;
   /** 宿主进程标识：重启后旧目标只暂停，不自动续跑（对齐 opencode 的 boot）。 */
   bootId?: string;
   /** 会话被替换（fork/clone/switch/import）后的宿主清理（账本/面板/子代理）。 */
@@ -122,6 +123,10 @@ export interface SessionDeps {
   onGoalFinished?: (goal: GoalState) => void;
   /** 目标暂停时回调（评审判 blocked/paused、无进展、预算用尽）。 */
   onGoalPaused?: (goal: GoalState) => void;
+  /** 目标状态变化时回调（T190：宿主持久化到 workspaceState）。 */
+  onGoalChanged?: (goal: GoalState | null) => void;
+  /** 启动/切会话后读取持久化目标（T190）；返回的目标会以 paused 恢复展示。 */
+  loadGoal?: (sessionFile: string | null) => GoalState | null;
   clock?: ClockPort;
 }
 
@@ -153,6 +158,8 @@ export class PiSession {
   private goal: GoalState | null = null;
   /** 单飞：避免重启按钮与崩溃定时器同时 start，产生两个 supervisor。 */
   private startInFlight: Promise<boolean> | null = null;
+  /** 单飞：并发 teardown（双击重启 / dispose 抢入）只执行一次，避免抹掉新 supervisor。 */
+  private teardownInFlight: Promise<void> | null = null;
   /** 最近一次实际启动的可执行文件（RSS 刷新不能写回旧值）。 */
   private launchExecutable: string | null = null;
   /** 本轮是否有工具调用（评审的停顿信号之一）。 */
@@ -164,6 +171,8 @@ export class PiSession {
    * 用 promise 链排队而不是"忙则丢弃"，否则会漏掉一轮结算。
    */
   private goalQueue: Promise<void> = Promise.resolve();
+  /** 在飞评审的取消句柄（T165）：暂停/切换/dispose 时中止评审子进程。 */
+  private goalReviewAbort: AbortController | null = null;
   /** pi 侧命令名（优先级高于宿主命令，D28）。 */
   private readonly remoteCommandNames = new Set<string>();
   /** `get_commands` 是否成功跑过：没跑过时宿主命令不抢 pi 的名字。 */
@@ -190,13 +199,31 @@ export class PiSession {
    */
   async start(): Promise<boolean> {
     if (this.startInFlight) return this.startInFlight;
-    this.startInFlight = this.doStart().finally(() => {
-      this.startInFlight = null;
-    });
-    return this.startInFlight;
+    // 正在关停时先等在飞的 teardown 完成，否则会与被关停的旧 supervisor 抢句柄。
+    const run = (this.teardownInFlight ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(() => this.doStart());
+    this.startInFlight = run;
+    void run.then(
+      () => {
+        if (this.startInFlight === run) this.startInFlight = null;
+      },
+      () => {
+        if (this.startInFlight === run) this.startInFlight = null;
+      },
+    );
+    return run;
   }
 
   private async doStart(): Promise<boolean> {
+    if (this.disposed) return false;
+    // 已在连接/有旧进程时先完整关停，避免覆盖句柄造成孤儿 pi 进程与 bridge 泄漏。
+    if (this.supervisor || this.client) await this.teardownProcess();
+    if (this.dialogs) {
+      this.dialogs.cancelAll(false);
+      this.dialogs.dispose();
+      this.dialogs = null;
+    }
     if (this.disposed) return false;
     this.tearingDown = false;
     // 每次尝试只参考本次进程的退出原因，避免旧 ENOENT 污染诊断/重试判定。
@@ -279,7 +306,11 @@ export class PiSession {
         }
       }
       if (event.type === "unknown") {
-        this.deps.log(`[rpc] 未识别事件: ${JSON.stringify(event.raw).slice(0, 500)}`);
+        // 先裁掉超大字符串字段再序列化，避免为一条坏记录把整段 delta 拷一遍（T148）。
+        const preview = JSON.stringify(event.raw, (_key, value: unknown) =>
+          typeof value === "string" && value.length > 200 ? `${value.slice(0, 200)}…` : value,
+        ).slice(0, 500);
+        this.deps.log(`[rpc] 未识别事件: ${preview}`);
       }
     });
     client.onUiRequest((request) => this.dialogs?.handleRequest(request));
@@ -306,6 +337,7 @@ export class PiSession {
     this.deps.vm.setConnection("ready");
     await this.probeCapabilities(client);
     await this.replayMessages(client);
+    this.restorePersistedGoal();
     await this.refreshStats(true);
     this.deps.log(`[session] ready pid=${String(this.supervisor.pid)}`);
     return true;
@@ -358,7 +390,7 @@ export class PiSession {
       const parsed = parseGoalArgs(intent.rest, this.deps.getGoalMaxRounds?.() ?? DEFAULT_MAX_ROUNDS);
       // 只有 start/resume 会发 prompt；invalid 要报参数错误（tooLong/empty），不能被忙碌提示盖掉。
       const control = parsed.kind !== "start" && parsed.kind !== "resume";
-      if (!control && mode !== "send" && this.deps.vm.getState().run !== "idle") {
+      if (!control && mode !== "send" && blocksIdleCommand(this.deps.vm.getState().run)) {
         this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
         return "failed";
       }
@@ -369,7 +401,7 @@ export class PiSession {
     if (intent.kind === "agent") return "not-handled";
 
     if (this.hasRemoteCommand("compact")) return "not-handled";
-    if (mode !== "send" && this.deps.vm.getState().run !== "idle") {
+    if (mode !== "send" && blocksIdleCommand(this.deps.vm.getState().run)) {
       this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
       return "failed";
     }
@@ -446,10 +478,16 @@ export class PiSession {
         this.deps.vm.flash("info", t(locale, "goal.notPaused"));
         return "handled";
       }
-      const resumed = resumeGoal(this.goal, this.boot, this.clock.now());
+      const previous = this.goal;
+      const resumed = resumeGoal(previous, this.boot, this.clock.now());
       this.setGoal(resumed);
       this.toolCallsThisTurn = 0;
-      return (await this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`)) ? "handled" : "failed";
+      if (await this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`)) return "handled";
+      // 续跑未发出：回滚为 paused（不能停在永远不会有 settle 的 active，T143）；
+      // 保留 resume 前的轮数/停顿（不能用 paused 快照直接 pauseGoal，那会原样返回旧 reason）。
+      const failed = { ...resumed, rounds: previous.rounds, stalls: previous.stalls };
+      this.replaceGoal(resumed, pauseGoal(failed, "The resume could not be sent", this.clock.now()));
+      return "failed";
     }
 
     // start：新目标覆盖旧目标（opencode 同样直接覆盖）。
@@ -467,8 +505,8 @@ export class PiSession {
     this.setGoal(goal);
     this.toolCallsThisTurn = 0;
     if (await this.prompt(`${GOAL_MARKER}${goalKickoffPrompt(goal)}`)) return "handled";
-    // 首轮没发出去（进程不在）：保留条件但暂停，用户可 `/pi-goal resume`。
-    this.setGoal(pauseGoal(goal, "The goal could not start", this.clock.now()));
+    // 首轮没发出去（进程不在）：保留条件但暂停，用户可 `/pi-goal resume`（CAS：期间用户清空/暂停不能覆盖）。
+    this.replaceGoal(goal, pauseGoal(goal, "The goal could not start", this.clock.now()));
     return "failed";
   }
 
@@ -480,14 +518,8 @@ export class PiSession {
    */
   private replaceGoal(expected: GoalState, next: GoalState): boolean {
     const current = this.goal;
-    if (
-      !current ||
-      current.id !== expected.id ||
-      current.updatedAt !== expected.updatedAt ||
-      current.status !== expected.status
-    ) {
-      return false;
-    }
+    // 引用相等即可（setGoal 存的就是同一个对象）：同毫秒 leave/resume 不会碰撞（T143 复审）。
+    if (!current || current !== expected) return false;
     this.setGoal(next);
     return true;
   }
@@ -500,6 +532,7 @@ export class PiSession {
   private advanceGoal(): void {
     this.goalQueue = this.goalQueue
       .then(async () => {
+        if (this.disposed) return;
         const goal = this.goal;
         if (!goal || goal.status !== "active" || !this.client) return;
         await this.advanceGoalOnce(goal);
@@ -522,10 +555,12 @@ export class PiSession {
     const usedTools = this.toolCallsThisTurn > 0;
     const digest = buildEvidenceDigest(this.deps.vm.getMessages());
     const verdict = await this.review(goalJudgePrompt(goal, digest));
+    // 评审期间被 dispose：不能再用已销毁的 VM 写状态（T165）。
+    if (this.disposed) return;
 
-    // 评审期间目标可能被暂停/清空/替换：以最新状态为准，旧结果作废。
+    // 评审期间目标可能被暂停/清空/替换：以最新状态为准，旧结果作废（引用相等，T143）。
     const latest = this.goal;
-    if (!latest || latest.id !== goal.id || latest.updatedAt !== goal.updatedAt || latest.status !== "active") return;
+    if (!latest || latest !== goal || latest.status !== "active") return;
 
     const tick = tickGoal(latest, verdict, usedTools, latest.maxRounds, this.clock.now());
     if (tick.kind === "complete") {
@@ -547,32 +582,56 @@ export class PiSession {
     if (this.deps.vm.getState().run !== "idle") return;
     const text = `${GOAL_MARKER}${goalContinuePrompt(tick.goal, tick.verdict)}`;
     if (!(await this.prompt(text))) {
-      const current = this.goal;
-      if (current && current.id === tick.goal.id && current.status === "active") {
-        this.setGoal(pauseGoal(current, "The continuation could not be sent", this.clock.now()));
-      }
+      // CAS：期间用户 pause→resume 换成了新对象时不能把新目标暂停掉（T143）。
+      this.replaceGoal(
+        tick.goal,
+        pauseGoal(tick.goal, "The continuation could not be sent", this.clock.now()),
+      );
     }
   }
 
-  /** 调一次评审；解析失败重试一次，仍失败返回 undefined（由 tick 暂停）。 */
+  /** 调一次评审；解析失败重试一次，仍失败返回 undefined（由 tick 暂停）。可被暂停/切换/dispose 中止。 */
   private async review(prompt: string): Promise<Verdict | undefined> {
     const run = this.deps.runReview;
     if (!run) return undefined;
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      if (this.disposed) return undefined;
+      const controller = new AbortController();
+      this.goalReviewAbort = controller;
       try {
-        const verdict = parseVerdict(await run(prompt));
+        const verdict = parseVerdict(await run(prompt, controller.signal));
         if (verdict) return verdict;
       } catch (error) {
         this.deps.log(`[goal] 评审失败: ${errorText(error)}`);
+        if (controller.signal.aborted) return undefined;
+      } finally {
+        if (this.goalReviewAbort === controller) this.goalReviewAbort = null;
       }
     }
     return undefined;
   }
 
-  /** 目标状态的唯一写入口：同步 VM 横幅。 */
+  /** 中止在飞的评审请求（暂停/清除/切换/dispose）。 */
+  private abortGoalReview(): void {
+    this.goalReviewAbort?.abort();
+    this.goalReviewAbort = null;
+  }
+
+  /** 目标状态的唯一写入口：同步 VM 横幅；非 active 时中止在飞评审（T165）。 */
   private setGoal(goal: GoalState | null): void {
     this.goal = goal;
+    if (goal?.status !== "active") this.abortGoalReview();
     this.deps.vm.setGoal(goal);
+    this.deps.onGoalChanged?.(goal);
+  }
+
+  /** 启动/切会话后恢复上一个窗口留下的目标：只以 paused 展示，不自动续跑（T190）。 */
+  private restorePersistedGoal(): void {
+    if (this.goal) return;
+    const file = this.deps.vm.getState().identity.sessionFile;
+    const stored = this.deps.loadGoal?.(file ?? null);
+    if (!stored) return;
+    this.setGoal(pauseGoal(stored, "Restored after window reload", this.clock.now()));
   }
 
   /** 横幅按钮：暂停 / 继续 / 清除（与 `/pi-goal` 同一套写入）。 */
@@ -589,10 +648,20 @@ export class PiSession {
       return;
     }
     if (!canResume(goal)) return;
-    const resumed = resumeGoal(goal, this.boot, this.clock.now());
+    // 运行中点横幅 Resume 不能把续跑硬插进当前轮（T143）；aborted 是一轮已结束，不阻。
+    if (blocksIdleCommand(this.deps.vm.getState().run)) {
+      this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
+      return;
+    }
+    const previous = goal;
+    const resumed = resumeGoal(previous, this.boot, this.clock.now());
     this.setGoal(resumed);
     this.toolCallsThisTurn = 0;
-    void this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`);
+    void this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`).then((sent) => {
+      if (sent) return;
+      const failed = { ...resumed, rounds: previous.rounds, stalls: previous.stalls };
+      this.replaceGoal(resumed, pauseGoal(failed, "The resume could not be sent", this.clock.now()));
+    });
   }
 
   /** 切换模型（L1，立即生效）；成功后同步头部状态。 */
@@ -773,6 +842,19 @@ export class PiSession {
     }
   }
 
+  /**
+   * 当前上下文的原始消息（含 `role: "system"` 的 system 消息）。
+   *
+   * 给系统提示词面板（D31）用：pi 的 `get_messages` 已按**当前分支与压缩边界**重建，
+   * 所以直接 replay 这些 system 消息就能得到“现在真正生效的提示词”，不需要重写 pi 的
+   * 上下文构建逻辑。拿不到时抛错，由调用方降级。
+   */
+  async fetchRawMessages(): Promise<unknown[]> {
+    const client = this.client;
+    if (!client) throw new Error("pi is not connected");
+    return await client.getMessages();
+  }
+
   /** 可 fork 的用户消息列表（历史面板）。 */
   async fetchForkMessages(): Promise<Array<{ entryId: string; text: string }>> {
     const client = this.client;
@@ -909,18 +991,25 @@ export class PiSession {
     this.deps.onSessionReplaced?.();
     const previousFile = this.deps.vm.getState().identity.sessionFile;
 
-    const state = await client.getState();
-    this.applyState(state);
-    // 进程内换会话后 sessionFile 变了：宿主据此重排进程池的 key（否则旧路径会命中错误进程）。
-    this.deps.onSessionFileChanged?.(previousFile);
-    await this.replayMessages(client);
-    await this.refreshStats(true);
-    // 新会话的模型/thinking 能力可能不同，下拉与 /model 不能沿用旧列表。
-    await this.probeCapabilities(client);
-    // 新会话的 extension/prompt/skill 命令可能不同：重新探测，保持"pi 优先"。
-    // 探测失败一次时重试一次，避免一次网络/扩展抖动让宿主命令永久不可用。
-    await this.refreshCommands(client);
-    if (!this.commandsProbed) await this.refreshCommands(client);
+    try {
+      const state = await client.getState();
+      this.applyState(state);
+      // 进程内换会话后 sessionFile 变了：宿主据此重排进程池的 key（否则旧路径会命中错误进程）。
+      this.deps.onSessionFileChanged?.(previousFile);
+      await this.replayMessages(client);
+      this.restorePersistedGoal();
+      await this.refreshStats(true);
+      // 新会话的模型/thinking 能力可能不同，下拉与 /model 不能沿用旧列表。
+      await this.probeCapabilities(client);
+      // 新会话的 extension/prompt/skill 命令可能不同：重新探测，保持"pi 优先"。
+      // 探测失败一次时重试一次，避免一次网络/扩展抖动让宿主命令永久不可用。
+      await this.refreshCommands(client);
+      if (!this.commandsProbed) await this.refreshCommands(client);
+    } catch (error) {
+      // 半切换状态（已清命令/已暂停目标）不可用：标记 crashed，由重连/重启重建（T169）。
+      this.deps.log(`[switch] 刷新失败: ${errorText(error)}`);
+      this.deps.vm.setConnection("crashed");
+    }
   }
 
   /** 自动压缩开关（L1）。 */
@@ -983,10 +1072,12 @@ export class PiSession {
     }
   }
 
-  /** 手动重启：清空重启计数，重新握手。 */
+  /** 手动重启：先接管在飞的 start（避免 teardown 把它打成 handshake 失败），再重新握手。 */
   async restart(): Promise<void> {
-    this.restartAttempts = 0;
+    const pending = this.startInFlight;
     await this.teardownProcess();
+    if (pending) await pending.catch(() => undefined);
+    this.restartAttempts = 0;
     await this.start();
   }
 
@@ -1049,6 +1140,7 @@ export class PiSession {
    * 否则模型会把"用户切了会话"误判成"宿主不可用"。
    */
   cancelDialogs(): void {
+    this.abortGoalReview();
     this.dialogs?.cancelAll(false, { hostCalls: false });
   }
 
@@ -1056,13 +1148,13 @@ export class PiSession {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.abortGoalReview();
     this.clearRestartTimer();
     if (this.statsTimer !== null) {
       this.clock.clearTimeout(this.statsTimer);
       this.statsTimer = null;
     }
-    this.dialogs?.dispose();
-    this.dialogs = null;
+    // 不在这里提前 dispose 桥：交给 teardownProcess 按「cancelAll（通道还开着先回 cancelled）→ dispose → client.dispose」统一顺序（T166）。
     await this.teardownProcess();
   }
 
@@ -1195,6 +1287,7 @@ export class PiSession {
     if (this.disposed || this.tearingDown) return;
     this.deps.log(`[session] ${reason}`);
     this.dialogs?.cancelAll(true);
+    this.dialogs?.dispose();
     this.dialogs = null;
     this.client?.dispose(reason);
     this.client = null;
@@ -1224,22 +1317,45 @@ export class PiSession {
       this.restartTimer = null;
       // 通知放在真正重试时：若 failStart 判定 pi 缺失并取消重试，不会留下"正在重启"的假消息。
       this.deps.vm.addNotice("warn", `上次运行被中断（${reason}），正在重启…`);
-      void this.teardownProcess().then(() => this.start());
+      void this.teardownProcess()
+        .then(() => this.start())
+        .catch((error) => {
+          this.deps.log(`[restart] 失败: ${errorText(error)}`);
+        });
     }, delay);
   }
 
-  /** 关停当前进程并清空句柄；不改变 disposed 标记（供重启复用）。 */
-  private async teardownProcess(): Promise<void> {
+  /** 关停当前进程并清空句柄；不改变 disposed 标记（供重启复用）。可重入（单飞）。 */
+  private teardownProcess(): Promise<void> {
+    if (this.teardownInFlight) return this.teardownInFlight;
+    const run = this.doTeardown();
+    this.teardownInFlight = run;
+    void run.then(
+      () => {
+        if (this.teardownInFlight === run) this.teardownInFlight = null;
+      },
+      () => {
+        if (this.teardownInFlight === run) this.teardownInFlight = null;
+      },
+    );
+    return run;
+  }
+
+  private async doTeardown(): Promise<void> {
     this.tearingDown = true;
     this.clearRestartTimer();
-    // 通道还开着：先回 cancelled，避免 pi 阻塞在 select 上等关停阶梯。
-    this.dialogs?.cancelAll(false);
-    this.dialogs?.dispose();
+    // 先把句柄取到局部并置空再 await：后续启动不会再被旧 teardown 抹掉。
+    const dialogs = this.dialogs;
+    const client = this.client;
+    const supervisor = this.supervisor;
     this.dialogs = null;
-    this.client?.dispose("session restart");
     this.client = null;
-    await this.supervisor?.stop();
     this.supervisor = null;
+    // 通道还开着：先回 cancelled，避免 pi 阻塞在 select 上等关停阶梯。
+    dialogs?.cancelAll(false);
+    dialogs?.dispose();
+    client?.dispose("session restart");
+    await supervisor?.stop();
   }
 
   /** 启动阶段的失败：区分"没装 pi"与"握手失败"，并清掉半启动的进程。 */
@@ -1255,6 +1371,7 @@ export class PiSession {
     if (clearRetry) this.clearRestartTimer();
     this.client?.dispose("start failed");
     this.client = null;
+    this.dialogs?.cancelAll(false);
     this.dialogs?.dispose();
     this.dialogs = null;
     // 先等旧进程真正退出，再排重试；否则 500ms 后会在同一 session file 上拉起第二个 pi。

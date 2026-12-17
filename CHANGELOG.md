@@ -1,13 +1,18 @@
 # Changelog
 
-## 0.0.17 — 2026-12-06
+## 0.0.17 — 2026-12-07
 
-本预发布只列 0.0.17 新增改动；更早的条目保持原样。
+### 修复与加固（全量评审 T133–T194）
 
-**升级提示**：VS Code 能力桥默认开启（`piBridge.vscodeToolsEnabled`），升级后每轮会多一段现场上下文、模型也能调用两个只读工具，详见下文。
+- 安全：guard 危险 `rm` 语义化判定（`~`/`$HOME`/`..`/`cd / && rm -rf *` 归二次确认）；安全/启动设置改为应用级 `scope` 并忽略 workspace 覆盖；符号链接 realpath 越界硬拦；图片按 base64 实际字节与 MIME 白名单校验；脏缓冲区命中的写盘必须审批并说明。
+- 稳定性：session teardown 单飞与重启竞态、goal resume 失败回滚/评审可中止/跨窗口持久化、宿主桥本端兜底超时、rpc 背压未处理拒绝、subagent 定时器/缓冲帧保留、tile 级清理与代际、transcript 合成 id 单调化、会话标题剥离注入块。
+- 体验：IME 合成态让路、diff/editor 面板响应绑定请求 id、自动批复只认 `Apply` 且后台不批、补全请求失效、多题单选 radio 分组、drawer 高度持久化、esc 优先级、ErrorBoundary。
+- 能力外露（D30）：C2 脏缓冲区保护、C3/C4 `vscode_lsp` 只读导航 + rename/format 走 diff 审批与账本、C5 `vscode_terminal`（默认关、不可逆命令硬拒）。
+- 其余全部 P3 硬化项（T162–T185）与硬化/测试补齐（T193–T194）。
 
 ### 新增
 
+- **系统提示词面板（D31）**：视图标题栏新增动作（`navigation@4`，标题栏共五个；命令 `piBridge.showSystemPrompt`）在编辑器区打开**当前会话**的系统提示词：按 `get_messages` 的当前上下文 replay 所有 system 消息（`content` 追加、`sections` 按名补丁），分段展示并标明 replay 条数；可复制全文、复制 JSON、刷新。面板只读，不写盘、不注入对话。
 - **VS Code 能力宿主桥（D30，C1）**：`-e dist/pi-bridge-vscode.js` 注册两个只读工具，并在每轮 idle 输入前注入一段现场摘要（诊断计数 / 焦点文件 / 脏文件 / 缩进·EOL·trim）。**默认开启**（所以升级即生效），关法是 `piBridge.vscodeToolsEnabled=false`（每次启动读，改完需重启 pi）。
   - `vscode_diagnostics`：直接读语言服务器报的诊断，不用跑构建，可按严重级/路径过滤、限量（默认 50、最多 200）。
   - `vscode_editor`：读焦点文件与选区（或可见编辑器列表）及范围内的诊断。
@@ -24,14 +29,13 @@
 ### 工程
 
 - 能力接入评估与设计：`docs/proposals/vscode-capabilities.md`。
-- 摘要与工具、Add/Fix、引用选区共用同一份路径口径（工作区内相对 / `[external]` / `[untitled]`）。
-- 术语收敛：D6（斜杠命令）、D27（只读入口）、D28（宿主命令）与输入区“忙”口径（`blocksIdleCommand`）写进契约文档。
+- 每轮摘要只计诊断条数（不再为每条诊断构造对象）；摘要与工具、Add/Fix、引用选区共用同一份路径口径（工作区内相对 / `[external]` / `[untitled]`）。
 
 ### 修复
 
 - VS Code 能力桥（D30）C1 评审 8 项（4 个 P1/P2 + 4 个 P3）：恢复旧会话后 `vscode_*` 工具重新注册并补回 `selectedTools`；只读工具不再进审批链（`otherApproval=confirm` 下不写提案、不弹卡；由本版本写入 guard 配置后生效，升级后需重启 pi 进程）；焦点在 Output/webview 时不再当成“选中的代码”（`vscode_editor` / `#piSelection` / Add-Fix / 「引用选区」共用同一份口径与路径写法）；关掉主开关后工具回“已关闭”而不是“能力不存在”；每轮摘要只数诊断、不再物化全部条目；摘要脏文件不再把绝对路径与虚拟文档塞给模型；文档收敛（`terminalToolEnabled` 未上线前无效、能力桥的预算与路径口径写入契约文档）。
 - 子代理 shim 同步修掉一个同款 bug：旧版 pi 上 `getActiveTools()` 不可用时会用空数组覆盖激活集，恢复会话 + 开 `/pi-agent` 后主会话可能只剩 `pi_subagent`。
-- `aborted`（Esc 中止）不再被当成“运行中”：`/fork` `/clone` `/resume` `/import`、子代理卡片的「发给 pi」、后台会话的空闲回收都恢复正常；`waiting-user` 不再显示“运行中”而是「等待你回答：…」。
+- 修「一直显示正在连接 pi、历史会话为空」：pi（1.7 与 1.8 同）把“两个扩展注册同名工具”当致命错误（load 阶段 → `exit(1)`），而用户自己装的 `pi-subagents` 扩展也注册 `pi_subagent` → `pi` 启动即退出。现在三个 `-e` shim 都**不在 load 阶段注册工具**（改到 `session_start` / 首轮前），并先用 `getAllTools().sourceInfo.path` 的 basename 判断同名工具是否已由**别的扩展**提供——是则让位（对方的工具照常可用）并写一行 stderr。升级后无需额外操作；装了同名扩展的用户会在 Output「Pi Bridge (pi)」看到一行让位提示。
 - `#piSubagent` 的 `role` 改为自由字符串，`piBridge.subagentRoles` 里的自定义角色在 Chat 里也能用。
 
 ## 0.0.16 — 2026-12-03

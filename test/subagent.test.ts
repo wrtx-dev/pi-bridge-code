@@ -15,6 +15,7 @@ const FAKE = fileURLToPath(new URL("./fixtures/fake-subagent.mjs", import.meta.u
 /** 会按 RPC 回放事件的假 pi（用于"正常完成 + 执行过程"用例）。 */
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
 const FAKE_MANY = fileURLToPath(new URL("./fixtures/fake-subagent-many.mjs", import.meta.url));
+const FAKE_FLOOD = fileURLToPath(new URL("./fixtures/fake-subagent-flood.mjs", import.meta.url));
 
 function config(overrides: Partial<Parameters<typeof buildSubagentArgs>[0]> = {}) {
   return {
@@ -86,6 +87,41 @@ describe("SubagentRun", () => {
     expect(updates.length).toBeGreaterThan(0);
   }, 20_000);
 
+  it("正常完成后不残留 SIGKILL 宽限定时器（T146）", async () => {
+    const created = new Map<ReturnType<typeof setTimeout>, { cleared: boolean; ms?: number }>();
+    const origSet = globalThis.setTimeout;
+    const origClear = globalThis.clearTimeout;
+    // 只跟踪 3000ms 的 SIGKILL 宽限定时器（其他定时器不干涉）。
+    globalThis.setTimeout = ((fn: (...args: unknown[]) => void, ms?: number, ...args: unknown[]) => {
+      const handle = origSet(fn, ms, ...args);
+      if (ms === 3_000) created.set(handle, { cleared: false, ms });
+      return handle;
+    }) as typeof setTimeout;
+    globalThis.clearTimeout = ((handle: ReturnType<typeof setTimeout>) => {
+      const item = created.get(handle);
+      if (item) item.cleared = true;
+      return origClear(handle);
+    }) as typeof clearTimeout;
+    try {
+      const run = new SubagentRun(config({ script: FAKE_PI }), "列出文件", 8_000);
+      const result = await run.promise;
+      expect(result.status).toBe("ok");
+      // 轮询等 close 事件跑完（最多 1s，不固定 sleep）
+      const deadline = Date.now() + 1_000;
+      while (Date.now() < deadline && [...created.values()].some((item) => !item.cleared)) {
+        await new Promise((resolve) => origSet(resolve, 10));
+      }
+      // kill() 确实建过宽限定时器（否则兜底已丢），并且 close 后已全部清除
+      expect(created.size).toBeGreaterThanOrEqual(1);
+      const leaked = [...created.values()].filter((item) => !item.cleared);
+      expect(leaked).toEqual([]);
+    } finally {
+      globalThis.setTimeout = origSet;
+      globalThis.clearTimeout = origClear;
+      for (const handle of created.keys()) origClear(handle);
+    }
+  }, 20_000);
+
   it("非零退出：error 并保留 stderr", async () => {
     const run = new SubagentRun(config({ scriptArgs: ["__fail__"] }), "x", 5_000);
     const result = await run.promise;
@@ -101,6 +137,14 @@ describe("SubagentRun", () => {
     expect(result.status).toBe("timeout");
     expect(result.error).toContain("timed out");
   }, 10_000);
+
+  it("输出缓冲超限只丢未完成行，保留后续 agent_settled 帧（T167）", async () => {
+    const run = new SubagentRun(config({ script: FAKE_FLOOD }), "x", 8_000);
+    const result = await run.promise;
+    // 旧行为：整段清空 buffer 并 return，会把同 chunk 的 agent_settled 一起丢掉（拖到超时）
+    expect(result.status).toBe("ok");
+    expect(result.output).toBe("完成");
+  }, 15_000);
 
   it("超过 120 步时 trace 截断且下标不错位（无空洞）", async () => {
     const run = new SubagentRun(config({ script: FAKE_MANY }), "x", 10_000);

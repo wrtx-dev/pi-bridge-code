@@ -126,6 +126,12 @@
         "icon": "$(history)"
       },
       {
+        "command": "piBridge.showSystemPrompt",
+        "title": "%command.showSystemPrompt.title%",
+        "category": "Pi Bridge",
+        "icon": "$(file-text)"
+      },
+      {
         "command": "piBridge.openSettingsPanel",
         "title": "%command.openSettingsPanel.title%",
         "category": "Pi Bridge",
@@ -247,11 +253,13 @@
       "properties": {
         "piBridge.executablePath": {
           "type": "string",
+          "scope": "application",
           "default": "",
           "markdownDescription": "%config.executablePath.description%"
         },
         "piBridge.extraArgs": {
           "type": "array",
+          "scope": "application",
           "items": {
             "type": "string"
           },
@@ -260,6 +268,7 @@
         },
         "piBridge.agentDir": {
           "type": "string",
+          "scope": "application",
           "default": "",
           "markdownDescription": "%config.agentDir.description%"
         },
@@ -371,6 +380,7 @@
         },
         "piBridge.editApproval": {
           "type": "string",
+          "scope": "application",
           "enum": [
             "preview",
             "auto",
@@ -388,6 +398,7 @@
         },
         "piBridge.bashApproval": {
           "type": "string",
+          "scope": "application",
           "enum": [
             "deny-dangerous",
             "confirm",
@@ -405,6 +416,7 @@
         },
         "piBridge.otherApproval": {
           "type": "string",
+          "scope": "application",
           "enum": [
             "off",
             "confirm",
@@ -420,6 +432,7 @@
         },
         "piBridge.protectedGlobs": {
           "type": "array",
+          "scope": "application",
           "items": {
             "type": "string"
           },
@@ -438,6 +451,7 @@
         },
         "piBridge.bashDenyPatterns": {
           "type": "array",
+          "scope": "application",
           "items": {
             "type": "string"
           },
@@ -453,6 +467,7 @@
         },
         "piBridge.allowUnsafe": {
           "type": "boolean",
+          "scope": "application",
           "default": false,
           "markdownDescription": "%config.allowUnsafe.description%"
         },
@@ -463,6 +478,7 @@
         },
         "piBridge.sessionDir": {
           "type": "string",
+          "scope": "application",
           "default": "",
           "markdownDescription": "%config.sessionDir.description%"
         },
@@ -551,6 +567,7 @@
         },
         "piBridge.goalEnabled": {
           "type": "boolean",
+          "scope": "application",
           "default": false,
           "tags": [
             "experimental"
@@ -559,6 +576,7 @@
         },
         "piBridge.subagentEnabled": {
           "type": "boolean",
+          "scope": "application",
           "default": false,
           "tags": [
             "experimental"
@@ -574,16 +592,19 @@
         },
         "piBridge.vscodeToolsEnabled": {
           "type": "boolean",
+          "scope": "application",
           "default": true,
           "markdownDescription": "%config.vscodeToolsEnabled.description%"
         },
         "piBridge.terminalToolEnabled": {
           "type": "boolean",
+          "scope": "application",
           "default": false,
           "markdownDescription": "%config.terminalToolEnabled.description%"
         },
         "piBridge.subagentRoles": {
           "type": "object",
+          "scope": "application",
           "default": {},
           "tags": [
             "experimental"
@@ -631,8 +652,13 @@
           "when": "view == piBridge.chat"
         },
         {
-          "command": "piBridge.openSettingsPanel",
+          "command": "piBridge.showSystemPrompt",
           "group": "navigation@4",
+          "when": "view == piBridge.chat"
+        },
+        {
+          "command": "piBridge.openSettingsPanel",
+          "group": "navigation@5",
           "when": "view == piBridge.chat"
         }
       ]

@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 /** 收集注册结果的假 pi；带最小的工具表 API 以便测试会话恢复补激活。 */
-function fakePi(options: { active?: string[]; all?: string[]; omit?: string[] } = {}) {
+function fakePi(options: { active?: string[]; all?: string[]; omit?: string[]; foreign?: string[] } = {}) {
   const commands: string[] = [];
   const tools: string[] = [];
   let active = [...(options.active ?? [])];
@@ -26,7 +26,14 @@ function fakePi(options: { active?: string[]; all?: string[]; omit?: string[] } 
   const api: Record<string, unknown> = {
     registerCommand: (name: string) => commands.push(name),
     registerTool: (tool: { name: string }) => tools.push(tool.name),
-    getAllTools: () => (options.all ?? [...tools]).map((name) => ({ name })),
+    getAllTools: () =>
+      (options.all ?? [...tools]).map((name) => ({
+        name,
+        // 同名工具可能由别的扩展提供（pi 1.8 把它当致命冲突）：用路径区分归属。
+        ...(options.foreign?.includes(name)
+          ? { sourceInfo: { path: "/extensions/pi-subagents/index.ts" } }
+          : { sourceInfo: { path: "/ext/dist/pi-bridge-agent.js" } }),
+      })),
     getActiveTools: () => active,
     setActiveTools: (names: string[]) => {
       active = [...names];
@@ -53,11 +60,11 @@ describe("pi-bridge-agent shim", () => {
     // 模拟 resume：transcript 还原出的 active 里没有新注册的工具。
     const { api, calls } = fakePi({ active: ["read"], all: ["read", "pi_subagent"] });
     piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
-    expect(calls.tools).toContain("pi_subagent");
+    // 不在 load 阶段注册（pi 1.8 的同名工具冲突是致命错误）。
+    expect(calls.tools).toEqual([]);
 
     calls.handlers.get("session_start")?.({ reason: "resume" });
-    // 恢复会话时会重新注册同名工具以强制刷新扩展工具表。
-    expect(calls.tools.filter((name) => name === "pi_subagent").length).toBeGreaterThanOrEqual(2);
+    expect(calls.tools).toEqual(["pi_subagent"]);
     expect(calls.active()).toContain("pi_subagent");
 
     const options: { selectedTools?: string[] } = { selectedTools: ["read"] };
@@ -107,13 +114,28 @@ describe("pi-bridge-agent shim", () => {
     expect(options2.selectedTools).toEqual(["read"]);
   });
 
-  it("agent 开启时注册 pi-agent 与 pi_subagent，不注册 pi-goal", () => {
+  it("agent 开启时注册 pi-agent；工具在 session_start 才注册（不在 load 阶段）", () => {
     process.env.PI_BRIDGE_COMMANDS = "agent";
     process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;
     const { api, calls } = fakePi();
     piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
     expect(calls.commands).toEqual(["pi-agent"]);
+    expect(calls.tools).toEqual([]);
+    calls.handlers.get("session_start")?.({ reason: "new" });
     expect(calls.tools).toEqual(["pi_subagent"]);
+  });
+
+  it("同名工具已由别的扩展提供时让位：不注册、不写 selectedTools", () => {
+    process.env.PI_BRIDGE_COMMANDS = "agent";
+    process.env[SUBAGENT_CONFIG_ENV] = subagentConfig;
+    const { api, calls } = fakePi({ active: ["read"], all: ["read", "pi_subagent"], foreign: ["pi_subagent"] });
+    piBridgeAgent(api as unknown as Parameters<typeof piBridgeAgent>[0]);
+    calls.handlers.get("session_start")?.({ reason: "resume" });
+    // pi 1.8 里“两个扩展注册同名工具”会直接杀掉 pi：宁可让位（对方的工具照常可用）。
+    expect(calls.tools).toEqual([]);
+    const options: { selectedTools?: string[] } = { selectedTools: ["read"] };
+    calls.handlers.get("before_agent_start")?.({ systemPromptOptions: options });
+    expect(options.selectedTools).toEqual(["read"]);
   });
 
   it("goal 开启时不注册子代理工具", () => {

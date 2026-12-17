@@ -71,6 +71,11 @@ describe("format（status-surfaces.md §4）", () => {
   it("截断保留前 N 个字符并给出标记", () => {
     expect(truncateText("abc", 10)).toEqual({ text: "abc", truncated: false });
     expect(truncateText("abcdef", 3)).toEqual({ text: "abc", truncated: true });
+    // 代理对不被劈开（T164）
+    expect(truncateText("😀😀", 1)).toEqual({ text: "😀", truncated: true });
+    const cut = truncateText("a😀b", 2);
+    expect(cut).toEqual({ text: "a😀", truncated: true });
+    expect(cut.text.includes("\uFFFD")).toBe(false);
   });
 });
 

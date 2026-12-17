@@ -5,7 +5,7 @@ Pi Bridge — SVG 原型生成器
 用法:
     python3 docs/prototypes/generate.py
 
-产出 12 个文件（6 个界面 × 明暗两套）到本目录。
+产出 14 个文件（7 个界面 × 明暗两套）到本目录。
 视觉以本脚本为唯一真源，不要手改 SVG。
 
 标注编号画在画布左右留白处（引线指入画面），因此不会遮挡界面内容。
@@ -212,12 +212,14 @@ def pin(n, x, y, p, r=9.5):
 
 def titlebar(p, w):
     # VS Code 视图标题栏（chrome）：左侧零宽产品名，右侧 view/title 动作图标
+    # 动作顺序与 package.json 的 view/title 一致：历史 / 新建 / 重启 / 系统提示词 / 设置
     return [R(0, 0, w, 36, p["frame"]), L(0, 36, w, 36, p["hair"]),
             C(14, 18, 4, p["accent"]),
             T(24, 22, "Pi Bridge", 11.5, p["fg"], weight="700", ls="0.4"),
-            T(w - 92, 22, "≡", 13, p["muted"], "middle"),
-            T(w - 66, 22, "＋", 14, p["muted"], "middle"),
-            T(w - 40, 22, "⟳", 13, p["muted"], "middle"),
+            T(w - 114, 22, "≡", 13, p["muted"], "middle"),
+            T(w - 90, 22, "＋", 14, p["muted"], "middle"),
+            T(w - 66, 22, "⟳", 13, p["muted"], "middle"),
+            T(w - 42, 22, "¶", 13, p["muted"], "middle"),
             T(w - 18, 22, "⚙", 12, p["muted"], "middle")]
 
 
@@ -937,6 +939,84 @@ def screen_extension_ui(p, dark):
 
 
 # ----------------------------------------------------------------------------- compose
+# ----------------------------------------------------------------------------- screen 7（系统提示词面板 D31）
+def screen_system_prompt(p, dark):
+    """编辑器区只读面板：当前会话的系统提示词 + 分段导航 + 复制/刷新。"""
+    W, H = 760, 720
+    e = [R(0, 0, W, H, p["frame"])]
+
+    # 标题栏（WebviewPanel tab + 动作）
+    e.append(R(0, 0, W, 48, p["panel"]))
+    e.append(T(20, 30, "Pi Bridge · 系统提示词", 14, p["fg_strong"], weight="600"))
+    e.append(T(W - 212, 29, "复制全文", 10, p["accent"], "end"))
+    e.append(T(W - 128, 29, "复制 JSON", 10, p["accent"], "end"))
+    e.append(T(W - 44, 29, "刷新", 10, p["accent"], "end"))
+    e.append(L(0, 48, W, 48, p["hair"]))
+
+    # 元信息行
+    e.append(T(20, 74, "登录测试修复 · claude-sonnet-4.5 · 12 条消息", 10, p["muted"]))
+    e += chip(20, 84, "只读 · 当前会话上下文", p, h=17, size=9, fg=p["muted"], bg=p["chip"], pad=7)[0]
+    e.append(L(0, 112, W, 112, p["hair"]))
+
+    # 左侧分段导航
+    e.append(R(0, 112, 180, H - 112, p["surface"]))
+    e.append(L(180, 112, 180, H, p["hair"]))
+    e.append(T(16, 134, "分段", 10, p["dim"], weight="600"))
+    secs = [("preamble", "角色", True), ("tools", "工具", False), ("rules", "规则", False),
+            ("docs", "文档", False), ("project_context", "项目上下文", False),
+            ("skills", "技能", False), ("cwd", "工作目录", False)]
+    for i, (slug, label, sel) in enumerate(secs):
+        y = 146 + i * 26
+        if sel:
+            e.append(R(8, y - 10, 164, 22, p["card"], None, rx=5))
+            e.append(R(8, y - 10, 2.5, 22, p["accent"]))
+        e.append(T(20, y + 4, label, 10.5, p["fg_strong"] if sel else p["fg"]))
+        e.append(T(168, y + 4, slug, 8.5, p["dim"], "end", family=MONO))
+
+    # 右侧正文（等宽、只读）
+    x = 204
+    lines = [
+        ("preamble", "You are a coding assistant running inside pi, a coding agent harness."),
+        ("", "Help users inspect files, run commands, and modify code."),
+        ("", ""),
+        ("tools", "<tools>"),
+        ("", "- read: Read file contents"),
+        ("", "- bash: Execute bash commands"),
+        ("", "- edit: Make precise file edits"),
+        ("", "- write: Create or overwrite files"),
+        ("", "<tools>"),
+        ("", ""),
+        ("rules", "<rules>"),
+        ("", "- Read files before guessing about compile errors."),
+        ("", "- Keep the user's edits: never revert unrelated changes."),
+        ("", ""),
+        ("docs", "<docs>"),
+        ("", "Project documentation index …"),
+    ]
+    y = 140
+    for tag, text in lines:
+        if tag:
+            e += chip(x, y - 11, tag, p, h=15, size=8.5, fg=p["accent"], bg=p["accent_soft"], pad=5, mono=True)[0]
+        e.append(T(x, y + 9, text, 10, p["fg"] if text else p["dim"], family=MONO))
+        y += 18
+    e.append(T(x, y + 6, "⋮  686 行（工作区 AGENTS.md 全文 98k 字符，已折叠）", 9.5, p["dim"], family=MONO))
+
+    # 底部口径
+    e.append(R(0, H - 34, W, 34, p["surface"]))
+    e.append(L(0, H - 34, W, H - 34, p["hair"]))
+    e.append(T(20, H - 13, "只读：不写回 pi；复制走剪贴板；刷新重新拉当前上下文", 9.5, p["muted"]))
+
+    pins = [(1, "r", 30), (2, "r", 74), (3, "l", 168), (4, "l", 300), (5, "l", 653)]
+    legend = [
+        (1, "标题动作：复制全文 / 复制 JSON（replay 结果）/ 刷新——全在宿主侧执行，不引入新协议"),
+        (2, "元信息：会话名、模型、消息数，并标明“只读 · 当前会话上下文”（replay 自 get_messages）"),
+        (3, "分段导航：按 replay 后的插入序（content 在前，然后 preamble / tools / rules / docs / project_context / skills / cwd …）"),
+        (4, "正文只读等宽：按 pi 的语义 replay 所有 system 消息；超长段仅在展示上折叠并标注，复制仍是全文"),
+        (5, "底部口径：只读、不写回、不注入对话"),
+    ]
+    return W, H, e, legend, pins, ("系统提示词面板", "system-prompt", "编辑器区 · WebviewPanel", dark)
+
+
 def compose(screen, p, dark: bool) -> str:
     fw, fh, els, legend, pins, (title, slug, kind, _) = screen(p, dark)
     theme = "深色 · Default Dark Modern" if dark else "浅色 · Default Light Modern"
@@ -1003,7 +1083,7 @@ def main():
     screens = [(screen_chat, "chat-main"), (screen_chat_empty, "chat-empty"),
                (screen_extension_ui, "extension-ui"),
                (screen_diff, "diff-review"), (screen_history, "history-fork"),
-               (screen_settings, "settings")]
+               (screen_settings, "settings"), (screen_system_prompt, "system-prompt")]
     written = []
     for s, slug in screens:
         for dark in (True, False):

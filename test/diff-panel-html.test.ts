@@ -8,6 +8,7 @@ const base = {
   locale: "zh-CN" as const,
   toolName: "edit",
   command: null,
+  dialogId: "tc-1",
 };
 
 describe("renderDiffPanelHtml", () => {

@@ -17,6 +17,10 @@ import { selectionEndLine } from "../core/editor-actions";
 import { countProblemEntries, collectProblemEntries, normalizeProblemQuery } from "../copilot/tools";
 import { displayDocumentPath, isFileDocument, isFileEditor, isWorkspaceEntry } from "../copilot/workspace-uri";
 import type { HostCapabilities } from "../core/host-call";
+import {
+  DEFAULT_BASH_DENY_PATTERNS,
+  matchDangerousCommand,
+} from "../../pi-guard/guard-core";
 import { VSCODE_CONTEXT_CLOSE, VSCODE_CONTEXT_OPEN } from "../../shared/host-call";
 
 /** 摘要里最多列几个脏文件（再多只报数量）。 */
@@ -76,11 +80,17 @@ function dirtyLabel(document: vscode.TextDocument): string | null {
 
 /** 有未保存修改的文件（A3 的读侧）；超出上限只保留数量提示。 */
 function dirtyDocuments(): { listed: string[]; total: number } {
-  const all = vscode.workspace.textDocuments
+  const all = dirtyFilePaths();
+  return { listed: all.slice(0, SUMMARY_DIRTY_LIMIT), total: all.length };
+}
+
+/** 当前所有脏文件的展示路径（guard 下发用，T186）：最多 64 条，防止配置无限大。 */
+export function dirtyFilePaths(): string[] {
+  return vscode.workspace.textDocuments
     .filter((document) => document.isDirty)
     .map((document) => dirtyLabel(document))
-    .filter((label): label is string => label !== null);
-  return { listed: all.slice(0, SUMMARY_DIRTY_LIMIT), total: all.length };
+    .filter((label): label is string => label !== null)
+    .slice(0, 64);
 }
 
 /**
@@ -173,7 +183,80 @@ export function selectCapabilities(
  *
  * `vscode_editor` / `vscode_lsp` / `vscode_terminal` 在后续批次加入同名 implementation。
  */
-export function createVscodeCapabilities(): HostCapabilities {
+/** 写类能力（rename/format）的审批与收尾端口（T188）：由宿主接入 diff 面板与 ApprovalLedger。 */
+export interface VscodeCapabilityDeps {
+  approveWrite?(files: Array<{ path: string; before: string; after: string }>, title: string): Promise<boolean>;
+  onApplied?(files: Array<{ path: string }>): void;
+}
+
+export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostCapabilities {
+  let ownTerminal: vscode.Terminal | null = null;
+
+  /** 把 TextEdit[] 应用到字符串（用行起始偏移）得到 after 文本（T188）。 */
+  const applyEditsToString = (before: string, edits: readonly vscode.TextEdit[]): string => {
+    const lines = before.split("\n");
+    const offsets: number[] = [];
+    let acc = 0;
+    for (const line of lines) {
+      offsets.push(acc);
+      acc += line.length + 1;
+    }
+    const offsetOf = (pos: vscode.Position): number =>
+      Math.min(before.length, (offsets[pos.line] ?? before.length) + Math.min(pos.character, (lines[pos.line] ?? "").length));
+    const sorted = [...edits].sort((a, b) => offsetOf(b.range.start) - offsetOf(a.range.start));
+    let out = before;
+    for (const edit of sorted) {
+      out = out.slice(0, offsetOf(edit.range.start)) + edit.newText + out.slice(offsetOf(edit.range.end));
+    }
+    return out;
+  };
+  /** WorkspaceEdit → 每文件 before/after，交宿主审批（T188）。 */
+  const filesOfEdit = async (edit: vscode.WorkspaceEdit): Promise<Array<{ path: string; before: string; after: string }>> => {
+    const files: Array<{ path: string; before: string; after: string }> = [];
+    for (const [uri, edits] of edit.entries()) {
+      const document = await vscode.workspace.openTextDocument(uri);
+      const before = document.getText();
+      files.push({
+        path: displayDocumentPath(uri, uri.fsPath),
+        before,
+        after: applyEditsToString(before, edits),
+      });
+    }
+    return files;
+  };
+
+  /** 参数里的 path → Uri（相对工作区）；缺省取活动编辑器。 */
+  const targetUri = (path: unknown): vscode.Uri | null => {
+    if (typeof path === "string" && path.trim()) {
+      const root = vscode.workspace.workspaceFolders?.[0]?.uri;
+      return root ? vscode.Uri.joinPath(root, path.trim()) : vscode.Uri.file(path.trim());
+    }
+    const activeEditor = vscode.window.activeTextEditor;
+    return activeEditor && isFileEditor(activeEditor) ? activeEditor.document.uri : null;
+  };
+  /** 位置（1-based，默认 1:1）。 */
+  const positionOf = (params: Record<string, unknown>): vscode.Position => {
+    const line = typeof params.line === "number" && Number.isFinite(params.line) ? Math.max(1, Math.floor(params.line)) - 1 : 0;
+    const column =
+      typeof params.column === "number" && Number.isFinite(params.column) ? Math.max(1, Math.floor(params.column)) - 1 : 0;
+    return new vscode.Position(line, column);
+  };
+  /** Location / LocationLink 列表 → 行文本（T187）。 */
+  const formatLocations = (items: unknown[]): string => {
+    const lines: string[] = [];
+    for (const item of items) {
+      const record = item as { uri?: vscode.Uri; range?: vscode.Range; targetUri?: vscode.Uri; targetRange?: vscode.Range };
+      const uri = record.targetUri ?? record.uri;
+      const range = record.targetRange ?? record.range;
+      if (!uri || !range) continue;
+      lines.push(
+        `${displayDocumentPath(uri, uri.fsPath)}:${range.start.line + 1}:${range.start.character + 1}`,
+      );
+      if (lines.length >= 50) break;
+    }
+    return lines.length > 0 ? lines.join("\n") : "No results.";
+  };
+
   return {
     /** 诊断：与 `#piProblems` 同一套筛选/排序/上限/文案。 */
     "vscode_diagnostics": async (params) => {
@@ -206,6 +289,166 @@ export function createVscodeCapabilities(): HostCapabilities {
         return { text: formatSelectionReport(collectEditorContext(active)) };
       }
       return { text: `vscode_editor: unknown what "${what}" (use active | visible | selection)` };
+    },
+
+    /** LSP 导航 + 写类（T187/T188）：导航只读；rename/format 先询问再 applyEdit。 */
+    "vscode_lsp": async (params) => {
+      const action = typeof params.action === "string" ? params.action : "";
+      const uri = targetUri(params.path);
+      const pos = positionOf(params);
+      const unsupported = (label: string): { text: string } => ({
+        text: `vscode_lsp: ${label} is unavailable for this file (language server missing or provider not registered); fall back to grep/read.`,
+      });
+      if (action === "workspaceSymbol") {
+        const query = typeof params.query === "string" ? params.query : "";
+        const symbols = (await vscode.commands.executeCommand<unknown[]>("vscode.executeWorkspaceSymbolProvider", query)) ?? [];
+        const lines = symbols.slice(0, 50).map((raw, index) => {
+          const item = raw as { name?: string; containerName?: string; location?: { uri?: vscode.Uri } };
+          return `${index + 1}. ${item.name ?? "?"} (${item.containerName ?? ""}) ${item.location?.uri?.fsPath ?? ""}`;
+        });
+        return { text: lines.length > 0 ? lines.join("\n") : "No symbols found." };
+      }
+      if (!uri) return { text: "vscode_lsp: no active file editor; pass `path`." };
+      try {
+        if (action === "definition") {
+          const result = (await vscode.commands.executeCommand<unknown[]>(
+            "vscode.executeDefinitionProvider",
+            uri,
+            pos,
+          )) ?? [];
+          return { text: formatLocations(Array.isArray(result) ? result : [result]) };
+        }
+        if (action === "references") {
+          const result = (await vscode.commands.executeCommand<unknown[]>(
+            "vscode.executeReferenceProvider",
+            uri,
+            pos,
+          )) ?? [];
+          return { text: formatLocations(Array.isArray(result) ? result : [result]) };
+        }
+        if (action === "documentSymbol") {
+          const result = (await vscode.commands.executeCommand<unknown[]>(
+            "vscode.executeDocumentSymbolProvider",
+            uri,
+          )) ?? [];
+          const lines: string[] = [];
+          const walk = (items: unknown[], depth: number): void => {
+            for (const raw of items) {
+              const symbol = raw as {
+                name?: string;
+                children?: unknown[];
+                range?: vscode.Range;
+                selectionRange?: vscode.Range;
+                location?: { range?: vscode.Range };
+              };
+              if (symbol.name) {
+                const line = (symbol.selectionRange ?? symbol.range ?? symbol.location?.range)?.start.line;
+                lines.push(`${"  ".repeat(depth)}${symbol.name}${line !== undefined ? ` :${line + 1}` : ""}`);
+                if (lines.length >= 100) return;
+              }
+              if (Array.isArray(symbol.children)) walk(symbol.children, depth + 1);
+            }
+          };
+          walk(Array.isArray(result) ? result : [], 0);
+          return { text: lines.length > 0 ? lines.join("\n") : "No symbols." };
+        }
+        if (action === "hover") {
+          const hovers = (await vscode.commands.executeCommand<unknown[]>("vscode.executeHoverProvider", uri, pos)) ?? [];
+          const texts = hovers.flatMap((raw) => {
+            const record = raw as { contents?: Array<{ value?: string } | string> };
+            return (record.contents ?? [])
+              .map((content) => (typeof content === "string" ? content : content.value ?? ""))
+              .filter(Boolean);
+          });
+          return { text: texts.length > 0 ? texts.join("\n") : "No hover information." };
+        }
+        if (action === "rename") {
+          const newName = typeof params.newName === "string" ? params.newName.trim() : "";
+          if (!newName) return { text: "vscode_lsp: `newName` is required for rename." };
+          const edit = await vscode.commands.executeCommand<vscode.WorkspaceEdit | undefined>(
+            "vscode.executeDocumentRenameProvider",
+            uri,
+            pos,
+            newName,
+          );
+          if (!edit) return unsupported("rename");
+          const files = await filesOfEdit(edit);
+          if (!deps.approveWrite) {
+            return { text: "vscode_lsp: rename needs approval, but diff approval is unavailable; use edit instead." };
+          }
+          if (!(await deps.approveWrite(files, `重命名 → ${newName}`))) {
+            return { text: "Rename rejected by user." };
+          }
+          const applied = await vscode.workspace.applyEdit(edit);
+          if (!applied) return { text: "Rename failed to apply." };
+          deps.onApplied?.(files);
+          return { text: `Renamed to ${newName} (${files.length} file(s)).` };
+        }
+        if (action === "format") {
+          const edits = await vscode.commands.executeCommand<vscode.TextEdit[] | undefined>(
+            "vscode.executeFormatDocumentProvider",
+            uri,
+            {},
+          );
+          if (!edits) return unsupported("format");
+          if (edits.length === 0) return { text: "Already formatted." };
+          const edit = new vscode.WorkspaceEdit();
+          for (const item of edits) edit.replace(uri, item.range, item.newText);
+          const files = await filesOfEdit(edit);
+          if (!deps.approveWrite) {
+            return { text: "vscode_lsp: format needs approval, but diff approval is unavailable; use edit instead." };
+          }
+          if (!(await deps.approveWrite(files, "格式化文件"))) {
+            return { text: "Format rejected by user." };
+          }
+          const applied = await vscode.workspace.applyEdit(edit);
+          if (!applied) return { text: "Format failed to apply." };
+          deps.onApplied?.(files);
+          return { text: `Formatted with ${edits.length} edit(s).` };
+        }
+        return { text: `vscode_lsp: unknown action "${action}".` };
+      } catch (error) {
+        return unsupported(`${action} (${error instanceof Error ? error.message : String(error)})`);
+      }
+    },
+
+    /** 集成终端（T189）：只在 Pi Bridge 自己的可见终端里跑；不可逆命令硬拒。 */
+    "vscode_terminal": async (params) => {
+      const command = typeof params.command === "string" ? params.command.trim() : "";
+      if (!command) return { text: "vscode_terminal: `command` is required." };
+      if (matchDangerousCommand(command, DEFAULT_BASH_DENY_PATTERNS)) {
+        return { text: `vscode_terminal: rejected irreversible/dangerous command: ${command}` };
+      }
+      const waitMs =
+        typeof params.waitMs === "number" && Number.isFinite(params.waitMs)
+          ? Math.min(120_000, Math.max(1_000, Math.floor(params.waitMs)))
+          : 15_000;
+      if (!ownTerminal || ownTerminal.exitStatus !== undefined) {
+        ownTerminal = vscode.window.createTerminal({ name: "Pi Bridge" });
+      }
+      ownTerminal.show(true);
+      const integration = ownTerminal.shellIntegration;
+      if (!integration) {
+        // 无 shell integration 不降级为 sendText：拿不到退出码/输出，明确报错（T189 复审）。
+        return {
+          text: "vscode_terminal: shell integration unavailable; cannot capture exit code/output. Ask the user to run it or enable terminal shell integration.",
+        };
+      }
+      const execution = integration.executeCommand(command);
+      let tail = "";
+      const stream = execution.read();
+      const reader = (async () => {
+        for await (const chunk of stream) {
+          tail = `${tail}${chunk}`;
+          if (tail.length > 8_000) tail = tail.slice(-8_000);
+        }
+      })();
+      const timedOut = await Promise.race([
+        reader.then(() => false),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(true), waitMs)),
+      ]);
+      const code = timedOut ? "(timeout)" : String((execution as { exitCode?: number }).exitCode ?? "unknown");
+      return { text: `exit=${code}\n${tail.trimEnd()}` };
     },
   };
 }

@@ -223,7 +223,7 @@ export type ComposerPill =
       id: string;
       kind: "image";
       mimeType: string;
-      /** base64（不含 data: 前缀）。 */
+      /** base64（不含 data: 前缀）；宿主会去空白/补齐并校验真实字节（T150）。 */
       data: string;
       name: string;
       bytes: number;
@@ -431,6 +431,7 @@ export type WebviewToHost =
   | { kind: "dialog/open-editor"; id: string }
   /** 写盘审批：在编辑器区打开 diff 面板。 */
   | { kind: "dialog/open-diff"; id: string }
+  | { kind: "dialog/drawer-height"; height: number }
   | {
       kind: "action";
       action:

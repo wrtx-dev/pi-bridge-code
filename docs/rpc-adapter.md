@@ -92,7 +92,7 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
 | 命令 | 用途 | UI 入口 |
 | --- | --- | --- |
 | `get_state` | 探活 + 会话身份 + 运行态 | 启动握手、会话切换后、每次 `agent_settled` |
-| `get_messages` | 全量消息 | 恢复会话、webview 重建 |
+| `get_messages` | **当前上下文**的消息（已按当前分支与压缩边界重建，含 `role:"system"`；形状异常时抛错，不静默返回空数组） | 恢复会话、webview 重建、系统提示词面板（D31：replay 其中的 system 消息） |
 | `get_session_stats` | token/费用/上下文 | 底部状态行（节流 2s） |
 | `get_last_assistant_text` | 最后一条助手文本 | 「复制回答」按钮 |
 | `get_commands` | 可用斜杠命令 | `/` 弹层、启动时缓存（**宿主命令另走 D28 清单**，与这里的 `get_commands` 合并展示） |
@@ -124,6 +124,10 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
   （`--tools read,grep,find,ls`、`--no-extensions` 防递归、`--no-session` 不落盘）。
   这是 shim 唯一会执行动作的地方，仍不写 pi 的安装/扩展/配置目录。`-e` 是"每进程加载一次"，不是安装：
 进程退出即消失，`~/.pi/agent` 不会发生任何文件变化（探针实测 0 新增/0 变更）。
+- **同名工具让位（pi ≥1.8）**：pi 1.8 把“两个扩展注册同名工具”当**致命错误**（直接退出，
+  客户端只会看到一直“正在连接”）。所以工具**不在 load 阶段注册**：`session_start` 时才注册，
+  且先用 `getAllTools().sourceInfo.path` 判断 `pi_subagent` 是否已由**别的扩展**提供；
+  是则跳过（对方工具照常可用）并写一行 stderr。
 
 | 项 | 约定 |
 | --- | --- |
@@ -232,7 +236,7 @@ pi                        guard                       extension host            
 
 ### 4.2 提案文件
 
-路径：`<globalStorage>/spool/<sessionId>/<toolCallId>.json`
+路径：`<globalStorage>/spool/<sessionId>/<toolCallId>.json`（旧版平铺 `<spool>/<toolCallId>.json` 仅作只读兼容、优先尝试但必须严格匹配 `toolCallId`，新写入只用会话目录）
 
 guard 的配置通过环境变量传入（pi 进程继承 env）：`PI_BRIDGE_GUARD_CONFIG_FILE` 指向
 `<globalStorage>/guard-config.json`（优先，guard 每次调用重新读取，改策略不需要重启 pi），
@@ -259,7 +263,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
       "path": "src/auth.ts",           // 相对 cwd
       "existed": true,
       "before": "…文件当前内容（≤ 512KB，超出则 before 为 null 且 truncated:true）…",
-      "after": "…按 args 计算出的预期内容…",
+      "after": "…按 args 计算出的预期内容（write 超限时仍给出完整 after；edit 超限无法计算时为 null）…",
       "edits": 3                        // edit 工具的替换块数量
     }
   ],
@@ -268,8 +272,9 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 ```
 
 - `before` 由 guard **在工具执行前**读取，因此 diff 是真实基线。
-- `after` 由 guard 应用 `edit` 的 `oldText/newText` 替换或 `write` 的 `content` 计算得出；计算失败时置 `null`，客户端降级为“仅展示将要写入的片段”。
-- spool 文件在会话结束后 24h 清理；`Apply all` 记录到会话级 allowlist（仅对该会话生效）。
+- `after` 由 guard 应用 `edit` 的 `oldText/newText` 替换或 `write` 的 `content` 计算得出；计算失败时置 `null`，客户端降级为“仅展示将要写入的片段”。**超限处理（T139）**：`write` 仍写出降级提案（`before:null`、`after` 为完整待写入内容、`truncated:true`，面板展示新增并提示删除行不可见）；`edit` 超限时无法计算 `after` 也无法校验替换命中，保留 fail-safe `block`。
+- spool 文件在会话结束后 24h 清理；`Apply all` 记录到会话级 allowlist（仅对该会话生效）：按 sessionId 隔离，进程内切换会话不共享；切回旧会话时其集合保留（懒存入，上限 32 个会话按最久未使用淘汰）；拿不到 sessionId 时按上下文对象隔离，绝不回落到共享常量。
+- **读取侧（T149）**：带 `sessionId` 时只认 `<spool>/<sessionId>/<toolCallId>.json`（非法 sessionId 直接失败，不回退）；无 `sessionId` 时先查平铺路径，再受限扫描会话目录，只接受 `toolCallId` 严格匹配且全池唯一的提案（多个同名返回 null，不张冠李戴）；缺 `toolCallId` 的旧提案不再盲信。
 
 ### 4.3 客户端决策映射
 
@@ -293,7 +298,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 
 | 命中 | 级别 | 选项 | 说明 |
 | --- | --- | --- | --- |
-| `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS`） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block |
+| `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS` + `matchDangerousRm` 语义化判定：剥引号、展开 `~`/`$HOME`、按段内 `cd` 后的 cwd 解析；目标是根目录、家目录（含祖先）、当前 cwd 或以 `..` 越出 cwd 的相对路径） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block；工作区外普通绝对路径（如 `rm -rf /tmp/x`）仍归 `pattern` 那档；命令替换（`$(echo ~)`）与词内转义命令名（`r\m`）不识别（前导 `\rm` 可识别，已知限制） |
 | `bashDenyPatterns`（`sudo`、`git reset --hard`、`git clean -fdx`、`chmod -R 777`、`curl piped into sh` 等） | `pattern` | 运行 / 编辑后运行 / 拒绝 | 一次确认即可 |
 | shell 写入受保护路径（`>` / `>>` / `tee` / `sed -i` / `cp` / `mv` / `install` / `perl -pi` / `dd of=` / `truncate` / `rm` / `rmdir` / `unlink` / `shred` 命中 `protectedGlobs`） | `protected` | 运行 / 编辑后运行 / 拒绝 | 读（`cat .env`）不拦；写命令的参数里出现保护路径（含源路径）也会提示。`env -S`/`--split-string` 不展开，属于已知限制 |
 
@@ -340,12 +345,13 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 
 | 项 | 规则 |
 | --- | --- |
-| 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复 |
+| 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复；**后台会话（非活跃）不自动批复**（用户看不见 diff，提案留在队列） |
+| 接受值 | 只认白名单 `Apply`（从请求自己的 options 里取）；取不到就不调策略、不记 `auto` 账，改为等待用户并记日志（T147） |
 | 分类 | `edit`/`write` → `write` 档；`bash` → `bash` 档；其它工具名 → `other` 档（`otherApproval=off` 时不产生提案） |
 | 配置 | `piBridge.editApproval` / `bashApproval` / `otherApproval` 的 `autoApprove` 档；改完立即生效（每次提案到达重读） |
 | 次数上限 | **不设**（用户决策）。要加需先改本节与 `settings-mapping.md §3` |
 | 与 `auto` 档的关系 | `editApproval=auto` / `bashApproval=auto` 是"不生成提案、直接放行"的快路径；自动批复只接管"会弹确认"的档位。两者不叠加、不互相降级 |
-| 优先级 | `allowUnsafe` 在 guard 里最先执行；**带命中规则的危险命令提案不进自动批复**（它的选项是「运行 / 编辑后运行 / 拒绝」，没有 Apply），必须由真人按下 |
+| 优先级 | `allowUnsafe` 在 guard 里最先执行；**带命中规则的危险命令提案不进自动批复**（它的选项是「运行 / 编辑后运行 / 拒绝」，选项里没有白名单的 `Apply`，因此连策略回调都不会被调用），必须由真人按下；后台会话（非活跃）不自动批复也不弹 diff 面板 |
 | 审计 | 自动批复的 toolCall 在账本里标记 `auto`，工具卡片显示「自动应用」；状态抽屉显示当前策略 |
 
 **永不做的事**：自动回 `Reject`、自动回复扩展自定义询问、自动批复 `!` 直通（那条由宿主自己按
@@ -430,6 +436,8 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 - 不进对话框 FIFO、不占"等待用户"状态、不改 `run` 状态（前台/后台会话一视同仁）；
 - 仍然必须回包（成功 / 错误 / 超时都是回包），进程退出时随既有取消逻辑处理；
 - 载荷解不出来时直接回 `{cancelled:true}` 并记日志，不把巨型 JSON 渲染成输入框。
+- `-e` shim 的工具**不在 load 阶段注册**（pi 加载阶段的同名工具冲突是致命错），改到 `session_start`；
+  注册前先让位同名工具（§3.6），否则用户自己装的同名扩展会让 pi 启动即退出。
 
 预算与上限（数字是契约，改它们要同步 `src/shared/host-call.ts` 与本表）：
 
@@ -541,6 +549,9 @@ pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自�
 Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js` 加载自己的问卷扩展，
 注册 `ask_questions` 工具；扩展调用一次 `ctx.ui.input`，把问题列表编码成
 `pi-bridge:ask:<JSON>` 标题。
+
+> 注册时机同 §3.6：**不在 load 阶段注册**（pi 加载阶段的同名工具冲突是致命错），
+> 改到 `session_start` 并先让位同名工具；guideline 也只在确认工具已在工具表后才追加。
 
 - 客户端 `decodeAskForm` 识别前缀，升级成内部的 `askForm` 卡片（1–4 题、单/多选、可选自由输入）；
 - 1–2 题单页展示；3 题以上切换成「上一题 / 下一题 / 确认答案」向导，保留已填答案；

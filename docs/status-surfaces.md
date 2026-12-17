@@ -47,6 +47,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 28 | 目标（`/pi-goal` objective、`rounds/maxRounds`、状态、`reason`、`stalls`） | 宿主状态机（`goal.ts` + `session.ts`）+ 评审进程 | 设置 / 续跑 / 评审判定 / 暂停 / 达成时 | **消息流上方的目标横幅**（权威位置：objective、状态、轮次、暂停/继续/清除；`reason` 在 tooltip）；kickoff/续跑消息折叠成一行 | 仅在 `piBridge.goalEnabled` 开启时有目标可渲染；暂停/完成时状态与 `reason` 由评审或预算写入；宿主重启只暂停不自动续跑 |
 | 29 | 子代理任务（任务、角色、状态、耗时、输出、执行过程） | 宿主 `/pi-agent` 或 pi 内 `pi_subagent` 工具 spawn 的 `pi --mode rpc` 子进程（事件流） | 启动 / 工具步骤（运行中约 250ms 节流刷新）/ 结束 / 取消时 | **消息流里的子代理卡片**（权威位置，保留在流里）；`/pi-agent` 与 `pi_subagent` 卡片都可展开"执行过程" | 无任务不渲染；失败有独立「失败原因」行；超时/取消有明确状态 |
 | 26 | 审批模式（写盘 / shell / 其它） | 配置读取（`piBridge.editApproval` / `bashApproval` / `otherApproval`） | 变更时 | **输入框上方的快捷条**（权威可写位置，T26）+ 状态抽屉「审批」区（只读汇总） | 快捷条与设置页读写同一组枚举；`autoApprove` 档高亮；卡片侧由「自动应用」chip 体现已生效 |
+| 30 | 当前会话的系统提示词（replay 后的完整文本 + 分段：preamble/tools/rules/docs/project_context/skills/cwd…） | RPC `get_messages` 的**当前上下文** + 宿主 replay（D31；不读文件、不新增 RPC） | 打开面板时拉一次；面板上的「刷新」显式重拉 | **编辑器区的系统提示词面板**（权威位置，只读；视图标题栏 `navigation@4` / 命令面板进入；**换会话/切分支即关闭**，数据是打开或刷新那一刻的快照） | 无会话 / 无消息 / 无 system 消息 / 拉取失败各自给可操作文案；不猜造内容 |
 
 ## 3. 刷新与节流
 

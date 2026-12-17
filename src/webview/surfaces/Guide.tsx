@@ -2,7 +2,7 @@
  * 引导页：pi 未安装 / 握手失败 / 没有工作区（ui-and-state.md §7 空态）。
  * 只提供可操作的动作，不出现红色异常栈。
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { postToHost } from "../bridge";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
@@ -11,7 +11,13 @@ import styles from "../styles/app.module.css";
 export function Guide(): ReactNode {
   const guide = useAppStore((store) => store.state.guide);
   const t = useT();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<"idle" | "ok" | "failed">("idle");
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    };
+  }, []);
   if (!guide) return null;
 
   const title =
@@ -30,11 +36,12 @@ export function Guide(): ReactNode {
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(guide.installCommand);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      setCopied("ok");
     } catch {
-      // 剪贴板不可用时用户仍能手动选中文本。
+      setCopied("failed");
     }
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setCopied("idle"), 1500);
   };
 
   return (
@@ -48,7 +55,7 @@ export function Guide(): ReactNode {
           <div className={styles.installRow}>
             <code>{guide.installCommand}</code>
             <button type="button" className={styles.bannerLink} onClick={() => void copy()}>
-              {copied ? t("guide.copied") : t("guide.copy")}
+              {copied === "ok" ? t("guide.copied") : copied === "failed" ? t("message.copyFailed") : t("guide.copy")}
             </button>
           </div>
         </>

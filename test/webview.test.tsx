@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
-import { detectTrigger } from "../src/webview/surfaces/Composer";
+import { composerHistoryKey, detectTrigger, historyFromMessages } from "../src/webview/surfaces/Composer";
 import { choosePresentation } from "../src/webview/surfaces/DialogLayer";
 import { postMessage } from "./setup-webview";
 
@@ -996,6 +996,51 @@ describe("webview App", () => {
     });
   });
 
+  it("多道单选题的 radio 按题目分组（同名不会互相取消）（T154）", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-ask-2",
+            method: "askForm",
+            title: "两个选择",
+            questions: [
+              {
+                id: "db",
+                question: "用哪个数据库？",
+                options: [{ label: "SQLite" }, { label: "Postgres" }],
+              },
+              {
+                id: "pkg",
+                question: "用哪个包管理器？",
+                options: [{ label: "npm" }, { label: "pnpm" }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const sqlite = screen.getByRole("radio", { name: /SQLite/ }) as HTMLInputElement;
+    const postgres = screen.getByRole("radio", { name: /Postgres/ }) as HTMLInputElement;
+    const npm = screen.getByRole("radio", { name: /^npm$/ }) as HTMLInputElement;
+    const pnpm = screen.getByRole("radio", { name: /^pnpm$/ }) as HTMLInputElement;
+    // 同一题同名，不同题不同名（否则第二题的选择会原生取消第一题）
+    expect(sqlite.name).toBe(postgres.name);
+    expect(npm.name).toBe(pnpm.name);
+    expect(sqlite.name).not.toBe(npm.name);
+    expect(sqlite.name).not.toBe("");
+    // 真实回归：先选第一题再选第二题，第一题不能被原生取消；提交应包含两题答案
+    fireEvent.click(sqlite);
+    fireEvent.click(npm);
+    expect(sqlite.checked).toBe(true);
+    expect(npm.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    const respondCall = postMessage.mock.calls
+      .map((args) => args[0] as { kind?: string; id?: string; response?: { value?: string } })
+      .find((message) => message.kind === "dialog/respond" && message.id === "d-ask-2");
+    expect(JSON.parse(respondCall?.response?.value ?? "{}")).toEqual({ db: "SQLite", pkg: "npm" });
+  });
+
   it("askForm 选项与自定义答案互斥，不会勾着选项却回文本", async () => {
     await mountWith(
       readyState({
@@ -1502,6 +1547,35 @@ describe("webview App", () => {
     expect(postMessage).toHaveBeenCalledWith({ kind: "set-thinking", level: "low" });
   });
 
+  it("历史提取只取用户消息、去空白、连续去重、留最近 100 条（T156）", () => {
+    const node = (id: string, text: string) => ({
+      id,
+      kind: "user" as const,
+      text,
+      ts: 0,
+    });
+    const messages = [
+      node("u1", "  你好  "),
+      node("u2", "你好"),
+      { id: "a1", kind: "assistant" as const, blocks: [], streaming: false, ts: 0 },
+      node("u3", "   "),
+      node("u4", "第二条"),
+    ];
+    expect(historyFromMessages(messages)).toEqual(["你好", "第二条"]);
+    const many = Array.from({ length: 130 }, (_, index) => node(`m${index}`, `msg-${index}`));
+    const history = historyFromMessages(many);
+    expect(history).toHaveLength(100);
+    expect(history[0]).toBe("msg-30");
+    expect(history[99]).toBe("msg-129");
+    // 助手节点的流式变化不改变订阅键（Composer 因此不重渲染）；新增 user 节点才变
+    const withAssistant = [
+      ...many,
+      { id: "a1", kind: "assistant" as const, blocks: [{ kind: "text" as const, text: "stream", done: false }], streaming: true, ts: 0 },
+    ];
+    expect(composerHistoryKey(withAssistant)).toBe(composerHistoryKey(many));
+    expect(composerHistoryKey([...many, node("u-new", "新消息")])).not.toBe(composerHistoryKey(many));
+  });
+
   it("输入并发送时只发意图，不自造消息", async () => {
     await mountWith(readyState());
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
@@ -1510,6 +1584,27 @@ describe("webview App", () => {
 
     expect(postMessage).toHaveBeenCalledWith({ kind: "prompt", text: "你好", pills: [], mode: "send" });
     expect(textarea.value).toBe("");
+  });
+
+  it("输入法合成中的 Enter/Esc 不发送、不提交对话（T137）", async () => {
+    await mountWith(readyState());
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "你好" } });
+    fireEvent.keyDown(textarea, { key: "Enter", keyCode: 229 });
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "prompt" }));
+    expect(textarea.value).toBe("你好");
+    // 普通 Enter 仍能发送（不误伤）
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: "prompt", text: "你好" }));
+
+    cleanup();
+    await mountWith(readyState({ dialogs: [{ id: "ui-ime", method: "input", title: "补充" }] }));
+    const input = document.querySelector("input") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "abc" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Escape", keyCode: 229 });
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "dialog/respond" }));
+    expect(postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "dialog/dismiss" }));
   });
 
   it("sendKey=mod+enter 时 Enter 不发送，⌘/Ctrl+Enter 发送", async () => {
@@ -1612,6 +1707,23 @@ describe("webview App", () => {
     expect(screen.getAllByText(/等待你回答：Enter 插入引导 · ⌥\/Alt\+Enter 排队后续 · Esc 停止/).length).toBeGreaterThan(0);
   });
 
+  it("运行中 Esc 先退出历史浏览，不触发 abort（T194）", async () => {
+    await mountWith(readyState({ run: "running" }), [
+      { id: "u1", kind: "user", text: "上一条", ts: 1 },
+    ]);
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "草稿" } });
+    textarea.setSelectionRange(0, 0);
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("上一条");
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    // 只退出历史浏览并还原草稿，不能中止运行
+    expect(postMessage).not.toHaveBeenCalledWith({ kind: "abort" });
+    expect(textarea.value).toBe("草稿");
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "abort" });
+  });
+
   it("运行中按 Esc 回 abort（宿主负责 clear_queue）", async () => {
     await mountWith(readyState({ run: "running" }));
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
@@ -1649,6 +1761,57 @@ describe("webview App", () => {
     const item = within(listbox).getByRole("option");
     fireEvent.mouseDown(item);
     await waitFor(() => expect(textarea.value).toBe("/compact "));
+  });
+
+  it("补全回包按 requestId 校验：查询已变时旧结果不会插入新查询（T155）", async () => {
+    await mountWith(
+      readyState({ commands: [{ name: "compact", description: "压缩上下文", source: "local" }] }),
+    );
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "/" } });
+    await waitFor(() => {
+      expect(
+        postMessage.mock.calls.some(([message]) => (message as { kind?: string }).kind === "completion/request"),
+      ).toBe(true);
+    });
+    const request = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; requestId?: string })
+      .find((message) => message.kind === "completion/request");
+
+    // 删除触发词（改为纯文本）：等超过防抖窗口，不得再发出请求；旧回包到达也不能弹候选
+    fireEvent.change(textarea, { target: { value: "普通文本" } });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const requestCountAfterClear = postMessage.mock.calls.filter(
+      ([message]) => (message as { kind?: string }).kind === "completion/request",
+    ).length;
+    expect(requestCountAfterClear).toBe(1);
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: request?.requestId ?? "",
+            items: [{ label: "/compact", detail: "压缩上下文", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    // 换成另一个查询后，不等新请求发出就收到旧查询回包：旧结果必被丢弃（pending 已作废）
+    fireEvent.change(textarea, { target: { value: "@a" } });
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: request?.requestId ?? "",
+            items: [{ label: "/compact", detail: "旧候选", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("选区 pill 渲染、随消息发送并在发送后清空", async () => {

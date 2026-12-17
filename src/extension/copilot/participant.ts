@@ -178,13 +178,19 @@ export function registerPiParticipant(deps: ParticipantDeps): vscode.Disposable 
     // 而 progress 行会一直留在回答上方（VS Code 不主动收），反而误导。
     let streamed = 0;
     try {
+      let streamBroken = false;
       const result = await deps.runReadOnly(prompt, {
         token,
         onDelta: (delta) => {
-          if (!delta) return;
-          // 先写后记账：写入抛错时 `streamed` 仍为 0，回退分支才会生效。
-          stream.markdown(delta);
-          streamed += delta.length;
+          if (!delta || streamBroken) return;
+          // 先写后记账：写入抛错时 `streamed` 仍为 0，回退分支才会生效（T179）。
+          try {
+            stream.markdown(delta);
+            streamed += delta.length;
+          } catch (error) {
+            streamBroken = true;
+            deps.log(`[copilot] 流式写入失败: ${error instanceof Error ? error.message : String(error)}`);
+          }
         },
       });
       // 没有增量（例如模型只回了工具调用就停下）：走与 `#piSubagent` 同一份守卫，

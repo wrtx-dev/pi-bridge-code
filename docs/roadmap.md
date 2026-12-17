@@ -2,6 +2,9 @@
 
 > 原则：**每个里程碑结束都必须是一个可安装、可演示、不会让用户丢失数据的扩展**。
 > 验收标准写成可勾选的、能被第三方复现的步骤；「看起来能用」不算通过。
+>
+> 勾选口径：逐项状态与可复现证据以 `docs/todo.md` 为准（R11）；`- [x]` 只标已有自动化/可复现证据的项，
+> 未勾项中含人工验收项（`docs/todo.md` M01–M04、M09、M10），不代表功能未实现。
 
 ---
 
@@ -26,15 +29,15 @@
 
 ### 验收标准
 
-- [ ] `npm run typecheck && npm run lint && npm run test && npm run build` 全绿。
-- [ ] `package.json` 命名符合 `AGENTS.md §1.1`：`name` = `pi-bridge`、`displayName` = `Pi Bridge`、命令与配置全部 `piBridge.` 前缀、视图容器 id 为 `piBridge`。
+- [x] `npm run typecheck && npm run lint && npm run test && npm run build` 全绿。
+- [x] `package.json` 命名符合 `AGENTS.md §1.1`：`name` = `pi-bridge`、`displayName` = `Pi Bridge`、命令与配置全部 `piBridge.` 前缀、视图容器 id 为 `piBridge`。
 - [ ] 在干净环境（无 pi）打开侧边栏 → 显示引导页与安装命令，不出现红色异常栈。
 - [ ] 安装 pi 后点击「重新检测」→ 进入可用状态，输入区动作行显示真实模型名。
 - [ ] 发送 “列出当前目录的文件” → 文本逐字流式出现，`bash`/`ls` 工具卡片在对应位置出现并显示输出。
 - [ ] 运行中点击 ■ → 被中止的消息标记“已中止”，输入框恢复可用，不出现卡死。
 - [ ] 关闭并重开侧边栏 → 历史消息仍在（从 extension host 的 VM 重放，不重跑模型）。
 - [ ] 启动预算达标：`activate` ≤ 80ms，打开侧边栏到可输入 ≤ 1.2s（三次冷启动中位数）。
-- [ ] 体积预算达标：`dist/extension.js` ≤ 1.5MB，webview gzip ≤ 400KB。
+- [x] 体积预算达标：`dist/extension.js` ≤ 1.5MB，webview gzip ≤ 400KB（`npm run build` 内 `check:size` 强制）。
 - [x] `framing` 单测包含 `U+2028` 用例并通过。
 - [x] 录制真实 pi 输出的 fixture 回放后，VM 快照与实时运行一致（`test/transcript.test.ts`；实时链路另由 `PI_BRIDGE_LIVE=1` 冒烟验证）。
 - [ ] 用一个最小测试扩展触发 `confirm` → 侧边栏弹出确认条，选「是」后扩展日志收到 `true`，选「否」收到 `false`。
@@ -127,8 +130,8 @@
 - [ ] `bash` 执行 `rm -rf /tmp/x` 类命令按策略弹审批（可编辑后运行）；`rm -rf /` 类命令**无论策略**都要二次确认（除 `allowUnsafe`）。
 - [ ] 写入 `../outside.ts`、`.env`、`.git/config` → 硬拦截并给出命中规则名。
 - [ ] 非 git 仓库 → 撤销按钮禁用并提示“当前工作区不是 git 仓库，无法撤销”。
-- [ ] guard 内部抛异常 → 工具被 block（fail-safe），OutputChannel 记录堆栈。
-- [ ] guard handler 单测覆盖 allow / block / 异常 / 会话 allowlist 四类。
+- [x] guard 内部抛异常 → 工具被 block（fail-safe），OutputChannel 记录堆栈。
+- [x] guard handler 单测覆盖 allow / block / 异常 / 会话 allowlist 四类（`test/guard-core.test.ts`）。
 
 ---
 
@@ -185,31 +188,31 @@
 
 **目标**：可上架。
 
-> 状态：进行中。已完成：`.vscodeignore` + `npm run package`（当前 vsix ~188KB / 12 文件）、
+> 状态：进行中。已完成：`.vscodeignore` + `npm run package`（当前 vsix 约 18 文件 / ~218KB，见 `docs/todo.md` T72 证据；`check:package` 上限 40 文件）、
 > `npm run bench`（framing / 回放 / diff / 体积）、CHANGELOG 0.0.1 草稿、
 > package.json 发布元数据（repository/homepage/bugs）。
 > - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
-> 已发布：Marketplace pre-release `0.0.1` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）；
-> 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`、`0.0.12`（最新 stable = `0.0.12`）；`0.0.6` 是 hotfix 演练 tag，未上架。
-> `0.0.13`–`0.0.16` 均为 pre-release（`pre-release/v<版本>` 分支，不打 tag；早期分支已提前删除，严格按流程应在下一个稳定版发布后删），**`0.0.17` 是当前预发布**（`pre-release/v0.0.17`，待 Actions 发布）。
+> 已发布：Marketplace pre-release `0.0.1`、`0.0.4` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）；
+> 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`；`0.0.12` 是未发布的历史流程 tag（T89 已取消该预发布并改走 T105 流程）；`0.0.6` 是 hotfix 演练 tag，未上架。
+> `0.0.13`–`0.0.16` 均为 pre-release（`pre-release/v<版本>` 分支，不打 tag；早期分支已提前删除，严格按流程应在下一个稳定版发布后删），`0.0.17` 是下一个预发布（分支与版本号由 T128 建）。
 > 下一稳定版取预发布之后的下一个未使用号（`0.0.18`，口径见 `docs/git-workflow.md §6`）。
-> 待做：可访问性人工巡检与干净环境验收（`docs/todo.md` M01 / M02），hotfix 演练。
+> 待做：可访问性人工巡检与干净环境验收（`docs/todo.md` M01–M04 / M09 / M10）；hotfix 演练已完成（`docs/todo.md` T49）。
 
 ### M5 收口计划（执行中）
 
-**能力外露（D30）落点**：C1（`vscode_diagnostics` + `vscode_editor` + 每轮摘要）随 0.0.17 预发布交付，进度与验收见 `docs/todo.md` §1.41（T114–T115）与 §1.42（T120–T127）；C2–C5（脏缓冲区保护 / LSP 只读导航 / LSP 写类审批 / 可见终端）仍为 `⬜`，未开始。真机验收在 `todo.md` M10。
+**能力外露（D30）落点**：C1（`vscode_diagnostics` + `vscode_editor` + 每轮摘要）已在 feature 分支落地（`docs/todo.md` §1.41 T114–T115 与 §1.42 T120–T127），待 0.0.17 预发布收口（T128/T195）合入；C2–C5（脏缓冲区保护 / LSP 只读导航 / LSP 写类审批 / 可见终端）待做，已排期在 `docs/todo.md` T186–T189（与 `AGENTS.md §3.1` 目标一致）。真机验收在 `docs/todo.md` M10。
 
 | 阶段 | 内容 | 验收 | 状态 |
 | --- | --- | --- | --- |
 | A1 | 单会话消息窗口：超过 2000 条按批丢弃最旧并提示 | 归约器单测；补丁退化为 reset 后能继续增量 | ✅ 完成 |
 | A2 | 长列表渲染：全量 + memo + 2000 窗口；必要时再自研 ±20 虚拟列表 | 2000 条滚动实测记录；不出现空白/跳位 | ✅ 视觉通过（回退 content-visibility 后无空白/抖动；FPS 参考前次 59fps） |
-| A3 | 性能基准：启动计时、2000 条渲染/滚动、补进 `bench` 或独立脚本 | 数据写进 PR/`performance.md` | 进行中（脚本已就绪，数字入库见 `todo.md` T06） |
+| A3 | 性能基准：启动计时、2000 条渲染/滚动、补进 `bench` 或独立脚本 | 数据写进 PR/`performance.md` | ✅ 完成（T06：`performance.md §1.5` 已入库数字与运行命令） |
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销；`smoke:vscode` 进 `publish.yml`；Windows job 与 bench 的长期红已修，`main` CI 全绿） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7`/`0.0.12` 已发布并打 tag（`0.0.3` 未发布即撤回）；`0.0.13`–`0.0.16` 已作为 pre-release 发布，`0.0.17` 为当前预发布；release 分支齐备；hotfix 演练未做） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7` 已打 tag（`0.0.3` 未发布即撤回；`0.0.12` 为未发布的历史流程 tag，见 `docs/todo.md` T89）；`0.0.13`–`0.0.16` 已作为 pre-release 发布，`0.0.17` 为下一个；release 分支齐备；hotfix 演练已完成（`docs/todo.md` T49）） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 
@@ -225,18 +228,18 @@
 
 ### 验收标准
 
-- [ ] 集成测试覆盖：启动 → prompt → 工具 → 审批 → 撤销 → 切换会话 的完整链路。
+- [x] 集成测试覆盖：启动 → prompt → 工具 → 审批 → 撤销 → 切换会话 的完整链路（`test/fake-pi.test.ts` / `test/host.integration.test.ts`）。
 - [ ] 2000 条消息、单条 5 万字符：滚动帧率 ≥ 50fps（Performance 面板实测记录进 PR）。
-- [ ] `npm run bench` 纳入 CI；性能回归 > 20% 阻断合并；bundle 超预算 CI 失败。
+- [x] `npm run bench` 纳入 CI；性能回归 > 20% 阻断合并；bundle 超预算 CI 失败（`.github/workflows/ci.yml` 跑 `bench`，`npm run build` 含 `check:size`）。
 - [ ] 冷启动到可输入 ≤ 1.2s（p50）/ 2.0s（p95），与 `docs/performance.md §1.1` 一致。
 - [ ] 键盘全程可操作（不用鼠标完成一次对话）；无障碍树无缺失名。
 - [ ] 亮/暗主题下所有界面无对比度问题（原型与实机截图各一份）。
-- [ ] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）。
-- [ ] 图标四件套齐备且同源：`assets/icon.svg`（真源）、`icon-128.png`（市场）、`icon-activity.svg`（活动栏）、`icon-256.png`（README），均由 `scripts/render-icons.sh` 从真源生成，仓库内不存在第二份手画图标。
-- [ ] 首个发布按流程完成：`main` 打 `v0.0.1` tag，同时创建 `release/v0.0.1` 分支，`CHANGELOG.md` 有对应条目，`.vsix` 由该 tag 构建。
-- [ ] Marketplace 上架成功：市场页图标 / README / LICENSE 渲染正常，干净环境安装后无激活错误；`vsce ls` 产物 ≤ 15MB。
-- [ ] 从 `pre-release/v<X.Y.Z>` 分支通过 GitHub Actions 发布一次 pre-release，并在 README 标注早期功能限制。
-- [ ] 演练一次 hotfix：从 `release/v0.0.1` 切 `hotfix/x`，合入 release → develop → main，`main` 打 `v0.0.2`，`release/v0.0.1` 跟进同一提交。
+- [x] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）——实测 ~218KB（`docs/todo.md` T72），`npm run check:package` 强制白名单与 40 文件上限（15MB 上限人工核对）。
+- [x] 图标四件套齐备且同源：`assets/icon.svg`（真源）、`icon-128.png`（市场）、`icon-activity.svg`（活动栏）、`icon-256.png`（README），均由 `scripts/render-icons.sh` 从真源生成（T50）。
+- [x] 首个发布按流程完成：`main` 打 `v0.0.1` tag，同时创建 `release/v0.0.1` 分支，`CHANGELOG.md` 有对应条目，`.vsix` 由该 tag 构建（T07）。
+- [ ] Marketplace 上架成功：市场页图标 / README / LICENSE 渲染正常，干净环境安装后无激活错误（待 `todo.md` M03）；`vsce ls` 产物 ≤ 15MB。
+- [x] 从 `pre-release/v<X.Y.Z>` 分支通过 GitHub Actions 发布一次 pre-release，并在 README 标注早期功能限制（pre-release 已发布：`0.0.1`、`0.0.4`、`0.0.13`–`0.0.16`；`0.0.6`、`0.0.12` 为未上架的历史流程 tag）。
+- [x] 演练一次 hotfix：从 `release/v0.0.5` 切 `hotfix/x`，合入 release → develop → main，`main` 打 `v0.0.6`，release 分支跟进同一提交（T49）。
 
 ---
 

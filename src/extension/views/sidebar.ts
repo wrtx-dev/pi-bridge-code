@@ -108,6 +108,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
   /** 视图第一次可见时由 VS Code 调用。 */
   async resolveWebviewView(webviewView: vscode.WebviewView): Promise<void> {
     if (this.disposed) return;
+    // 重新 resolve 前释放旧视图的订阅，否则每次 Reload Webviews 都累积（T173）。
+    this.disposeViewSubscriptions();
     // 新的 webview 文档在它自己发 `webview/ready` 之前不接收消息：
     // Reload Webviews / 再次 resolve 都有这个窗口，必须先复位。
     this.webviewReady = false;
@@ -155,6 +157,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
           clearTimeout(this.visibilityTimer);
           this.visibilityTimer = null;
         }
+        // 视图 dispose 后这些监听不再有用：释放掉（T173）。
+        this.disposeViewSubscriptions();
       }),
     );
 
@@ -174,7 +178,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
       const text = error instanceof Error ? error.message : String(error);
       this.log(`[webview] 加载产物失败: ${text}`);
       // 构建产物缺失是可诊断的明确错误，不用空白页糊过去。
-      webviewView.webview.html = `<!doctype html><html><body style="font-family:var(--vscode-font-family);padding:16px">
+      webviewView.webview.html = `<!doctype html><html><head><meta charset="UTF-8" /><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webviewView.webview.cspSource} 'unsafe-inline';" /></head><body style="font-family:var(--vscode-font-family);padding:16px">
         <h3>Pi Bridge 的 webview 产物缺失</h3><p>先运行 <code>npm run build</code> 再重载窗口。</p><pre>${escapeHtml(text)}</pre></body></html>`;
     }
   }
@@ -192,7 +196,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
 
   /** 向 webview 发消息；视图不可见时静默丢弃（状态仍在宿主，下次快照重放）。 */
   post(message: HostToWebview): void {
-    void this.view?.webview.postMessage(message);
+    // webview 销毁时 postMessage 会 reject；吞掉避免未处理拒绝（T173）。
+    void this.view?.webview.postMessage(message).then(undefined, () => undefined);
   }
 
   /**
@@ -315,6 +320,11 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
       });
   }
 
+  /** 释放当前视图的事件订阅（重新 resolve 或视图 dispose 时调用，T173）。 */
+  private disposeViewSubscriptions(): void {
+    for (const disposable of this.disposables.splice(0)) disposable.dispose();
+  }
+
   dispose(): void {
     this.disposed = true;
     if (this.flushTimer !== null) clearTimeout(this.flushTimer);
@@ -322,8 +332,7 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     if (this.visibilityTimer !== null) clearTimeout(this.visibilityTimer);
     this.visibilityTimer = null;
     this.unsubscribe();
-    for (const disposable of this.disposables) disposable.dispose();
-    this.disposables.length = 0;
+    this.disposeViewSubscriptions();
     this.view = null;
     this.webviewReady = false;
     // 排队消息属于已经结束的窗口：不能留给下一次激活（文本会串到别的会话）。
@@ -370,6 +379,10 @@ export function parseWebviewMessage(message: unknown): WebviewToHost | null {
     case "set-model": {
       if (typeof obj.provider !== "string" || typeof obj.modelId !== "string") return null;
       return { kind: "set-model", provider: obj.provider, modelId: obj.modelId };
+    }
+    case "dialog/drawer-height": {
+      const height = typeof obj.height === "number" && Number.isFinite(obj.height) ? obj.height : null;
+      return height === null ? null : { kind: "dialog/drawer-height", height };
     }
     case "approval/mode":
       if (

@@ -51,6 +51,10 @@ function makeHarness(options: {
   answer?: string;
   neverAnswer?: boolean;
   readError?: boolean;
+  /** 模拟文件超过 maxBeforeBytes：readTextFile 返回 truncated（T139）。 */
+  truncated?: boolean;
+  /** 符号链接解析：返回真实路径或 null（T163）。 */
+  realpath?: (absPath: string) => Promise<string | null>;
 } = {}): Harness {
   const files = options.files ?? {};
   const proposals: Array<{ path: string; contents: string }> = [];
@@ -63,6 +67,7 @@ function makeHarness(options: {
     now: () => 1000,
     readTextFile: async (absPath) => {
       if (options.readError) throw new Error("EACCES");
+      if (options.truncated) return { existed: true, content: null, truncated: true };
       // 用 relative 而不是字符串前缀：Windows 的路径分隔符是反斜杠。
       const rel = relative(CWD, absPath).split("\\").join("/");
       if (!(rel in files)) return { existed: false, content: null, truncated: false };
@@ -76,6 +81,7 @@ function makeHarness(options: {
       if (options.neverAnswer) return new Promise<string | undefined>(() => undefined);
       return answer;
     },
+    ...(options.realpath ? { realpath: options.realpath } : {}),
   };
 
   return { host, proposals, asks, setAnswer: (next) => (answer = next) };
@@ -213,6 +219,112 @@ describe("buildProposal", () => {
     });
     expect(proposal?.files[0]?.before).toContain("line2");
     expect(proposal?.files[0]?.after).toContain("line2-fixed");
+  });
+
+  it("符号链接真实路径越出 cwd 时硬拦截（含软链目录下新建）（T163）", async () => {
+    const linkDir = resolve(CWD, "link");
+    const target = resolve(linkDir, "evil.ts");
+    const harness = makeHarness({
+      realpath: async (absPath) => {
+        if (absPath === CWD) return CWD;
+        if (absPath === target) return null; // 新建文件不存在
+        if (absPath === linkDir) return resolve("/etc");
+        return absPath;
+      },
+    });
+    const decision = await handleToolCall(
+      editEvent({ path: "link/evil.ts", content: "x" }, "write"),
+      makeConfig(),
+      harness.host,
+      new Set(),
+    );
+    expect(decision).toMatchObject({ block: true });
+    expect(decision && "reason" in decision ? decision.reason : "").toContain("不在工作区内");
+
+    // 目标本身就是指向 cwd 外的软链
+    const fileHarness = makeHarness({
+      realpath: async (absPath) => {
+        if (absPath === CWD || absPath === resolve(CWD, "src")) return absPath;
+        return "/etc/passwd";
+      },
+    });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/a.ts", content: "x" }, "write"),
+        makeConfig(),
+        fileHarness.host,
+        new Set(),
+      ),
+    ).resolves.toMatchObject({ block: true });
+
+    // 真实路径仍在 cwd 内：正常走审批
+    const okHarness = makeHarness({ answer: "Apply", realpath: async (p) => p });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/a.ts", content: "x" }, "write"),
+        makeConfig(),
+        okHarness.host,
+        new Set(),
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("脏缓冲区：命中的写盘即使在 auto/allowlist 下也要弹审批卡并说明（T186）", async () => {
+    const harness = makeHarness({ files: { "src/a.ts": "a\n" }, answer: "Apply" });
+    const config = makeConfig({ editApproval: "auto", dirtyPaths: ["src/a.ts"] });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }),
+        config,
+        harness.host,
+        new Set(["edit"]),
+      ),
+    ).resolves.toBeUndefined();
+    expect(harness.asks).toHaveLength(1);
+    const proposal = JSON.parse(harness.proposals[0]?.contents ?? "{}") as { reason?: string };
+    expect(proposal.reason).toContain("未保存");
+
+    // 非脏文件 + auto + allowlist：照旧不询问
+    const clean = makeHarness({ files: { "src/b.ts": "a\n" } });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/b.ts", edits: [{ oldText: "a", newText: "c" }] }),
+        config,
+        clean.host,
+        new Set(["edit"]),
+      ),
+    ).resolves.toBeUndefined();
+    expect(clean.asks).toHaveLength(0);
+  });
+
+  it("超过读取上限：write 降级出提案，edit 保留 fail-safe block（T139）", async () => {
+    const { host } = makeHarness({ truncated: true });
+    const write = await buildProposal(
+      editEvent({ path: "src/big.ts", content: "new\n" }, "write"),
+      makeConfig(),
+      host,
+    );
+    expect(write?.files[0]).toMatchObject({ existed: true, before: null, after: "new\n", truncated: true });
+    // edit 无法计算 after/校验替换，盲批会放行未知改动，保留 block
+    await expect(
+      buildProposal(
+        editEvent({ path: "src/big.ts", edits: [{ oldText: "a", newText: "b" }] }),
+        makeConfig(),
+        host,
+      ),
+    ).rejects.toThrow("超过读取上限");
+
+    const harness = makeHarness({ truncated: true, answer: "Apply" });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/big.ts", content: "new\n" }, "write"),
+        makeConfig(),
+        harness.host,
+        new Set(),
+      ),
+    ).resolves.toBeUndefined();
+    const written = JSON.parse(harness.proposals[0]?.contents ?? "{}") as { files?: unknown[] };
+    expect(written.files?.[0]).toMatchObject({ before: null, after: "new\n", truncated: true });
   });
 
   it("write 新文件时 existed=false", async () => {
@@ -560,6 +672,46 @@ describe("handleToolCall", () => {
       expect(decideShellCommand(command, config)).toMatchObject({ kind: "dangerous", level: "always" });
     }
     expect(decideShellCommand("sudo ls", config)).toEqual({ kind: "allow" });
+  });
+
+  it("危险 rm 语义化：家目录 / 上级 / 通配符与 cd 换目录都算 always", () => {
+    const config = makeConfig();
+    const home = resolve("/home/tester");
+    const opts = { cwd: CWD, homeDir: home };
+    const alwaysRule = (command: string): string | undefined => {
+      const decision = decideShellCommand(command, { ...config, ...opts });
+      return decision.kind === "dangerous" && decision.level === "always" ? decision.rule : undefined;
+    };
+    for (const command of ["rm -rf ~", "rm -rf $HOME", 'rm -rf "$HOME"', "rm -rf ${HOME}/", "rm -rf ~/", "rm -rf ~/*"]) {
+      expect(alwaysRule(command), command).toBe("rm home");
+    }
+    expect(alwaysRule("rm -rf /home/tester")).toBe("rm home");
+    expect(alwaysRule("rm -rf /")).toBeTruthy();
+    expect(alwaysRule("cd / && rm -rf *")).toBe("rm root");
+    expect(alwaysRule("cd /tmp && rm -rf ..")).toBe("rm root");
+    for (const command of ["rm -rf .."]) {
+      expect(alwaysRule(command), command).toBe("rm cwd");
+    }
+    expect(alwaysRule("rm -rf ../..")).toBe("rm root");
+    expect(alwaysRule("rm -rf ../../etc")).toBe("rm outside cwd");
+    for (const command of ["rm -rf .", "rm -rf *"]) {
+      expect(alwaysRule(command), command).toBe("rm cwd");
+    }
+    // sudo 包装带取值参数时仍能识别；shell 保留字后的 rm 也不漏。
+    expect(alwaysRule("sudo -u root rm -rf ~")).toBe("rm home");
+    expect(alwaysRule("for f in *; do rm -rf ~; done")).toBe("rm home");
+    expect(alwaysRule("! rm -rf ~")).toBe("rm home");
+    expect(alwaysRule("if true; then rm -rf ~; fi")).toBe("rm home");
+    expect(alwaysRule("\\rm -rf ~")).toBe("rm home");
+    // 普通相对路径删除不误伤（含以 .. 开头的合法文件名）；工作区外绝对路径仍归 deny 模式那档。
+    for (const command of ["rm -rf ./dist", "rm -rf ./..cache", "rm -rf ...", "rm -rf build"]) {
+      expect(decideShellCommand(command, { ...config, ...opts }), command).toEqual({ kind: "allow" });
+    }
+    expect(decideShellCommand("rm -rf /tmp/x", { ...config, ...opts })).toMatchObject({ kind: "dangerous", level: "pattern" });
+    expect(decideShellCommand("rm -rf /tmp/x", { ...config, ...opts, bashApproval: "auto" })).toEqual({ kind: "allow" });
+    // cwd 未知时不回退到进程 cwd：只做 root/home 判定，相对路径不误报。
+    expect(decideShellCommand("rm -rf ./dist", { ...config, homeDir: home })).toEqual({ kind: "allow" });
+    expect(decideShellCommand("rm -rf ~", { ...config, homeDir: home })).toMatchObject({ kind: "dangerous", level: "always" });
   });
 
   it("shell 策略：dangerous / confirm / allowUnsafe 三种组合", () => {

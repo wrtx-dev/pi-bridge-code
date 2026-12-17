@@ -73,6 +73,7 @@ export default tseslint.config(
       "test/fixtures/fake-pi.mjs",
       "test/fixtures/fake-subagent.mjs",
       "test/fixtures/fake-subagent-many.mjs",
+      "test/fixtures/fake-subagent-flood.mjs",
     ],
     languageOptions: {
       globals: {

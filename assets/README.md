@@ -51,8 +51,8 @@ sh scripts/render-icons.sh --check   # 只检测渲染器，不写文件
 | 颜色 | **纯单色 `#000000`**。该 SVG 被当作 **mask** 使用，只有 alpha 生效，颜色由主题前景色替换 |
 | 禁止项 | 渐变、半透明（会变成半透明遮罩）、多色、内外描边组合、文字、背景底板、圆角边框 |
 | 禁止 `currentColor` | 它是按图片加载的，没有 CSS 继承上下文，`currentColor` 会退化成黑色或透明 |
-| 安全区 | 四周 ≥ 2px；描边端点用 `stroke-linecap="round"` 避免像素级虚边 |
-| 简化 | 24px 下细节会糊，允许与主图标不同构：当前版本与主图标**同构**（都是像素 π），只是网格更粗（2px 单元） |
+| 安全区 | 四周 ≥ 2px（当前 3px）；描边端点用 `stroke-linecap="round"` 避免像素级虚边 |
+| 简化 | 24px 下细节会糊，允许与主图标不同构：当前版本与主图标**同构**（都是像素 π），只是网格更粗（3px 单元、6×6、四周 3px 安全区） |
 
 ### 3.3 其它图标场景
 
@@ -105,4 +105,4 @@ grep -oE "#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)" assets/icon-activity.svg | sort -u
 - [ ] `icon-activity.svg` 的 `viewBox` 是 `0 0 24 24`，图形四周 ≥ 2px 安全区
 - [ ] `icon.svg`（128 画布）图形距四边 ≥ 10px，无文字
 - [ ] `package.json` 的 `icon` 指向 `assets/icon-128.png`，`viewsContainers.<container>.icon` 指向 `assets/icon-activity.svg`
-- [ ] 24px 下能认出“π”，128px 下能认出“拱”
+- [ ] 24px 下能认出“π”，128px 下能认出“π”（像素块字形，无桥拱）

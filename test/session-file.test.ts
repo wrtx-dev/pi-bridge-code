@@ -31,6 +31,22 @@ describe("会话文件头校验", () => {
     expect(await readSessionFileHeader(path)).toEqual({ id: "a", cwd: "/r" });
   });
 
+  it("缺失/目录返回 null；BOM 与长首行（>8KB）仍可解析（T171）", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "session-file-"));
+    dirs.push(dir);
+    await expect(readSessionFileHeader(join(dir, "missing.jsonl"))).resolves.toBeNull();
+    await expect(readSessionFileHeader(dir)).resolves.toBeNull();
+
+    const bomPath = join(dir, "bom.jsonl");
+    await writeFile(bomPath, '\uFEFF{"type":"session","id":"b","cwd":"/r"}\n');
+    await expect(readSessionFileHeader(bomPath)).resolves.toEqual({ id: "b", cwd: "/r" });
+
+    const longPath = join(dir, "long.jsonl");
+    const pad = "p".repeat(10_000);
+    await writeFile(longPath, `{"type":"session","id":"c","cwd":"/r","pad":"${pad}"}\n{"type":"message"}\n`);
+    await expect(readSessionFileHeader(longPath)).resolves.toEqual({ id: "c", cwd: "/r" });
+  });
+
   it("从完整文本取第一行", () => {
     expect(parseSessionFile('{"type":"session","id":"a","cwd":"/r"}\n{"type":"message"}')).toEqual({
       id: "a",
