@@ -472,6 +472,7 @@ export const MESSAGES = {
   },
   "goal.foldedKickoff": { en: "Goal started", "zh-CN": "目标已设置" },
   "notify.goalDone": { en: "Goal reached — {name}", "zh-CN": "目标已达成 · {name}" },
+  "notify.goalPaused": { en: "Goal paused — {name}: {reason}", "zh-CN": "目标已暂停 · {name}：{reason}" },
 
   "notice.compactedTokens": {
     en: "Context compacted: {before} → {after}",

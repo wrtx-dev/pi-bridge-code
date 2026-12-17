@@ -61,6 +61,8 @@ export const __stub = {
   statusBarItems: [] as Array<{ text: string; tooltip?: string; command?: string; show(): void; dispose(): void }>,
   outputChannels: [] as Array<{ name: string; lines: string[]; disposed: boolean }>,
   config: new Map<string, unknown>(),
+  /** `showInformationMessage` 记录的消息（通知接线用例）。 */
+  infoMessages: [] as string[],
   /** `showOpenDialog` 的返回值：`undefined` = 用户取消。 */
   openDialogResult: undefined as unknown,
 };
@@ -207,7 +209,11 @@ export const window = {
     __stub.webviewProviders.set(id, provider);
     return disposable();
   },
-  showInformationMessage: async () => undefined,
+  state: { focused: false },
+  showInformationMessage: async (message: string) => {
+    __stub.infoMessages.push(message);
+    return undefined;
+  },
   showWarningMessage: async () => undefined,
   showErrorMessage: async () => undefined,
   /** 文件选择器（📎 附件入口）：测试通过 `__stub.openDialogResult` 注入返回值。 */

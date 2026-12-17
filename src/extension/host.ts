@@ -1054,6 +1054,16 @@ export class PiBridgeHost implements vscode.Disposable {
     void vscode.window.showInformationMessage(t(state.locale, "notify.complete", { name }));
   }
 
+  /** 目标暂停时按完成通知策略弹系统通知（自动暂停：评审 blocked/paused、无进展、预算、崩溃，T202）。 */
+  private notifyGoalPaused(vm: SessionViewModel, goal: GoalState): void {
+    const state = vm.getState();
+    if (!shouldNotify(state.settings.notifyOnComplete, vscode.window.state.focused)) return;
+    const name = state.identity.name ?? t(state.locale, "header.session.untitled");
+    void vscode.window.showInformationMessage(
+      t(state.locale, "notify.goalPaused", { name, reason: goal.reason ?? "" }),
+    );
+  }
+
   /** 目标达成时按完成通知策略弹系统通知（与 agent_settled 同一份开关）。 */
   private notifyGoal(vm: SessionViewModel): void {
     const state = vm.getState();
@@ -2539,6 +2549,7 @@ export class PiBridgeHost implements vscode.Disposable {
       isGoalEnabled: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false),
       runReview: (prompt, signal) => this.runGoalReview(vm, prompt, signal),
       onGoalFinished: () => this.notifyGoal(vm),
+      onGoalPaused: (goal) => this.notifyGoalPaused(vm, goal),
       // 目标跨窗口持久化（T190）：按会话文件存 workspaceState；重载后以 paused 恢复。
       loadGoal: (file) => {
         if (!file) return null;

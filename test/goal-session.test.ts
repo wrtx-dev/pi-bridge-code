@@ -52,6 +52,7 @@ async function setup(
     start?: boolean;
     loadGoal?: (file: string | null) => GoalState | null;
     onGoalChanged?: (goal: GoalState | null, sessionFile: string | null) => void;
+    onGoalPaused?: (goal: GoalState) => void;
   } = {},
 ): Promise<Setup> {
   const dir = mkdtempSync(join(tmpdir(), "pi-goal-"));
@@ -78,6 +79,7 @@ async function setup(
     runReview: review,
     ...(options.loadGoal ? { loadGoal: options.loadGoal } : {}),
     ...(options.onGoalChanged ? { onGoalChanged: options.onGoalChanged } : {}),
+    ...(options.onGoalPaused ? { onGoalPaused: options.onGoalPaused } : {}),
     bootId: "test-boot",
   });
   if (options.start ?? true) expect(await session.start()).toBe(true);
@@ -543,6 +545,40 @@ describe("/pi-goal 宿主链路", () => {
     await waitFor(() => goalOf(vm)?.status === "complete");
     expect(goalOf(vm)?.objective).toBe("取消切换测试");
     expect(goalOf(vm)?.reason).toBe("取消切换后恢复并达成");
+  }, 30_000);
+
+  it("进程崩溃：目标暂停并回调 onGoalPaused（T202）", async () => {
+    const paused: GoalState[] = [];
+    const { session, vm } = await setup(async () => new Promise<string>(() => undefined), {
+      onGoalPaused: (goal) => paused.push(goal),
+    });
+    expect(await session.runLocalCommand("/pi-goal 崩溃测试")).toBe("handled");
+    expect(goalOf(vm)?.status).toBe("active");
+    const pid = session.pid;
+    expect(pid).not.toBeNull();
+    process.kill(pid ?? 0, "SIGKILL");
+    await waitFor(() => goalOf(vm)?.status === "paused");
+    expect(goalOf(vm)?.reason).toContain("pi exited");
+    expect(paused).toHaveLength(1);
+    expect(paused[0]?.objective).toBe("崩溃测试");
+  }, 30_000);
+
+  it("自动续跑发送失败：暂停并通知宿主（T202）", async () => {
+    const paused: GoalState[] = [];
+    const previousReject = process.env.FAKE_PI_REJECT_PROMPT_INDEX;
+    process.env.FAKE_PI_REJECT_PROMPT_INDEX = "2";
+    cleanups.push(() => {
+      if (previousReject === undefined) delete process.env.FAKE_PI_REJECT_PROMPT_INDEX;
+      else process.env.FAKE_PI_REJECT_PROMPT_INDEX = previousReject;
+    });
+    const { session, vm } = await setup(async () => cont("还差一步"), {
+      onGoalPaused: (goal) => paused.push(goal),
+    });
+    expect(await session.runLocalCommand("/pi-goal 续跑失败测试")).toBe("handled");
+    await waitFor(() => goalOf(vm)?.status === "paused");
+    expect(goalOf(vm)?.reason).toContain("continuation could not be sent");
+    expect(paused).toHaveLength(1);
+    expect(paused[0]?.status).toBe("paused");
   }, 30_000);
 
   it("暂停与 dispose 会中止在飞评审批（T165）", async () => {

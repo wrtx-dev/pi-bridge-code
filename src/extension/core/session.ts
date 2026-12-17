@@ -631,10 +631,12 @@ export class PiSession {
     const text = `${GOAL_MARKER}${goalContinuePrompt(tick.goal, tick.verdict)}`;
     if (!(await this.prompt(text, { internal: true }))) {
       // CAS：期间用户 pause→resume 换成了新对象时不能把新目标暂停掉（T143）。
-      this.replaceGoal(
-        tick.goal,
-        pauseGoal(tick.goal, "The continuation could not be sent", this.clock.now()),
-      );
+      const failed = pauseGoal(tick.goal, "The continuation could not be sent", this.clock.now());
+      if (this.replaceGoal(tick.goal, failed)) {
+        // 自动续跑发送失败属自动暂停：要提示并通知宿主（T202）。
+        this.deps.vm.flash("warn", t(locale, "goal.paused", { reason: failed.reason ?? "" }));
+        this.deps.onGoalPaused?.(failed);
+      }
     }
   }
 
@@ -1398,8 +1400,11 @@ export class PiSession {
     this.deps.vm.setStreaming(false);
     // 进程没了，目标不能还显示"进行中"：暂停，等用户恢复（避免重连后静默半死）。
     if (this.goal?.status === "active") {
-      this.setGoal(pauseGoal(this.goal, "pi exited while the goal was active", this.clock.now()));
+      const paused = pauseGoal(this.goal, "pi exited while the goal was active", this.clock.now());
+      this.setGoal(paused);
       this.deps.vm.flash("warn", t(this.deps.getLocale(), "goal.paused", { reason: "pi exited" }));
+      // 崩溃导致的自动暂停也要通知宿主（T202）。
+      this.deps.onGoalPaused?.(paused);
     }
     this.deps.vm.settleTools();
     this.deps.vm.setConnection("crashed");
