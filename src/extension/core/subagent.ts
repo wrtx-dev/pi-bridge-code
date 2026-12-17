@@ -145,7 +145,8 @@ export class SubagentRun {
       const finish = (status: SubagentResult["status"], extra?: string): void => {
         if (this.settled) return;
         this.settled = true;
-        this.clearTimers();
+        this.clearTimeoutTimer();
+        // 先清超时定时器再 kill()；若反过来用 clearTimers()，会把 kill() 刚建的 SIGKILL 宽限定时器一并清掉，失去兜底（T146）。
         this.kill();
         const partial = this.lastText || this.trace.flatMap((step) => (step.kind === "text" ? [step.text] : [])).join("\n\n");
         const out = clip(partial || this.stdout);
@@ -185,8 +186,19 @@ export class SubagentRun {
         if (this.stderr.length < 4_000) this.stderr += chunk;
       });
       this.child.on("error", (error) => finish("error", error.message));
+      this.child.on("exit", () => {
+        // exit 早于 close（如孙进程继承 stdio）：pid 已回收，不再向它发信号（T146）。
+        // 只清 SIGKILL 宽限定时器；保留超时定时器，否则 close 被孙进程拖住时 promise 永不结算。
+        this.exited = true;
+        if (this.killTimer !== null) {
+          clearTimeout(this.killTimer);
+          this.killTimer = null;
+        }
+      });
       this.child.on("close", (code) => {
         this.exited = true;
+        // 进程已退出：SIGKILL 宽限定时器与超时定时器都不需要了（T146）。
+        this.clearTimers();
         if (this.cancelled) finish("cancelled");
         else finish("error", `pi exited with code ${code ?? "signal"} before finishing`);
       });
@@ -196,7 +208,10 @@ export class SubagentRun {
       this.child.stdin?.write(`${JSON.stringify({ id: PROMPT_ID, type: "prompt", message: prompt })}\n`);
 
       // `0` = 不设超时（用户可以显式关掉）。
-      if (this.timeoutMs > 0) this.timeoutTimer = setTimeout(() => finish("timeout"), this.timeoutMs);
+      if (this.timeoutMs > 0) {
+        this.timeoutTimer = setTimeout(() => finish("timeout"), this.timeoutMs);
+        (this.timeoutTimer as unknown as { unref?: () => void }).unref?.();
+      }
     });
   }
 
@@ -204,6 +219,8 @@ export class SubagentRun {
   cancel(): void {
     if (this.settled) return;
     this.cancelled = true;
+    // 取消先停超时：否则子进程拒绝 TERM 的宽限期内超时先到，结果会被错报成 timeout（T146）。
+    this.clearTimeoutTimer();
     this.kill();
   }
 
@@ -328,18 +345,27 @@ export class SubagentRun {
     }
     if (this.killTimer !== null) return;
     this.killTimer = setTimeout(() => {
+      // 已退出（含 finish 后 close）：不能向可能被系统复用的 pid 发 SIGKILL。
+      if (this.exited) return;
       try {
         process.kill(-pid, "SIGKILL");
       } catch {
         child.kill("SIGKILL");
       }
     }, KILL_GRACE_MS);
+    // 不把这个宽限定时器吊住测试/宿主事件循环。
+    (this.killTimer as unknown as { unref?: () => void }).unref?.();
+  }
+
+  /** 只清超时定时器（finish 时用：SIGKILL 宽限定时器由 close / exit 清）。 */
+  private clearTimeoutTimer(): void {
+    if (this.timeoutTimer !== null) clearTimeout(this.timeoutTimer);
+    this.timeoutTimer = null;
   }
 
   private clearTimers(): void {
-    if (this.timeoutTimer !== null) clearTimeout(this.timeoutTimer);
+    this.clearTimeoutTimer();
     if (this.killTimer !== null) clearTimeout(this.killTimer);
-    this.timeoutTimer = null;
     this.killTimer = null;
   }
 }
