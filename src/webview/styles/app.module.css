@@ -300,10 +300,6 @@
   border-left: 2px solid var(--vscode-testing-iconPassed, var(--vscode-focusBorder));
 }
 
-.goalExhausted {
-  border-left: 2px solid var(--vscode-inputValidation-warningBorder, var(--vscode-focusBorder));
-}
-
 .banner.error {
   background: var(--vscode-inputValidation-errorBackground);
   color: var(--vscode-inputValidation-errorForeground, var(--vscode-foreground));

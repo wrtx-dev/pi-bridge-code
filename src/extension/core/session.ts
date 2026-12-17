@@ -42,6 +42,7 @@ import {
   parseVerdict,
   pauseGoal,
   resumeGoal,
+  sanitizeGoalState,
   tickGoal,
   type GoalCommand,
   type GoalState,
@@ -687,8 +688,10 @@ export class PiSession {
   /** 启动/切会话后恢复上一个窗口留下的目标：只以 paused 展示，不自动续跑（T190）。 */
   private restorePersistedGoal(): void {
     if (this.goal) return;
+    // 实验开关关闭时不恢复持久化目标（T207）。
+    if (!(this.deps.isGoalEnabled?.() ?? false)) return;
     const file = this.deps.vm.getState().identity.sessionFile ?? null;
-    const stored = this.deps.loadGoal?.(file);
+    const stored = sanitizeGoalState(this.deps.loadGoal?.(file));
     if (!stored) return;
     this.setGoal(pauseGoal(stored, t(this.deps.getLocale(), "goal.reason.restored"), this.clock.now()), file);
   }

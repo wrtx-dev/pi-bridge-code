@@ -584,6 +584,27 @@ describe("/pi-goal 宿主链路", () => {
     expect(paused[0]?.status).toBe("paused");
   }, 30_000);
 
+  it("goalEnabled 关闭或存档形状非法时不恢复持久化目标（T207）", async () => {
+    const stored: GoalState = {
+      id: "g-off",
+      objective: "旧目标",
+      status: "paused",
+      rounds: 1,
+      maxRounds: 50,
+      stalls: 0,
+      boot: "old-boot",
+      updatedAt: 1,
+    };
+    const disabled = await setup(async () => cont(), { enabled: false, loadGoal: () => stored });
+    expect(goalOf(disabled.vm)).toBeNull();
+    await disabled.session.dispose();
+    const broken = await setup(async () => cont(), {
+      loadGoal: () => ({ ...stored, status: "exhausted" }) as unknown as GoalState,
+    });
+    expect(goalOf(broken.vm)).toBeNull();
+    await broken.session.dispose();
+  }, 30_000);
+
   it("暂停与 dispose 会中止在飞评审批（T165）", async () => {
     let signalSeen: AbortSignal | undefined;
     let calls = 0;

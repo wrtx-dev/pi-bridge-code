@@ -19,6 +19,7 @@ import {
   pauseGoal,
   resumeGoal,
   sameReason,
+  sanitizeGoalState,
   tickGoal,
   type GoalState,
 } from "../src/extension/core/goal";
@@ -131,6 +132,22 @@ describe("sameReason", () => {
     expect(sameReason("Tests fail", "  tests   FAIL ")).toBe(true);
     expect(sameReason("Tests fail", "Lint fails")).toBe(false);
     expect(sameReason(undefined, "x")).toBe(false);
+  });
+});
+
+describe("sanitizeGoalState（T207）", () => {
+  it("合法目标原样保留，未知字段丢弃", () => {
+    const valid = { ...goal({ status: "paused", reason: "用户暂停" }), extra: 1 };
+    expect(sanitizeGoalState(valid)).toEqual(goal({ status: "paused", reason: "用户暂停" }));
+  });
+
+  it("非法形状/枚举/非数丢弃", () => {
+    expect(sanitizeGoalState(null)).toBeNull();
+    expect(sanitizeGoalState("text")).toBeNull();
+    expect(sanitizeGoalState({ ...goal(), status: "exhausted" })).toBeNull();
+    expect(sanitizeGoalState({ ...goal(), rounds: Number.NaN })).toBeNull();
+    expect(sanitizeGoalState({ ...goal(), reason: 1 })).toBeNull();
+    expect(sanitizeGoalState({ ...goal(), id: "" })).toBeNull();
   });
 });
 

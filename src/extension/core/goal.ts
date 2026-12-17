@@ -56,6 +56,32 @@ export function unquoteGoal(text: string): string {
   return pairs[match[1] ?? ""] === match[3] ? (match[2] ?? "").trim() : text;
 }
 
+/** 校验并窄化持久化目标（workspaceState 读出的任意值）；形状非法时丢弃（T207）。 */
+export function sanitizeGoalState(value: unknown): GoalState | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  const { id, objective, status, reason, rounds, maxRounds, stalls, boot, updatedAt } = record;
+  if (typeof id !== "string" || id === "") return null;
+  if (typeof objective !== "string") return null;
+  if (status !== "active" && status !== "paused" && status !== "complete") return null;
+  if (reason !== undefined && typeof reason !== "string") return null;
+  for (const value of [rounds, maxRounds, stalls, updatedAt]) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return null;
+  }
+  if (typeof boot !== "string") return null;
+  return {
+    id,
+    objective,
+    status,
+    rounds: rounds as number,
+    maxRounds: maxRounds as number,
+    stalls: stalls as number,
+    boot,
+    updatedAt: updatedAt as number,
+    ...(reason !== undefined ? { reason: reason as string } : {}),
+  };
+}
+
 /**
  * 解析 `/pi-goal` 后面的参数。
  *
