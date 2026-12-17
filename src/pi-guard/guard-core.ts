@@ -405,7 +405,19 @@ export async function buildProposal(
   if (!inside) throw new Error("目标路径不在工作区内");
 
   const read = await host.readTextFile(inside.abs);
-  if (read.truncated) throw new Error("文件超过读取上限，无法计算真实 diff");
+  if (read.truncated) {
+    // 超过读取上限（T139）：write 仍能给出完整的 after，降级为 truncated 提案；
+    // edit 无法计算 after、也无法校验 oldText 是否命中，盲批会放行未知改动，保留 fail-safe block。
+    if (event.toolName !== "write") throw new Error("文件超过读取上限，无法计算真实 diff");
+    const file: ProposalFile = {
+      path: inside.rel,
+      existed: read.existed,
+      before: null,
+      after: contentOf(event.input),
+      truncated: true,
+    };
+    return { ...base, files: [file] };
+  }
 
   const before = read.content ?? "";
   let after: string;

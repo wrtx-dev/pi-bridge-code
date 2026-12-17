@@ -51,6 +51,8 @@ function makeHarness(options: {
   answer?: string;
   neverAnswer?: boolean;
   readError?: boolean;
+  /** 模拟文件超过 maxBeforeBytes：readTextFile 返回 truncated（T139）。 */
+  truncated?: boolean;
 } = {}): Harness {
   const files = options.files ?? {};
   const proposals: Array<{ path: string; contents: string }> = [];
@@ -63,6 +65,7 @@ function makeHarness(options: {
     now: () => 1000,
     readTextFile: async (absPath) => {
       if (options.readError) throw new Error("EACCES");
+      if (options.truncated) return { existed: true, content: null, truncated: true };
       // 用 relative 而不是字符串前缀：Windows 的路径分隔符是反斜杠。
       const rel = relative(CWD, absPath).split("\\").join("/");
       if (!(rel in files)) return { existed: false, content: null, truncated: false };
@@ -213,6 +216,36 @@ describe("buildProposal", () => {
     });
     expect(proposal?.files[0]?.before).toContain("line2");
     expect(proposal?.files[0]?.after).toContain("line2-fixed");
+  });
+
+  it("超过读取上限：write 降级出提案，edit 保留 fail-safe block（T139）", async () => {
+    const { host } = makeHarness({ truncated: true });
+    const write = await buildProposal(
+      editEvent({ path: "src/big.ts", content: "new\n" }, "write"),
+      makeConfig(),
+      host,
+    );
+    expect(write?.files[0]).toMatchObject({ existed: true, before: null, after: "new\n", truncated: true });
+    // edit 无法计算 after/校验替换，盲批会放行未知改动，保留 block
+    await expect(
+      buildProposal(
+        editEvent({ path: "src/big.ts", edits: [{ oldText: "a", newText: "b" }] }),
+        makeConfig(),
+        host,
+      ),
+    ).rejects.toThrow("超过读取上限");
+
+    const harness = makeHarness({ truncated: true, answer: "Apply" });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/big.ts", content: "new\n" }, "write"),
+        makeConfig(),
+        harness.host,
+        new Set(),
+      ),
+    ).resolves.toBeUndefined();
+    const written = JSON.parse(harness.proposals[0]?.contents ?? "{}") as { files?: unknown[] };
+    expect(written.files?.[0]).toMatchObject({ before: null, after: "new\n", truncated: true });
   });
 
   it("write 新文件时 existed=false", async () => {

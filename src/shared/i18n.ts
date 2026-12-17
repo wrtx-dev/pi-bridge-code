@@ -366,6 +366,10 @@ export const MESSAGES = {
   "approval.reject": { en: "Reject", "zh-CN": "驳回" },
   "approval.applyAll": { en: "Apply all", "zh-CN": "全部应用" },
   "approval.truncated": { en: "Too large to diff", "zh-CN": "文件过大，未计算 diff" },
+  "approval.beforeTruncated": {
+    en: "Original file too large to read: removals are not shown, only the new content",
+    "zh-CN": "原文件过大未读入：仅展示将写入的内容，不展示删除行",
+  },
   "approval.tooLarge": { en: "File too large for a line diff", "zh-CN": "文件过大，未计算行级 diff" },
   "approval.noChanges": { en: "No line changes", "zh-CN": "没有行级变化" },
   "approval.commentPlaceholder": {

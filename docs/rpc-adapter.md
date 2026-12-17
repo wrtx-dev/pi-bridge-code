@@ -263,7 +263,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
       "path": "src/auth.ts",           // 相对 cwd
       "existed": true,
       "before": "…文件当前内容（≤ 512KB，超出则 before 为 null 且 truncated:true）…",
-      "after": "…按 args 计算出的预期内容…",
+      "after": "…按 args 计算出的预期内容（write 超限时仍给出完整 after；edit 超限无法计算时为 null）…",
       "edits": 3                        // edit 工具的替换块数量
     }
   ],
@@ -272,7 +272,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 ```
 
 - `before` 由 guard **在工具执行前**读取，因此 diff 是真实基线。
-- `after` 由 guard 应用 `edit` 的 `oldText/newText` 替换或 `write` 的 `content` 计算得出；计算失败时置 `null`，客户端降级为“仅展示将要写入的片段”。
+- `after` 由 guard 应用 `edit` 的 `oldText/newText` 替换或 `write` 的 `content` 计算得出；计算失败时置 `null`，客户端降级为“仅展示将要写入的片段”。**超限处理（T139）**：`write` 仍写出降级提案（`before:null`、`after` 为完整待写入内容、`truncated:true`，面板展示新增并提示删除行不可见）；`edit` 超限时无法计算 `after` 也无法校验替换命中，保留 fail-safe `block`。
 - spool 文件在会话结束后 24h 清理；`Apply all` 记录到会话级 allowlist（仅对该会话生效）。
 
 ### 4.3 客户端决策映射

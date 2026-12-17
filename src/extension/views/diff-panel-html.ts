@@ -14,6 +14,8 @@ export interface DiffFileView {
   hunks: DiffHunk[];
   tooLarge?: boolean;
   truncated?: boolean;
+  /** 原文件过大未读入，但 after 已知：仍展示内容并加上提示（T139）。 */
+  beforeTruncated?: boolean;
 }
 
 export interface DiffPanelHtmlOptions {
@@ -104,16 +106,19 @@ function renderSplitHunks(file: DiffFileView): string {
 
 /** 渲染一个文件（hunk 头 + 行）。 */
 function renderFile(file: DiffFileView, locale: Locale): string {
+  const notice = file.beforeTruncated
+    ? `<p class="muted">${escapeHtml(t(locale, "approval.beforeTruncated"))}</p>`
+    : "";
   if (file.truncated) {
     return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>
       <p class="muted">${escapeHtml(t(locale, "approval.truncated"))}</p></section>`;
   }
   if (file.tooLarge) {
-    return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>
+    return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>${notice}
       <p class="muted">${escapeHtml(t(locale, "approval.tooLarge"))}</p></section>`;
   }
   if (file.hunks.length === 0) {
-    return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>
+    return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>${notice}
       <p class="muted">${escapeHtml(t(locale, "approval.noChanges"))}</p></section>`;
   }
 
@@ -127,7 +132,7 @@ function renderFile(file: DiffFileView, locale: Locale): string {
     .join("");
   const split = renderSplitHunks(file);
 
-  return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3><div class="unifiedView">${unified}</div><div class="splitView">${split}</div></section>`;
+  return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>${notice}<div class="unifiedView">${unified}</div><div class="splitView">${split}</div></section>`;
 }
 
 /** 渲染完整面板页面。 */

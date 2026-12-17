@@ -496,7 +496,7 @@
 | T136 | P1：`teardownProcess()` 无防重入且 `await` 后才清 supervisor；`doStart()` 不清理已有 supervisor/dialogs | bug（竞态/泄漏） | teardown 单飞 + 先取局部变量置空；`doStart` 先 teardown 旧实例、旧 bridge 必 dispose；补用例 | `src/extension/core/session.ts`：`teardownInFlight` 单飞 + `doTeardown` 先取句柄置空再 `await`；`start()` 先等在飞 teardown；`doStart()` 发现旧 supervisor/client/dialogs 先完整关停；`test/fake-pi.test.ts` 新增 2 用例（运行中再 start 旧进程退出、并发 restart 只保留一个可用进程） | ✅ |
 | T137 | P1：webview 输入未判 IME 合成态（Composer 补全/发送、DialogLayer input/multiSelect 的 Enter/Esc） | bug（交互） | `isComposing`/keyCode 229 早退；补用例 | 新增 `src/webview/ime.ts`（`isImeComposing`）；`Composer.tsx` 的 `onKeyDown` 首行早退；`DialogLayer.tsx` 的 AskForm 根/卡片/多选/输入/抽屉/拖拽手柄六处 `onKeyDown` 均早退；宿主侧三个 HTML 面板（diff 审批、editor 对话框、history 重命名）的 keydown 也加原生 `isComposing`/229 早退；`test/webview.test.tsx` 新增「输入法合成中的 Enter/Esc 不发送、不提交对话」用例（含普通 Enter 不误伤断言） | ✅ |
 | T138 | P1：diff/editor 面板审批响应不带请求 id，面板换页时 A 的 Apply 落到 B | bug（正确性/安全） | 渲染注入请求 id 并入消息体，宿主校验 id 不匹配丢弃；补用例 | 新增 `src/extension/views/panel-message.ts`（`panelMessageMatches` / `scriptJson`）；`diff-panel-html.ts` 注入 `dialogId` 并随 decision/close 回传；`diff-panel.ts` 与 `editor-dialog-panel.ts` 按当前请求 id 校验后分流（不匹配记日志丢弃）；`test/panel-message.test.ts` 6 用例（归属/转义/HTML 含 id/面板实例换页丢弃旧消息/只读忽略/editor 面板 id 不匹配丢弃）；`test/stubs/vscode.ts` 补 `createWebviewPanel` 与 `ViewColumn` 桩；`test/diff-panel-html.test.ts` base 补 `dialogId` | ✅ |
-| T139 | P2：guard 对 >512KB 文件所有档位都 block，`truncated` 从未赋值 | bug（契约） | 超限仍出提案（`truncated:true`、`before/after` 按契约置 null），仅真读失败才抛；补用例 | 待填 | ⬜ |
+| T139 | P2：guard 对 >512KB 文件所有档位都 block，`truncated` 从未赋值 | bug（契约） | write 超限降级出提案（`truncated:true`、`before:null`、`after` 完整）；edit 超限保留 fail-safe block；面板展示将写入内容并提示；补用例 | `src/pi-guard/guard-core.ts` `buildProposal`：`read.truncated` 时 write 返回降级提案、edit 保留抛错（fail-safe）；`core/diff.ts` 改为 `after===null` 才判截断，`before` 缺失但 `after` 已知时新增 `beforeTruncated` 并展示新增行；`diff-panel-html.ts` 渲染 `beforeTruncated` 提示；`shared/i18n.ts` 新增 `approval.beforeTruncated`；测试：`guard-core.test.ts`（write 降级提案 + edit 仍 block + preview 审批）、`diff.test.ts`（beforeTruncated）；`docs/rpc-adapter.md §4.2` 口径同步 | ✅ |
 | T140 | P2：`Apply all` allowlist 进程级，跨会话泄漏（审批绕过） | bug（安全） | 按 sessionId 隔离/切换时清空；补用例 | 待填 | ⬜ |
 | T141 | P2：rpc client pending Promise 在 `await write` 期间 settle → unhandledRejection | bug（稳定性） | 创建后挂守卫或先转 settled promise；补用例 | 待填 | ⬜ |
 | T142 | P2：`tool-owner` 拿不到 `sourceInfo.path` 时继续注册（复现同名冲突致命退出）；自身名硬编码 | bug（兼容性） | path 不可得按占用让位并记日志；自身名由构建/文件名派生；补用例 | 待填 | ⬜ |
@@ -734,3 +734,4 @@
 | 2026-12-07 | T136 完成：session teardown 单飞与 doStart 旧进程/桥清理 |
 | 2026-12-07 | T137 完成：webview 键盘事件补 IME 合成态早退（输入区 + 扩展交互层） |
 | 2026-12-07 | T138 完成：diff/editor 面板消息绑定请求 id，宿主校验归属 |
+| 2026-12-07 | T139 完成：guard 超限文件降级出提案（truncated）而非一律 block |
