@@ -135,4 +135,14 @@ describe("tokenizeInline", () => {
   it("没有标记时原样返回", () => {
     expect(tokenizeInline("plain text")).toEqual([{ kind: "text", text: "plain text" }]);
   });
+
+  it("超长行或过多 token 降级为纯文本（T157）", () => {
+    const long = "a".repeat(20_001);
+    expect(tokenizeInline(long)).toEqual([{ kind: "text", text: long }]);
+    const many = "*a*".repeat(4_500);
+    expect(tokenizeInline(many)).toEqual([{ kind: "text", text: many }]);
+    // 大量不闭合标记不应死循环/抛错（之前 O(n²)）
+    const stars = "*".repeat(10_000);
+    expect(tokenizeInline(stars)).toEqual([{ kind: "text", text: stars }]);
+  });
 });
