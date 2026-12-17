@@ -562,6 +562,46 @@ describe("handleToolCall", () => {
     expect(decideShellCommand("sudo ls", config)).toEqual({ kind: "allow" });
   });
 
+  it("危险 rm 语义化：家目录 / 上级 / 通配符与 cd 换目录都算 always", () => {
+    const config = makeConfig();
+    const home = resolve("/home/tester");
+    const opts = { cwd: CWD, homeDir: home };
+    const alwaysRule = (command: string): string | undefined => {
+      const decision = decideShellCommand(command, { ...config, ...opts });
+      return decision.kind === "dangerous" && decision.level === "always" ? decision.rule : undefined;
+    };
+    for (const command of ["rm -rf ~", "rm -rf $HOME", 'rm -rf "$HOME"', "rm -rf ${HOME}/", "rm -rf ~/", "rm -rf ~/*"]) {
+      expect(alwaysRule(command), command).toBe("rm home");
+    }
+    expect(alwaysRule("rm -rf /home/tester")).toBe("rm home");
+    expect(alwaysRule("rm -rf /")).toBeTruthy();
+    expect(alwaysRule("cd / && rm -rf *")).toBe("rm root");
+    expect(alwaysRule("cd /tmp && rm -rf ..")).toBe("rm root");
+    for (const command of ["rm -rf .."]) {
+      expect(alwaysRule(command), command).toBe("rm cwd");
+    }
+    expect(alwaysRule("rm -rf ../..")).toBe("rm root");
+    expect(alwaysRule("rm -rf ../../etc")).toBe("rm outside cwd");
+    for (const command of ["rm -rf .", "rm -rf *"]) {
+      expect(alwaysRule(command), command).toBe("rm cwd");
+    }
+    // sudo 包装带取值参数时仍能识别；shell 保留字后的 rm 也不漏。
+    expect(alwaysRule("sudo -u root rm -rf ~")).toBe("rm home");
+    expect(alwaysRule("for f in *; do rm -rf ~; done")).toBe("rm home");
+    expect(alwaysRule("! rm -rf ~")).toBe("rm home");
+    expect(alwaysRule("if true; then rm -rf ~; fi")).toBe("rm home");
+    expect(alwaysRule("\\rm -rf ~")).toBe("rm home");
+    // 普通相对路径删除不误伤（含以 .. 开头的合法文件名）；工作区外绝对路径仍归 deny 模式那档。
+    for (const command of ["rm -rf ./dist", "rm -rf ./..cache", "rm -rf ...", "rm -rf build"]) {
+      expect(decideShellCommand(command, { ...config, ...opts }), command).toEqual({ kind: "allow" });
+    }
+    expect(decideShellCommand("rm -rf /tmp/x", { ...config, ...opts })).toMatchObject({ kind: "dangerous", level: "pattern" });
+    expect(decideShellCommand("rm -rf /tmp/x", { ...config, ...opts, bashApproval: "auto" })).toEqual({ kind: "allow" });
+    // cwd 未知时不回退到进程 cwd：只做 root/home 判定，相对路径不误报。
+    expect(decideShellCommand("rm -rf ./dist", { ...config, homeDir: home })).toEqual({ kind: "allow" });
+    expect(decideShellCommand("rm -rf ~", { ...config, homeDir: home })).toMatchObject({ kind: "dangerous", level: "always" });
+  });
+
   it("shell 策略：dangerous / confirm / allowUnsafe 三种组合", () => {
     expect(decideShellCommand("rm -rf /tmp/x", makeConfig())).toMatchObject({ kind: "dangerous", level: "pattern" });
     expect(decideShellCommand("ls", makeConfig())).toEqual({ kind: "allow" });

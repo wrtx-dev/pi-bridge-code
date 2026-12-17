@@ -7,6 +7,7 @@
  * - 任何内部异常都返回 block（fail-safe），绝不静默放行
  */
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { homedir } from "node:os";
 import { t } from "../shared/i18n";
 import { PROPOSAL_TITLE_PREFIX, type Locale } from "../shared/protocol";
 
@@ -134,8 +135,10 @@ export const DEFAULT_PROTECTED_GLOBS = [
 ];
 
 /**
- * 无论 `bashApproval` 是哪一档都拦的命令（`allowUnsafe` 例外）。
- * 只针对根目录：`rm /`、`rm -rf /`、`rm -rvf /`、`rm -rf /*`。
+ * 无论 `bashApproval` 是哪一档都拦的正则规则（`allowUnsafe` 例外）。
+ *
+ * 正则只覆盖根目录字面量（`rm /` / `rm -rf /` / `rm -rf /*`）；
+ * `~`、`$HOME`、`..`、`cd / && rm -rf *` 等语义化判定见 `matchDangerousRm`。
  */
 export const ALWAYS_DENY_PATTERNS = [
   "\\brm\\s+(?:-\\S+\\s+)*/+(?:\\./?)?(?:\\s|$|\\*)",
@@ -448,12 +451,12 @@ export type ShellDecision =
 export function decideShellCommand(
   command: string,
   config: Pick<GuardConfig, "bashApproval" | "bashDenyPatterns" | "allowUnsafe" | "locale"> &
-    Partial<Pick<GuardConfig, "protectedGlobs">> & { cwd?: string },
+    Partial<Pick<GuardConfig, "protectedGlobs">> & { cwd?: string; homeDir?: string },
 ): ShellDecision {
   if (config.allowUnsafe) return { kind: "allow" };
 
   // 不可逆：任何档位都要问，且问两次（T25）。
-  const always = matchDangerousCommand(command, ALWAYS_DENY_PATTERNS);
+  const always = matchDangerousCommand(command, ALWAYS_DENY_PATTERNS) ?? matchDangerousRm(command, config.cwd, config.homeDir);
   if (always) return { kind: "dangerous", level: "always", rule: always };
 
   // 受保护路径写入在任何档位都要问（与 edit/write 的硬拦截对齐）。
@@ -469,6 +472,149 @@ export function decideShellCommand(
     return { kind: "confirm" };
   }
   return { kind: "allow" };
+}
+
+/** 展开 `~` 与 `$HOME`/`${HOME}`（shell 引号内的变量也会展开，这里一律展开，误报侧安全）。 */
+function expandHomeTarget(raw: string, home: string): string {
+  if (raw === "~") return home;
+  if (raw.startsWith("~/")) return `${home}${raw.slice(1)}`;
+  if (raw === "$HOME" || raw === "${HOME}") return home;
+  if (raw.startsWith("$HOME/")) return `${home}${raw.slice(5)}`;
+  if (raw.startsWith("${HOME}/")) return `${home}${raw.slice(7)}`;
+  return raw;
+}
+
+/** `parent` 是否是 `child` 的真祖先（两者都需是已规范化的绝对路径）。 */
+function isAncestorPath(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel !== "" && !escapesUp(rel) && !isAbsolute(rel);
+}
+
+/** 相对路径是否向上越出（只认 `..` 与 `../…`，避免把 `..cache` 当越界）。 */
+function escapesUp(rel: string): boolean {
+  return rel === ".." || rel.startsWith(`..${sep}`);
+}
+
+/** 拆分一个 shell 段为 token（引号内内容与相邻片段拼接，过滤空串）。 */
+function tokenizeShellSegment(segment: string): string[] {
+  const cleaned = segment.replace(
+    /^\s*(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=(?:"[^"]*"|'[^']*'|[^\s"']+)+\s*)+/,
+    "",
+  );
+  const tokens: string[] = [];
+  let current = "";
+  let started = false;
+  let quote: "'" | '"' | null = null;
+  for (const char of cleaned) {
+    if (quote) {
+      if (char === quote) quote = null;
+      else current += char;
+      started = true;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      started = true;
+      continue;
+    }
+    if (/\s/.test(char)) {
+      if (started) tokens.push(current);
+      current = "";
+      started = false;
+      continue;
+    }
+    current += char;
+    started = true;
+  }
+  if (started) tokens.push(current);
+  return tokens;
+}
+
+/**
+ * 语义化识别危险的 `rm`（T134）：目标是根目录、家目录（含父级），或相对路径越出当前工作区。
+ *
+ * 正则只能匹配 `/` 开头的字面量，`rm -rf ~` / `"$HOME"` / `..` / `cd / && rm -rf *` 都会漏。
+ * 这里剥离引号、展开 `~` 与 `$HOME`、跟踪段内 `cd` 改变后的 cwd，再做包含性判断。
+ * 命中返回规则名（`rm root` / `rm home` / `rm cwd` / `rm outside cwd`），否则 null。
+ *
+ * `cwd` 缺省时不回退到扩展宿主自己的 cwd：只做 root/home 判定，跳过 cwd 相关判定；
+ * `homeDir` 缺省时回退到 `os.homedir()`（宿主没显式传时仍能堵住 `rm -rf ~`）。
+ * 已知漏网：命令替换（`$(echo ~)`）与词内转义命令名（`r\m`）；前导 `\rm` 可识别。
+ * 已登记在 `docs/rpc-adapter.md §4.4`。
+ */
+export function matchDangerousRm(
+  command: string,
+  cwd: string | undefined,
+  homeDir: string | undefined,
+): string | null {
+  const home = resolve(homeDir ?? homedir());
+  const root = resolve("/");
+  let effectiveCwd: string | undefined = cwd === undefined ? undefined : resolve(cwd);
+
+  for (const segment of splitShellSegments(command)) {
+    const tokens = tokenizeShellSegment(segment);
+    if (tokens.length === 0) continue;
+    // 跳过 sudo/env/timeout 包装（含其取值参数）与前置赋值，定位真正的命令名。
+    let index = 0;
+    let wrapper = "";
+    while (index < tokens.length) {
+      const token = tokens[index] ?? "";
+      const name = token.replace(/^.*\//, "").replace(/^\\/, "");
+      if (/^(?:sudo|env|command|exec|nohup|time|timeout|nice|stdbuf|if|then|elif|else|fi|for|while|until|do|done|case|esac|!|\{|\})$/.test(name)) {
+        wrapper = name;
+        index += 1;
+        continue;
+      }
+      if (token.startsWith("-")) {
+        index += 1;
+        const takesValue =
+          (wrapper === "sudo" && /^-[A-Za-z]*[ugpCDRTUcharta]$/.test(token)) ||
+          (wrapper === "env" && ["-u", "-C", "-a", "--unset", "--chdir", "--argv0"].includes(token)) ||
+          (wrapper === "nice" && token === "-n") ||
+          (wrapper === "timeout" && ["-s", "-k", "--signal", "--kill-after"].includes(token)) ||
+          (wrapper === "stdbuf" && ["-i", "-o", "-e", "--input", "--output", "--error"].includes(token));
+        if (takesValue && index < tokens.length) index += 1;
+        continue;
+      }
+      if (/^(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=|\d+)/.test(token)) {
+        index += 1;
+        continue;
+      }
+      break;
+    }
+    const name = (tokens[index] ?? "").replace(/^.*\//, "").replace(/^\\/, "");
+    const args = tokens.slice(index + 1);
+    if (name === "cd") {
+      const target = args.find((value) => value && !value.startsWith("-"));
+      if (target) {
+        const expanded = expandHomeTarget(target, home);
+        if (isAbsolute(expanded)) effectiveCwd = resolve(expanded);
+        else if (effectiveCwd) effectiveCwd = resolve(effectiveCwd, expanded);
+      }
+      continue;
+    }
+    if (name !== "rm") continue;
+    for (const rawArg of args) {
+      if (!rawArg || rawArg.startsWith("-")) continue;
+      // `~` / `$HOME` 展开后是绝对路径，不依赖 cwd；未知 cwd 时相对路径无法判定，直接跳过。
+      const expandedTarget = expandHomeTarget(rawArg, home);
+      if (!isAbsolute(expandedTarget) && !effectiveCwd) continue;
+      let rawTarget = expandedTarget.replace(/\*+$/, "");
+      if (rawTarget === "") rawTarget = ".";
+      if (rawTarget.length > 1) rawTarget = rawTarget.replace(/\/+$/, "") || "/";
+      const abs = rawTarget === "/" ? root : resolve(effectiveCwd ?? root, rawTarget);
+      if (abs === root) return "rm root";
+      if (abs === home || isAncestorPath(abs, home)) return "rm home";
+      if (!effectiveCwd) continue;
+      if (abs === effectiveCwd || isAncestorPath(abs, effectiveCwd)) return "rm cwd";
+      const rel = relative(effectiveCwd, abs);
+      if ((escapesUp(rel) || isAbsolute(rel)) && !isAbsolute(expandedTarget)) {
+        // 相对路径越出 cwd（`..` / `../..`）；绝对路径仍归 deny 模式（/tmp 等不在此升级）。
+        return "rm outside cwd";
+      }
+    }
+  }
+  return null;
 }
 
 /** 按 `;`/`|`/`&`/换行切 shell 段，但忽略引号内的分隔符（sed 的 `s|a|b|` 很常见）。 */

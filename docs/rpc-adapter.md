@@ -297,7 +297,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 
 | 命中 | 级别 | 选项 | 说明 |
 | --- | --- | --- | --- |
-| `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS`） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block |
+| `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS` + `matchDangerousRm` 语义化判定：剥引号、展开 `~`/`$HOME`、按段内 `cd` 后的 cwd 解析；目标是根目录、家目录（含祖先）、当前 cwd 或以 `..` 越出 cwd 的相对路径） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block；工作区外普通绝对路径（如 `rm -rf /tmp/x`）仍归 `pattern` 那档；命令替换（`$(echo ~)`）与词内转义命令名（`r\m`）不识别（前导 `\rm` 可识别，已知限制） |
 | `bashDenyPatterns`（`sudo`、`git reset --hard`、`git clean -fdx`、`chmod -R 777`、`curl piped into sh` 等） | `pattern` | 运行 / 编辑后运行 / 拒绝 | 一次确认即可 |
 | shell 写入受保护路径（`>` / `>>` / `tee` / `sed -i` / `cp` / `mv` / `install` / `perl -pi` / `dd of=` / `truncate` / `rm` / `rmdir` / `unlink` / `shred` 命中 `protectedGlobs`） | `protected` | 运行 / 编辑后运行 / 拒绝 | 读（`cat .env`）不拦；写命令的参数里出现保护路径（含源路径）也会提示。`env -S`/`--split-string` 不展开，属于已知限制 |
 

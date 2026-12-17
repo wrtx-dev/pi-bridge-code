@@ -491,7 +491,7 @@
 | ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | T133 | 文档漂移修正：`docs/todo.md` T49–T53 行多 2 列、T54 过期状态、F02 未标 🚫、§4 变更记录时间序；`docs/roadmap.md` 与 todo 矛盾（hotfix/A3/体积/C1）与验收清单未勾选；`AGENTS.md §3.1` 与未交付能力（T116②/T117–T119）口径；T116 标注已交付部分 | 文档 | 各表列数一致、状态与代码一致；roadmap 清单只勾已验收项并链回 todo | `docs/todo.md` T49–T53 行与表头对齐（5 列，去掉多余 2 列）且 T50 验收/证据按当前图标（6×6 网格/瓷片渐变、3px 活动栏）重写；T54 改 ✅；F02 标 🚫；T116 改 `🟨 部分完成（T186）`；M10 口径改为不含 T116②/T117–T119；§4 按日期单调重排（12-01→12-07）且 T54 登记日期唯一（12-02）；`docs/roadmap.md` M5 状态块（vsix 18 文件/218KB、HOTFIX 已完成、C1 待 T128 合入、C2–C5 排期 T186–T189、A3 完成）、M5 清单只勾有证据项（含集成测试/CI bench/体积/图标/首发/pre-release/hotfix）、加勾选口径说明；`AGENTS.md §3.1` D30 项接进度指针；`review-0.0.17.md` 处理原则分类口径同步 | ✅ |
-| T134 | P1：guard 危险 `rm` 只认 `/` 开头——`~`/`$HOME`/`..`/`cd / && rm -rf *` 全部放行 | bug（安全） | 语义化目标判定（剥引号、展开 `~`/`$HOME`、相对路径按 cwd 解析），`/`/家目录/越出 cwd 的 rm 归 `always`；补 4 条单测 | 待填 | ⬜ |
+| T134 | P1：guard 危险 `rm` 只认 `/` 开头——`~`/`$HOME`/`..`/`cd / && rm -rf *` 全部放行 | bug（安全） | 语义化目标判定（剥引号、展开 `~`/`$HOME`、相对路径按 cwd 解析），`/`/家目录/越出 cwd 的 rm 归 `always`；补 4 条单测 | `src/pi-guard/guard-core.ts`（`matchDangerousRm` + `expandHomeTarget`/`isAncestorPath`/`escapesUp`/`tokenizeShellSegment` 辅助；`decideShellCommand` 先跑正则再跑语义判定，支持 `homeDir` 注入与段内 `cd` 跟踪）；`test/guard-core.test.ts` 新增「危险 rm 语义化」用例（家目录/`$HOME`/上级/通配符/`cd`/保留字/`sudo` 包装，及 `./dist`/`./..cache` 不误伤、`/tmp/x` 仍 pattern/auto allow、`cwd` 未知不误报）；`docs/rpc-adapter.md §4.4` 口径与已知限制同步 | ✅ |
 | T135 | P1：安全与启动设置无 `scope`，仓库 `.vscode/settings.json` 可覆盖 `allowUnsafe`/审批档/`protectedGlobs`/`bashDenyPatterns`/`executablePath`/`extraArgs` | bug（安全） | 敏感键声明应用级 scope（或读取用 `inspect` 忽略 workspace 值）；`extraArgs` 形状校验；写 `guard-config.json` 来源校验；补用例与文档 | 待填 | ⬜ |
 | T136 | P1：`teardownProcess()` 无防重入且 `await` 后才清 supervisor；`doStart()` 不清理已有 supervisor/dialogs | bug（竞态/泄漏） | teardown 单飞 + 先取局部变量置空；`doStart` 先 teardown 旧实例、旧 bridge 必 dispose；补用例 | 待填 | ⬜ |
 | T137 | P1：webview 输入未判 IME 合成态（Composer 补全/发送、DialogLayer input/multiSelect 的 Enter/Esc） | bug（交互） | `isComposing`/keyCode 229 早退；补用例 | 待填 | ⬜ |
@@ -729,3 +729,4 @@
 | 2026-12-06 | 登记并完成 T131（D31）：视图标题栏新增动作（`navigation@4`）+ `piBridge.showSystemPrompt`，只读面板展示当前会话的系统提示词（先按“读会话 JSONL 最后一条 system”实现，**复审后改为 `get_messages` + replay**，见 T131 行）；原型补第七屏与标题栏新图标 |
 | 2026-12-07 | 全量评审（功能缺口 + 5 分片静态 code review）结论落盘 `docs/review-0.0.17.md`；登记批次四十五 T133–T195（文档漂移 1、P1 代码 5、P2 22、P3 25、功能缺口 9、收口 1） |
 | 2026-12-07 | T133 完成：todo 表格列数/过期状态/变更记录时间序、roadmap 口径与清单、AGENTS §3.1 进度指针、M10 口径 |
+| 2026-12-07 | T134 完成：guard 危险 rm 语义化判定（`~`/`$HOME`/`..`/`cd / && rm -rf *` 归 `always`） |
