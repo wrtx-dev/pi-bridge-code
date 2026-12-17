@@ -128,6 +128,8 @@ function AskForm({
                 <label key={option.label} className={styles.dialogCheckbox}>
                   <input
                     type={multi ? "checkbox" : "radio"}
+                    // 每题独立 radio 组（T154）：不设 name 时同一表单的多道单选题会互相取消选中
+                    name={multi ? undefined : `ask-${question.id}`}
                     checked={selected}
                     onChange={() => choose(question.id, option.label, multi)}
                   />

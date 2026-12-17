@@ -996,6 +996,51 @@ describe("webview App", () => {
     });
   });
 
+  it("多道单选题的 radio 按题目分组（同名不会互相取消）（T154）", async () => {
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-ask-2",
+            method: "askForm",
+            title: "两个选择",
+            questions: [
+              {
+                id: "db",
+                question: "用哪个数据库？",
+                options: [{ label: "SQLite" }, { label: "Postgres" }],
+              },
+              {
+                id: "pkg",
+                question: "用哪个包管理器？",
+                options: [{ label: "npm" }, { label: "pnpm" }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    const sqlite = screen.getByRole("radio", { name: /SQLite/ }) as HTMLInputElement;
+    const postgres = screen.getByRole("radio", { name: /Postgres/ }) as HTMLInputElement;
+    const npm = screen.getByRole("radio", { name: /^npm$/ }) as HTMLInputElement;
+    const pnpm = screen.getByRole("radio", { name: /^pnpm$/ }) as HTMLInputElement;
+    // 同一题同名，不同题不同名（否则第二题的选择会原生取消第一题）
+    expect(sqlite.name).toBe(postgres.name);
+    expect(npm.name).toBe(pnpm.name);
+    expect(sqlite.name).not.toBe(npm.name);
+    expect(sqlite.name).not.toBe("");
+    // 真实回归：先选第一题再选第二题，第一题不能被原生取消；提交应包含两题答案
+    fireEvent.click(sqlite);
+    fireEvent.click(npm);
+    expect(sqlite.checked).toBe(true);
+    expect(npm.checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    const respondCall = postMessage.mock.calls
+      .map((args) => args[0] as { kind?: string; id?: string; response?: { value?: string } })
+      .find((message) => message.kind === "dialog/respond" && message.id === "d-ask-2");
+    expect(JSON.parse(respondCall?.response?.value ?? "{}")).toEqual({ db: "SQLite", pkg: "npm" });
+  });
+
   it("askForm 选项与自定义答案互斥，不会勾着选项却回文本", async () => {
     await mountWith(
       readyState({
