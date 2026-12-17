@@ -16,6 +16,7 @@ import { resolveLocale, t } from "../shared/i18n";
 import {
   type ComposerPill,
   type DialogRequest,
+  type GoalState,
   type Locale,
   type MessageNode,
   type DialogResponse,
@@ -2515,6 +2516,24 @@ export class PiBridgeHost implements vscode.Disposable {
       isGoalEnabled: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false),
       runReview: (prompt, signal) => this.runGoalReview(vm, prompt, signal),
       onGoalFinished: () => this.notifyGoal(vm),
+      // 目标跨窗口持久化（T190）：按会话文件存 workspaceState；重载后以 paused 恢复。
+      loadGoal: (file) => {
+        if (!file) return null;
+        try {
+          return this.context.workspaceState?.get<GoalState>(`piBridge.goal:${file}`) ?? null;
+        } catch {
+          return null;
+        }
+      },
+      onGoalChanged: (goal) => {
+        const file = vm.getState().identity.sessionFile;
+        if (!file) return;
+        try {
+          void this.context.workspaceState?.update(`piBridge.goal:${file}`, goal ?? undefined);
+        } catch {
+          // 持久化失败不影响当前会话。
+        }
+      },
       onSessionReplaced: () => this.onSessionReplaced(vm),
       onSessionFileChanged: (previousFile) => void this.rekeySessionEntry(vm, previousFile),
       isActive: (): boolean => this.active?.session === session,

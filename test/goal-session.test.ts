@@ -46,7 +46,13 @@ interface Setup {
 /** 起一个假 pi 会话；`review` 是评审桩，返回原始文本。 */
 async function setup(
   review: (prompt: string, signal?: AbortSignal) => Promise<string>,
-  options: { maxRounds?: number; enabled?: boolean; start?: boolean } = {},
+  options: {
+    maxRounds?: number;
+    enabled?: boolean;
+    start?: boolean;
+    loadGoal?: (file: string | null) => GoalState | null;
+    onGoalChanged?: (goal: GoalState | null) => void;
+  } = {},
 ): Promise<Setup> {
   const dir = mkdtempSync(join(tmpdir(), "pi-goal-"));
   const logPath = join(dir, "prompts.jsonl");
@@ -70,6 +76,8 @@ async function setup(
     isGoalEnabled: () => options.enabled ?? true,
     getGoalMaxRounds: () => options.maxRounds ?? 50,
     runReview: review,
+    ...(options.loadGoal ? { loadGoal: options.loadGoal } : {}),
+    ...(options.onGoalChanged ? { onGoalChanged: options.onGoalChanged } : {}),
     bootId: "test-boot",
   });
   if (options.start ?? true) expect(await session.start()).toBe(true);
@@ -247,6 +255,30 @@ describe("/pi-goal 宿主链路", () => {
     await waitFor(() => goalOf(vm)?.status === "active");
     // 不只状态变化：续跑 prompt 必须真的发出
     await waitFor(() => prompts().length === before + 1);
+  }, 30_000);
+
+  it("跨窗口恢复：loadGoal 返回的旧目标以 paused+reason 展示，不自动续跑（T190）", async () => {
+    const stored: GoalState = {
+      id: "g-old",
+      objective: "旧目标",
+      status: "active",
+      rounds: 2,
+      maxRounds: 50,
+      stalls: 0,
+      boot: "old-boot",
+      updatedAt: 1,
+    };
+    const changes: Array<GoalState | null> = [];
+    const { session, vm } = await setup(async () => cont(), {
+      loadGoal: () => stored,
+      onGoalChanged: (goal) => changes.push(goal),
+    });
+    expect(goalOf(vm)?.status).toBe("paused");
+    expect(goalOf(vm)?.reason).toContain("Restored after window reload");
+    expect(goalOf(vm)?.objective).toBe("旧目标");
+    // 持久化回调收到的是 paused 状态（不会把 active 写回去自动续跑）
+    expect(changes.some((goal) => goal?.status === "paused")).toBe(true);
+    await session.dispose();
   }, 30_000);
 
   it("暂停与 dispose 会中止在飞评审批（T165）", async () => {

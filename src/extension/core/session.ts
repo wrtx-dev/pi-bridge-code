@@ -123,6 +123,10 @@ export interface SessionDeps {
   onGoalFinished?: (goal: GoalState) => void;
   /** 目标暂停时回调（评审判 blocked/paused、无进展、预算用尽）。 */
   onGoalPaused?: (goal: GoalState) => void;
+  /** 目标状态变化时回调（T190：宿主持久化到 workspaceState）。 */
+  onGoalChanged?: (goal: GoalState | null) => void;
+  /** 启动/切会话后读取持久化目标（T190）；返回的目标会以 paused 恢复展示。 */
+  loadGoal?: (sessionFile: string | null) => GoalState | null;
   clock?: ClockPort;
 }
 
@@ -333,6 +337,7 @@ export class PiSession {
     this.deps.vm.setConnection("ready");
     await this.probeCapabilities(client);
     await this.replayMessages(client);
+    this.restorePersistedGoal();
     await this.refreshStats(true);
     this.deps.log(`[session] ready pid=${String(this.supervisor.pid)}`);
     return true;
@@ -617,6 +622,16 @@ export class PiSession {
     this.goal = goal;
     if (goal?.status !== "active") this.abortGoalReview();
     this.deps.vm.setGoal(goal);
+    this.deps.onGoalChanged?.(goal);
+  }
+
+  /** 启动/切会话后恢复上一个窗口留下的目标：只以 paused 展示，不自动续跑（T190）。 */
+  private restorePersistedGoal(): void {
+    if (this.goal) return;
+    const file = this.deps.vm.getState().identity.sessionFile;
+    const stored = this.deps.loadGoal?.(file ?? null);
+    if (!stored) return;
+    this.setGoal(pauseGoal(stored, "Restored after window reload", this.clock.now()));
   }
 
   /** 横幅按钮：暂停 / 继续 / 清除（与 `/pi-goal` 同一套写入）。 */
@@ -982,6 +997,7 @@ export class PiSession {
       // 进程内换会话后 sessionFile 变了：宿主据此重排进程池的 key（否则旧路径会命中错误进程）。
       this.deps.onSessionFileChanged?.(previousFile);
       await this.replayMessages(client);
+      this.restorePersistedGoal();
       await this.refreshStats(true);
       // 新会话的模型/thinking 能力可能不同，下拉与 /model 不能沿用旧列表。
       await this.probeCapabilities(client);
