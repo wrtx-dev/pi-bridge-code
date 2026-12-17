@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import type { DialogResponse, Locale } from "../../shared/protocol";
 import { renderDiffPanelHtml, type DiffFileView } from "./diff-panel-html";
+import { panelMessageMatches } from "./panel-message";
 
 export interface DiffPanelDeps {
   onDecision: (id: string, response: DialogResponse) => void;
@@ -56,15 +57,24 @@ export class DiffPanel implements vscode.Disposable {
 
     panel.webview.onDidReceiveMessage(
       (message: unknown) => {
-        const payload = message as { type?: unknown; decision?: unknown; comment?: unknown };
-        const id = this.currentId;
-        if (!id) return;
+        const payload = (
+          typeof message === "object" && message !== null ? message : {}
+        ) as { type?: unknown; decision?: unknown; comment?: unknown; dialogId?: unknown };
         if (payload.type === "close") {
+          // 旧页面迟到的 close 不能关掉新提案（任何消息都必须带当前请求 id）。
+          if (!panelMessageMatches(this.currentId, payload)) return;
           // 关闭面板不取消请求：队列保留，侧边栏卡片仍然可以再次打开。
           this.close();
           return;
         }
         if (payload.type !== "decision") return;
+        // 消息必须带当前请求 id：面板复用换页时，旧页面的 Apply 绝不能落到新请求上（T138）。
+        if (!panelMessageMatches(this.currentId, payload)) {
+          this.deps.log("[diff-panel] 忽略不属于当前请求的决定");
+          return;
+        }
+        const id = this.currentId;
+        if (!id) return;
         // 只读快照下没有动作行；即使收到迟到的 decision 也不回包，避免误批。
         if (this.readOnly) return;
 
@@ -115,6 +125,7 @@ export class DiffPanel implements vscode.Disposable {
       command: request.command,
       files: request.files,
       readOnly: request.readOnly,
+      dialogId: request.id,
     });
   }
 }

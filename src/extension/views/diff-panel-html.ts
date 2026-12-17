@@ -7,6 +7,7 @@
 import { t } from "../../shared/i18n";
 import type { Locale } from "../../shared/protocol";
 import type { DiffHunk } from "../core/diff";
+import { scriptJson } from "./panel-message";
 
 export interface DiffFileView {
   path: string;
@@ -24,6 +25,8 @@ export interface DiffPanelHtmlOptions {
   files: DiffFileView[];
   /** 只读快照（审批已结束，回看用；F01）。 */
   readOnly?: boolean;
+  /** 当前请求 id：随每条消息回传，宿主用它校验消息归属（T138）。 */
+  dialogId: string;
 }
 
 /** 把文本转义成 HTML 文本节点。 */
@@ -223,10 +226,11 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
 </footer>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
+  const dialogId = ${scriptJson(options.dialogId)};
   const readOnly = ${readOnly ? "true" : "false"};
   const comment = document.getElementById("comment");
-  const send = (decision) => vscode.postMessage({ type: "decision", decision, comment: comment ? comment.value.trim() : "" });
-  document.getElementById("close")?.addEventListener("click", () => vscode.postMessage({ type: "close" }));
+  const send = (decision) => vscode.postMessage({ type: "decision", dialogId, decision, comment: comment ? comment.value.trim() : "" });
+  document.getElementById("close")?.addEventListener("click", () => vscode.postMessage({ type: "close", dialogId }));
   if (!readOnly) {
     document.getElementById("apply").addEventListener("click", () => send("apply"));
     document.getElementById("apply-all").addEventListener("click", () => send("apply-all"));
@@ -235,7 +239,7 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
   }
   window.addEventListener("keydown", (event) => {
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "close" }); }
+    if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "close", dialogId }); }
     if (!readOnly && event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send("apply"); }
   });
 </script>

@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { t } from "../../shared/i18n";
 import type { DialogRequest, Locale } from "../../shared/protocol";
+import { panelMessageMatches, scriptJson } from "./panel-message";
 
 type EditorRequest = Extract<DialogRequest, { method: "editor" }>;
 
@@ -48,7 +49,11 @@ export class EditorDialogPanel implements vscode.Disposable {
 
     panel.webview.onDidReceiveMessage(
       (message: unknown) => {
-        const payload = message as { type?: unknown; value?: unknown };
+        const payload = (
+          typeof message === "object" && message !== null ? message : {}
+        ) as { type?: unknown; value?: unknown; dialogId?: unknown };
+        // 消息必须带当前请求 id：旧页面的提交/取消不能落到新请求上（T138）。
+        if (!panelMessageMatches(this.current?.id ?? null, payload)) return;
         const id = this.current?.id;
         if (!id) return;
         if (payload.type === "submit" && typeof payload.value === "string") {
@@ -114,13 +119,14 @@ export class EditorDialogPanel implements vscode.Disposable {
 </footer>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
+  const dialogId = ${scriptJson(request.id)};
   const value = document.getElementById("value");
-  const submit = () => vscode.postMessage({ type: "submit", value: value.value });
+  const submit = () => vscode.postMessage({ type: "submit", dialogId, value: value.value });
   document.getElementById("submit").addEventListener("click", submit);
-  document.getElementById("cancel").addEventListener("click", () => vscode.postMessage({ type: "cancel" }));
+  document.getElementById("cancel").addEventListener("click", () => vscode.postMessage({ type: "cancel", dialogId }));
   window.addEventListener("keydown", (event) => {
     if (event.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "cancel" }); }
+    if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "cancel", dialogId }); }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); }
   });
   value.focus();
