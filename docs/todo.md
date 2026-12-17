@@ -520,7 +520,7 @@
 | T160 | P2：editor 面板重开同一请求重写 html，草稿丢 | bug（交互） | 同请求存活面板只 reveal，或回传 draft；补用例 | `src/extension/views/editor-dialog-panel.ts`：同请求且面板存活时只 `reveal()` 不重写 html；webview `input` 事件回传 `{type:"draft", dialogId, value}`，宿主同步 `current.draft`（id 不匹配丢弃）；关闭后重开用最新草稿；新增 `test/editor-dialog-panel.test.ts` 2 用例 | ✅ |
 | T161 | P3：framing `onRecord` 抛错卡住缓冲并跳过守卫；64MB 按 UTF-16 长度 | bug（协议/健壮性） | try/catch 上报并续跑；按 UTF-8 字节判定；补用例 | `src/extension/rpc/framing.ts`：`utf8Bytes` 按 UTF-8 字节检单行与未换行缓冲（快路径避免每包全量计数）；消费回调抛错先记住、继续处理本 chunk 剩余行与 buff 守卫，最后再抛出原异常；错误文案改“字节上限”；`test/framing.test.ts` 补 2 用例（CJK 字节超限、消费抛错不卡后续） | ✅ |
 | T162 | P3：supervisor stderr 按 chunk 限长；`stop()` 不杀进程组 | bug（资源） | 按行/字节限长保留尾部；detached + 杀进程组（含回退）；补用例 | `src/extension/rpc/supervisor.ts`：stderr 按行切割入环形缓冲（单行限 2000 字符、只留尾部 200 行、未换行 pending 限 4000；`recentStderr` pending 也限长且控总行数）；POSIX 以 `detached` spawn，关停用 `signalProcessTree` 对 `-pid` 发 SIGTERM/SIGKILL 失败回退单进程，直接子进程退出后仍探测并 SIGKILL 残留进程组；`test/supervisor.test.ts` 新增 2 用例（stderr 限长、孙进程随组终止）；reviewer/1轮+P2 已修 | ✅ |
-| T163 | P3：`resolveInsideCwd` 不解析符号链接（软链可写出 cwd） | bug（安全） | 增加 realpath 端口，对目标/父目录做包含性检查；补用例 | 待填 | ⬜ |
+| T163 | P3：`resolveInsideCwd` 不解析符号链接（软链可写出 cwd） | bug（安全） | 增加 realpath 端口，对目标/父目录做包含性检查；补用例 | `src/pi-guard/guard-core.ts`：`GuardHost.realpath?` 端口 + `realPathInsideCwd`（目标不存在时向上找已存在祖先，未注入端口兼容旧行为，无法解析 fail-safe 拒绝），`decide` 在硬拦截处校验；`src/pi-guard/extension.ts` 用 `fs.promises.realpath` 实现（ENOENT 返回 null）；`test/guard-core.test.ts` 新用例（软链目录下新建、目标本身软链、正常路径） | ✅ |
 | T164 | P3：`truncateText` 按 UTF-16 单元切劈开代理对 | bug（数据） | 按码点切；补用例 | 待填 | ⬜ |
 | T165 | P3：`goalQueue` 在 dispose/挂起后仍跑；评审进程不可取消 | bug（资源） | 链头早退 + 评审可取消；补用例 | 待填 | ⬜ |
 | T166 | P3：`dispose()` 顺序在 teardown 前调 `dialogs.dispose()`（不回包） | bug（一致性） | 统一 `cancelAll → dispose → client.dispose` 顺序；补用例 | 待填 | ⬜ |
@@ -758,3 +758,4 @@
 | 2026-12-07 | T160 完成：editor 面板草稿回传与同请求不重写 html |
 | 2026-12-07 | T161 完成：framing 按 UTF-8 字节限长且消费抛错不卡缓冲 |
 | 2026-12-07 | T162 完成：supervisor stderr 按行限长并杀进程组 |
+| 2026-12-07 | T163 完成：guard 按 realpath 拦符号链接越界 |

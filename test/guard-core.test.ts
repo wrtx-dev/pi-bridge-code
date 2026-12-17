@@ -53,6 +53,8 @@ function makeHarness(options: {
   readError?: boolean;
   /** 模拟文件超过 maxBeforeBytes：readTextFile 返回 truncated（T139）。 */
   truncated?: boolean;
+  /** 符号链接解析：返回真实路径或 null（T163）。 */
+  realpath?: (absPath: string) => Promise<string | null>;
 } = {}): Harness {
   const files = options.files ?? {};
   const proposals: Array<{ path: string; contents: string }> = [];
@@ -79,6 +81,7 @@ function makeHarness(options: {
       if (options.neverAnswer) return new Promise<string | undefined>(() => undefined);
       return answer;
     },
+    ...(options.realpath ? { realpath: options.realpath } : {}),
   };
 
   return { host, proposals, asks, setAnswer: (next) => (answer = next) };
@@ -216,6 +219,54 @@ describe("buildProposal", () => {
     });
     expect(proposal?.files[0]?.before).toContain("line2");
     expect(proposal?.files[0]?.after).toContain("line2-fixed");
+  });
+
+  it("符号链接真实路径越出 cwd 时硬拦截（含软链目录下新建）（T163）", async () => {
+    const linkDir = resolve(CWD, "link");
+    const target = resolve(linkDir, "evil.ts");
+    const harness = makeHarness({
+      realpath: async (absPath) => {
+        if (absPath === CWD) return CWD;
+        if (absPath === target) return null; // 新建文件不存在
+        if (absPath === linkDir) return resolve("/etc");
+        return absPath;
+      },
+    });
+    const decision = await handleToolCall(
+      editEvent({ path: "link/evil.ts", content: "x" }, "write"),
+      makeConfig(),
+      harness.host,
+      new Set(),
+    );
+    expect(decision).toMatchObject({ block: true });
+    expect(decision && "reason" in decision ? decision.reason : "").toContain("不在工作区内");
+
+    // 目标本身就是指向 cwd 外的软链
+    const fileHarness = makeHarness({
+      realpath: async (absPath) => {
+        if (absPath === CWD || absPath === resolve(CWD, "src")) return absPath;
+        return "/etc/passwd";
+      },
+    });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/a.ts", content: "x" }, "write"),
+        makeConfig(),
+        fileHarness.host,
+        new Set(),
+      ),
+    ).resolves.toMatchObject({ block: true });
+
+    // 真实路径仍在 cwd 内：正常走审批
+    const okHarness = makeHarness({ answer: "Apply", realpath: async (p) => p });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/a.ts", content: "x" }, "write"),
+        makeConfig(),
+        okHarness.host,
+        new Set(),
+      ),
+    ).resolves.toBeUndefined();
   });
 
   it("超过读取上限：write 降级出提案，edit 保留 fail-safe block（T139）", async () => {

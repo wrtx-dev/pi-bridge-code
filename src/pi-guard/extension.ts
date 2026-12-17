@@ -7,7 +7,7 @@
  * 由宿主以 `-e <extensionPath>/dist/pi-guard.js` 显式加载；配置走
  * `PI_BRIDGE_GUARD_CONFIG`（见 docs/rpc-adapter.md §4.2）。
  */
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -125,6 +125,15 @@ export default function piBridgeGuard(pi: GuardExtensionApi): void {
           timeout: config.timeoutMs,
           blockedKind: "permission",
         }),
+
+      // 符号链接真实路径：目标不存在（新建）返回 null，由 guard-core 向上找祖先（T163）。
+      realpath: async (absPath) => {
+        try {
+          return await realpath(absPath);
+        } catch {
+          return null;
+        }
+      },
     };
 
     const decision = await handleToolCall(event, config, host, allowlist);

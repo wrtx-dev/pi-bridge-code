@@ -6,7 +6,7 @@
  * - 写入默认"先审后写"：先把真实基线写进提案，再阻塞等用户决策
  * - 任何内部异常都返回 block（fail-safe），绝不静默放行
  */
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { t } from "../shared/i18n";
 import { PROPOSAL_TITLE_PREFIX, type Locale } from "../shared/protocol";
@@ -113,6 +113,8 @@ export interface GuardHost {
   writeProposal(relativePath: string, contents: string): Promise<void>;
   askSelect(title: string, options: readonly string[]): Promise<string | undefined>;
   now(): number;
+  /** 解析符号链接后的真实路径；文件不存在返回 null（T163：防工作区内软链写到 cwd 外）。 */
+  realpath?(absPath: string): Promise<string | null>;
 }
 
 export type GuardDecision = { block: true; reason: string } | undefined;
@@ -233,6 +235,30 @@ export function resolveInsideCwd(cwd: string, target: string): { abs: string; re
   // `..foo` 是合法文件名；只有 `..` 本身或以 `../`（Windows `..\\`）开头才是越界。
   if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
   return { abs, rel: rel.split(sep).join("/") };
+}
+
+/**
+ * 符号链接下的真实路径是否仍在 cwd 内（T163）。
+ *
+ * 目标不存在（新建文件）时向上找最深的已存在祖先做 realpath（软链目录下新建也拦）。
+ * 未注入 `realpath` 端口时保持旧行为（返回 true）；无法解析时 fail-safe 拒绝。
+ */
+async function realPathInsideCwd(host: GuardHost, absTarget: string): Promise<boolean> {
+  const realpath = host.realpath;
+  if (!realpath) return true;
+  const realCwd = (await realpath(host.cwd)) ?? resolve(host.cwd);
+  let probe = absTarget;
+  for (let depth = 0; depth < 32; depth += 1) {
+    const real = await realpath(probe);
+    if (real) {
+      const rel = relative(realCwd, real);
+      return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+    }
+    const parent = dirname(probe);
+    if (parent === probe) break;
+    probe = parent;
+  }
+  return false;
 }
 
 /** 极简 glob：支持 `**`、`*`、`?`，路径分隔符统一成 `/`。 */
@@ -994,9 +1020,12 @@ async function decide(
     };
   }
 
-  // 硬拦截：路径越界与受保护 glob
+  // 硬拦截：路径越界（含符号链接真实路径，T163）与受保护 glob
   const inside = resolveInsideCwd(host.cwd, pathOf(event.input));
   if (!inside) return { block: true, reason: t(config.locale, "guard.block.outside") };
+  if (!(await realPathInsideCwd(host, inside.abs))) {
+    return { block: true, reason: t(config.locale, "guard.block.outside") };
+  }
   const protectedGlob = matchProtected(inside.rel, config.protectedGlobs);
   if (protectedGlob) {
     return { block: true, reason: t(config.locale, "guard.block.protected", { rule: protectedGlob }) };
