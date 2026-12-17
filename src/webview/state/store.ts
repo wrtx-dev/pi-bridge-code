@@ -66,13 +66,22 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   setState: (state) => set({ state }),
 
   applyOps: (ops, rev) => {
+    const prevRev = get().transcriptRev;
+    // 迟到旧包（rev 落后）：直接丢弃，不能把 transcriptRev 倒退（T158）。
+    const stale = rev < prevRev;
     if (ops.length === 0) {
+      if (stale || rev === prevRev) return true;
+      if (rev !== prevRev + 1) return false;
       set({ transcriptRev: rev });
       return true;
     }
     const reset = ops.some((op) => op.kind === "reset");
-    // reset 是权威快照，任何 rev 都接受；增量补丁必须严格 +1。
-    if (!reset && rev !== get().transcriptRev + 1) return false;
+    if (reset) {
+      // reset 是权威快照，但仍要单调：旧快照不能覆盖较新消息树。
+      if (stale) return true;
+    } else if (rev !== prevRev + 1) {
+      return false; // 增量补丁必须严格 +1
+    }
 
     let messages = get().messages;
     let changed = false;
