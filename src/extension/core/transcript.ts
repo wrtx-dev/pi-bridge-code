@@ -6,7 +6,14 @@
  */
 import { formatTokens, truncateText } from "../../shared/format";
 import type { AgentTraceStep, Block, MessageNode, UsageSummary } from "../../shared/protocol";
-import { toDetails, toolResultText, type PiContentBlock, type PiEvent, type PiMessage } from "../rpc/records";
+import {
+  MAX_STREAM_CONTENT_BLOCKS,
+  toDetails,
+  toolResultText,
+  type PiContentBlock,
+  type PiEvent,
+  type PiMessage,
+} from "../rpc/records";
 
 /** `details` 体积上限（按字符计）：超过只丢 trace，error 仍然保留。 */
 const MAX_DETAILS_CHARS = 64 * 1024;
@@ -26,6 +33,22 @@ function sizeOf(value: unknown): number {
 
 /** 单条工具输出驻留上限（performance.md §1.3），超出截断并在卡片上标注。 */
 const MAX_TOOL_OUTPUT_CHARS = 200_000;
+
+/** 单条流式文本块（text / thinking / toolcall 参数）的字符上限（T148）：超出截断并标注，不能无限累加。 */
+const MAX_STREAM_TEXT_CHARS = 200_000;
+
+/** 追加上限：已到顶就不再增长；越界时截断并标注一次（T148）。 */
+function appendCapped(base: string, delta: string, limit = MAX_STREAM_TEXT_CHARS): string {
+  if (base.length >= limit) return base;
+  const next = base + delta;
+  if (next.length <= limit) return next;
+  return `${next.slice(0, limit)}\n…（已截断）`;
+}
+
+/** `*_end` 的完整内容覆盖：同样遵守流式上限（T148）。 */
+function capStreamText(text: string, limit = MAX_STREAM_TEXT_CHARS): string {
+  return text.length <= limit ? text : `${text.slice(0, limit)}\n…（已截断）`;
+}
 
 /**
  * 单会话消息节点上限（performance.md §1.3）。
@@ -48,6 +71,8 @@ export interface TranscriptState {
   abortedDividerPending: boolean;
   /** 单调序号：给没有时间戳的事件造确定性 id / 时间，保证回放结果可复现。 */
   seq: number;
+  /** 合成 id 后缀计数器（T153）：单调递增，不用可变的 `messages.length`（裁剪后会回退撞 id）。 */
+  idSeq: number;
   /** 因超出上限被丢弃的节点总数（只由 commit 的裁剪累加，去重不计）。 */
   dropped: number;
 }
@@ -61,6 +86,7 @@ export function createTranscriptState(): TranscriptState {
     activeCompactionId: null,
     abortedDividerPending: false,
     seq: 0,
+    idSeq: 0,
     dropped: 0,
   };
 }
@@ -73,6 +99,7 @@ interface Draft {
   activeCompactionId: string | null;
   abortedDividerPending: boolean;
   seq: number;
+  idSeq: number;
   dropped: number;
 }
 
@@ -84,16 +111,29 @@ function draftOf(state: TranscriptState): Draft {
     activeCompactionId: state.activeCompactionId,
     abortedDividerPending: state.abortedDividerPending,
     seq: state.seq,
+    idSeq: state.idSeq,
     dropped: state.dropped,
   };
 }
 
 function commit(draft: Draft): TranscriptState {
-  const overflow = draft.messages.length - MAX_TRANSCRIPT_MESSAGES;
+  // 折叠标记不计入窗口，也不计入“丢弃的真实消息数”。
+  const hasMarker = draft.indexes.has("trimmed");
+  const overflow = draft.messages.length - (hasMarker ? 1 : 0) - MAX_TRANSCRIPT_MESSAGES;
   if (overflow > 0) {
     const drop = Math.max(TRIM_BATCH, overflow);
+    draft.messages = draft.messages.filter(
+      (node) => !(node.kind === "divider" && node.variant === "trimmed"),
+    );
     draft.messages.splice(0, drop);
     draft.dropped += drop;
+    // 常驻提示：让用户知道历史被折叠，而不是误以为工具卡片丢了。
+    draft.messages.unshift({
+      kind: "divider",
+      id: "trimmed",
+      variant: "trimmed",
+      detail: String(draft.dropped),
+    });
     reindex(draft);
   }
   return draft;
@@ -126,28 +166,64 @@ function hashText(text: string): string {
 }
 
 /**
- * 用户消息 id：内容指纹 + 时间戳。
+ * 去掉开头的 `<vscode_context source="pi-bridge">…</vscode_context>` 块（D30 的每轮摘要）。
  *
- * 缺少时间戳时追加当前序号：连发两条相同的"继续"不会合并。
- * 有时间戳时同一内容的重放得到同一 id（幂等）。
+ * 摘要由 shim 在 `input` 钩子里 prefix 进用户文本，pi 会把它当成用户消息回吐；
+ * 剥掉后 `[[pi-goal]]` 仍在开头，目标脚手架与折叠判断都不受影响。
+ *
+ * 只剥"长得像我们注入的那一块"（首行 `diagnostics:`）且后面仍有正文的消息：
+ * 用户手写/粘贴的同名标签、以及把导出里的整块单独重发，都不会被静默吞掉。
  */
-function userMessageId(state: TranscriptState, message: PiMessage): string {
-  const signature = hashText(messageText(message));
-  if (message.timestamp !== undefined) return `user-${message.timestamp}-${signature}`;
-  return `user-${state.seq + state.messages.length + 1}-${signature}`;
+const VSCODE_CONTEXT_BLOCK =
+  /^\s*<vscode_context source="pi-bridge">\r?\n(diagnostics:[\s\S]*?)<\/vscode_context>(?:\r?\n){0,2}/;
+
+/** 整条消息是否只有我们注入的摘要块（用来判断能否当会话标题，T151）。 */
+export function isVscodeContextOnly(text: string): boolean {
+  return /^\s*<vscode_context source="pi-bridge">\r?\n(?:diagnostics:[\s\S]*?)<\/vscode_context>\s*$/.test(text);
 }
 
-/** 流式助手消息的临时 id；message_end 时按最终内容重命名。 */
-function pendingAssistantId(state: TranscriptState): string {
-  return `assistant-pending-${state.seq + state.messages.length + 1}`;
+export function stripVscodeContext(text: string): string {
+  // 只吃块后最多两个换行（不能用 `\s*`，那会吞掉正文首行缩进）。
+  const match = VSCODE_CONTEXT_BLOCK.exec(text);
+  if (!match) return text;
+  const rest = text.slice(match[0].length);
+  return rest.trim().length > 0 ? rest : text;
+}
+
+/** 取下一个合成 id 后缀（T153）：独立单调计数器，裁剪后不回退不撞 id。 */
+function nextSyntheticSuffix(draft: Draft): number {
+  draft.idSeq += 1;
+  return draft.idSeq;
+}
+
+/**
+ * 用户消息 id：内容指纹 + 时间戳。
+ *
+ * 缺少时间戳时追加单调计数器：连发两条相同的"继续"不会合并，裁剪后也不会撞旧 id。
+ * 有时间戳时同一内容的重放得到同一 id（幂等）。
+ */
+function userMessageId(message: PiMessage, draft: Draft): string {
+  const signature = hashText(messageText(message));
+  if (message.timestamp !== undefined) return `user-${message.timestamp}-${signature}`;
+  return `user-${nextSyntheticSuffix(draft)}-${signature}`;
+}
+
+/** 流式助手消息的临时 id（单调计数器）；message_end 时按最终内容重命名。 */
+function pendingAssistantId(draft: Draft): string {
+  return `assistant-pending-${nextSyntheticSuffix(draft)}`;
 }
 
 /**
  * 助手消息的最终 id：时间戳 + 内容块指纹。
  *
- * 同一时间戳的两条不同回复不会被覆盖；重放相同回复时 id 稳定。
+ * 同一时间戳的两条不同回复不会被覆盖；重放相同回复时 id 稳定；无时间戳时用单调计数器。
  */
-function assistantMessageId(state: TranscriptState, message: PiMessage, blocks: readonly Block[]): string {
+function assistantMessageId(
+  draft: Draft,
+  message: PiMessage,
+  blocks: readonly Block[],
+  pendingId: string | null,
+): string {
   const signature = hashText(
     blocks
       .map((block) =>
@@ -160,7 +236,11 @@ function assistantMessageId(state: TranscriptState, message: PiMessage, blocks: 
       .join("\u0000"),
   );
   if (message.timestamp !== undefined) return `assistant-${message.timestamp}-${signature}`;
-  return `assistant-no-ts-${signature}-${state.seq + state.messages.length + 1}`;
+  // 无时间戳：后缀尽可能沿用 pending 的序号（一条消息只占一个序号，裁剪后仍单调）。
+  // 注：无 pending 的孤立 message_end（异常注入）会消费新序号；正常事件流总是先有 message_start。
+  const fromPending = pendingId ? /^assistant-pending-(\d+)$/.exec(pendingId) : null;
+  const suffix = fromPending?.[1] ?? String(nextSyntheticSuffix(draft));
+  return `assistant-no-ts-${signature}-${suffix}`;
 }
 
 /** 写入一个本地节点（不属于 pi 事件，例如子代理卡片）；同 id 覆盖。 */
@@ -193,7 +273,8 @@ function removeNode(draft: Draft, id: string): void {
 /** 内容块 → VM 的 block；文本/思考/工具调用之外的块（图片）在 M1 忽略。 */
 function blocksFromMessage(message: PiMessage): Block[] {
   if (typeof message.content === "string") {
-    return message.content.length > 0 ? [{ kind: "text", text: message.content, done: true }] : [];
+    const text = capStreamText(message.content);
+    return text.length > 0 ? [{ kind: "text", text, done: true }] : [];
   }
   const blocks: Block[] = [];
   for (const block of message.content) {
@@ -205,9 +286,10 @@ function blocksFromMessage(message: PiMessage): Block[] {
 
 /** 单个内容块的转换；不认识的类型返回 null（不抛错）。 */
 function blockFromContent(block: PiContentBlock): Block | null {
-  if (block.type === "text") return { kind: "text", text: block.text ?? "", done: true };
+  // message_end 的权威覆盖也遵守流式上限，不能绕过（T148）。
+  if (block.type === "text") return { kind: "text", text: capStreamText(block.text ?? ""), done: true };
   if (block.type === "thinking") {
-    const converted: Block = { kind: "thinking", text: block.thinking ?? "", done: true };
+    const converted: Block = { kind: "thinking", text: capStreamText(block.thinking ?? ""), done: true };
     if (block.redacted) converted.redacted = true;
     return converted;
   }
@@ -216,7 +298,7 @@ function blockFromContent(block: PiContentBlock): Block | null {
       kind: "toolcall",
       toolCallId: block.id ?? "",
       name: block.name ?? "unknown",
-      argsJson: JSON.stringify(block.arguments ?? {}),
+      argsJson: capStreamText(JSON.stringify(block.arguments ?? {})),
       done: true,
     };
   }
@@ -296,14 +378,19 @@ export function reduceTranscript(state: TranscriptState, event: PiEvent): Transc
 /** `message_start`：只处理 user 与 assistant；system/toolResult 不进消息树。 */
 function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptState {
   if (message.role === "user") {
-    const id = userMessageId(state, message);
-    if (state.indexes.has(id)) return state;
+    if (message.timestamp !== undefined) {
+      const signature = hashText(messageText(message));
+      if (state.indexes.has(`user-${message.timestamp}-${signature}`)) return state;
+    }
     const draft = draftOf(state);
+    const id = userMessageId(message, draft);
     const images = imageCountOf(message);
     setNode(draft, id, {
       kind: "user",
       id,
-      text: messageText(message),
+      // pi 会把 shim 注入的 <vscode_context> 一起回吐：它是内部现场，不进消息流/目标证据。
+      // 注意 `/export` 由 pi 侧生成，带的是原文，仍会包含这块（与 `[[pi-goal]]` 同一取舍）。
+      text: stripVscodeContext(messageText(message)),
       ts: message.timestamp ?? 0,
       ...(images > 0 ? { imageCount: images } : {}),
     });
@@ -311,8 +398,8 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
   }
 
   if (message.role === "assistant") {
-    const id = pendingAssistantId(state);
     const draft = draftOf(state);
+    const id = pendingAssistantId(draft);
     setNode(draft, id, {
       kind: "assistant",
       id,
@@ -335,9 +422,9 @@ function onMessageEnd(state: TranscriptState, message: PiMessage): TranscriptSta
   if (message.role !== "assistant") return state;
 
   const blocks = blocksFromMessage(message);
-  const finalId = assistantMessageId(state, message, blocks);
   const draft = draftOf(state);
   const pendingId = state.activeAssistantId;
+  const finalId = assistantMessageId(draft, message, blocks, pendingId);
   const pending = pendingId ? getNode(draft, pendingId) : undefined;
   const usage = usageOf(message);
 
@@ -390,7 +477,10 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
   const update = event.update;
   const draft = draftOf(state);
   const blocks = [...node.blocks];
-  const at = "contentIndex" in update ? update.contentIndex : 0;
+  // 防御性校验：即使绕过 records 窄化，也不能写出字符串键/稀疏数组（T148）。
+  const rawAt = "contentIndex" in update ? update.contentIndex : 0;
+  if (!Number.isSafeInteger(rawAt) || rawAt < 0 || rawAt >= MAX_STREAM_CONTENT_BLOCKS) return state;
+  const at = rawAt;
 
   switch (update.type) {
     case "text_start":
@@ -400,12 +490,12 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
       const block = blocks[at];
       blocks[at] =
         block && block.kind === "text"
-          ? { ...block, text: block.text + update.delta, done: false }
-          : { kind: "text", text: update.delta, done: false };
+          ? { ...block, text: appendCapped(block.text, update.delta), done: false }
+          : { kind: "text", text: appendCapped("", update.delta), done: false };
       break;
     }
     case "text_end":
-      blocks[at] = { kind: "text", text: update.content, done: true };
+      blocks[at] = { kind: "text", text: capStreamText(update.content), done: true };
       break;
     case "thinking_start":
       blocks[at] = { kind: "thinking", text: "", done: false };
@@ -414,12 +504,12 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
       const block = blocks[at];
       blocks[at] =
         block && block.kind === "thinking"
-          ? { ...block, text: block.text + update.delta, done: false }
-          : { kind: "thinking", text: update.delta, done: false };
+          ? { ...block, text: appendCapped(block.text, update.delta), done: false }
+          : { kind: "thinking", text: appendCapped("", update.delta), done: false };
       break;
     }
     case "thinking_end":
-      blocks[at] = { kind: "thinking", text: update.content, done: true };
+      blocks[at] = { kind: "thinking", text: capStreamText(update.content), done: true };
       break;
     case "toolcall_start":
       blocks[at] = {
@@ -434,8 +524,8 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
       const block = blocks[at];
       blocks[at] =
         block && block.kind === "toolcall"
-          ? { ...block, argsJson: block.argsJson + update.delta }
-          : { kind: "toolcall", toolCallId: "", name: "unknown", argsJson: update.delta, done: false };
+          ? { ...block, argsJson: appendCapped(block.argsJson, update.delta), done: false }
+          : { kind: "toolcall", toolCallId: "", name: "unknown", argsJson: appendCapped("", update.delta), done: false };
       break;
     }
     case "toolcall_end":
@@ -443,7 +533,7 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
         kind: "toolcall",
         toolCallId: update.toolCall.id,
         name: update.toolCall.name,
-        argsJson: JSON.stringify(update.toolCall.arguments ?? {}),
+        argsJson: capStreamText(JSON.stringify(update.toolCall.arguments ?? {})),
         done: true,
       };
       break;
@@ -464,6 +554,8 @@ function onToolStart(
   const draft = draftOf(state);
   const existing = getNode(draft, id);
   if (existing && existing.kind === "tool") {
+    // 已终态的卡片不能被迟到的 start 复活（否则状态行会捡起旧的 running）。
+    if (existing.status !== "running") return state;
     const index = draft.indexes.get(id);
     if (index !== undefined) draft.messages[index] = { ...existing, status: "running" };
     return commit(draft);
@@ -491,15 +583,21 @@ function onToolUpdate(
   if (index === undefined) return state;
   const node = state.messages[index];
   if (!node || node.kind !== "tool") return state;
-  if (event.text.length === 0) return state;
+  // 结束事件之后迟到的 update 不能把终态卡片改回 running。
+  if (node.status !== "running") return state;
+  const trace = Array.isArray(event.details?.trace)
+    ? (event.details.trace as AgentTraceStep[])
+    : undefined;
+  if (event.text.length === 0 && !trace) return state;
 
   const truncated = truncateText(event.text, MAX_TOOL_OUTPUT_CHARS);
   const draft = draftOf(state);
   draft.messages[index] = {
     ...node,
     status: "running",
-    output: truncated.text,
+    ...(event.text.length > 0 ? { output: truncated.text } : {}),
     ...(truncated.truncated ? { outputTruncated: true } : {}),
+    ...(trace ? { trace } : {}),
   };
   return commit(draft);
 }
@@ -607,6 +705,7 @@ function onBashDelta(
   if (index === undefined) return state;
   const node = state.messages[index];
   if (!node || node.kind !== "tool") return state;
+  if (node.status !== "running") return state;
 
   const merged = truncateText(`${node.output ?? ""}${event.delta}`, MAX_TOOL_OUTPUT_CHARS);
   const draft = draftOf(state);
@@ -622,7 +721,7 @@ function onBashDelta(
 /** `compaction_start`：插入分隔条，等 `compaction_end` 补上数字或错误。 */
 function onCompactionStart(state: TranscriptState, reason: string): TranscriptState {
   const draft = draftOf(state);
-  const id = `compaction-${state.messages.length}-${reason}`;
+  const id = `compaction-${nextSyntheticSuffix(draft)}-${reason}`;
   draft.activeCompactionId = id;
   setNode(draft, id, { kind: "divider", id, variant: "compaction", detail: reason });
   return commit(draft);
@@ -659,7 +758,7 @@ function onExtensionError(
   event: Extract<PiEvent, { type: "extension_error" }>,
 ): TranscriptState {
   const draft = draftOf(state);
-  const id = `error-${state.messages.length}`;
+  const id = `error-${nextSyntheticSuffix(draft)}`;
   setNode(draft, id, {
     kind: "error",
     id,
@@ -672,11 +771,38 @@ function onExtensionError(
  * `agent_settled`：清活动消息。被中止时补一条分隔条，并让仍在流式的消息收尾，
  * 避免 UI 永远显示"运行中"（铁律 6：用 agent_settled 判断空闲）。
  */
+/**
+ * 收尾仍标记 running 的“transcript 自有”工具卡片（end 事件可能丢失）。
+ *
+ * 只处理 `tool-*`：`pi-agent-*` / `bash-*` 是宿主自己的卡片，可能跨 turn 运行，
+ * 不能因为主 agent settle 就把它们标成失败。
+ */
+export function settleTranscript(state: TranscriptState): TranscriptState {
+  let changed = false;
+  const draft = draftOf(state);
+  for (let index = 0; index < draft.messages.length; index += 1) {
+    const node = draft.messages[index];
+    if (
+      node?.kind !== "tool" ||
+      node.status !== "running" ||
+      !node.id.startsWith("tool-") ||
+      // `!` shell 卡片也落在 tool-* 下（toolCallId=bash-N），可能跨 turn 运行。
+      node.toolCallId.startsWith("bash-")
+    ) {
+      continue;
+    }
+    draft.messages[index] = { ...node, status: "error", isError: true };
+    changed = true;
+  }
+  return changed ? commit(draft) : state;
+}
+
 function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptState {
+  const settled = settleTranscript(state);
+  const activeId = settled.activeAssistantId;
   if (!aborted) {
-    const activeId = state.activeAssistantId;
-    if (activeId === null) return state;
-    const draft = draftOf(state);
+    if (activeId === null) return settled;
+    const draft = draftOf(settled);
     const index = draft.indexes.get(activeId);
     const node = index === undefined ? undefined : draft.messages[index];
     // message_end 可能缺失/迟到：settle 时也要收尾，否则节点永远 streaming。
@@ -687,8 +813,7 @@ function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptSta
     return commit(draft);
   }
 
-  const draft = draftOf(state);
-  const activeId = draft.activeAssistantId;
+  const draft = draftOf(settled);
   if (activeId) {
     const index = draft.indexes.get(activeId);
     const node = index === undefined ? undefined : draft.messages[index];
@@ -698,7 +823,7 @@ function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptSta
     draft.activeAssistantId = null;
   }
   if (!draft.abortedDividerPending) {
-    const id = `aborted-${state.messages.length}`;
+    const id = `aborted-${nextSyntheticSuffix(draft)}`;
     setNode(draft, id, { kind: "divider", id, variant: "aborted", detail: "aborted" });
     draft.abortedDividerPending = true;
   }

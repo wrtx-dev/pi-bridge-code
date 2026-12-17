@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
 import { t } from "../../shared/i18n";
 import type { DialogRequest, Locale } from "../../shared/protocol";
+import { panelMessageMatches, scriptJson } from "./panel-message";
 
 type EditorRequest = Extract<DialogRequest, { method: "editor" }>;
 
@@ -27,12 +28,17 @@ export class EditorDialogPanel implements vscode.Disposable {
 
   /** 打开（或重新聚焦）面板；同一个请求复用宿主侧草稿。 */
   open(request: EditorRequest): void {
-    if (this.current?.id !== request.id) {
+    const sameRequest = this.current?.id === request.id;
+    if (!sameRequest) {
       this.current = { id: request.id, draft: request.prefill ?? "" };
     }
+    const draft = this.current?.draft ?? "";
     if (this.panel) {
       this.panel.title = request.title;
-      this.panel.webview.html = this.renderHtml(request, this.current.draft);
+      // 同一请求且面板还活着：只聚焦，不重写 html（否则会把用户正在写的内容退回旧草稿，T160）。
+      if (!sameRequest) {
+        this.panel.webview.html = this.renderHtml(request, draft);
+      }
       this.panel.reveal();
       return;
     }
@@ -44,13 +50,22 @@ export class EditorDialogPanel implements vscode.Disposable {
       { enableScripts: true, retainContextWhenHidden: true },
     );
     this.panel = panel;
-    panel.webview.html = this.renderHtml(request, this.current.draft);
+    panel.webview.html = this.renderHtml(request, draft);
 
     panel.webview.onDidReceiveMessage(
       (message: unknown) => {
-        const payload = message as { type?: unknown; value?: unknown };
+        const payload = (
+          typeof message === "object" && message !== null ? message : {}
+        ) as { type?: unknown; value?: unknown; dialogId?: unknown };
+        // 消息必须带当前请求 id：旧页面的提交/取消不能落到新请求上（T138）。
+        if (!panelMessageMatches(this.current?.id ?? null, payload)) return;
         const id = this.current?.id;
         if (!id) return;
+        // 草稿同步（T160）：面板关闭后重开能从最新内容继续，而不是退回 prefill。
+        if (payload.type === "draft" && typeof payload.value === "string") {
+          this.current = { id, draft: payload.value };
+          return;
+        }
         if (payload.type === "submit" && typeof payload.value === "string") {
           this.deps.onRespond(id, payload.value);
           this.close();
@@ -114,12 +129,15 @@ export class EditorDialogPanel implements vscode.Disposable {
 </footer>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
+  const dialogId = ${scriptJson(request.id)};
   const value = document.getElementById("value");
-  const submit = () => vscode.postMessage({ type: "submit", value: value.value });
+  const submit = () => vscode.postMessage({ type: "submit", dialogId, value: value.value });
+  value.addEventListener("input", () => vscode.postMessage({ type: "draft", dialogId, value: value.value }));
   document.getElementById("submit").addEventListener("click", submit);
-  document.getElementById("cancel").addEventListener("click", () => vscode.postMessage({ type: "cancel" }));
+  document.getElementById("cancel").addEventListener("click", () => vscode.postMessage({ type: "cancel", dialogId }));
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "cancel" }); }
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "cancel", dialogId }); }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); }
   });
   value.focus();

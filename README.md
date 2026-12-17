@@ -1,7 +1,7 @@
 # Pi Bridge
 
-[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/khChen.pi-bridge?label=marketplace&color=2f7bd6)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/khChen.pi-bridge)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Marketplace](https://vsmarketplacebadges.dev/version-short/khChen.pi-bridge.svg?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Installs](https://vsmarketplacebadges.dev/installs-short/khChen.pi-bridge.svg)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 **Run the [`pi`](https://github.com/earendil-works/pi) coding agent in your VS Code sidebar — and watch what it does.**
@@ -55,10 +55,12 @@ This is not "yet another chat window". The value is turning an agent's execution
 ### Context that stays honest
 
 - `@` file mentions — only the path is sent; pi expands it with its own rules
-- Slash commands — only what `get_commands` returns (prompt templates, skills, extension commands)
+- Slash commands — pi's `get_commands` (prompt templates, skills, extension commands) plus the host-side commands the sidebar handles itself (`/model`, `/compact`, `/new`, `/fork`, `/settings` …)
 - **Editor selection reference** — becomes a fenced code block with `path=` / `lines=` metadata
+- **System prompt viewer** — a read-only panel (title-bar action `$(file-text)`) shows the current session's system prompt by replaying every system message from the live context (later messages patch sections by name), section by section; nothing extra is written to disk or injected into the conversation
+- **Live VS Code context** — `vscode_diagnostics` (language-server problems, no build) and `vscode_editor` (focused file, selection, visible editors), plus a short per-turn summary of diagnostics/focus/unsaved files; turn it off with `piBridge.vscodeToolsEnabled`
 - **Paste a screenshot** with `⌘/Ctrl+V` — sent as an image attachment
-- **Shell passthrough** — prefix with `!` to run a command directly; output goes into the model's context
+- **Shell passthrough** — prefix with `!` to run a command directly; output goes into the model's context (`!!` keeps it out of context)
 - **Input history** — `↑` recalls previous messages, `↓` walks forward, `Esc` restores your draft
 
 ### Sessions and forks
@@ -79,6 +81,23 @@ pi extensions talk to the user through `ctx.ui`. Pi Bridge implements **all nine
 - **multi-select questions render as checkboxes** instead of asking you to type `1,3` — the extension gets the exact same answer string it would have gotten before
 
 Requests are serialized FIFO, never lost when the sidebar is hidden, and timeouts are visible instead of silent.
+
+### Use pi from Copilot Chat
+
+If GitHub Copilot Chat is installed, Pi Bridge also registers an `@pi` participant and three read-only tools, so the same agent is reachable without leaving the chat panel:
+
+- `@pi <question>` runs a one-shot, read-only `pi` process and streams the answer into the chat
+- `#piProblems` reads the diagnostics the editor already knows about (no build needed)
+- `#piSelection` reads the code you are looking at — selection, or the cursor line
+- `#piSubagent` delegates a read-only exploration to `pi` (needs `piBridge.subagentEnabled`)
+
+**Tools first:** `#piProblems`, `#piSelection` and `#piSubagent` are ordinary extension tools and work in the default Copilot harness; if the `#` list does not offer them, enable them in the Tools picker (command names depend on your VS Code build).
+
+`@pi` additionally needs **Session Target: Local** in the Chat view. VS Code builds that route new sessions to the Copilot harness (measured on 1.149) do not support `contributes.chatParticipants` — participants are deprecated upstream, and the Local harness is scheduled for removal in February 2027. On older builds without the session-target picker `@pi` simply works in the Chat view.
+
+The chat entry is **read-only on purpose**: there is no approval surface inside Copilot Chat, so writes, diffs and `git` undo stay in the sidebar. The answer ends with a **Continue in Pi Bridge** button that drops the same request into the composer.
+
+Read-only is not the same as local: everything these tools and the participant return becomes part of your Copilot Chat context, so file contents are sent to your Copilot model provider. In a sensitive repository, use the sidebar instead.
 
 ### Observability and settings
 
@@ -150,12 +169,9 @@ All settings live under `piBridge.*` and are documented in the Settings UI. The 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `piBridge.executablePath` | auto-detect | Path to `pi`; when empty, probes `PI_BIN`, then `PATH`, then `~/.pi/agent/bin/pi` |
-| `piBridge.editApproval` | `preview` | `preview` = review the diff before writing · `perTool` = confirm each write without the diff · `auto` = write directly (read-only diff + git undo) |
-| `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` blocks risky commands · `confirm` asks for every command · `auto` allows everything |
-| `piBridge.autoApproveWrite` | `false` | Auto-approve write proposals (the guard still creates the proposal). Also toggled from the bar above the composer |
-| `piBridge.autoApproveBash` | `false` | Auto-approve shell proposals |
-| `piBridge.otherApproval` | `off` | Whether MCP / unknown tools need approval; `confirm` creates a proposal (no diff) with the tool name and argument preview |
-| `piBridge.autoApproveOther` | `false` | Auto-approve those proposals (effective with `otherApproval=confirm`) |
+| `piBridge.editApproval` | `preview` | Write approval: `preview` / `perTool` / `autoApprove` (keep proposal, auto-apply) / `auto` |
+| `piBridge.bashApproval` | `deny-dangerous` | Shell approval: `deny-dangerous` / `confirm` / `autoApprove` / `auto` |
+| `piBridge.otherApproval` | `off` | Other-tool approval: `off` / `confirm` / `autoApprove` |
 | `piBridge.allowUnsafe` | `false` | Disables every block and approval. Dangerous; shows a persistent warning |
 | `piBridge.protectedGlobs` | `.git`, `node_modules`, `.env*`, `*.pem`, `*.key`, `.ssh` | Paths that are always blocked on write |
 | `piBridge.bashDenyPatterns` | `rm -rf /`, `sudo`, `git reset --hard`, … | Regex fragments blocked for shell commands |
@@ -179,6 +195,7 @@ Model and thinking level are not settings — they are live controls in the comp
 | Pi Bridge: New Session | `⌥⌘N` / `Alt+Ctrl+N` |
 | Pi Bridge: Open Session History | `⌥⌘H` / `Alt+Ctrl+H` |
 | Pi Bridge: Restart pi | `⌥⌘⇧R` / `Alt+Ctrl+Shift+R` |
+| Pi Bridge: Show System Prompt | — |
 | Pi Bridge: Open Pi Bridge Settings | `⌥⌘G` / `Alt+Ctrl+G` |
 | Pi Bridge: Cycle Model | `⌥⌘M` / `Alt+Ctrl+M` |
 | Pi Bridge: Cycle Thinking Level | `⌥⌘T` / `Alt+Ctrl+T` |
@@ -186,9 +203,10 @@ Model and thinking level are not settings — they are live controls in the comp
 | Pi Bridge: Add to Pi Bridge | editor context menu (selection) / quick fix |
 | Pi Bridge: Fix with Pi Bridge | quick fix (only when diagnostics exist) |
 | Pi Bridge: Revert Last Applied Write | — |
+| Pi Bridge: Continue in Pi Bridge | Copilot Chat button (not in the Command Palette) |
 | Pi Bridge: Re-detect pi · Show Logs · Open Settings | — |
 
-Keybindings apply while the Pi Bridge view is focused; every command is also available in the Command Palette.
+Keybindings apply while the Pi Bridge view is focused; commands are also in the Command Palette (model and thinking cycling only while the view is focused). *Continue in Pi Bridge* is not a palette command — it is only the button under a Copilot Chat answer.
 
 Two editor entry points mirror Cline: **Add to Pi Bridge** appears in the editor context menu (with a selection) and in the quick-fix menu, and appends the selection plus nearby diagnostics to the composer — it does **not** send. **Fix with Pi Bridge** only appears in the quick-fix menu when the range actually has diagnostics, and sends a fix request right away.
 
@@ -197,6 +215,7 @@ Two editor entry points mirror Cline: **Add to Pi Bridge** appears in the editor
 ## Security and privacy
 
 - **No telemetry.** Pi Bridge adds none of its own and sends nothing anywhere. What you type goes to the model provider *you* configured for `pi`.
+- **Workspace context is opt-out.** With `piBridge.vscodeToolsEnabled` (on by default) the extension injects a short per-turn context block — diagnostic counts, the focused file and line range, unsaved file names, indent/EOL/trim — and registers two read-only tools, `vscode_diagnostics` and `vscode_editor` (the latter can return the selected code). All of it reaches the same model provider as your messages. The injected block is deliberately stripped from the sidebar message stream and goal evidence (it is host state, not conversation); `/export` is generated by pi itself, so it still contains the block. Turn `piBridge.vscodeToolsEnabled` off (needs a pi restart to remove the tools from the tool list) if you don't want any of it sent. `piBridge.terminalToolEnabled` has no effect until the terminal tool ships.
 - **No credential handling.** Authentication belongs to `pi auth`; the extension never sees or stores API keys.
 - **Writes are gated by default.** A guard extension loaded into the `pi` process blocks the tool call before any bytes are written, so "approve" really means "nothing was written yet".
 - **Guard failures fail closed.** If the guard itself throws, the tool call is blocked, not allowed.
@@ -208,10 +227,10 @@ Two editor entry points mirror Cline: **Add to Pi Bridge** appears in the editor
 
 | Limitation | Why |
 | --- | --- |
-| pi's TUI-only commands (`/login`, `/mcp`, `/share`, `/settings`) are unavailable | They are handled inside pi's terminal UI and are not part of the RPC channel |
+| pi's TUI-only commands (`/login`, `/mcp`, `/share`) and pi's own `/settings` (`settings.json`) are unavailable | They are handled inside pi's terminal UI and are not part of the RPC channel. The sidebar's `/settings` opens the Pi Bridge settings panel instead |
 | Single workspace root | Multi-root workspaces are not supported. Remote workspaces (SSH / devcontainer / Codespaces) are supported — install on the remote host |
 | Undo requires a git repository | No shadow-copy snapshots in this version |
-| `autoApproveOther` has no effect yet | `pi` does not route MCP/non-file tools through the guard, so there is no proposal to auto-approve |
+| `otherApproval=autoApprove` | MCP / unknown tools now produce a proposal (tool name + argument preview) and the host auto-replies Apply |
 | Input history recalls text only | Selection/image pills are not replayed; re-reference them if you need the context |
 | `0.0.x` | Pre-1.0: UI and settings may still move |
 

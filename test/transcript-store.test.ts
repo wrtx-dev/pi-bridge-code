@@ -31,9 +31,27 @@ describe("applyOps rev", () => {
     expect(useAppStore.getState().messages).toHaveLength(1);
   });
 
-  it("reset 是权威快照，任意 rev 都接受", () => {
+  it("reset 是权威快照，但迟到旧快照不能覆盖新消息树（T158）", () => {
     expect(useAppStore.getState().applyOps([{ kind: "reset", nodes: [user("r")] }], 9)).toBe(true);
     expect(useAppStore.getState().messages[0]?.id).toBe("r");
     expect(useAppStore.getState().transcriptRev).toBe(9);
+
+    // 迟到的旧快照（rev 8）：丢弃，不覆盖、不回退 rev
+    expect(useAppStore.getState().applyOps([{ kind: "reset", nodes: [user("old")] }], 8)).toBe(true);
+    expect(useAppStore.getState().messages[0]?.id).toBe("r");
+    expect(useAppStore.getState().transcriptRev).toBe(9);
+    // 后续正常增量仍可继续
+    expect(useAppStore.getState().applyOps([upsert(1, user("next"))], 10)).toBe(true);
+    expect(useAppStore.getState().messages).toHaveLength(2);
+  });
+
+  it("空补丁也遵守 rev 顺序：跳号要 resync，旧 rev 不倒退（T158）", () => {
+    expect(useAppStore.getState().applyOps([upsert(0, user("a"))], 1)).toBe(true);
+    expect(useAppStore.getState().applyOps([], 5)).toBe(false);
+    expect(useAppStore.getState().transcriptRev).toBe(1);
+    expect(useAppStore.getState().applyOps([], 2)).toBe(true);
+    expect(useAppStore.getState().transcriptRev).toBe(2);
+    expect(useAppStore.getState().applyOps([], 1)).toBe(true);
+    expect(useAppStore.getState().transcriptRev).toBe(2);
   });
 });

@@ -234,40 +234,66 @@ function safeHref(url: string): string | null {
   return /^https?:\/\//i.test(url) ? url : null;
 }
 
-/** 把一行文本切成行内 token（粗体/斜体/删除线/代码/链接）。 */
+/** 行内解析上限（T157）：超长行 / 过多 token 降级为纯文本，防流式长文本把渲染卡死。 */
+const MAX_INLINE_CHARS = 20_000;
+const MAX_INLINE_TOKENS = 4_000;
+
+/** 行内模式的粘性正则（按原位匹配，不用每轮重扫剩余整串）。 */
+const INLINE_PATTERNS: Array<{
+  regex: RegExp;
+  render: (match: RegExpExecArray) => InlineToken;
+}> = [
+  { regex: /`([^`]+)`/y, render: (m) => ({ kind: "code", text: m[1] ?? "" }) },
+  { regex: /\*\*([^*]+)\*\*/y, render: (m) => ({ kind: "strong", text: m[1] ?? "" }) },
+  { regex: /~~([^~]+)~~/y, render: (m) => ({ kind: "strike", text: m[1] ?? "" }) },
+  { regex: /\*([^*]+)\*/y, render: (m) => ({ kind: "em", text: m[1] ?? "" }) },
+  {
+    regex: /\[([^\]]+)\]\(([^)\s]+)\)/y,
+    render: (m) => ({ kind: "link", text: m[1] ?? "", href: safeHref(m[2] ?? "") ?? "" }),
+  },
+];
+
+/** 当前位置的字符是否可能是某个行内标记的开头。 */
+function couldStartInline(char: string): boolean {
+  return char === "`" || char === "*" || char === "~" || char === "[";
+}
+
+/** 把一行文本切成行内 token（粗体/斜体/删除线/代码/链接）。单遍扫描，O(n)（T157）。 */
 export function tokenizeInline(input: string): InlineToken[] {
+  // 超长行或 token 过多：整行降级为纯文本（保留内容、不做格式）。
+  if (input.length > MAX_INLINE_CHARS) return [{ kind: "text", text: input }];
   const tokens: InlineToken[] = [];
-  let rest = input;
-
-  const patterns: Array<{ kind: InlineToken["kind"]; regex: RegExp; render: (m: RegExpExecArray) => InlineToken }> = [
-    { kind: "code", regex: /`([^`]+)`/, render: (m) => ({ kind: "code", text: m[1] ?? "" }) },
-    { kind: "strong", regex: /\*\*([^*]+)\*\*/, render: (m) => ({ kind: "strong", text: m[1] ?? "" }) },
-    { kind: "strike", regex: /~~([^~]+)~~/, render: (m) => ({ kind: "strike", text: m[1] ?? "" }) },
-    { kind: "em", regex: /\*([^*]+)\*/, render: (m) => ({ kind: "em", text: m[1] ?? "" }) },
-    {
-      kind: "link",
-      regex: /\[([^\]]+)\]\(([^)\s]+)\)/,
-      render: (m) => ({ kind: "link", text: m[1] ?? "", href: safeHref(m[2] ?? "") ?? "" }),
-    },
-  ];
-
-  while (rest.length > 0) {
-    let best: { index: number; match: RegExpExecArray; pattern: (typeof patterns)[number] } | null = null;
-    for (const pattern of patterns) {
-      const match = pattern.regex.exec(rest);
-      if (!match || match.index < 0) continue;
-      if (!best || match.index < best.index) best = { index: match.index, match, pattern };
+  let textStart = 0;
+  let index = 0;
+  while (index < input.length) {
+    const char = input[index] ?? "";
+    if (!couldStartInline(char)) {
+      index += 1;
+      continue;
     }
-    if (!best) {
-      tokens.push({ kind: "text", text: rest });
+    let matched: { token: InlineToken; length: number } | null = null;
+    for (const pattern of INLINE_PATTERNS) {
+      pattern.regex.lastIndex = index;
+      const match = pattern.regex.exec(input);
+      if (!match) continue;
+      const token = pattern.render(match);
+      // 不安全协议的链接降级成纯文本。
+      matched = {
+        token: token.kind === "link" && token.href === "" ? { kind: "text", text: match[0] } : token,
+        length: match[0].length,
+      };
       break;
     }
-    if (best.index > 0) tokens.push({ kind: "text", text: rest.slice(0, best.index) });
-    const token = best.pattern.render(best.match);
-    // 不安全协议的链接降级成纯文本。
-    tokens.push(token.kind === "link" && token.href === "" ? { kind: "text", text: best.match[0] } : token);
-    rest = rest.slice(best.index + best.match[0].length);
+    if (!matched) {
+      index += 1;
+      continue;
+    }
+    if (index > textStart) tokens.push({ kind: "text", text: input.slice(textStart, index) });
+    tokens.push(matched.token);
+    if (tokens.length > MAX_INLINE_TOKENS) return [{ kind: "text", text: input }];
+    index += matched.length;
+    textStart = index;
   }
-
+  if (textStart < input.length) tokens.push({ kind: "text", text: input.slice(textStart) });
   return tokens;
 }

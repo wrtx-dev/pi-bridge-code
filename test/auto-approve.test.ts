@@ -5,9 +5,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { autoApproveCategory, planAutoApproval, shouldAutoApprove } from "../src/extension/core/auto-approve";
-import { PROPOSAL_TITLE_PREFIX, type AutoApprovePolicy, type DialogRequest } from "../src/shared/protocol";
+import { PROPOSAL_TITLE_PREFIX, type ApprovalModes, type DialogRequest } from "../src/shared/protocol";
 
-const OFF: AutoApprovePolicy = { write: false, bash: false, other: false };
+const OFF: ApprovalModes = { write: "preview", bash: "deny-dangerous", other: "off" };
 
 /** 构造一条带提案的 select。 */
 function proposalDialog(toolName: string): DialogRequest {
@@ -36,15 +36,15 @@ describe("自动批复策略", () => {
   });
 
   it("按档位分别放行，互不影响", () => {
-    expect(shouldAutoApprove(proposalDialog("edit"), { ...OFF, write: true })).toBe(true);
-    expect(shouldAutoApprove(proposalDialog("bash"), { ...OFF, write: true })).toBe(false);
-    expect(shouldAutoApprove(proposalDialog("bash"), { ...OFF, bash: true })).toBe(true);
-    expect(shouldAutoApprove(proposalDialog("edit"), { ...OFF, bash: true })).toBe(false);
-    expect(shouldAutoApprove(proposalDialog("mcp__x__y"), { ...OFF, other: true })).toBe(true);
+    expect(shouldAutoApprove(proposalDialog("edit"), { ...OFF, write: "autoApprove" })).toBe(true);
+    expect(shouldAutoApprove(proposalDialog("bash"), { ...OFF, write: "autoApprove" })).toBe(false);
+    expect(shouldAutoApprove(proposalDialog("bash"), { ...OFF, bash: "autoApprove" })).toBe(true);
+    expect(shouldAutoApprove(proposalDialog("edit"), { ...OFF, bash: "autoApprove" })).toBe(false);
+    expect(shouldAutoApprove(proposalDialog("mcp__x__y"), { ...OFF, other: "autoApprove" })).toBe(true);
   });
 
   it("批复计划返回 toolCallId，供宿主先记账再回包", () => {
-    const policy: AutoApprovePolicy = { write: true, bash: false, other: false };
+    const policy: ApprovalModes = { write: "autoApprove", bash: "deny-dangerous", other: "off" };
     expect(planAutoApproval(proposalDialog("edit"), policy)).toBe("tc-1");
     expect(planAutoApproval(proposalDialog("bash"), policy)).toBeNull();
 
@@ -60,7 +60,7 @@ describe("自动批复策略", () => {
   });
 
   it("危险命令提案（带命中规则）永不被自动批复：选项里没有 Apply", () => {
-    const policy: AutoApprovePolicy = { write: true, bash: true, other: true };
+    const policy: ApprovalModes = { write: "autoApprove", bash: "autoApprove", other: "autoApprove" };
     const dangerous: DialogRequest = {
       id: "d-danger",
       method: "select",
@@ -73,7 +73,7 @@ describe("自动批复策略", () => {
   });
 
   it("扩展的普通提问永不被自动批复（哪怕开了 other）", () => {
-    const policy: AutoApprovePolicy = { write: true, bash: true, other: true };
+    const policy: ApprovalModes = { write: "autoApprove", bash: "autoApprove", other: "autoApprove" };
     const confirm: DialogRequest = { id: "d-2", method: "confirm", title: "Delete all?", message: "真的？" };
     const select: DialogRequest = { id: "d-3", method: "select", title: "选环境", options: ["dev", "prod"] };
     const input: DialogRequest = { id: "d-4", method: "input", title: "名字" };

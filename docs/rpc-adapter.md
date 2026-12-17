@@ -56,10 +56,10 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
 | 命令 | 用途 | UI 入口 | 备注 |
 | --- | --- | --- | --- |
 | `prompt` | 发消息 | 输入框 Enter / 发送按钮 | 运行中必须带 `streamingBehavior`，否则 `success:false` |
-| `steer` | 运行中插入修正 | 运行时的发送按钮变成「插入引导」 | 不接 extension 命令（那些必须走 `prompt`） |
-| `follow_up` | 追加到本轮之后 | 输入框右键「作为后续指令」 | 同上 |
-| `abort` | 中止当前运行 | ■ 停止按钮 / Esc（双击） | 先 `clear_queue` 再 `abort`，把队列文本还给输入框 |
-| `clear_queue` | 清空队列 | Esc（单击） | 返回值要回填输入框 |
+| `steer` | 运行中插入修正 | 发送键（Enter 或 ⌘/Ctrl+Enter）默认动作；`streamingDefault=followUp` 时两者互换。发送键此时变停止键 ■ | 不接 extension 命令（那些必须走 `prompt`） |
+| `follow_up` | 追加到本轮之后 | 另一个修饰键 + Enter（相反动作） | 同上 |
+| `abort` | 中止当前运行 | ■ 停止按钮 / Esc（补全弹层或历史浏览时只关闭，不中止） | 先 `clear_queue` 再 `abort`，把队列文本还给输入框 |
+| `clear_queue` | 清空队列 | 队列条「清空」（**不**中止运行） | 返回值要回填输入框 |
 | `bash` | 直接跑 shell 并进上下文 | 输入框 `!` 前缀 | 可选 `excludeFromContext`；带 `id` 才能关联流式输出 |
 | `abort_bash` | 中止 shell | bash 卡片上的停止按钮 | |
 
@@ -92,10 +92,10 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
 | 命令 | 用途 | UI 入口 |
 | --- | --- | --- |
 | `get_state` | 探活 + 会话身份 + 运行态 | 启动握手、会话切换后、每次 `agent_settled` |
-| `get_messages` | 全量消息 | 恢复会话、webview 重建 |
+| `get_messages` | **当前上下文**的消息（已按当前分支与压缩边界重建，含 `role:"system"`；形状异常时抛错，不静默返回空数组） | 恢复会话、webview 重建、系统提示词面板（D31：replay 其中的 system 消息） |
 | `get_session_stats` | token/费用/上下文 | 底部状态行（节流 2s） |
 | `get_last_assistant_text` | 最后一条助手文本 | 「复制回答」按钮 |
-| `get_commands` | 可用斜杠命令 | `/` 弹层、启动时缓存 |
+| `get_commands` | 可用斜杠命令 | `/` 弹层、启动时缓存（**宿主命令另走 D28 清单**，与这里的 `get_commands` 合并展示） |
 | `entry_appended` 之外的 entry 读取见 3.6 | | |
 
 ### 3.5 会话
@@ -124,6 +124,10 @@ export function createDecoder(onRecord: (rec: unknown) => void) {
   （`--tools read,grep,find,ls`、`--no-extensions` 防递归、`--no-session` 不落盘）。
   这是 shim 唯一会执行动作的地方，仍不写 pi 的安装/扩展/配置目录。`-e` 是"每进程加载一次"，不是安装：
 进程退出即消失，`~/.pi/agent` 不会发生任何文件变化（探针实测 0 新增/0 变更）。
+- **同名工具让位（pi ≥1.8）**：pi 1.8 把“两个扩展注册同名工具”当**致命错误**（直接退出，
+  客户端只会看到一直“正在连接”）。所以工具**不在 load 阶段注册**：`session_start` 时才注册，
+  且先用 `getAllTools().sourceInfo.path` 判断 `pi_subagent` 是否已由**别的扩展**提供；
+  是则跳过（对方工具照常可用）并写一行 stderr。
 
 | 项 | 约定 |
 | --- | --- |
@@ -176,6 +180,8 @@ pi --mode rpc --no-session --no-extensions --no-mcp --no-skills \
 - **角色**：`explore`（默认）/`review`/`test` + `piBridge.subagentRoles` 覆盖；角色只能收窄只读工具集，
   不能引入 bash/edit/write（`clampTools` 强制）。
 - **回给模型的文本上限**：32k 字符（超出截断并标注）；`/pi-agent` 的卡片仍保留完整输出（上限 200k）。
+- **另一个入口**：Copilot Chat 的 `#piSubagent` 工具与 `@pi` 参与者走同一套只读进程与文本上限
+  （`docs/ui-and-state.md §4.11`）；区别只是它们由 VS Code 的 `lm.registerTool` / `chat.createChatParticipant` 调用，不经过 RPC。
 
 **不做**：不写 `settings.json`、不往 prompts 目录放模板、不跑 `pi install`、不注册写盘/命令类工具。
 手风琴式的"模板文件"方案已被否决：它会在用户其它 pi 会话里出现，且属于写用户配置。
@@ -196,7 +202,17 @@ pi --mode rpc --no-session --no-extensions --no-mcp --no-skills \
 | `setTitle` | 无视（VS Code 标题由我们控制），但记录日志 |
 | `set_editor_text` | 写入输入框（用于“把这段塞进编辑器”） |
 
+`input` 的 `timeout` / `signal` 由 pi 侧实现（RPC 模式下超时自动结算为 `undefined`）；宿主桥依赖这一点给调用加上界，迟到回包会被丢弃。
+
 **所有 dialog 类请求必须回包**，`extension_ui_response` 复用请求的 `id`。
+
+`method === "input"` 且标题以 `pi-bridge:host:` 开头、载荷能解码时，宿主**在入队之前**处理这类请求：
+
+- 不进对话框 FIFO、不占"等待用户"状态、不改 `run` 状态（前台/后台会话一视同仁）；
+- 仍然必须回包（成功/错误/超时都是回包），进程退出时随既有取消逻辑处理；
+- 载荷解不出来时直接回 `{cancelled:true}` 并记日志，不把巨型 JSON 渲染成输入框。
+
+除此之外的九种方法行为完全不变（FIFO 串行的前提仍然成立）。
 
 ## 4. 审批协议（guard 扩展 ↔ 客户端）
 
@@ -220,13 +236,17 @@ pi                        guard                       extension host            
 
 ### 4.2 提案文件
 
-路径：`<globalStorage>/spool/<sessionId>/<toolCallId>.json`
+路径：`<globalStorage>/spool/<sessionId>/<toolCallId>.json`（旧版平铺 `<spool>/<toolCallId>.json` 仅作只读兼容、优先尝试但必须严格匹配 `toolCallId`，新写入只用会话目录）
 
 guard 的配置通过环境变量传入（pi 进程继承 env）：`PI_BRIDGE_GUARD_CONFIG_FILE` 指向
 `<globalStorage>/guard-config.json`（优先，guard 每次调用重新读取，改策略不需要重启 pi），
 `PI_BRIDGE_GUARD_CONFIG` 提供启动时的 JSON 快照作为回退。字段为 `editApproval` / `bashApproval` /
-`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `spoolDir` / `timeoutMs` / `maxBeforeBytes` /
-`locale`（拒因文案语言，zh-CN/en）。语言设置变化时宿主重写配置，guard 在下一次 `tool_call` 生效。
+`allowUnsafe` / `protectedGlobs` / `bashDenyPatterns` / `readOnlyTools` / `spoolDir` / `timeoutMs` / `maxBeforeBytes` /
+`locale`（拒因文案语言，zh-CN/en）。`readOnlyTools` 由宿主按**当前能力表**派生并随配置下发（当前为
+`vscode_diagnostics` / `vscode_editor`）：只读工具在 `otherApproval=confirm` 下也不进审批链——
+它们不写盘，进审批只会“多写一份提案 + 等 120s 超时”，与 D30 的只读口径相反。
+不用无条件前缀放行：`vscode_terminal`（执行类）以及将来的 `vscode_lsp` rename/format（写类）
+必须留在审批/硬拒绝路径上，所以白名单只能显式下发。
 guard 由宿主以 `-e <extensionPath>/dist/pi-guard.js` 显式加载，
 不受 `--no-extensions` 影响。guard 在 `timeoutMs`（默认 120s）内没收到回包就 `block`，
 reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
@@ -243,7 +263,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
       "path": "src/auth.ts",           // 相对 cwd
       "existed": true,
       "before": "…文件当前内容（≤ 512KB，超出则 before 为 null 且 truncated:true）…",
-      "after": "…按 args 计算出的预期内容…",
+      "after": "…按 args 计算出的预期内容（write 超限时仍给出完整 after；edit 超限无法计算时为 null）…",
       "edits": 3                        // edit 工具的替换块数量
     }
   ],
@@ -252,8 +272,9 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 ```
 
 - `before` 由 guard **在工具执行前**读取，因此 diff 是真实基线。
-- `after` 由 guard 应用 `edit` 的 `oldText/newText` 替换或 `write` 的 `content` 计算得出；计算失败时置 `null`，客户端降级为“仅展示将要写入的片段”。
-- spool 文件在会话结束后 24h 清理；`Apply all` 记录到会话级 allowlist（仅对该会话生效）。
+- `after` 由 guard 应用 `edit` 的 `oldText/newText` 替换或 `write` 的 `content` 计算得出；计算失败时置 `null`，客户端降级为“仅展示将要写入的片段”。**超限处理（T139）**：`write` 仍写出降级提案（`before:null`、`after` 为完整待写入内容、`truncated:true`，面板展示新增并提示删除行不可见）；`edit` 超限时无法计算 `after` 也无法校验替换命中，保留 fail-safe `block`。
+- spool 文件在会话结束后 24h 清理；`Apply all` 记录到会话级 allowlist（仅对该会话生效）：按 sessionId 隔离，进程内切换会话不共享；切回旧会话时其集合保留（懒存入，上限 32 个会话按最久未使用淘汰）；拿不到 sessionId 时按上下文对象隔离，绝不回落到共享常量。
+- **读取侧（T149）**：带 `sessionId` 时只认 `<spool>/<sessionId>/<toolCallId>.json`（非法 sessionId 直接失败，不回退）；无 `sessionId` 时先查平铺路径，再受限扫描会话目录，只接受 `toolCallId` 严格匹配且全池唯一的提案（多个同名返回 null，不张冠李戴）；缺 `toolCallId` 的旧提案不再盲信。
 
 ### 4.3 客户端决策映射
 
@@ -277,9 +298,9 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 
 | 命中 | 级别 | 选项 | 说明 |
 | --- | --- | --- | --- |
-| `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS`） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block |
+| `rm -rf /` 这类不可逆命令（`ALWAYS_DENY_PATTERNS` + `matchDangerousRm` 语义化判定：剥引号、展开 `~`/`$HOME`、按段内 `cd` 后的 cwd 解析；目标是根目录、家目录（含祖先）、当前 cwd 或以 `..` 越出 cwd 的相对路径） | `always` | 仍然运行 / 编辑后运行 / 拒绝 | 选「仍然运行」后**再确认一次**，第二次取消则 block；工作区外普通绝对路径（如 `rm -rf /tmp/x`）仍归 `pattern` 那档；命令替换（`$(echo ~)`）与词内转义命令名（`r\m`）不识别（前导 `\rm` 可识别，已知限制） |
 | `bashDenyPatterns`（`sudo`、`git reset --hard`、`git clean -fdx`、`chmod -R 777`、`curl piped into sh` 等） | `pattern` | 运行 / 编辑后运行 / 拒绝 | 一次确认即可 |
-| shell 写入受保护路径（`>` / `>>` / `tee` 命中 `protectedGlobs`） | `protected` | 运行 / 编辑后运行 / 拒绝 | 读（`cat .env`）不拦 |
+| shell 写入受保护路径（`>` / `>>` / `tee` / `sed -i` / `cp` / `mv` / `install` / `perl -pi` / `dd of=` / `truncate` / `rm` / `rmdir` / `unlink` / `shred` 命中 `protectedGlobs`） | `protected` | 运行 / 编辑后运行 / 拒绝 | 读（`cat .env`）不拦；写命令的参数里出现保护路径（含源路径）也会提示。`env -S`/`--split-string` 不展开，属于已知限制 |
 
 - **编辑后运行**：guard 立即 `block` 原调用（模型收到的理由是「用户选择改写命令，原命令未执行」），
   宿主拿修改后的命令**先按同一套策略复检**（仍然危险就再问一次，最多回环 3 次），通过后走 `bash` RPC
@@ -292,7 +313,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 
 边界：
 
-- `bashApproval=auto` 仍然放行普通命令，但**不可逆命令照样要审批**（`always` 级别不受档位影响）。
+- `bashApproval=auto` 仍然放行普通命令，但受保护路径写入仍会审批，**不可逆命令照样要审批**（`always` 级别不受档位影响）。
 - `allowUnsafe=true` 是唯一跳过所有拦截的开关；UI 必须常驻红色告警。
 - 相对路径删除（`rm -rf ./dist`）不误伤。
 - RPC 的 `bash` 命令**不触发** `tool_call`，所以输入框 `!` 直通由宿主调用同一套 `decideShellCommand`，
@@ -309,10 +330,13 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 | `off`（默认） | 直接放行，与历史行为一致；不生成提案、不打扰用户 |
 | `confirm` | 生成**没有文件 diff** 的提案（`files: []`），卡片展示工具名 + 参数摘要（`argsPreview`，截断到 400 字符），选项 Apply / Reject；拒绝时模型收到「用户拒绝了 <tool> 的调用」 |
 
-- 与 `autoApproveOther` 的关系：`confirm` 产生的提案没有命中规则（`reason` 为空），所以可以被自动批复；
+- 与 `otherApproval=autoApprove` 的关系：`confirm`/`autoApprove` 产生的提案没有命中规则（`reason` 为空），所以可以被自动应用；
   **带命中规则的危险命令提案永不自动批复**（§4.5）。
 - `allowUnsafe` 仍然优先：它一开，连 `confirm` 也不再询问。
 - 会话级「Apply all」对同一工具名生效（与写入类一致）。
+- 只读工具永不进审批链：`read`/`grep`/`find`/`ls` 等静态白名单，加上宿主桥按能力表下发的
+  `readOnlyTools`（当前 `vscode_diagnostics` / `vscode_editor`，见 §4.2）。它们是只读调用，
+  拉进审批只会多写一份提案、把只读动作伪装成危险操作，并在用户不点时超时阻断。
 
 ### 4.5 自动批复（D23）
 
@@ -321,12 +345,13 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 
 | 项 | 规则 |
 | --- | --- |
-| 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复 |
-| 分类 | `edit`/`write` → `write` 档；`bash` → `bash` 档；其它工具名 → `other` 档（需等 `F03` 把 MCP 纳入审批链路才有作用对象） |
-| 配置 | `piBridge.autoApprove.write/bash/other`，默认全 `false`；改完立即生效（每次提案到达重读） |
+| 作用对象 | 只对 `method === "select"` 且带 `proposal` 的请求；普通扩展对话框（`confirm`/`input`/`editor`、无提案的 `select`）**永不**自动批复；**后台会话（非活跃）不自动批复**（用户看不见 diff，提案留在队列） |
+| 接受值 | 只认白名单 `Apply`（从请求自己的 options 里取）；取不到就不调策略、不记 `auto` 账，改为等待用户并记日志（T147） |
+| 分类 | `edit`/`write` → `write` 档；`bash` → `bash` 档；其它工具名 → `other` 档（`otherApproval=off` 时不产生提案） |
+| 配置 | `piBridge.editApproval` / `bashApproval` / `otherApproval` 的 `autoApprove` 档；改完立即生效（每次提案到达重读） |
 | 次数上限 | **不设**（用户决策）。要加需先改本节与 `settings-mapping.md §3` |
 | 与 `auto` 档的关系 | `editApproval=auto` / `bashApproval=auto` 是"不生成提案、直接放行"的快路径；自动批复只接管"会弹确认"的档位。两者不叠加、不互相降级 |
-| 优先级 | `allowUnsafe` 在 guard 里最先执行；**带命中规则的危险命令提案不进自动批复**（它的选项是「运行 / 编辑后运行 / 拒绝」，没有 Apply），必须由真人按下 |
+| 优先级 | `allowUnsafe` 在 guard 里最先执行；**带命中规则的危险命令提案不进自动批复**（它的选项是「运行 / 编辑后运行 / 拒绝」，选项里没有白名单的 `Apply`，因此连策略回调都不会被调用），必须由真人按下；后台会话（非活跃）不自动批复也不弹 diff 面板 |
 | 审计 | 自动批复的 toolCall 在账本里标记 `auto`，工具卡片显示「自动应用」；状态抽屉显示当前策略 |
 
 **永不做的事**：自动回 `Reject`、自动回复扩展自定义询问、自动批复 `!` 直通（那条由宿主自己按
@@ -388,7 +413,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | --- | --- | --- | --- | --- |
 | `select` | 阻塞 | `title` `options[]` `timeout?` | 内联卡或抽屉：`↑↓` 选择、`Enter` 确认、`Esc` 取消；抽屉底部固定 [取消] 与选项计数 | `{value}` / `{cancelled:true}` |
 | `confirm` | 阻塞 | `title` `message` `timeout?` | 内联卡：标题 + 正文 + 主/次按钮；`Enter` = 主按钮 | `{confirmed}` / `{cancelled:true}` |
-| `input` | 阻塞 | `title` `placeholder` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
+| `input` | 阻塞 | `title` `placeholder` `timeout?` `signal?` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
 | `editor` | 阻塞 | `title` `prefill` | 编辑器面板：等宽、`⌘/Ctrl+Enter` 提交，关闭保留草稿 | `{value}` / `{cancelled:true}` |
 | `notify` | 单向 | `message` `notifyType` | VS Code 通知 + 界面内 toast（info/warning/error），同文 10s 去重；消息流不写（§6.3） | 不回 |
 | `setStatus` | 单向 | `statusKey` `statusText?` | 头部状态 chip，按 `statusKey` 覆盖；`statusText` 缺失即清除 | 不回 |
@@ -402,6 +427,31 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 
 交互**按到达顺序 FIFO 串行**：同一时刻只有一个"等待用户"。并行会让用户回答 A 时 B 已超时，pi 侧状态错乱。
 
+**唯一的例外**是宿主桥（D30）的 `pi-bridge:host:` 调用，见 §5.4.1。
+
+### 5.4.1 例外：宿主桥预分流（D30）
+
+`method === "input"` 且标题以 `pi-bridge:host:` 开头、载荷能解码时，宿主**在入队之前**处理：
+
+- 不进对话框 FIFO、不占"等待用户"状态、不改 `run` 状态（前台/后台会话一视同仁）；
+- 仍然必须回包（成功 / 错误 / 超时都是回包），进程退出时随既有取消逻辑处理；
+- 载荷解不出来时直接回 `{cancelled:true}` 并记日志，不把巨型 JSON 渲染成输入框。
+- `-e` shim 的工具**不在 load 阶段注册**（pi 加载阶段的同名工具冲突是致命错），改到 `session_start`；
+  注册前先让位同名工具（§3.6），否则用户自己装的同名扩展会让 pi 启动即退出。
+
+预算与上限（数字是契约，改它们要同步 `src/shared/host-call.ts` 与本表）：
+
+| 项目 | 值 | 超了怎么办 | 常量 / 文件 |
+| --- | --- | --- | --- |
+| 单次结果文本 | ≤ 64,000 字符 | 截断 + 末尾标注省略了多少字，并提示模型窄化请求 | `MAX_HOST_CALL_RESULT_CHARS`（`shared/host-call.ts`） |
+| 单次超时 | 默认 10s，请求可上调，夹到 30s | 回 `timed out after …; fall back to reading files` | `HOST_CALL_TIMEOUT_MS` / `resolveHostCallTimeout`（`shared/host-call.ts`） |
+| shim 侧看门狗 | 预算 + 2s | 直接结算为“宿主未回答” | `callHost`（`pi-bridge-vscode/extension.ts`） |
+| 每轮摘要预算 | 1.2s | fail-open：不注入摘要，原样发送用户消息 | `SUMMARY_TIMEOUT_MS`（`pi-bridge-vscode/extension.ts`） |
+| 诊断条数 | 默认 50、最多 200 | 截断并标注 | `core/copilot.ts` |
+| 摘要脏文件 | 只列 5 个 | 只报数量（`+N more`） | `SUMMARY_DIRTY_LIMIT`（`vscode-bridge/capabilities.ts`） |
+
+除此之外的九种方法行为完全不变，§5.4 的 FIFO 前提仍然成立。
+
 待决队列存在 extension host（`SessionViewModel.dialogs`），webview 只是渲染层。侧边栏隐藏、重建、切换会话都不能丢包——重建后重新渲染队首。队列长度 > 1 时，卡片/抽屉头部显示「还有 N 个待处理」，状态栏同步提示。
 
 **请求到达不在消息流里留痕**：待决状态只由三处表达——卡片/抽屉本体、头部「还有 N 个」、视图标题栏 badge（`status-surfaces.md` #20/#21）。每来一个请求就往流里写一行"收到扩展请求"会让长会话里堆满无信息量的行，且回包后也无法回收。
@@ -409,7 +459,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | 场景 | 行为 |
 | --- | --- |
 | 请求带 `timeout` | 以它为准；客户端在 `timeout - 500ms` 主动回 `{cancelled:true}`，UI 标注「已超时并自动取消」 |
-| 请求不带 `timeout` | 使用 `piBridge.dialogTimeoutMs`（默认 `0` = 不超时，等人） |
+| 请求不带 `timeout` | 使用 `piBridge.dialogTimeoutMs`（默认 `0` = 不超时，等人）；后台会话的写盘提案强制 120s 兜底 |
 | 用户取消 / `Esc` | 立即回 `{cancelled:true}` |
 | 运行被 abort | 对该会话所有 pending 回 `{cancelled:true}` |
 | pi 进程退出 / 重启 | 清空队列，全部回 `{cancelled:true}`（管道仍在时），流里留一条「扩展交互已取消」分隔记录 |
@@ -459,7 +509,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 - [ ] 抽屉高度可拖拽，折叠后消息流恢复全高，滚动位置不跳
 
 ---
-### 5.9 客户端形态升级：多选选项表 → checkbox 表单
+## 5.9 客户端形态升级：多选选项表 → checkbox 表单
 
 pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自由文本。`ask_user_question` 这类扩展
 因此在 RPC 下把多选题降级成一段 `input`：
@@ -494,6 +544,27 @@ pi 的 RPC 没有多选方法：`select` 只回一个字符串，`input` 是自�
 > 单选）沿用同一思路——先能识别，再只改渲染，回包格式不动。回归见 `test/multi-select.test.ts`。
 
 
+## 5.10 问卷（`ask_questions`）
+
+Pi 没有多问题表单的 RPC 方法。Pi Bridge 以 `-e dist/pi-bridge-ask.js` 加载自己的问卷扩展，
+注册 `ask_questions` 工具；扩展调用一次 `ctx.ui.input`，把问题列表编码成
+`pi-bridge:ask:<JSON>` 标题。
+
+> 注册时机同 §3.6：**不在 load 阶段注册**（pi 加载阶段的同名工具冲突是致命错），
+> 改到 `session_start` 并先让位同名工具；guideline 也只在确认工具已在工具表后才追加。
+
+- 客户端 `decodeAskForm` 识别前缀，升级成内部的 `askForm` 卡片（1–4 题、单/多选、可选自由输入）；
+- 1–2 题单页展示；3 题以上切换成「上一题 / 下一题 / 确认答案」向导，保留已填答案；
+- 提交回包仍是 `{ value }`，内容是答案 JSON（`{ [id]: string | string[] }`）；
+- 扩展把答案 JSON 作为工具结果返回给模型；
+- 工具描述与 `before_agent_start` 的 `promptGuidelines` 都要求模型**优先**使用
+  `ask_questions`，而不是 TUI 的 `ask_user_question` 或纯文本提问。
+- 同一个 shim 还注入文件工具纪律：读取/修改文件内容只用 `read`/`edit`/`write`，
+  不用 bash 的 `cat`/`sed`/`rg`/heredoc/重定向；配合主会话 `--tools +grep,+find,+ls`，
+  避免 pi 生成 “Use bash for file operations” 规则。
+
+编码与校验在 `src/shared/ask-form.ts`，UI 在 `DialogLayer` 的 `AskForm`。
+
 ## 6. 运行状态机
 
 ```
@@ -514,7 +585,7 @@ clear   ▼                      ▼
                            stopped
 ```
 
-UI 必须区分的四个状态：`running`（可中止）、`queued`（有 steering/followUp 待发）、`waiting-user`（审批/对话框阻塞中）、`idle`。**`waiting-user` 不能显示成“运行中”**，否则用户不知道 pi 在等自己。
+UI 必须区分的四个状态：`running`（可中止）、`waiting-user`（审批/对话框阻塞中）、`idle`、`aborted`（一轮已结束但还没发新消息）。`queued` 是队列数据（`queue` 非空），不是 `run` 态。**`waiting-user` 不能显示成“运行中”**，否则用户不知道 pi 在等自己。“忙/不忙”只看 `running`/`waiting-user`（`blocksIdleCommand`）。
 
 ## 7. 事件 → UI 映射
 
@@ -530,7 +601,7 @@ UI 必须区分的四个状态：`running`（可中止）、`queued`（有 steer
 | `tool_execution_update` | 卡片内追加 `partialResult`（bash 之外的工具少见） |
 | `tool_execution_end` | 卡片终态（`isError` 红色 + `durationMs`） |
 | `bash_execution_update` | 直接追加到对应 bash 卡片的输出区（按 `id` 关联） |
-| `queue_update` | 渲染队列条（steering 橙色 / followUp 蓝色），显示条数与首条摘要 |
+| `queue_update` | 渲染队列条（先 steering 再 followUp，逐条一条一行） |
 | `thinking_level_changed` | 静默同步头部控件 |
 | `session_info_changed` | 更新标题 |
 | `compaction_start` | 显示“正在压缩…（reason）” |

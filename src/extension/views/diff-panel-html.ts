@@ -7,12 +7,15 @@
 import { t } from "../../shared/i18n";
 import type { Locale } from "../../shared/protocol";
 import type { DiffHunk } from "../core/diff";
+import { scriptJson } from "./panel-message";
 
 export interface DiffFileView {
   path: string;
   hunks: DiffHunk[];
   tooLarge?: boolean;
   truncated?: boolean;
+  /** 原文件过大未读入，但 after 已知：仍展示内容并加上提示（T139）。 */
+  beforeTruncated?: boolean;
 }
 
 export interface DiffPanelHtmlOptions {
@@ -24,6 +27,8 @@ export interface DiffPanelHtmlOptions {
   files: DiffFileView[];
   /** 只读快照（审批已结束，回看用；F01）。 */
   readOnly?: boolean;
+  /** 当前请求 id：随每条消息回传，宿主用它校验消息归属（T138）。 */
+  dialogId: string;
 }
 
 /** 把文本转义成 HTML 文本节点。 */
@@ -101,16 +106,19 @@ function renderSplitHunks(file: DiffFileView): string {
 
 /** 渲染一个文件（hunk 头 + 行）。 */
 function renderFile(file: DiffFileView, locale: Locale): string {
+  const notice = file.beforeTruncated
+    ? `<p class="muted">${escapeHtml(t(locale, "approval.beforeTruncated"))}</p>`
+    : "";
   if (file.truncated) {
     return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>
       <p class="muted">${escapeHtml(t(locale, "approval.truncated"))}</p></section>`;
   }
   if (file.tooLarge) {
-    return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>
+    return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>${notice}
       <p class="muted">${escapeHtml(t(locale, "approval.tooLarge"))}</p></section>`;
   }
   if (file.hunks.length === 0) {
-    return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>
+    return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>${notice}
       <p class="muted">${escapeHtml(t(locale, "approval.noChanges"))}</p></section>`;
   }
 
@@ -124,7 +132,7 @@ function renderFile(file: DiffFileView, locale: Locale): string {
     .join("");
   const split = renderSplitHunks(file);
 
-  return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3><div class="unifiedView">${unified}</div><div class="splitView">${split}</div></section>`;
+  return `<section class="file" id="file-${encodeURIComponent(file.path)}"><h3>${escapeHtml(file.path)}</h3>${notice}<div class="unifiedView">${unified}</div><div class="splitView">${split}</div></section>`;
 }
 
 /** 渲染完整面板页面。 */
@@ -223,10 +231,11 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
 </footer>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
+  const dialogId = ${scriptJson(options.dialogId)};
   const readOnly = ${readOnly ? "true" : "false"};
   const comment = document.getElementById("comment");
-  const send = (decision) => vscode.postMessage({ type: "decision", decision, comment: comment ? comment.value.trim() : "" });
-  document.getElementById("close")?.addEventListener("click", () => vscode.postMessage({ type: "close" }));
+  const send = (decision) => vscode.postMessage({ type: "decision", dialogId, decision, comment: comment ? comment.value.trim() : "" });
+  document.getElementById("close")?.addEventListener("click", () => vscode.postMessage({ type: "close", dialogId }));
   if (!readOnly) {
     document.getElementById("apply").addEventListener("click", () => send("apply"));
     document.getElementById("apply-all").addEventListener("click", () => send("apply-all"));
@@ -234,7 +243,8 @@ export function renderDiffPanelHtml(options: DiffPanelHtmlOptions): string {
     document.getElementById("cancel").addEventListener("click", () => send("cancel"));
   }
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "close" }); }
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape") { event.preventDefault(); vscode.postMessage({ type: "close", dialogId }); }
     if (!readOnly && event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send("apply"); }
   });
 </script>

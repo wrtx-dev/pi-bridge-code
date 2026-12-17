@@ -15,8 +15,11 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import type { CompletionItem, PromptMode, ThinkingLevel } from "../../shared/protocol";
+import type { CompletionItem, MessageNode, PromptMode, ThinkingLevel } from "../../shared/protocol";
+import { blocksIdleCommand } from "../../shared/host-commands";
+import { isAllowedImageMime } from "../../shared/image";
 import { postToHost } from "../bridge";
+import { isImeComposing } from "../ime";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import { cx } from "../styles/classnames";
@@ -54,6 +57,29 @@ export function detectTrigger(value: string, caret: number): Trigger | null {
   return null;
 }
 
+/**
+ * 从消息树提取用户输入历史（D24）：去空白、连续去重、最多 MAX_HISTORY 条。
+ *
+ * 导出给单测；Composer 只订阅它的 JSON 键，流式 delta 更新助手消息时不会重渲染输入区（T156）。
+ */
+export function historyFromMessages(messages: readonly MessageNode[]): string[] {
+  const texts: string[] = [];
+  for (const node of messages) {
+    if (node.kind !== "user") continue;
+    const text = node.text.trim();
+    if (!text) continue;
+    // 连续重复（用户连按两次"继续"）只留一条，和 shell 历史一致。
+    if (texts[texts.length - 1] === text) continue;
+    texts.push(text);
+  }
+  return texts.slice(-MAX_HISTORY);
+}
+
+/** Composer 订阅的选择器输出（原始字符串）：助手节点的变化不改变它，从而不触发重渲染（T156）。 */
+export function composerHistoryKey(messages: readonly MessageNode[]): string {
+  return JSON.stringify(historyFromMessages(messages));
+}
+
 /** 人读的文件大小。 */
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -78,6 +104,12 @@ export function Composer(): ReactNode {
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const requestIdRef = useRef(0);
+  // 每次挂载的唯一前缀：webview 重建后计数器从 0 重新发号，旧宿主的迟到回包不能误认领（T155）。
+  const requestPrefixRef = useRef(
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+  );
   const pendingRequestRef = useRef<string | null>(null);
   /** 图片读取的代数：发送/清空/卸载后旧的 FileReader 结果必须丢弃。 */
   const imageGenRef = useRef(0);
@@ -91,21 +123,9 @@ export function Composer(): ReactNode {
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   /** 进入历史浏览前的草稿，翻回最新一条之后再按 ↓ 要还原它。 */
   const draftRef = useRef("");
-  const messages = useAppStore((store) => store.messages);
-
-  // 历史从 transcript 派生（D24）：不另建存储，会话切换/压缩后自然与流一致。
-  const history = useMemo(() => {
-    const texts: string[] = [];
-    for (const node of messages) {
-      if (node.kind !== "user") continue;
-      const text = node.text.trim();
-      if (!text) continue;
-      // 连续重复（用户连按两次"继续"）只留一条，和 shell 历史一致。
-      if (texts[texts.length - 1] === text) continue;
-      texts.push(text);
-    }
-    return texts.slice(-MAX_HISTORY);
-  }, [messages]);
+  // 只订阅用户历史的键：流式 delta 只改助手节点，键不变就不会重渲染本组件（T156）。
+  const historyKey = useAppStore((store) => composerHistoryKey(store.messages));
+  const history = useMemo(() => JSON.parse(historyKey) as string[], [historyKey]);
 
   // 换会话（消息整份替换）时退出历史浏览，避免下标指向另一段会话。
   const sessionId = useAppStore((store) => store.state.identity.sessionId);
@@ -113,7 +133,21 @@ export function Composer(): ReactNode {
     setHistoryIndex(null);
   }, [sessionId]);
 
-  const running = state.run === "running" || state.run === "waiting-user";
+  // 门禁口径（“会不会拒”）只留一份（`shared/host-commands.ts`）：`aborted` 是一轮已结束，不算运行中。
+  // 展示口径在 `WorkingIndicator`：`waiting-user` 不能说成“运行中”，所以提示文案只看 `run === "running"`。
+  const running = blocksIdleCommand(state.run);
+  const showsRunningHint = state.run === "running";
+  const showsWaitingHint = state.run === "waiting-user";
+  // 运行中与等待输入用的是同一套键位（Enter=steer、修饰键=followUp），只差前缀文案。
+  const hintKeys = {
+    primaryKey: state.settings.sendKey === "mod+enter" ? "⌘/Ctrl+Enter" : "Enter",
+    mode: t(state.settings.streamingDefault === "steer" ? "composer.mode.steer" : "composer.mode.followUp"),
+    altKey:
+      state.settings.sendKey === "mod+enter" || state.settings.queueModifier === "alt"
+        ? "⌥/Alt+Enter"
+        : "⌘/Ctrl+Enter",
+    altMode: t(state.settings.streamingDefault === "steer" ? "composer.mode.followUp" : "composer.mode.steer"),
+  };
   const bashMode = value.trimStart().startsWith("!");
   const disabled = state.connection === "missing" || state.connection === "crashed";
   const popupOpen = trigger !== null && items.length > 0;
@@ -126,9 +160,10 @@ export function Composer(): ReactNode {
     element.style.height = `${Math.min(element.scrollHeight, MAX_TEXTAREA_HEIGHT_PX)}px`;
   }, [value]);
 
-  // 补全结果按 requestId 认领，避免上一轮结果覆盖当前候选。
+  // 补全结果按 requestId 认领，避免上一轮结果覆盖当前候选（认领后作废，不能重复认领）。
   useEffect(() => {
     if (!completion || completion.requestId !== pendingRequestRef.current) return;
+    pendingRequestRef.current = null;
     setItems(completion.items);
     setSelected(0);
   }, [completion]);
@@ -136,13 +171,26 @@ export function Composer(): ReactNode {
   useEffect(() => {
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
+      debounceRef.current = null;
     };
   }, []);
 
+  /** 关掉补全：清定时器、作废在飞请求认领并收起弹层（T155）。 */
   const closeCompletion = useCallback((): void => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    pendingRequestRef.current = null;
     setTrigger(null);
     setItems([]);
   }, []);
+
+  /** 清空输入框并收起补全（Esc 空闲时用，T155）。 */
+  const clearInput = useCallback((): void => {
+    closeCompletion();
+    setValue("");
+  }, [closeCompletion, setValue]);
 
   /** 发送（或运行中 steer / followUp）；空消息直接忽略。 */
   const send = useCallback(
@@ -191,13 +239,16 @@ export function Composer(): ReactNode {
     setSelected(0);
     // 新查询到达前先清空旧候选：否则 Enter 可能插入上一条查询的结果。
     setItems([]);
-    if (!detected) {
-      setItems([]);
-      return;
+    // 查询已变：无条件取消防抖并作废在飞请求的认领（回包按 requestId 校验，旧结果不会插入新查询，T155）。
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
     }
-    if (debounceRef.current) clearTimeout(debounceRef.current);
+    pendingRequestRef.current = null;
+    if (!detected) return;
     debounceRef.current = setTimeout(() => {
-      const requestId = `c${++requestIdRef.current}`;
+      debounceRef.current = null;
+      const requestId = `c${requestPrefixRef.current}-${++requestIdRef.current}`;
       pendingRequestRef.current = requestId;
       postToHost({
         kind: "completion/request",
@@ -232,6 +283,8 @@ export function Composer(): ReactNode {
   );
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    // 输入法合成中：Enter/↑↓/Esc 属于候选上屏与选词，业务逻辑让路（T137）。
+    if (isImeComposing(event)) return;
     if (popupOpen) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -293,7 +346,7 @@ export function Composer(): ReactNode {
         // 宿主会先 clear_queue 把队列文本还回输入框，再 abort（docs/rpc-adapter.md §3.1）。
         postToHost({ kind: "abort" });
       } else if (value.length > 0) {
-        setValue("");
+        clearInput();
       }
       return;
     }
@@ -323,23 +376,37 @@ export function Composer(): ReactNode {
     send(mode);
   };
 
-  /** 读图片文件并加为 pill；数量与体积上限都在这里拦。 */
+  /** 读图片文件并加为 pill；MIME 白名单、数量与体积上限都在这里拦。 */
   const addImages = async (files: readonly File[]): Promise<void> => {
-    const images = files.filter((file) => file.type.startsWith("image/"));
+    // 先清旧错误，再报本次的问题：否则下方的 unsupported 提示会被立刻清掉（T150 复审）。
+    setImageError(null);
+    const candidates = files.filter((file) => file.type.startsWith("image/"));
+    if (candidates.length === 0) return;
+    // 与宿主共用同一份 MIME 白名单，添加时就提示而不是发送时静默丢弃（T150）。
+    const unsupported = candidates.filter((file) => !isAllowedImageMime(file.type));
+    const images = candidates.filter((file) => isAllowedImageMime(file.type));
+    if (unsupported.length > 0) {
+      setImageError(t("composer.imageUnsupported", { name: unsupported[0]?.name || "image" }));
+    }
     if (images.length === 0) return;
     const gen = ++imageGenRef.current;
 
     const max = state.settings.maxPromptImages;
-    let remaining = Math.max(0, max - pills.filter((pill) => pill.kind === "image").length);
-    setImageError(null);
+    // 用实时 store 计数：连续两次粘贴时渲染闭包里的 pills 是旧的（T182）。
+    let remaining = Math.max(
+      0,
+      max - useAppStore.getState().pills.filter((pill) => pill.kind === "image").length,
+    );
 
     for (const file of images) {
       if (remaining <= 0) {
-        setImageError(t("composer.imageLimit", { count: max }));
+        if (gen === imageGenRef.current) setImageError(t("composer.imageLimit", { count: max }));
         break;
       }
       if (file.size > MAX_IMAGE_BYTES) {
-        setImageError(t("composer.imageTooLarge", { name: file.name || "image" }));
+        if (gen === imageGenRef.current) {
+          setImageError(t("composer.imageTooLarge", { name: file.name || "image" }));
+        }
         continue;
       }
       let dataUrl: string;
@@ -393,17 +460,14 @@ export function Composer(): ReactNode {
         ? t("composer.disabled.crashed")
         : state.connection === "starting"
           ? t("composer.disabled.connecting")
-          : running
-            ? t("composer.runningHint", {
-                mode: t(state.settings.streamingDefault === "steer" ? "composer.mode.steer" : "composer.mode.followUp"),
-                mod:
-                  state.settings.sendKey === "mod+enter" || state.settings.queueModifier === "alt"
-                    ? "⌥/Alt"
-                    : "⌘/Ctrl",
-              })
-            : state.settings.sendKey === "mod+enter"
-              ? t("composer.enabledHintMod")
-              : t("composer.enabledHint");
+          : showsRunningHint
+            ? t("composer.runningHint", hintKeys)
+            : showsWaitingHint
+              // 审批/对话框阻塞中：键位仍然是 steer/followUp，但不能说成“运行中”。
+              ? t("composer.waitingHint", hintKeys)
+              : state.settings.sendKey === "mod+enter"
+                ? t("composer.enabledHintMod")
+                : t("composer.enabledHint");
 
   return (
     <div className={styles.composer}>

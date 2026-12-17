@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GUARD_SETTING_KEYS, readGuardSettings } from "../src/extension/core/settings-values";
 import { buildSettingsGroups, writableKeys, type ConfigReader, isUnregisteredSettingError } from "../src/extension/views/settings-schema";
 import { renderSettingsPanelHtml } from "../src/extension/views/settings-panel-html";
 
@@ -11,21 +12,32 @@ function reader(values: Record<string, unknown> = {}): ConfigReader {
   };
 }
 
+describe("guard 设置清单", () => {
+  it("覆盖 readGuardSettings 的全部配置项与 language", () => {
+    const guard = readGuardSettings({ get: <T>(_key: string, fallback: T) => fallback }, "/tmp/spool", "zh-CN");
+    const keys = Object.keys(guard)
+      .filter((key) => !["spoolDir", "timeoutMs", "maxBeforeBytes"].includes(key))
+      .map((key) => (key === "locale" ? "language" : key));
+    expect(new Set(keys)).toEqual(new Set(GUARD_SETTING_KEYS));
+  });
+});
+
 describe("settings schema", () => {
-  it("审批组包含自动批复三开关，且都是 C 层可写", () => {
-    const groups = buildSettingsGroups(reader({ autoApproveWrite: true }), "zh-CN");
+  it("审批组只有三个模式项，且都是 C 层可写", () => {
+    const groups = buildSettingsGroups(reader({ editApproval: "autoApprove" }), "zh-CN");
     const approval = groups[0];
     const fields = approval?.fields ?? [];
     const keys = fields.map((field) => field.key);
-    expect(keys).toContain("autoApproveWrite");
-    expect(keys).toContain("autoApproveBash");
-    expect(keys).toContain("autoApproveOther");
-    expect(fields.find((field) => field.key === "autoApproveWrite")?.value).toBe(true);
-    expect(writableKeys(groups).has("autoApproveBash")).toBe(true);
+    expect(keys).toContain("editApproval");
+    expect(keys).toContain("bashApproval");
+    expect(keys).toContain("otherApproval");
+    expect(keys).not.toContain("autoApproveWrite");
+    expect(fields.find((field) => field.key === "editApproval")?.value).toBe("autoApprove");
+    expect(writableKeys(groups).has("bashApproval")).toBe(true);
     // 实验性开关在交互组，默认关闭。
     const all = groups.flatMap((group) => group.fields);
     const goal = all.find((field) => field.key === "goalEnabled");
-    expect(goal?.layer).toBe("C");
+    expect(goal?.layer).toBe("L2");
     expect(goal?.value).toBe(false);
     expect(all.find((field) => field.key === "subagentEnabled")?.value).toBe(false);
     expect(all.find((field) => field.key === "subagentTimeoutMs")?.value).toBe(120000);
@@ -82,7 +94,7 @@ describe("settings schema", () => {
 describe("renderSettingsPanelHtml", () => {
   const base = { nonce: "n", cspSource: "vscode-webview://x", locale: "zh-CN" as const };
 
-  it("按类型渲染 checkbox / select / textarea，并带保存按钮", () => {
+  it("按类型渲染 checkbox / select / textarea，修改即生效（无逐项保存按钮）", () => {
     const html = renderSettingsPanelHtml({
       ...base,
       groups: [
@@ -110,11 +122,13 @@ describe("renderSettingsPanelHtml", () => {
     expect(html).toContain("checked");
     expect(html).toContain('<option value="preview" selected>');
     expect(html).toContain("--no-mcp");
-    expect(html).toContain("data-save=\"editApproval\"");
+    expect(html).not.toContain("data-save=");
+    expect(html).toContain('data-key="editApproval"');
+    expect(html).toContain('addEventListener("change"');
     expect(html).toContain("Content-Security-Policy");
   });
 
-  it("只读项不渲染保存按钮，并给出跳转", () => {
+  it("只读项不渲染控件，并给出跳转", () => {
     const html = renderSettingsPanelHtml({
       ...base,
       groups: [
@@ -126,7 +140,7 @@ describe("renderSettingsPanelHtml", () => {
         },
       ],
     });
-    expect(html).not.toContain("data-save=\"piSettings\"");
+    expect(html).not.toContain('data-key="piSettings"');
     expect(html).toContain("data-action=\"open-pi-settings\"");
   });
 

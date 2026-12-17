@@ -1,7 +1,7 @@
 /**
  * 设置面板 HTML（纯函数）。
  *
- * 每个可写项一个「保存」按钮，提交 { type:"set", key, value, kind }；
+ * 可写项修改即提交 { type:"set", key, value, kind }，没有逐项保存按钮；
  * L1/L3 只展示提示与跳转，不通过面板写配置。
  */
 import { t } from "../../shared/i18n";
@@ -32,7 +32,7 @@ function renderControl(field: SettingField, locale: Locale): string {
     return `<span class="value muted">${escapeHtml(text)}</span>${button}`;
   }
 
-  const attrs = `data-key="${escapeHtml(field.key)}" data-kind="${field.kind}"`;
+  const attrs = `data-key="${escapeHtml(field.key)}" data-kind="${field.kind}" data-layer="${field.layer}"`;
   switch (field.kind) {
     case "boolean":
       return `<input type="checkbox" ${attrs} ${field.value === true ? "checked" : ""} />`;
@@ -67,11 +67,6 @@ export function renderSettingsPanelHtml(options: SettingsPanelHtmlOptions): stri
             (field) => `<div class="row">
               <span class="label" title="${escapeHtml(field.key)}">${escapeHtml(field.key)}</span>
               <div class="control">${renderControl(field, locale)}</div>
-              ${!
-
-field.readOnly
-                ? `<button class="save" data-save="${escapeHtml(field.key)}">${escapeHtml(t(locale, "settings.save"))}</button>`
-                : `<span class="layer">${field.layer}</span>`}
             </div>`,
           )
           .join("")}
@@ -95,7 +90,6 @@ field.readOnly
   .control input[type=text], .control input[type=number], .control select, .control textarea { flex: 1 1 auto; min-width: 0; padding: 3px 6px; border-radius: 3px; border: 1px solid var(--vscode-input-border, transparent); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font-size: 12px; font-family: var(--vscode-editor-font-family); }
   .control textarea { resize: vertical; }
   button { padding: 3px 10px; border: none; border-radius: 2px; cursor: pointer; font-size: 11px; user-select: none; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
-  .layer { flex: 0 0 auto; font-size: 10px; color: var(--vscode-descriptionForeground); }
   .muted { color: var(--vscode-descriptionForeground); font-size: 11px; }
   .value { flex: 1 1 auto; min-width: 0; }
   .hint { margin-top: 12px; font-size: 11px; color: var(--vscode-descriptionForeground); }
@@ -116,16 +110,46 @@ ${groupsHtml}
     if (kind === "stringArray") return control.value.split("\\n").map((line) => line.trim()).filter(Boolean);
     return control.value;
   };
-  document.querySelectorAll("button[data-save]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const key = button.dataset.save;
-      const control = document.querySelector('[data-key="' + key + '"]');
-      if (!control) return;
-      vscode.postMessage({ type: "set", key, kind: control.dataset.kind, value: readValue(control, control.dataset.kind) });
-    });
+  // 修改即生效：change（失焦/选项变化）提交；文本输入额外做 500ms 防抖。
+  document.querySelectorAll("[data-key]").forEach((control) => {
+    const commit = () => {
+      const kind = control.dataset.kind;
+      // 空数字输入不能按 Number("")=0 提交（会写进低于 minimum 的值）。
+      if (kind === "number" && control.value.trim() === "") return;
+      const value = readValue(control, kind);
+      if (kind === "number" && !Number.isFinite(value)) return;
+      vscode.postMessage({ type: "set", key: control.dataset.key, kind, value });
+    };
+    control.addEventListener("change", commit);
+    // L2 文本每次输入都写半截值会破坏下次启动；只在 change（失焦）提交。
+    if (control.dataset.layer !== "L2" && (control.tagName === "TEXTAREA" || control.type === "text")) {
+      let timer;
+      control.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(commit, 500);
+      });
+    }
   });
   document.querySelectorAll("button[data-action]").forEach((button) => {
     button.addEventListener("click", () => vscode.postMessage({ type: button.dataset.action }));
+  });
+  // 外部（输入框上方快捷条）改了配置：只同步控件值，不整页重渲染，避免丢焦点/丢草稿。
+  window.addEventListener("message", (event) => {
+    const message = event.data;
+    if (!message || message.type !== "sync" || typeof message.values !== "object") return;
+    document.querySelectorAll("[data-key]").forEach((control) => {
+      const key = control.dataset.key;
+      if (!(key in message.values)) return;
+      const value = message.values[key];
+      const next = control.type === "checkbox" ? value === true : Array.isArray(value) ? value.join("\\n") : String(value ?? "");
+      // 聚焦中的控件只在值确实被拒绝/纠正时回写，避免覆盖正在输入的内容。
+      if (document.activeElement === control) {
+        const current = control.type === "checkbox" ? control.checked : control.value;
+        if (current === next) return;
+      }
+      if (control.type === "checkbox") control.checked = next === true;
+      else control.value = String(next);
+    });
   });
 </script>
 </body>

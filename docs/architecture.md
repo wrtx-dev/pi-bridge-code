@@ -12,7 +12,8 @@
 │  │  activate.ts                                              │   │
 │  │    ├── SidebarViewProvider ──── Webview(React) ──────┐    │   │
 │  │    ├── DiffPanel (WebviewPanel)                      │    │   │
-│  │    ├── HistoryPanel (WebviewPanel)                   │    │   │
+│  │    ├── HistoryPanel / SettingsPanel (WebviewPanel)   │    │   │
+│  │    ├── SystemPromptPanel (WebviewPanel)              │    │   │
 │  │    ├── Commands / StatusBar / OutputChannel          │    │   │
 │  │    │                                                 │    │   │
 │  │    ├── SessionManager ──┬── PiProcess #1 ──┐         │    │   │
@@ -75,7 +76,8 @@ WorkspaceFolder (单根)
 
 - **每个会话一个独立进程 + 独立 Webview 视图模型**。宿主持有 `Map<sessionFile, {session, vm, lastUsed}>`；
   切换会话只交换活跃的 VM/订阅，不重建进程（进程被 LRU 回收或崩溃后才重新 spawn）。
-  后台会话的**阻塞式扩展交互会被自动取消**（没有可见界面，回包 `cancelled` 防止 pi 挂死）。
+  后台会话的**阻塞式扩展交互会被自动取消**（没有可见界面，回包 `cancelled` 防止 pi 挂死）；
+  例外是写盘/命令提案：保留在队列，由 guard 的审批超时兜底，避免模型把“后台无界面”误读成用户拒绝写入。
 - 后台进程数受 `maxIdleProcesses`（默认 2）约束，超出按 `lastUsed` LRU 回收；非活跃会话在
   `idleTimeoutMs`（默认 10 分钟）后回收，正在运行的会话会跳过本轮空闲回收。
 - **每个会话一个独立进程**。会话身份 = pi 的 `sessionId`（从 `get_state` 读取）/ `sessionFile`。
@@ -89,7 +91,7 @@ WorkspaceFolder (单根)
 
 | 场景 | 参数 |
 | --- | --- |
-| 新会话 | `--mode rpc` `[--provider]` `[--model]` `[--thinking]` `[--models]` `[--tools]` `[-e <guard>]` |
+| 新会话 | `--mode rpc` `[--provider]` `[--model]` `[--thinking]` `[--models]` `--tools +grep,+find,+ls` `[-e <guard>]` `[-e <agent>]` `[-e <ask>]` |
 | 恢复会话 | 上面 + `--session <sessionFile>` |
 | Fork 既有会话（降级路径） | `--fork <sessionFile>`（pi 会创建新会话文件） |
 | 不落盘（临时会话） | `--no-session` |
@@ -111,7 +113,7 @@ WorkspaceFolder (单根)
 | `homedir()`（`~/.pi/agent/sessions`、guard 配置） | 远端 HOME |
 | `globalStorage`（guard spool、guard-config、诊断日志） | 远端存储 |
 | git 撤销、RSS 采样（`ps` / `tasklist`）、`!` shell 直通 | 远端执行 |
-| 侧边栏 webview、diff / 历史 / 设置面板 | 面板在客户端渲染，数据来自远端 |
+| 侧边栏 webview、diff / 历史 / 设置 / 系统提示词面板 | 面板在客户端渲染，数据来自远端 |
 
 **唯一的差异是“把文件交给客户端应用打开”**：远端路径客户端访问不到，所以导出 HTML 后不再
 `openExternal(file:)`，改为在资源管理器里定位并提示路径可复制（由 `core/remote.ts` 决定这个分支）。

@@ -6,6 +6,8 @@
  * 修改任何字段都要同步 `docs/ui-and-state.md §3`。
  */
 
+import type { AskFormQuestion } from "./ask-form";
+
 /** 界面语言。`auto` 只在宿主侧解析，进入 VM 时一定是具体值。 */
 export type Locale = "en" | "zh-CN";
 
@@ -16,8 +18,8 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
 export type RunState = "idle" | "running" | "waiting-user" | "aborted";
 
 /**
- * 运行中的子阶段（T30）：TUI 的 working 文案在 RPC 下拿不到（`setWorkingMessage` 是 no-op），
- * 所以这里由我们按事件合成，只用于输入框上方的 working 行。
+ * 运行中的子阶段：TUI 的 working 文案在 RPC 下拿不到，由宿主按事件合成。
+ * 当前输入区只显示“工作中/等待输入”两态；该字段保留给状态/诊断使用。
  */
 export type RunPhase =
   | { kind: "thinking" }
@@ -100,7 +102,7 @@ export type MessageNode =
       approval?: "applied" | "approved" | "rejected" | "auto";
       ts: number;
     }
-  | { kind: "divider"; id: string; variant: "compaction" | "aborted" | "branch"; detail?: string }
+  | { kind: "divider"; id: string; variant: "compaction" | "aborted" | "branch" | "trimmed"; detail?: string }
   | { kind: "error"; id: string; text: string };
 
 /** 消息流的增量补丁：只发变化的后缀，绝不重发整份 transcript（performance.md §1.6）。 */
@@ -151,6 +153,14 @@ export type DialogRequest =
     }
   | { id: string; method: "input"; title: string; placeholder?: string; timeout?: number }
   | { id: string; method: "editor"; title: string; prefill?: string; timeout?: number }
+  /** Pi Bridge 问卷：`ask_questions` 把多问题表单编码进 input，客户端升级成卡片。 */
+  | {
+      id: string;
+      method: "askForm";
+      title: string;
+      questions: AskFormQuestion[];
+      timeout?: number;
+    }
   /**
    * 多选表单：**不是** pi 的线上方法，而是客户端把 `ask_user_question` 的多选降级
    * （`input` + 编号选项）升级后的内部形态，回包仍是 `{ value }`（§5.9）。
@@ -201,7 +211,7 @@ export type ComposerPill =
   | {
       id: string;
       kind: "selection";
-      /** 相对工作区根目录的路径。 */
+      /** 路径：工作区内相对工作区根；工作区外 `[external] <文件名>`、untitled 为 `[untitled] <文件名>`。 */
       path: string;
       startLine: number;
       endLine: number;
@@ -213,7 +223,7 @@ export type ComposerPill =
       id: string;
       kind: "image";
       mimeType: string;
-      /** base64（不含 data: 前缀）。 */
+      /** base64（不含 data: 前缀）；宿主会去空白/补齐并校验真实字节（T150）。 */
       data: string;
       name: string;
       bytes: number;
@@ -293,7 +303,6 @@ export interface GuideInfo {
 /** 客户端设置（C 层，立即生效；不发给 pi）。 */
 export interface ClientSettings {
   showThinking: boolean;
-  maxToolOutputLines: number;
   /** 运行中按 Enter 的默认行为。 */
   streamingDefault: "steer" | "followUp";
   /** 单条消息的图片上限。 */
@@ -308,18 +317,19 @@ export interface ClientSettings {
   extensionUiLayout: "auto" | "inline" | "drawer";
   /** 抽屉默认高度（百分比）。 */
   drawerHeight: number;
-  /** 自动批复策略（D23）：只作用于"会弹确认"的提案，`auto` 档不受影响。 */
-  autoApprove: AutoApprovePolicy;
+  /** 审批模式：写盘 / shell / 其它各一套（同一份配置，设置页与快捷条共用）。 */
+  approval: ApprovalModes;
 }
 
-/** 自动批复开关：按动作类型分别控制（参考 Cline 的 auto-approve）。 */
-export interface AutoApprovePolicy {
-  /** `edit` / `write` 的写盘提案。 */
-  write: boolean;
-  /** `bash` 的 shell 提案。 */
-  bash: boolean;
-  /** 其它工具的提案（guard 目前不拦 MCP，见 `docs/todo.md F03`）。 */
-  other: boolean;
+export type WriteApprovalMode = "preview" | "perTool" | "autoApprove" | "auto";
+export type BashApprovalMode = "deny-dangerous" | "confirm" | "autoApprove" | "auto";
+export type OtherApprovalMode = "off" | "confirm" | "autoApprove";
+
+/** 三档审批模式；`autoApprove` 保留提案并自动应用，`auto` 直接放行不弹提案。 */
+export interface ApprovalModes {
+  write: WriteApprovalMode;
+  bash: BashApprovalMode;
+  other: OtherApprovalMode;
 }
 
 /** 宿主侧持有的完整界面状态（不含 transcript，transcript 单独走增量补丁）。 */
@@ -347,9 +357,9 @@ export interface ChatState {
   model: ModelInfo | null;
   thinking: { current: ThinkingLevel | null; available: ThinkingLevel[] };
   run: RunState;
-  /** 本轮开始时间（epoch ms）；空闲为 null。用于 working 行的计时（T30）。 */
+  /** 本轮开始时间（epoch ms）；空闲为 null。输入区不再计时，保留给状态/诊断使用。 */
   runStartedAt: number | null;
-  /** 运行中的子阶段；空闲为 null。 */
+  /** 运行中的子阶段；空闲为 null。当前输入区不展示，保留给状态/诊断。 */
   phase: RunPhase | null;
   queue: { steering: string[]; followUp: string[] };
   stats: SessionStats | null;
@@ -376,7 +386,7 @@ export type HostToWebview =
   | { kind: "composer/text"; text: string }
   /** 宿主把文本追加到输入框（编辑器「Add to Pi Bridge」，D25）。 */
   | { kind: "composer/append"; text: string }
-  /** 宿主插入 `@path`（附件按钮/文件选择器）。 */
+  /** 宿主插入一条文件引用（`@` 由 webview 拼接）：工作区内是相对路径，工作区外是用户自选的绝对路径。 */
   | { kind: "composer/mention"; path: string }
   /** 命令「引用选区」等来源把 pill 推进输入框。 */
   | { kind: "composer/pill"; pill: ComposerPill }
@@ -396,8 +406,8 @@ export type WebviewToHost =
   | { kind: "set-model"; provider: string; modelId: string }
   | { kind: "set-thinking"; level: ThinkingLevel }
   /** 清空排队消息，把文本还回输入框（保留运行状态）。 */
-  /** 输入区上方的自动批复快捷开关（写 C 层三个布尔）。 */
-  | { kind: "auto-approve/set"; write: boolean; bash: boolean; other: boolean }
+  /** 输入区上方的审批模式快捷切换（写同一个 editApproval/bashApproval/otherApproval）。 */
+  | { kind: "approval/mode"; key: "write" | "bash" | "other"; value: string }
   | { kind: "queue/clear" }
   /** 目标横幅上的操作：停止（清空）/ 暂停 / 继续。 */
   | { kind: "goal/control"; action: "stop" | "pause" | "resume" }
@@ -421,6 +431,7 @@ export type WebviewToHost =
   | { kind: "dialog/open-editor"; id: string }
   /** 写盘审批：在编辑器区打开 diff 面板。 */
   | { kind: "dialog/open-diff"; id: string }
+  | { kind: "dialog/drawer-height"; height: number }
   | {
       kind: "action";
       action:
@@ -465,7 +476,6 @@ export function createInitialChatState(locale: Locale): ChatState {
     process: { pid: null, restarts: 0, executable: null, rssBytes: null },
     settings: {
       showThinking: true,
-      maxToolOutputLines: 8,
       streamingDefault: "steer",
       maxPromptImages: 4,
       sendKey: "enter",
@@ -473,7 +483,7 @@ export function createInitialChatState(locale: Locale): ChatState {
       notifyOnComplete: "unfocused",
       extensionUiLayout: "auto",
       drawerHeight: 45,
-      autoApprove: { write: false, bash: false, other: false },
+      approval: { write: "preview", bash: "deny-dangerous", other: "off" },
     },
     models: [],
     commands: [],

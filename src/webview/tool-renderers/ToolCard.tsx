@@ -9,7 +9,6 @@ import { useState, type ReactNode } from "react";
 import { formatDuration } from "../../shared/format";
 import { postToHost } from "../bridge";
 import { useT } from "../i18n";
-import { useAppStore } from "../state/store";
 import styles from "../styles/app.module.css";
 import { cx } from "../styles/classnames";
 import { getToolRenderer, isImagePath, type PreviewLine, type ToolNode } from "../tool-renderers/registry";
@@ -23,24 +22,22 @@ function fallbackSummary(node: ToolNode): string {
 
 export function ToolCard({ node }: { node: ToolNode }): ReactNode {
   const t = useT();
-  const maxLines = useAppStore((store) => store.state.settings.maxToolOutputLines);
   const [expanded, setExpanded] = useState(false);
 
   const renderer = getToolRenderer(node.toolName);
   const summary = renderer?.summary(node) || fallbackSummary(node);
-  const outputLines = node.output ? node.output.split("\n") : [];
+  const outputLines = node.output ? node.output.replace(/\n+$/, "").split("\n") : [];
 
-  // 输出分档：注册表默认铺输出；`read`/`write`/`edit` 关掉，失败时仍要看到错误文本。
+  // 严格默认折叠：运行中/失败也不主动铺输出，必须点击展开。
   const wantsOutput = renderer?.output ?? true;
-  const showOutput = node.status === "error" || wantsOutput;
-  const hasOutput = outputLines.length > 0 && node.output !== undefined && node.output.length > 0;
-  const visibleOutput = expanded ? (node.output ?? "") : outputLines.slice(0, maxLines).join("\n");
-  const hiddenLines = Math.max(0, outputLines.length - maxLines);
-  const canCollapse = hasOutput && hiddenLines > 0;
+  const hasOutput = (node.output ?? "").trim().length > 0;
+  const showOutput = expanded;
+  const visibleOutput = expanded ? (node.output ?? "").replace(/\n+$/, "") : "";
+  const canCollapse = hasOutput && (wantsOutput || node.status === "error");
 
   // 缩略内容（T28）：read 前几行、edit/write 的改动片段；图片只显示缩略图。
   const image = isImagePath(String(node.args.path ?? node.args.file_path ?? node.args.file ?? ""));
-  const previewLines: PreviewLine[] = image ? [] : (renderer?.preview?.(node) ?? []);
+  const previewLines: PreviewLine[] = image || node.status === "error" ? [] : (renderer?.preview?.(node) ?? []);
   // 输出区已经在显示同样内容时，缩略就是重复。
   const hasVisibleOutput = showOutput && hasOutput;
   const hiddenPreview =
@@ -109,7 +106,7 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
       ) : null}
 
       {/* 运行中不喊"无输出"：那时本来就没有，等结束再判断。 */}
-      {showOutput && !hasOutput && (node.status === "ok" || node.status === "error") ? (
+      {!hasOutput && node.status === "ok" && wantsOutput ? (
         <div className={styles.toolDetails}>{t("tool.empty")}</div>
       ) : null}
 
@@ -120,7 +117,9 @@ export function ToolCard({ node }: { node: ToolNode }): ReactNode {
           aria-expanded={expanded}
           onClick={() => setExpanded((value) => !value)}
         >
-          {expanded ? t("tool.collapse") : t("tool.expand", { count: hiddenLines })}
+          {expanded
+            ? t("tool.collapse")
+            : t("tool.expand", { count: outputLines.length })}
         </button>
       ) : null}
 

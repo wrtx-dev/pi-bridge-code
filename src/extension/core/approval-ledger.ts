@@ -141,6 +141,14 @@ export class ApprovalLedger {
     return count;
   }
 
+  /** 会话切换后彻底重置：文件集合与 pending marks 都不能跨会话。 */
+  reset(): void {
+    this.applied.clear();
+    this.created.clear();
+    this.marks.clear();
+    this.emit();
+  }
+
   /** 清空记录并通知宿主。 */
   clear(): void {
     this.applied.clear();

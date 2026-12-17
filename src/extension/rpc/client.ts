@@ -265,16 +265,35 @@ export class RpcClient {
       }
       this.pending.set(id, pending);
     });
+    // 写入可能背压很久；期间超时、进程关闭/崩溃或 dispose 都会 reject 这个 promise。
+    // 先挂一个空 catch 声明“有处理者”，避开 Node 的 unhandledRejection（T141）；
+    // 真正的错误仍由下面竞速/await 抛给调用方。
+    void promise.catch(() => undefined);
 
+    let writeResult: Promise<void>;
     try {
-      await this.channel.write(encodeRecord({ id, type: command, ...params }));
+      writeResult = this.channel.write(encodeRecord({ id, type: command, ...params }));
     } catch (error) {
-      const pending = this.pending.get(id);
-      if (pending?.timer !== null && pending?.timer !== undefined) this.clock.clearTimeout(pending.timer);
-      this.pending.delete(id);
-      throw new TransportError(`写入失败: ${(error as Error).message}`);
+      writeResult = Promise.reject(error);
     }
-
+    const writePromise = writeResult.catch((error: unknown) => {
+      const failure = new TransportError(
+        `写入失败: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      const pending = this.pending.get(id);
+      if (pending && pending.timer !== null && pending.timer !== undefined) {
+        this.clock.clearTimeout(pending.timer);
+      }
+      if (pending) {
+        this.pending.delete(id);
+        // 同步拒绝内部 promise，避免它悬空（挂空 catch 已经保证不成为未处理拒绝）。
+        pending.reject(failure);
+      }
+      throw failure;
+    });
+    void writePromise.catch(() => undefined);
+    // 与写入并行等：超时/关闭/响应任一先到就立即返回，不因背压永不 drain 而挂住（T141）。
+    await Promise.race([writePromise, promise]);
     return (await promise) as T;
   }
 
@@ -308,9 +327,12 @@ export class RpcClient {
   }
 
   getMessages(): Promise<PiMessage[]> {
-    return this.request<{ messages?: unknown }>("get_messages").then((data) =>
-      Array.isArray(data.messages) ? (data.messages as PiMessage[]) : [],
-    );
+    return this.request<{ messages?: unknown }>("get_messages").then((data) => {
+      // 形状不对时抛错，不要退化成空数组：调用方（历史重放）会把空数组当成“这条分支真的没消息”，
+      // 从而清空消息树；系统提示词面板也会把“拿不到”误报成“还没有 system 消息”。
+      if (!Array.isArray(data?.messages)) throw new Error("get_messages returned no messages array");
+      return data.messages as PiMessage[];
+    });
   }
 
   getSessionStats(): Promise<SessionStatsData> {
@@ -391,6 +413,19 @@ export class RpcClient {
         return entryId ? { entryId, text } : null;
       })
       .filter((item): item is ForkMessage => item !== null);
+  }
+
+  /** 最后一条助手文本（`/copy`）。 */
+  getLastAssistantText(): Promise<string> {
+    return this.request<{ text?: unknown }>("get_last_assistant_text").then((data) =>
+      typeof data.text === "string" ? data.text : "",
+    );
+  }
+
+  /** 切换到某个会话文件（进程内换 runtime）。 */
+  async switchSession(sessionPath: string): Promise<{ cancelled: boolean }> {
+    const data = await this.request<{ cancelled?: unknown }>("switch_session", { sessionPath });
+    return { cancelled: data?.cancelled === true };
   }
 
   /** 完整会话树（`get_tree`）；用于历史面板的可视 fork 树。 */

@@ -56,8 +56,9 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | R9 | **性能与资源不得超预算**：启动、CPU、内存、RPC 频率、体积、磁盘都有硬指标，超标按 bug 处理 | `docs/performance.md` |
 | R10 | **图标合规**：图标必须满足 VS Code 平台规范（活动栏 icon 为 24×24 纯单色 mask、市场 icon 为 ≥128 PNG 且有安全区），不得依赖颜色语义 | `assets/README.md §3` |
 | R11 | **进度只认 TODO 板**：开发项先登记到 `docs/todo.md` 再动手；一项做完立刻改状态、填证据（命令 / 文件 / 提交）；批次收尾回写 roadmap。没登记的活不算计划内工作 | `docs/todo.md §0` |
-| R12 | **提交即推送**：每个 commit 完成后立即 `git push` 到 origin 对应分支（`develop`、`main`、`release/*`），不留本地堆积；推送失败（冲突/无权限）必须当次说明原因，不得默默攒着 | `docs/git-workflow.md §4.1` |
-| R13 | **开发完必须用 subagent 做一次干净 review**：agent 支持 subagent 时，每个功能/修复批次在门禁全绿后、合并前，用**只读** subagent（`/pi-agent --role review` 或 `pi_subagent`）审查本批次改动；P0/P1 必须修完并重跑，直到一次审查无新增问题；结论与证据写进 `docs/todo.md`。环境不支持 subagent 时，必须在交付说明里写明"未跑"及原因，不得假装跑过 | `docs/engineering.md §4.1` |
+| R12 | **提交即推送**：每个 commit 完成后立即 `git push` 到 origin 对应分支（`develop`、`main`、`release/*`、`pre-release/*`），不留本地堆积；推送失败（冲突/无权限）必须当次说明原因，不得默默攒着 | `docs/git-workflow.md §4.2` |
+| R13 | **每次 commit 前必须用 subagent 做一次干净 review**：四道门全绿后，用**只读** subagent（`/pi-agent --role review` 或 `pi_subagent`）审查**本次 diff + 受影响的契约文档**（`AGENTS.md`/`docs/**`）。P0/P1/P2 **当轮修完，不得登记成欠账**；修完重跑四道门并重跑 review，直到某一轮没有未解决的 P0/P1/P2（复审重复命中原项按阻断计），且 P3 已修或登记才可 commit。证据按 `docs/engineering.md §4.1` 模板写进提交说明，并在 `docs/todo.md` 留详情（收尾提交的顺延见 §4.1）。subagent 在 Pi Bridge 中默认关闭（D27），未启用必须先启用；仅宿主完全不支持 subagent 时可写明"未跑 subagent review：<命令与报错>"；本规则自其落地的 commit 起生效，不追溯此前提交 | `docs/engineering.md §4.1` |
+| R14 | **禁止用 bash 替代文件读写编辑**：查看文件用 `read`，修改用 `edit`/`write`；`bash` 只用于测试、构建、git、进程/网络探测等真正的命令操作。不得用 `cat`/`sed`/`python3 - <<` 等 shell 手段替代文件读写编辑（无论批量还是单个文件） | `docs/engineering.md §3.1` |
 
 ---
 
@@ -65,11 +66,11 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 
 ### 3.1 目标（v1 必须做到）
 
-对话闭环（启动/发送/流式/中止；本地与远程工作区） · 全部 RPC 事件有 UI · **扩展 UI 9 种方法全量**（内联卡/抽屉/面板三形态） · `@` `/` 选区 截图四类输入 · 写入审批与 git 撤销 · 会话/fork/历史 · 设置面板（L1/C/L2/L3） · 模型与 thinking 控制 · **可观测状态全量呈现**（`docs/status-surfaces.md`） · 图标与品牌资源。
+对话闭环（启动/发送/流式/中止；本地与远程工作区） · 全部 RPC 事件有 UI · **扩展 UI 9 种方法全量**（内联卡/抽屉/面板三形态） · `@` `/` 选区 截图四类输入 · 写入审批与 git 撤销 · 会话/fork/历史 · 设置面板（L1/C/L2/L3） · 模型与 thinking 控制 · **可观测状态全量呈现**（`docs/status-surfaces.md`） · 图标与品牌资源 · **VS Code 能力外露**（诊断 / 编辑器上下文 / 脏缓冲区保护 / 编辑器配置 / LSP 导航 / 集成终端，见 D30；进度见 `docs/todo.md` T186–T189） · **Copilot Chat 集成**（`lm.registerTool` 只读工具 + `@pi` 参与者，见 D27）。
 
 ### 3.2 非目标（不要顺手加）
 
-复刻 pi TUI 内置命令（`/login` `/mcp` `/share` `/settings` 等） · 浏览器自动化 · provider/API key 管理 UI · 快照式 checkpoint 回滚 · 多根工作区 · 进程内 SDK 模式 · 复刻 pi 在 RPC 下已降级为 no-op 的 UI 能力。
+复刻 pi TUI 内置命令（`/login` `/mcp` `/share`、pi 自己的 `/settings` 等；宿主已补的那部分见 D28） · 浏览器自动化 · provider/API key 管理 UI · 快照式 checkpoint 回滚 · 多根工作区 · 进程内 SDK 模式 · 复刻 pi 在 RPC 下已降级为 no-op 的 UI 能力 · 在 Copilot Chat 内提供写盘/审批（Chat 里只给只读工具，写盘、diff 与 git 撤销仍只在侧边栏）。
 
 > 完整的理由表与"为什么不做"见 `docs/roadmap.md § 明确不做`。删需求时不要只删条目，留下理由。
 
@@ -86,7 +87,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D3 | 写盘默认"预览 + 批准"：guard 在 `tool_call` 阻塞，用户点 Apply 才放行；**危险 shell 命令不再直接拒绝**——命中危险模式或写入受保护路径时弹审批卡，可「运行 / 编辑后运行 / 拒绝」，`rm -rf /` 类不可逆命令需二次确认（T25） | RPC 下唯一能做到先审后写的机制；直接拒绝会逼用户去终端绕过同一套规则 | `docs/rpc-adapter.md §4.4` |
 | D4 | 撤销只用 git，v1 不做文件快照 | 成本收益比最优；非 git 仓库显式告知 | `docs/architecture.md §5` |
 | D5 | `@` 引用原样交给 pi 展开 | 不复制 pi 的文件解析规则 | `docs/architecture.md §6` |
-| D6 | 斜杠命令只透传 `get_commands` | 内置命令不走 RPC，硬造会分叉 | `docs/rpc-adapter.md §3.5` |
+| D6 | 斜杠命令以 `get_commands` 为准；TUI 内置命令只由宿主补 RPC / 本地文件能实现的那部分（D28），其余内置命令不做 | 硬造会分叉；能补的那部分不补就逼用户去终端 | `docs/proposals/tui-commands.md`、`docs/ui-and-state.md §4.1.1` |
 | D7 | 选区 → fenced code block；图片 → `prompt.images` | 模型看得到、用户可审计、无需新协议 | `docs/architecture.md §6` |
 | D8 | pi 设置分 L1/L2/L3 三层，扩展自身设置另记 C | RPC 不能推送任意配置，必须承认边界 | `docs/settings-mapping.md` |
 | D9 | **单根工作区**；远程工作区（SSH / devcontainer / Codespaces）在 **workspace 侧**运行（`extensionKind: workspace`），`pi` 装在远端 | 多根会放大进程管理复杂度；远程只是“同一套逻辑换个 HOME 跑”，不需要第二套架构 | `docs/architecture.md §3.4` |
@@ -106,8 +107,12 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D25 | **编辑器入口只做“把上下文送进对话”**：`Add to Pi Bridge` 追加到输入框、不自动发送；`Fix with Pi Bridge` 带上诊断直接发送（未就绪时退回追加）。命令不携带参数（CodeAction 的 commands 缓存会失效），上下文由处理器自己在激活编辑器里重建 | 发送与否是最重要的控制权，不能由菜单代劳；带参数的命令在快速修复里会执行失败（Cline 踩过的坑） | `docs/ui-and-state.md §4.10` |
 | D24 | **输入历史从 transcript 派生**：`↑↓` 浏览本会话已发送的用户消息，不建第二份历史存储、不落盘 | 消息本身已经在 VM/transcript 里，另建一份会出现"历史里的和流里的不一致"；跨会话历史需要 pi 侧数据或额外持久化，属于另一个需求 | `docs/ui-and-state.md §4.1` |
 | D26 | **`/pi-goal` 是实验性可选功能（`piBridge.goalEnabled`，默认关），开启后用 `-e` 每进程加载命令 shim**（只 `registerCommand`，不装扩展、不写 pi 的安装/扩展/配置目录），执行在宿主状态机；完成判定由**一次性 `pi --print --no-tools` 评审进程**做（对齐 opencode）；`/pi-agent` 同通道、独立分支 | 零写入满足"不侵入"，同时让 `get_commands` 能返回命令；评审进程补上 RPC 缺失的"非变更生成"，避免模型自证完成；shim 只做声明 | `docs/proposals/loop-goal-subagents.md §3`、`docs/rpc-adapter.md §3.6`、`docs/proposals/goal-vs-opencode.md` |
-| D27 | **子代理是实验性只读能力（`piBridge.subagentEnabled`，默认关）**：两条入口共用一套角色定义——宿主 `/pi-agent [--role id] <任务>` 与主 agent 的 `pi_subagent` 工具；都 spawn 一次性 `pi --print --tools read,grep,find,ls`。用户入口的结果进本地卡片、**不进主会话上下文**（手动「发给 pi」）；工具入口的结果作为工具结果回到当前轮 | 写盘子代理需要审批路由，RPC 下做不到；只读探索是最小可用面。命令同样经 `-e` shim 声明（按 `PI_BRIDGE_COMMANDS` 只注册已启用项） | 角色可扩展（`piBridge.subagentRoles`：title/instructions/tools，工具收窄到只读集）；单飞、120s 超时、可取消 | `docs/proposals/loop-goal-subagents.md §5`、`docs/rpc-adapter.md §3.6`、`docs/ui-and-state.md §4.0.2` |
+| D27 | **子代理是实验性只读能力（`piBridge.subagentEnabled`，默认关）**：`/pi-agent [--role id] <任务>`、主 agent 的 `pi_subagent` 工具、Copilot 的 `#piSubagent` 工具共用一套角色定义与同一个开关；三者都 spawn 一次性只读进程（`--mode rpc` + `--no-session/--no-extensions/--no-mcp/--no-skills/--no-context-files/--no-prompt-templates`，工具收窄到 `read,grep,find,ls`）。`@pi` 是 Chat 的第一类入口（**不单独设开关**，默认可用），走同一条只读进程但不带角色、不产生侧边栏卡片，收尾按钮是「在 Pi Bridge 中继续」。用户入口的结果进本地卡片、**不进主会话上下文**（手动「发给 pi」）；工具入口的结果作为工具结果回到当前轮 | 写盘子代理需要审批路由，RPC 下做不到；只读探索是最小可用面。命令同样经 `-e` shim 声明（按 `PI_BRIDGE_COMMANDS` 只注册已启用项） | 角色可扩展（`piBridge.subagentRoles`：title/instructions/tools，工具收窄到只读集）；单飞、120s 超时、可取消 | `docs/proposals/loop-goal-subagents.md §5`、`docs/rpc-adapter.md §3.6`、`docs/ui-and-state.md §4.0.2` |
+| D28 | **TUI 内置命令用宿主命令补齐（只做 RPC 可实现的两类）**：纯 RPC（`model`/`thinking`/`compact`/`new`/`fork`/`clone`/`name`/`copy`/`session`/`!`/`!!`）与 RPC+本地文件（`resume`/`export`/`tree`/`import`/`settings`）；`get_commands` 同名时让位给 pi；`scoped-models`/`trust`/`login`/`share`/`reload` 等不做 | 能力上限严格等于 RPC + 文件系统，不模拟 TUI；命令由宿主拦截执行，不把斜杠命令当消息发给 pi | `docs/proposals/tui-commands.md`、`docs/ui-and-state.md §4.1.1` |
+| D30 | **VS Code 能力只经「宿主桥」给 pi**：`-e dist/pi-bridge-vscode.js` 注册 `vscode_diagnostics` / `vscode_editor` / `vscode_lsp` / `vscode_terminal`，每次调用用 `ctx.ui.input` 带 `pi-bridge:host:` 前缀往返宿主；宿主在**入队前**分流（不进对话框 FIFO），按工具返回 JSON，带超时/取消/容量上限；另在每轮 idle 输入前注入一个 6 行摘要块（诊断计数、焦点文件、脏文件、编辑器缩进/EOL/trim）。本批（C1）已交付 `vscode_diagnostics` + `vscode_editor` + 摘要；`vscode_lsp` 见 T117–T118、`vscode_terminal` 见 T119。主开关 `piBridge.vscodeToolsEnabled` 默认开；终端执行单独 `piBridge.terminalToolEnabled` 默认**关**，且只在 Pi Bridge 自己的可见终端里跑（不劫持用户终端）；LSP 的 rename/format 属写类，必须回 proposal 审批后才 `workspace.applyEdit`。**只读的 `vscode_*` 不进审批链**：宿主按能力表派生 `readOnlyTools` 随 guard 配置下发（不用前缀无条件放行，`vscode_terminal`/rename 必须留在审批路径）；**恢复旧会话后工具表由 transcript 重建**，所以 shim 在 `session_start` 重注册、并在 `before_agent_start` 把确认激活的工具补进 `selectedTools`（否则 `<rules>` 会教模型调用不存在的工具） | 这些状态磁盘上没有（LSP 内存态、编辑器焦点、脏缓冲区），只能从宿主拿；但又不能把 pi 变成第二个编辑器客户端，所以只做只读查询 + 受审批的写 | `docs/proposals/vscode-capabilities.md §6`、`docs/rpc-adapter.md §4.2 §4.6 §5.4.1`、`src/extension/vscode-bridge/capabilities.ts`、`src/pi-bridge-vscode/extension.ts` |
+| D29 | **问卷用 `-e` 扩展补齐**：加载 `dist/pi-bridge-ask.js` 注册 `ask_questions`（多问题/选项/多选/自由输入），通过 `ctx.ui.input` 把问题编码进标题，Pi Bridge 识别后渲染表单（1–2 题单页，3 题以上引导式向导，可回退）；工具描述与系统提示要求模型优先用它而不是 `ask_user_question` | RPC 没有多问题表单方法，TUI 的 ask 在侧边栏里形态受限；扩展通道零写入，UI 由客户端掌控 | `docs/rpc-adapter.md §5.9`、`src/shared/ask-form.ts`、`src/pi-bridge-ask/extension.ts` |
 | D23 | **自动批复只作用于"会弹确认"的档**（`editApproval=preview/perTool`、`bashApproval=confirm`），`auto` 档保持"无提案直写"；报文走同一条 `respondDialog` 路径，因此保留提案、`git` 撤销与卡片审计 | 两套"不问就写"会互相覆盖：`auto` 是无提案的快路径，自动批复是"先留证据再放行"；合并会丢掉 diff 与撤销。默认全关，不设次数上限（用户决定）| `docs/rpc-adapter.md §4.5`、`docs/settings-mapping.md §3` |
+| D31 | **系统提示词只读面板**：视图标题栏新增动作（`navigation@4`，标题栏共五个）`piBridge.showSystemPrompt`（`$(file-text)`）在编辑器区打开**当前会话**的系统提示词。数据源是 RPC `get_messages` 返回的**当前上下文**（已按当前分支与压缩边界重建），再按 pi 的语义 replay 所有 system 消息（`content` 追加、`sections` 按名打补丁/`null` 删除、`toolsAdded`/`toolsRemoved` 增删工具），只读、可复制、可刷新；不新增 RPC、不写盘、不注入对话 | RPC 没有 `get_system_prompt`，但系统提示词不是单个字段，而是 system 消息的 replay 结果（pi 自己的 `getCurrentSystemPrompt` 同语义）。读会话文件需要自己重写分支/压缩/补丁逻辑，迟早与 pi 分叉；`get_messages` 已经把“当前上下文”算好了 | `docs/ui-and-state.md §4.13`、`docs/status-surfaces.md #30` |
 
 ---
 
@@ -194,9 +199,9 @@ sh scripts/render-icons.sh             # 从 assets/icon.svg 派生 PNG
 
 CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合并。
 
-合并前再加一道**人工触发**的门：用只读 subagent 跑一次干净 review（R13，`docs/engineering.md §4.1`）。
+**每次 commit 前**都加一道门：用只读 subagent 审查本次 diff + 受影响契约文档，直到没有未解决的 P0/P1/P2、P3 已修/登记（复审重复命中原项按阻断计，R13，`docs/engineering.md §4.1`）；任何文件改动后先 `git add -A`，以暂存树重跑四道门与 review。合并/发布前再确认一次本批次最终状态。
 
-**CI 触发范围**：GitHub Actions 只跑 `main` 与 `release/**`（push 与 PR 都限定在这两类分支）；
+**CI 触发范围**：GitHub Actions 只跑 `main`、`release/**` 与 `pre-release/**`（push 与 PR 都限定在这三类分支）；
 `develop` / `feature/*` 靠本地四道门把关，不占额度（`.github/workflows/ci.yml`）。
 `publish.yml` 手动触发，**发布前自动跑一次 `smoke:vscode`**（真实 VS Code：视图容器 + 6 条命令 + activate；
 入参 `run_smoke=false` 可跳过）。平时开发用 `npm run smoke:vscode` 本地跑。
@@ -218,7 +223,7 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 | 提交、分支、发版、上架市场 | `docs/git-workflow.md` |
 | 完成口径 / 里程碑验收标准 | `docs/roadmap.md` |
 | **开工前 / 收尾时**：要做什么、做到哪了 | `docs/todo.md`（唯一进度真源，R11） |
-| 查最近一轮代码审查与测试结论、已知问题分级 | `docs/review-0.0.1.md` |
+| 查最近一轮代码审查与测试结论、已知问题分级 | `docs/review-0.0.17.md`（最新全量评审）、`docs/review-0.0.1.md`（历史） |
 | 改图标 | `assets/README.md` |
 | 改原型 | `docs/prototypes/README.md` |
 | 理解进程模型与审批机制 | `docs/architecture.md` |

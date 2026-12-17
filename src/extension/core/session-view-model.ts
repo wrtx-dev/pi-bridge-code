@@ -31,6 +31,7 @@ import {
   resetAbortMarker,
   seedTranscript,
   upsertTranscriptNode,
+  settleTranscript,
   type TranscriptState,
 } from "./transcript";
 import type { PiMessage } from "../rpc/records";
@@ -51,7 +52,7 @@ export class SessionViewModel {
   private chat: ChatState;
   private transcript: TranscriptState = createTranscriptState();
   private agentState: AgentState = "idle";
-  /** 本轮开始时间与子阶段（T30）：随 `state` 投影，webview 只负责显示。 */
+  /** 本轮开始时间与子阶段：随 `state` 投影；输入区已只显示两态，字段保留给状态/诊断。 */
   private runStartedAt: number | null = null;
   private phase: RunPhase | null = null;
   private readonly listeners = new Set<Listener>();
@@ -142,8 +143,8 @@ export class SessionViewModel {
     // 只认 commit 的裁剪计数：去重/重放也会缩短数组，用长度差会误报"丢弃"。
     const trimmed = this.transcript.dropped - droppedBefore;
     if (trimmed > 0) {
-      // 按 200 条一批裁剪，所以这条提示不会每来一条消息就弹；用一次性 toast，
-      // 不把"丢了消息"写成流里的常驻行（T51）。
+      // 按 200 条一批裁剪，所以这条 toast 不会每来一条消息就弹；流内另有唯一的
+      // trimmed 分隔条记录累计条数（T99），两者分工不同。
       this.flash("info", t(this.chat.locale, "transcript.trimmed", { count: trimmed }));
     }
 
@@ -393,12 +394,24 @@ export class SessionViewModel {
     this.emit({ ops: diffMessages(before, this.transcript.messages), stateChanged: false });
   }
 
-  /** 用历史消息整份替换消息树（恢复会话 / webview 重建 / 进程重启后重放）。 */
+  /**
+   * 用历史消息整份替换消息树（恢复 / 切换 / 进程重启后重放；webview 重建走宿主快照，不经过这里）。
+   *
+   * 只换消息树，不碰运行态（T144）：接管正在跑的会话时，`get_state.isStreaming`
+   * 已经在握手/切换时写进了 agentState，这里假设 idle 会把 working 行/停止按钮与真实状态弄反。
+   */
   seedMessages(messages: readonly PiMessage[]): void {
     this.transcript = seedTranscript(messages);
-    this.agentState = "idle";
-    this.clearRunClock();
     this.emit({ ops: [{ kind: "reset", nodes: [...this.transcript.messages] }], stateChanged: true });
+  }
+
+  /** 崩溃/进程退出时收尾 transcript 自有的 running 工具卡（本地 bash/pi-agent 卡不动）。 */
+  settleTools(): void {
+    const before = this.transcript;
+    const next = settleTranscript(before);
+    if (next === before) return;
+    this.transcript = next;
+    this.emit({ ops: diffMessages(before.messages, next.messages), stateChanged: true });
   }
 
   /**
@@ -409,7 +422,7 @@ export class SessionViewModel {
   setStreaming(streaming: boolean): void {
     const next = streaming ? "running" : "idle";
     if (next === "running") {
-      // 接管一个已经在跑的会话时没有起点，从现在开始计时。
+      // 接管一个已经在跑的会话时没有起点，从现在开始记录诊断起点。
       this.runStartedAt ??= Date.now();
       this.phase ??= { kind: "thinking" };
     } else {
@@ -420,7 +433,7 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
-  /** 清空消息树与运行态（新建会话 / 进程重启前）。 */
+  /** 清空消息树并把运行态收回 idle（重置/显式清空；`src/` 内目前只由测试驱动）。 */
   resetTranscript(): void {
     const before = this.transcript.messages;
     this.transcript = createTranscriptState();
@@ -429,7 +442,7 @@ export class SessionViewModel {
     this.emit({ ops: diffMessages(before, []), stateChanged: true });
   }
 
-  /** 清掉计时与阶段（空闲 / 崩溃 / 重置时都要做，避免 working 行残留）。 */
+  /** 清掉计时与阶段（空闲 / 崩溃 / 重置时都要做，避免残留诊断状态）。 */
   private clearRunClock(): void {
     this.runStartedAt = null;
     this.phase = null;

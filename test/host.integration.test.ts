@@ -4,7 +4,7 @@
  * 覆盖 activate 之后的首个会话：启动 → 握手 → webview ready → prompt → 工具卡片 → 空闲。
  * 不启动真实 VS Code，但走的是宿主真实的 SidebarViewProvider/VM/PiSession 路径。
  */
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,6 +37,8 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
 
     const temp = await mkdtemp(join(tmpdir(), "pi-bridge-host-"));
     dirs.push(temp);
+    const promptLog = join(temp, "prompts.log");
+    process.env.FAKE_PI_PROMPT_LOG = promptLog;
     const wrapper = join(temp, "fake-pi.sh");
     await writeFile(wrapper, `#!/bin/sh\nexec '${process.execPath}' '${FAKE_PI}' "$@"\n`);
     await chmod(wrapper, 0o755);
@@ -108,18 +110,117 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       const tool = [...nodes.values()].find((node) => node.kind === "tool");
       expect(tool?.kind === "tool" ? tool.status : "").not.toBe("running");
 
-      // 输入框上方的自动批复开关：消息必须穿过滤白名单、写进配置、再回到状态里。
-      send({ kind: "auto-approve/set", write: true, bash: false, other: false });
+      // 输入框上方的审批快捷条：写的是设置页同一组枚举。
+      send({ kind: "approval/mode", key: "write", value: "autoApprove" });
       await waitFor(
         () =>
           posted.some(
             (message) =>
               message.kind === "state" &&
-              message.state.settings.autoApprove.write === true &&
-              message.state.settings.autoApprove.bash === false,
+              message.state.settings.approval.write === "autoApprove" &&
+              message.state.settings.approval.bash === "deny-dangerous",
           ),
       );
-      expect(vscode.__stub.config.get("autoApproveWrite")).toBe(true);
+      expect(vscode.__stub.config.get("editApproval")).toBe("autoApprove");
+
+      // 设置面板保存审批策略后必须立刻刷新 guard 文件，不能等 turn 结束。
+      await (host as unknown as {
+        applySetting: (key: string, kind: string, value: unknown) => Promise<void>;
+      }).applySetting("editApproval", "enum", "auto");
+      const guardConfig = JSON.parse(
+        await readFile(join(temp, "storage", "guard-config.json"), "utf8"),
+      ) as { editApproval?: string; readOnlyTools?: string[] };
+      expect(guardConfig.editApproval).toBe("auto");
+      // 只读的 vscode_* 必须随配置下发（T121）：丢掉它 guard 会重新拦只读调用。
+      expect(guardConfig.readOnlyTools).toEqual(["vscode_diagnostics", "vscode_editor"]);
+
+      // 工作区覆盖时不再写 Global，避免"提示未生效但用户设置已被改"。
+      vscode.__stub.config.set("workspace:editApproval", "preview");
+      await (host as unknown as {
+        applySetting: (key: string, kind: string, value: unknown) => Promise<void>;
+      }).applySetting("editApproval", "enum", "autoApprove");
+      expect(vscode.__stub.config.get("editApproval")).toBe("auto");
+
+      // 宿主命令（D28）：/model /thinking /name 必须由宿主执行，不能作为消息发给 pi。
+      send({ kind: "prompt", text: "/model fake/fake-model", pills: [], mode: "send" });
+      await waitFor(
+        () =>
+          posted.some(
+            (message) => message.kind === "state" && message.state.model?.id === "fake-model",
+          ),
+      );
+      // 运行中 Composer 用 steer/followUp：同样必须拦截，不能把斜杠命令发给 pi。
+      send({ kind: "prompt", text: "/name 运行中改名", pills: [], mode: "steer" });
+      await waitFor(
+        () => posted.some((message) => message.kind === "state" && message.state.identity.name === "运行中改名"),
+      );
+      send({ kind: "prompt", text: "/name 测试会话", pills: [], mode: "send" });
+      await waitFor(
+        () => posted.some((message) => message.kind === "state" && message.state.identity.name === "测试会话"),
+      );
+      // fake pi 真正收到的 prompt 才能证明命令没被转发（transcript 里的节点不算）。
+      const prompts = await readFile(promptLog, "utf8").catch(() => "");
+      expect(prompts).not.toMatch(/^.*\/(model|thinking|name)\b/m);
+
+      // `!!`：命令直通、结果进卡片（excludeFromContext 由 RPC 负载保证）。
+      send({ kind: "prompt", text: "!!echo hi", pills: [], mode: "send" });
+      await waitFor(() =>
+        [...nodes.values()].some(
+          (node) => node.kind === "tool" && node.toolName === "bash" && (node.output ?? "").includes("ran: echo hi"),
+        ),
+      );
+
+      // 「引用选区」：与 `vscode_editor` / `#piSelection` / Add-Fix 共用一份口径。
+      const makeEditor = (uri: unknown, code: string) => ({
+        document: {
+          uri,
+          fileName: (uri as { fsPath: string }).fsPath,
+          languageId: "typescript",
+          getText: () => code,
+          lineAt: () => ({ text: code }),
+        },
+        selection: Object.assign(new vscode.Range(0, 0, 1, 0), { isEmpty: false }),
+      });
+      const referenceSelection = vscode.__stub.commands.get("piBridge.referenceSelection");
+      expect(typeof referenceSelection).toBe("function");
+
+      // 焦点在 Output 面板：当“没有编辑器”，不能把日志当成选中代码。
+      const outputUri = Object.assign(vscode.Uri.file(`${process.cwd()}/out.log`), { scheme: "output" });
+      vscode.__stub.activeTextEditor = makeEditor(outputUri, "[extension] log line");
+      const postedBefore = posted.length;
+      await referenceSelection?.();
+      // 给异步补发留一拍：将来若改成 pendingPosts 补发，负向断言不能空过。
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(posted.slice(postedBefore).some((message) => message.kind === "composer/pill")).toBe(false);
+
+      // 工作区内文件：pill 的 path 必须是工作区相对路径。
+      const lastPillPath = (): string => {
+        const found = [...posted].reverse().find((message) => message.kind === "composer/pill");
+        if (!found || found.kind !== "composer/pill") return "";
+        return found.pill.kind === "selection" ? found.pill.path : "";
+      };
+      vscode.__stub.activeTextEditor = makeEditor(vscode.Uri.file(`${process.cwd()}/src/a.ts`), "const a = 1;");
+      await referenceSelection?.();
+      await waitFor(() => lastPillPath() === "src/a.ts");
+
+      // 工作区外文件：不把绝对路径报给模型（R5）。
+      vscode.__stub.activeTextEditor = makeEditor(vscode.Uri.file("/elsewhere/other.ts"), "remote");
+      await referenceSelection?.();
+      await waitFor(() => lastPillPath() === "[external] other.ts");
+      vscode.__stub.activeTextEditor = undefined;
+
+      // 📎 附件：工作区内给相对路径；工作区外**保留绝对路径**（用户亲手选的文件，pi 要靠它读）。
+      const lastMentionPath = (): string => {
+        const found = [...posted].reverse().find((message) => message.kind === "composer/mention");
+        return found?.kind === "composer/mention" ? found.path : "";
+      };
+      vscode.__stub.openDialogResult = [vscode.Uri.file(`${process.cwd()}/src/a.ts`)];
+      send({ kind: "composer/attach" });
+      await waitFor(() => lastMentionPath() === "src/a.ts");
+      vscode.__stub.openDialogResult = [vscode.Uri.file("/elsewhere/other.ts")];
+      send({ kind: "composer/attach" });
+      await waitFor(() => lastMentionPath() === "/elsewhere/other.ts");
+      vscode.__stub.openDialogResult = undefined;
     } finally {
       await host.dispose();
       vscode.__stub.config.clear();

@@ -68,8 +68,10 @@ describe("SessionViewModel 工具审批状态", () => {
       vm.applyEvent({ type: "message_start", message: { role: "user", content: `m${index}`, timestamp: index } });
     }
 
-    expect(vm.getMessages().length).toBeLessThanOrEqual(2000);
-    // 裁剪提示只弹 toast（transient），不写进流内永久记录（T51）。
+    const visible = vm.getMessages().filter((node) => !(node.kind === "divider" && node.variant === "trimmed"));
+    expect(visible.length).toBeLessThanOrEqual(2000);
+    expect(vm.getMessages().filter((node) => node.kind === "divider" && node.variant === "trimmed")).toHaveLength(1);
+    // 裁剪提示弹 toast（transient）；流内另有唯一 trimmed 标记（T99）。
     const trimmedNotice = vm.getState().notices.find((notice) => notice.text.includes("丢弃"));
     expect(trimmedNotice?.transient).toBe(true);
     expect(kinds).toContain("reset");
@@ -174,7 +176,7 @@ describe("运行计时回收（T31）", () => {
     expect(vm.getState().phase).toBeNull();
   });
 
-  it("接管一个已在运行的会话时补上起点，避免 working 行没有时长", () => {
+  it("接管一个已在运行的会话时补上诊断起点", () => {
     const vm = new SessionViewModel("zh-CN");
     vm.setStreaming(true);
     expect(vm.getState().run).toBe("running");
@@ -182,15 +184,26 @@ describe("运行计时回收（T31）", () => {
     expect(vm.getState().phase).toEqual({ kind: "thinking" });
   });
 
-  it("重置与恢复消息时也清掉运行态", () => {
+  it("重置消息树清掉运行态；重放历史不覆盖运行态（T144）", () => {
     const vm = new SessionViewModel("zh-CN");
     vm.applyEvent({ type: "agent_start" });
     vm.resetTranscript();
     expect(vm.getState().runStartedAt).toBeNull();
     expect(vm.getState().phase).toBeNull();
 
-    vm.applyEvent({ type: "agent_start" });
+    // 接管正在跑的会话：get_state.isStreaming=true → 重放消息后仍为 running 且计时/阶段不被清
+    vm.setStreaming(true);
+    const started = vm.getState().runStartedAt;
+    const phase = vm.getState().phase;
     vm.seedMessages([]);
+    expect(vm.getState().run).toBe("running");
+    expect(vm.getState().runStartedAt).toBe(started);
+    expect(vm.getState().phase).toEqual(phase);
+
+    // 空闲时重放（进程重启/切换）保持 idle
+    vm.setStreaming(false);
+    vm.seedMessages([]);
+    expect(vm.getState().run).toBe("idle");
     expect(vm.getState().runStartedAt).toBeNull();
   });
 });

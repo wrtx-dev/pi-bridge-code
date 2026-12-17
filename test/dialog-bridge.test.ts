@@ -4,9 +4,19 @@ import { DialogBridge, normalizeDialogResponse, toDialogRequest } from "../src/e
 import { SessionViewModel } from "../src/extension/core/session-view-model";
 import type { ExtensionUiRequestRecord } from "../src/extension/rpc/records";
 import { createFakeClock } from "./helpers";
+import { HOST_CALL_PREFIX, encodeHostCall, encodeHostReply } from "../src/shared/host-call";
 
 /** 组装 bridge + 真实 VM，记录回包与通知。 */
-function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean } = {}) {
+function setup(
+  options: {
+    dialogTimeoutMs?: number;
+    notifyToast?: boolean;
+    isActive?: () => boolean;
+    hostCall?: (request: { tool: string; params: Record<string, unknown> }) => Promise<
+      { ok: true; data: unknown } | { ok: false; error: string }
+    >;
+  } = {},
+) {
   const vm = new SessionViewModel("zh-CN");
   const fake = createFakeClock();
   const sent: Array<{ id: string; response: DialogResponse }> = [];
@@ -19,13 +29,15 @@ function setup(options: { dialogTimeoutMs?: number; notifyToast?: boolean } = {}
     getLocale: () => "zh-CN",
     sendResponse: (id, response) => sent.push({ id, response }),
     notify: (level, text) => notified.push({ level, text }),
-    appendNotice: (level, text) => vm.addNotice(level, text),
+    appendNotice: (level, text, options) => vm.addNotice(level, text, options),
     setComposerText: (text) => {
       composerText = text;
     },
     log: (line) => logs.push(line),
     dialogTimeoutMs: options.dialogTimeoutMs ?? 0,
     notifyToast: options.notifyToast ?? true,
+    ...(options.isActive ? { isActive: options.isActive } : {}),
+    ...(options.hostCall ? { hostCall: options.hostCall as never } : {}),
   });
 
   return { vm, bridge, fake, sent, notified, logs, getComposerText: () => composerText };
@@ -36,7 +48,154 @@ function request(overrides: Partial<ExtensionUiRequestRecord> & { id: string; me
   return { type: "extension_ui_request", title: "Request", ...overrides };
 }
 
+describe("DialogBridge 宿主桥（D30）", () => {
+  it("`pi-bridge:host:` 的 input 在入队前分流：不进对话框队列、不回 cancelled", async () => {
+    const calls: string[] = [];
+    const { bridge, sent, vm } = setup({
+      hostCall: async (request) => {
+        calls.push(request.tool);
+        return { ok: true, data: { text: "12 errors" } };
+      },
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-host",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_diagnostics", params: { limit: 2 } }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toEqual(["vscode_diagnostics"]);
+    // 队列里没有"等待用户"的对话框。
+    expect(vm.getState().dialogs ?? []).toHaveLength(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.response).toEqual({ value: encodeHostReply({ ok: true, data: { text: "12 errors" } }) });
+  });
+
+  it("宿主 promise 永不 settle 时本端超时也会回包（T145）", () => {
+    const { bridge, sent, fake, logs } = setup({
+      hostCall: () => new Promise(() => undefined),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-slow",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_editor", params: {}, timeoutMs: 1000 }),
+      }),
+    );
+    expect(sent).toEqual([]);
+    // 宿侧主超时 1000ms 先到；本端兜底多等 1000ms 宽限
+    fake.advance(1999);
+    expect(sent).toEqual([]);
+    fake.advance(1);
+    expect(sent).toHaveLength(1);
+    const value = (sent[0]?.response as { value?: string }).value ?? "";
+    expect(value).toContain("vscode_editor host call timed out after 2000ms");
+    expect(value).toContain("fall back");
+    expect(logs.some((line) => line.includes("超时"))).toBe(true);
+    expect(fake.pending()).toBe(0);
+    // 超时后原调用再回来也不能重复回包
+    fake.advance(10_000);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("宿主桥抛错也回包（否则 pi 侧工具永久挂起）", async () => {
+    const { bridge, sent } = setup({
+      hostCall: async () => {
+        throw new Error("bridge down");
+      },
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-host-2",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_diagnostics", params: {} }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toHaveLength(1);
+    const value = (sent[0]?.response as { value?: string }).value ?? "";
+    expect(value).toContain("bridge down");
+  });
+
+  it("在飞的宿主调用被 cancelAll 收掉：只回一次 cancelled，迟到结果不再回包", async () => {
+    const deferred: { resolve?: (value: { ok: true; data: unknown }) => void } = {};
+    const { bridge, sent, fake } = setup({
+      hostCall: () =>
+        new Promise((resolve) => {
+          deferred.resolve = resolve;
+        }),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-late",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_diagnostics", params: {} }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    bridge.cancelAll(false);
+    bridge.cancelAll(false); // 幂等：不产生第二条回包
+    expect(fake.pending()).toBe(0);
+    deferred.resolve?.({ ok: true, data: { text: "late" } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toEqual([{ id: "ui-late", response: { cancelled: true } }]);
+  });
+
+  it("切后台只取消对话框，不取消在飞的宿主调用", async () => {
+    const deferred: { resolve?: (value: { ok: true; data: unknown }) => void } = {};
+    const { bridge, sent, fake } = setup({
+      hostCall: () =>
+        new Promise((resolve) => {
+          deferred.resolve = resolve;
+        }),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-bg-call",
+        method: "input",
+        title: encodeHostCall({ v: 1, tool: "vscode_diagnostics", params: {} }),
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    bridge.cancelAll(false, { hostCalls: false });
+    // 定时器仍在（切后台不取消在飞调用）
+    expect(fake.pending()).toBe(1);
+    deferred.resolve?.({ ok: true, data: { text: "done" } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toHaveLength(1);
+    expect((sent[0]?.response as { value?: string }).value).toContain("done");
+    expect(fake.pending()).toBe(0);
+  });
+
+  it("前缀带上了但载荷坏掉：直接回取消（不把巨型 JSON 渲染成输入框）", () => {
+    const { bridge, vm, sent, logs } = setup({});
+    bridge.handleRequest(request({ id: "ui-bad", method: "input", title: `${HOST_CALL_PREFIX}not-json` }));
+    expect((vm.getState().dialogs ?? []).length).toBe(0);
+    expect(sent).toEqual([{ id: "ui-bad", response: { cancelled: true } }]);
+    expect(logs.some((line) => line.includes("载荷无法解析"))).toBe(true);
+  });
+});
+
 describe("DialogBridge", () => {
+  it("后台写盘提案留在队列，由 approval timeout 兜底，不立刻假拒绝", () => {
+    const { bridge, sent, fake } = setup({ isActive: () => false });
+    bridge.handleRequest(
+      request({
+        id: "ui-bg",
+        method: "select",
+        title: "pi-bridge:proposal:tc-bg",
+        options: ["Apply", "Reject"],
+        timeout: 120_000,
+      }),
+    );
+    expect(sent).toEqual([]);
+    expect(bridge.pendingCount).toBe(1);
+    fake.advance(119_500);
+    expect(sent).toEqual([{ id: "ui-bg", response: { cancelled: true } }]);
+    bridge.dispose();
+  });
+
   it("confirm 入队 → 等待用户 → 回包后出队", () => {
     const { vm, bridge, sent } = setup();
 
@@ -94,7 +253,8 @@ describe("DialogBridge", () => {
     fake.advance(1);
     expect(sent).toEqual([{ id: "ui-1", response: { cancelled: true } }]);
     expect(vm.getState().dialogs).toHaveLength(0);
-    expect(vm.getState().notices.some((notice) => notice.text.includes("超时"))).toBe(true);
+    const timeoutNotice = vm.getState().notices.find((notice) => notice.text.includes("超时"));
+    expect(timeoutNotice?.transient).toBe(true);
   });
 
   it("没有 timeout 时用 dialogTimeoutMs 兜底；0 表示一直等", () => {
@@ -290,6 +450,7 @@ describe("DialogBridge", () => {
   it("不自动批复时仍然触发 onProposalAttached（用户需要审阅）", async () => {
     const { vm, sent } = setup();
     const attached: string[] = [];
+    let proposalVisible = false;
     const bridge = new DialogBridge(vm, {
       clock: createFakeClock().clock,
       getLocale: () => "zh-CN",
@@ -302,7 +463,11 @@ describe("DialogBridge", () => {
       notifyToast: true,
       loadProposal: async () => ({ toolName: "write", command: null, files: [] }),
       autoDecide: () => false,
-      onProposalAttached: (id) => attached.push(id),
+      onProposalAttached: (id) => {
+        attached.push(id);
+        // 宿主回调里要能通过 vm.dialogs 找到提案；否则 diff 面板永远打不开。
+        proposalVisible = vm.getState().dialogs.some((dialog) => dialog.method === "select" && dialog.proposal);
+      },
     });
 
     bridge.handleRequest(
@@ -312,10 +477,11 @@ describe("DialogBridge", () => {
 
     expect(sent).toEqual([]);
     expect(attached).toEqual(["ui-manual"]);
+    expect(proposalVisible).toBe(true);
     bridge.dispose();
   });
 
-  it("自动批复按请求自己的接受值回包（shell 是 Run）", async () => {
+  it("自动批复：普通 shell 确认（选项 Apply/Reject）也回 Apply", async () => {
     const { vm, sent } = setup();
     const bridge = new DialogBridge(vm, {
       clock: createFakeClock().clock,
@@ -331,13 +497,125 @@ describe("DialogBridge", () => {
       autoDecide: () => true,
     });
     bridge.handleRequest(
-      request({ id: "ui-run", method: "select", title: "pi-bridge:proposal:tc-run", options: ["Run", "Reject"] }),
+      request({ id: "ui-run", method: "select", title: "pi-bridge:proposal:tc-run", options: ["Apply", "Reject"] }),
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(sent).toEqual([{ id: "ui-run", response: { value: "Run" } }]);
+    expect(sent).toEqual([{ id: "ui-run", response: { value: "Apply" } }]);
     bridge.dispose();
   });
 
+  it("危险命令选项（Run/Edit & run/Reject）永不被自动批复（T147）", async () => {
+    const { vm, sent } = setup();
+    let decided = 0;
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      notifyToast: true,
+      loadProposal: async () => ({ toolName: "bash", command: "rm -rf /", files: [] }),
+      autoDecide: () => {
+        decided += 1;
+        return true;
+      },
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-danger",
+        method: "select",
+        title: "pi-bridge:proposal:tc-danger",
+        options: ["Run", "Edit & run", "Reject"],
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // 白名单里没有 Run：连策略回调都不调，等真人按
+    expect(decided).toBe(0);
+    expect(sent).toEqual([]);
+    expect(bridge.pendingCount).toBe(1);
+    bridge.dispose();
+  });
+
+  it("自动批复不猜接受值：选项里没有 Apply 时改为等待用户并记日志（T147）", async () => {
+    const { vm, sent } = setup();
+    const attached: string[] = [];
+    const logs: string[] = [];
+    let decided = 0;
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: (line) => logs.push(line),
+      dialogTimeoutMs: 0,
+      notifyToast: true,
+      loadProposal: async () => ({ toolName: "bash", command: "ls", files: [] }),
+      autoDecide: () => {
+        decided += 1;
+        return true;
+      },
+      onProposalAttached: (id) => attached.push(id),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-odd",
+        method: "select",
+        title: "pi-bridge:proposal:tc-odd",
+        options: ["Edit & run", "Reject"],
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(decided).toBe(0);
+    expect(sent).toEqual([]);
+    expect(attached).toEqual(["ui-odd"]);
+    expect(bridge.pendingCount).toBe(1);
+    expect(logs.some((line) => line.includes("找不到可接受的选项"))).toBe(true);
+    bridge.dispose();
+  });
+
+  it("后台会话不自动批复也不弹 diff 面板（T147）", async () => {
+    const { vm, sent } = setup();
+    let decided = 0;
+    const attached: string[] = [];
+    const bridge = new DialogBridge(vm, {
+      clock: createFakeClock().clock,
+      getLocale: () => "zh-CN",
+      sendResponse: (id, response) => sent.push({ id, response }),
+      notify: () => undefined,
+      appendNotice: () => undefined,
+      setComposerText: () => undefined,
+      log: () => undefined,
+      dialogTimeoutMs: 0,
+      notifyToast: true,
+      isActive: () => false,
+      loadProposal: async () => ({ toolName: "write", command: null, files: [] }),
+      autoDecide: () => {
+        decided += 1;
+        return true;
+      },
+      onProposalAttached: (id) => attached.push(id),
+    });
+    bridge.handleRequest(
+      request({
+        id: "ui-bg-auto",
+        method: "select",
+        title: "pi-bridge:proposal:tc-bg-auto",
+        options: ["Apply", "Reject"],
+        timeout: 120_000,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(decided).toBe(0);
+    expect(sent).toEqual([]);
+    expect(attached).toEqual([]);
+    expect(bridge.pendingCount).toBe(1);
+    bridge.dispose();
+  });
   it("自动批复不越界：无提案的 select 与 confirm 仍等用户", async () => {
     const { vm, sent } = setup();
     const bridge = new DialogBridge(vm, {

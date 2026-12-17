@@ -110,6 +110,8 @@ export type PiEvent =
       toolCallId: string;
       toolName: string;
       text: string;
+      /** 扩展工具在运行中回传的 details（如子代理 trace）。 */
+      details?: Record<string, unknown>;
     }
   | {
       type: "tool_execution_end";
@@ -297,11 +299,25 @@ function toPiMessage(value: unknown): PiMessage | null {
   return message;
 }
 
-/** 流式更新窄化；不认识的子类型返回 `other`，让上层忽略而不是抛错。 */
+/** 单条流式消息允许的最大 content block 下标 + 1（T148）：越小越安全，防止稀疏数组/越界写入。 */
+export const MAX_STREAM_CONTENT_BLOCKS = 64;
+
+/** 流式更新窄化；不认识的子类型或越界的 contentIndex 返回 null（上层归 unknown 并记日志）。 */
 function toStreamUpdate(value: unknown): PiStreamUpdate | null {
   const obj = asObject(value);
   if (!obj || typeof obj.type !== "string") return null;
-  const contentIndex = asNumber(obj.contentIndex) ?? 0;
+  const rawIndexValue = obj.contentIndex;
+  const rawIndex = rawIndexValue === undefined ? 0 : asNumber(rawIndexValue);
+  // contentIndex 来自不可信 JSONL：缺省=0；存在则必须是 0..63 的安全整数（否则会写出字符串键/亿级稀疏数组，T148）。
+  if (
+    rawIndex === undefined ||
+    !Number.isSafeInteger(rawIndex) ||
+    rawIndex < 0 ||
+    rawIndex >= MAX_STREAM_CONTENT_BLOCKS
+  ) {
+    return null;
+  }
+  const contentIndex = rawIndex;
   const delta = asString(obj.delta);
 
   switch (obj.type) {
@@ -402,11 +418,14 @@ export function toPiEvent(record: Record<string, unknown>): PiEvent {
       const toolCallId = asString(record.toolCallId);
       const toolName = asString(record.toolName);
       if (!toolCallId || !toolName) return { type: "unknown", raw: record };
+      const partial = asObject(record.partialResult);
+      const details = asObject(partial?.details);
       return {
         type: "tool_execution_update",
         toolCallId,
         toolName,
         text: toolResultText(record.partialResult),
+        ...(details ? { details } : {}),
       };
     }
     case "tool_execution_end": {

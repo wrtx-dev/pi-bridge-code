@@ -34,13 +34,13 @@
 
 ```
 ┌─ VS Code 侧边栏（默认 400px 宽，可拖拽）──────────────┐
-│ ① VS Code 视图标题栏（chrome）：容器标题 Pi Bridge + 历史/新建/重启/设置图标；会话名在状态抽屉 │
+│ ① VS Code 视图标题栏（chrome）：容器标题 Pi Bridge + 历史/新建/重启/系统提示词/设置图标；会话名在状态抽屉 │
 ├──────────────────────────────────────────────────────┤
 │ ② 消息流（唯一的滚动容器）                            │
 │    · 用户消息（左对齐，带上下文 pill）                │
 │    · 助手消息（文本 / 思考折叠 / 代码块）             │
 │    · 工具卡片（内联，可展开）                          │
-│    · 分隔条（压缩 / 中止 / 重试）                     │
+│    · 分隔条（压缩 / 中止 / 分支 / 折叠）                           │
 ├──────────────────────────────────────────────────────┤
 │ ③ 队列条（有排队时出现）                              │
 ├──────────────────────────────────────────────────────┤
@@ -82,7 +82,7 @@
 │   ├─ <ToolCard>           按 toolName 分派
 │   │   ├─ ReadCard / EditCard / WriteCard / BashCard
 │   │   ├─ SearchCard (grep/find/ls) / McpCard / UnknownCard
-│   ├─ <Divider>            compaction / aborted / retry / branch-summary
+│   ├─ <Divider>            compaction / aborted / branch / trimmed
 │   └─ <ErrorBlock>
 ├─ <InlineCard>             extension_ui_request 的内联形态（confirm / input / 短 select）
 ├─ <Drawer>                 同一队列的抽屉形态（长列表 select），从输入区上方滑出
@@ -115,7 +115,7 @@ interface SessionViewModel {
   identity: { sessionId: string; sessionFile: string; name?: string };
   model: Model | null;
   thinking: { current: Level; available: Level[] };
-  run: "idle" | "running" | "waiting-user" | "aborted" | "retry-wait";
+  run: "idle" | "running" | "waiting-user" | "aborted";   // 与 `shared/protocol.ts` 的 `RunState` 一致；“忙”只看 running/waiting-user（`blocksIdleCommand`）
   messages: MessageNode[];          // 见 3.1
   queue: { steering: string[]; followUp: string[] };
   stats: { tokens: Stats; cost: number; contextPercent: number | null };
@@ -137,7 +137,7 @@ type MessageNode =
   | { kind: "assistant"; id; blocks: Block[]; streaming: boolean; usage?; stopReason? }
   | { kind: "tool"; id; toolCallId; toolName; args; status: "pending"|"running"|"ok"|"error"|"blocked";
       output?; isError?; durationMs?; approval?: "applied"|"rejected"|"auto" }
-  | { kind: "divider"; id; variant: "compaction"|"aborted"|"retry"|"branch"; detail? }
+  | { kind: "divider"; id; variant: "compaction"|"aborted"|"branch"|"trimmed"; detail? }
   | { kind: "error"; id; text };
 
 type Block =
@@ -203,9 +203,9 @@ type Block =
 - 用户发 `/pi-agent [--role id] <任务>`：宿主 spawn 一次性 `pi --mode rpc`（只读工具），结果进本地卡片，**不占用主会话上下文**。
 
 - 头部：`pi-agent` + 任务首行 + 状态（运行中/失败/耗时）；
-- 正文：子代理最终输出（默认铺开，可折叠行数由既有工具输出设置控制）；
+- 正文：子代理最终输出（默认折叠，点击展开；受 200KB 输出/32k 回注截断）；
 - **失败原因**：红色一行，直接给出 stderr / 退出码 / 超时说明（来自结构化 `agentError`，不是截取输出）；
-- **执行过程**：运行中默认展开（约 250ms 刷新），结束后默认折叠；两种状态都有「隐藏执行过程 / 执行过程（N 步）」按钮，随时切换。
+- **执行过程**：默认折叠（运行中也不主动展开，约 250ms 刷新）；用「执行过程（N 步）/ 隐藏执行过程」按钮切换。
   内容里的**工具调用复用普通工具卡片**（`read`/`grep`… 的摘要、参数与输出折叠一致），**文字按 Markdown 渲染**；
   只取助手文本作为结论，`toolResult` 的文件内容不会被当成子代理输出；
 - 操作：运行中显示「取消」；结束后显示「发给 pi」——点了才把输出作为用户消息发进主会话。
@@ -221,7 +221,7 @@ type Block =
 | 输入 | 行为 |
 | --- | --- |
 | `Enter` | 发送（`Shift+Enter` 换行）。可在设置里切换为 `⌘/Ctrl+Enter` 发送 |
-| 运行时 `Enter` | 默认 `steer`（插入引导）；另一个修饰键 + `Enter` = `follow_up`。修饰键由 `piBridge.queueModifier` 决定：`alt`（默认，`⌥/Alt+Enter`）或 `mod`（`⌘/Ctrl+Enter`）；发送键本身是 `mod+enter` 时固定用 Alt。下拉可切换默认动作 |
+| 运行时 `Enter` | 默认 `steer`（插入引导）；另一个修饰键 + `Enter` = 相反动作（默认 `follow_up`，`streamingDefault` 设为 `followUp` 时反之）。修饰键由 `piBridge.queueModifier` 决定：`alt`（默认，`⌥/Alt+Enter`）或 `mod`（`⌘/Ctrl+Enter`）；发送键本身是 `mod+enter` 时固定用 Alt。下拉可切换默认动作 |
 | `Esc` | 有运行 → `clear_queue` + `abort`，把队列文本回填输入框；无运行 → 收起补全/清空输入 |
 | `@` | 打开文件补全（tab 切到「命令」） |
 | `/`（行首或空白后） | 打开命令补全 |
@@ -231,6 +231,17 @@ type Block =
 | `Esc`（历史浏览中） | 退出历史浏览并恢复进入前的草稿（不触发中止、不清空输入） |
 | `⌥⌘M` / `⌥⌘T` | 循环模型 / 循环 thinking |
 | `⌘/Ctrl+Shift+V` 粘贴代码 | 若来自编辑器复制且长度 > 3 行 → 询问“作为代码块引用还是纯文本” |
+
+### 4.1.1 TUI 内置命令的宿主补齐（D28）
+
+`get_commands` 只返回 extension / prompt / skill；TUI 的内置命令（`/model`、`/tree`……）不在其中。
+Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs/proposals/tui-commands.md`）：
+
+- 纯 RPC：`/model` `/thinking` `/compact` `/new` `/fork` `/clone` `/name` `/copy` `/session` `!` `!!`；
+- RPC + 本地文件：`/resume` `/export` `/tree`（只读 + fork-from-entry）`/import` `/settings`（打开 Pi Bridge 设置面板；pi 自己的 `/settings` 不做）；
+- **冲突**：`get_commands` 已有同名命令时以 pi 为准，宿主命令不注册；
+- 交互：选择/输入用 VS Code QuickPick / InputBox，树与会话详情用编辑器只读面板；不新增第二套 webview 对话框协议；
+- 不做：`scoped-models`、`trust`、`login/logout`、`share`、`reload`、`debug`、`bug`、`changelog`、`hotkeys`。
 
 ### 4.2 补全弹层
 
@@ -245,21 +256,11 @@ type Block =
 | pill 类型 | 图标 | 生成方式 | 移除 |
 | --- | --- | --- | --- |
 | 文件引用 | `@` | 补全选择 / 拖拽文件 | 点击 × |
-| 选区 | `⧉` | 命令「引用选区」「引用当前文件」/ 右键菜单 | 点击 × |
+| 选区 | `⧉` | 命令「引用选区」（`piBridge.referenceSelection`） | 点击 × |
 | 图片 | `🖼` | 粘贴 / 拖拽 | 点击 × |
 | 目录 | `▸` | 拖拽文件夹 | 点击 × |
 
-选区 pill 悬停显示 `src/auth.ts:12-28`，点击在编辑器中高亮该范围。发送后 pill 固化为用户消息下方的只读标签。
-
-### 4.4.1 MCP / 扩展工具的卡片
-
-工具卡片对**所有工具**同一路径：内置工具、`-e` shim 注册的工具（如 `pi_subagent`）、MCP 的
-`mcp__<server>__<tool>` 都走 `tool_execution_start/end`。
-
-- 未知工具：头部显示工具名 + 参数 JSON 摘要，输出默认铺开（失败时一定铺开）；
-- MCP：名字已含 server/tool，摘要再附第一个字符串参数；`result.content` 取文本，
-  只有 `structuredContent` 时退化成紧凑 JSON，不让卡片空白；
-- 历史重放：`toolResult` 消息的 `toolCallId/toolName/isError/details` 都会转发，卡片可重建。
+选区 pill 悬停显示 `src/auth.ts:12-28`（工作区外文件是 `[external] <名>`）、发送后 pill 固化为用户消息下方的只读标签。点击只用来移除（×）；**跳转高亮不做**：需要 webview → 宿主的 reveal 通道，实际回跳用编辑器里的 diff/撤销入口就够了。
 
 ### 4.4 工具卡片
 
@@ -270,23 +271,24 @@ type Block =
 | 段 | 内容 |
 | --- | --- |
 | 头部 | 工具名（等宽、强调色）+ 摘要（路径/命令，等宽、可选中复制、超长省略并带 tooltip）+ 审批 chip（待批准/已应用/已拒绝/自动应用）+ 状态与耗时 |
-| 输出区 | 只在"输出就是结果"的工具出现，默认折叠到 `piBridge.maxToolOutputLines` 行，内部滚动 |
+| 输出区 | 只在"输出就是结果"的工具出现；运行中/失败/完成都默认隐藏，点击后显示全文 |
 | 脚注 | 「展开 N 行 / 收起」、截断提示（前 200KB） |
 
 **输出区按工具分档**（注册表里的 `output` 字段，`architecture.md §11.2`）：
 
 | 工具 | 输出 | 理由 |
 | --- | --- | --- |
-| `bash` `grep` `find` `ls` MCP 未知工具 | 显示（折叠） | 输出本身就是结果 |
-| `read` `write` `edit` | 不显示（失败时例外） | `read` 的摘要是路径、内容是给模型看的；`write`/`edit` 的细节在 diff 面板，铺在卡片里等于把 diff 抄两遍 |
-| 任何工具 `status === "error"` | 强制显示错误文本 | "成不成"里的失败原因必须当场看得到 |
+| `bash` `grep` `find` `ls` MCP 未知工具 | 显示（默认折叠，点击展开） | 输出本身就是结果 |
+| `vscode_diagnostics` `vscode_editor` | 显示（默认折叠） | 未注册专属 renderer，走兜底（`output` 缺省 `true`）；工具结果上限 64k 字符（宿主桥） |
+| `read` `write` `edit` | 不自动显示；失败时仍可展开输出 | `read` 的摘要是路径、内容是给模型看的；`write`/`edit` 的细节在 diff 面板，铺在卡片里等于把 diff 抄两遍 |
+| 任何工具 `status === "error"` | 默认折叠，点击展开；头部状态 chip 标红 | 失败原因需要时展开查看 |
 
 **不再展示原始参数**（`tool.raw` 已删）：摘要已覆盖目标；`edit` / `write` 的参数含整段文件内容，展开就是几百行 JSON；
 未知工具的兵底摘要本身就是一行 JSON。需要细节时看 diff 面板或 OutputChannel。
 
 其他规则：
 
-- 运行中只显示已有输出，不显示「无输出」；结束后确实为空才显示。
+- 运行中也不主动铺输出；展开后才显示已有输出，结束后确实为空才显示「无输出」。
 - 展开按钮带 `aria-expanded`，文案是「展开 N 行 / 收起」，不用裸 `+N`。
 - **审批后回看**（F01）：`edit`/`write` 卡片在结束（`ok`/`error`）后出现「查看 diff ↗」，
   点击按 `toolCallId` 读 spool，在编辑器区用**只读**面板打开同一份提案；提案已过期（24h）时提示而不是打开空面板。
@@ -294,6 +296,16 @@ type Block =
 
 **不做**（留理由）：卡片内联 diff（属于编辑器区 `DiffPanel`，侧边栏 400px 放不下——按需重开面板见
 `docs/todo.md F01`）、卡片上的 `[中止]`（停止走输入区■，bash 单独中止需要 `abort_bash` 的独立入口，留到有需求再做）。
+
+### 4.4.1 MCP / 扩展工具的卡片
+
+工具卡片对**所有工具**同一路径：内置工具、`-e` shim 注册的工具（如 `pi_subagent`、`vscode_diagnostics`）、MCP 的
+`mcp__<server>__<tool>` 都走 `tool_execution_start/end`。
+
+- 未知工具（含 `vscode_*`）：头部显示工具名 + 参数 JSON 摘要，输出默认折叠；
+- MCP：名字已含 server/tool，摘要再附第一个字符串参数；`result.content` 取文本，
+  只有 `structuredContent` 时退化成紧凑 JSON，不让卡片空白；
+- 历史重放：`toolResult` 消息的 `toolCallId/toolName/isError/details` 都会转发，卡片可重建。
 
 ### 4.5 审批（diff 视图）
 
@@ -353,14 +365,10 @@ type Block =
 
 ### 4.7 队列条
 
-- 头部：`插话 N · 后续 M` + 「清空」；下面是**每一条**排队消息（不折叠成"首条 + 计数"）。
+- 头部：`插话 N · 后续 M` + 「清空」（某一组为 0 时不显示）；下面是**每一条**排队消息（不折叠成"首条 + 计数"）。
 - 顺序固定：先 steering，再 followUp；每行左侧是自己那组的小标签，右侧是原文（单行省略，悬停看全文）。
 - 超过 5 行时列表内部滚动（`max-height: 96px`），不挤压消息流。
-- 数据只来自 `queue_update`，不做乐观更新；运行结束后整条消失。
-
-- steering（橙）与 followUp（蓝）分组显示，各显示首条摘要 + `+N`。
-- 每条可删除（`clear_queue` 后按文本重发剩余项，或等待 pi 的 `queue_update`）。
-- 运行时点发送按钮 → 提示“将插入引导（steer）”。
+- 数据只来自 `queue_update`，不做乐观更新；发送键在运行时变停止键（■），键位与两个模式见 §4.1。
 
 ### 4.9 输入区（D21）
 
@@ -368,15 +376,14 @@ type Block =
 
 - 外层一个圆角容器，**边框只画在容器上**，文本域自身无边框
 - 顶部是上下文 pill 行（选区/图片/@ 引用），中间文本域，底部工具条
-- 左上角：`+` 添加文件（打开 VS Code 文件选择器，插入 `@相对路径`）
+- 左上角：`+` 添加文件（打开 VS Code 文件选择器，工作区内插入 `@相对路径`；工作区外保留**绝对路径**——pi 要靠它去读，属于用户亲手选的文件）
 - 底部工具条左侧：模型 / thinking 下拉（模型名允许更宽）；右侧：停止 / 发送（发送按钮在容器内右下角）
 - 不再有独立的 `@` / `/` 按钮
 - 输入框上方依次是：队列条 → 自动批复快捷开关 → 提示文案 → 单容器输入区；
   快捷开关只占一行（高约 20px），窄侧边栏时自动换行而不是横向挤压
-- 运行中：提示行左侧变成 working 行（spinner + 阶段 + 已运行时长），右侧仍是键位提示；
-  阶段由宿主按事件合成（思考 / 调用 <tool> / 压缩上下文 / 重试 N/M / 等你回答），
-  空闲时不渲染、也没有定时器（T30）
-- 提示文案（Enter/⌘Enter、运行中 steer）放在容器下方一行，不挤进容器；浏览历史时这一行变成
+- 提示行左侧只显示两态：工作中（spinner）/ 等待输入（静态圆点）；阶段与时长不再展示，右侧仍是键位提示；
+  阶段细节不再进入输入区；空闲时显示“等待输入”。
+- 提示文案（Enter/⌘Enter、运行中 steer、`waiting-user` 下「等待你回答：…」）放在容器下方一行，不挤进容器；浏览历史时这一行变成
   「历史 2/12 · Esc 退出」，让用户知道当前看的是历史而不是新草稿
 - 输入历史（D24）：`↑↓` 浏览**本会话**已发送的用户消息（文本去重、最多 100 条），不落盘；
   历史里的消息只回填文本，原来的 pill（选区/图片）不会跟着回来——需要上下文时重新 `@` 或引用选区
@@ -393,16 +400,55 @@ type Block =
 
 规则：
 
+- **路径与“哪些编辑器算编辑器”只有一份口径**（`copilot/workspace-uri.ts` 的 `isFileEditor` / `displayDocumentPath`）：工作区内是相对路径，工作区外是 `[external] <文件名>`，`untitled:` 是 `[untitled] <文件名>`。后两种**不加 `@`**（pi 展不开，只会白跑一轮），但代码块照传。焦点在 Output / webview / git diff 上时两个入口都当“没有编辑器”处理。同样的口径也用在「引用选区」 pill、`#piSelection` 与 `vscode_editor` 上。
+- 快速修复的文档选择器从 `FILE_DOCUMENT_SCHEMES` 派生（`file` / `vscode-remote` / `vscode-vfs` / `untitled`）：草稿与远端窗口同样能用（D9）。
+
 - 两个命令都**不携带参数**：VS Code 会把带参数的 CodeAction 命令塞进 CommandsConverter 缓存，
   动作列表销毁后执行会报 “Actual command not found”。处理器自己从激活编辑器重建范围与诊断。
 - 选中为空时展开到光标所在行（右键菜单本身要求有选中，快速修复则常有空选中）。
 - 围栏长度按片段里最长的反引号串 +1 计算，内含 ``` 也破坏不了格式。
 - 诊断只取与范围相交的，格式 `- L<行>:<列> <severity>: <message> (<source>)`，最多 10 条。
 - 不改协议：Add 走新的宿主→webview `composer/append`，Fix 复用 `applyPrompt` 的同一条发送路径。
+- 追加走 `SidebarViewProvider.appendComposer`：侧边栏未打开或 webview 未 ready 时先缓存，就绪后补发；直接 `post` 会静默丢掉用户那句话。
 
-### 4.8 状态信息的落位
+### 4.11 Copilot Chat 入口（逆向通道：VS Code → pi）
+
+Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-capabilities.md §5`）：
+
+| 入口 | 形态 | 行为 |
+| --- | --- | --- |
+| `@pi <问题>` | `contributes.chatParticipants` + `chat.createChatParticipant` | 一次性只读 `pi` 进程（`read`/`grep`/`find`/`ls`），正文增量流式写入 Chat；结束附「在 Pi Bridge 中继续」按钮（`piBridge.continueInChat`），把**重组后的请求**（正文 + `@路径` + 围栏选区，单段 ≤ 20k、总预算 32k（含正文））追加到侧边栏输入框、**不自动发送** |
+| `#piSelection` | `contributes.languageModelTools` + `lm.registerTool` | 读当前选区（空选中取光标行）+ 范围内诊断 |
+| `#piProblems` | 同上 | 读工作区全量诊断（可按严重级/路径过滤、有上限），零条时说明「LSP 可能未就绪」 |
+| `#piSubagent` | 同上（`when: config.piBridge.subagentEnabled`） | 只读子代理，与 `pi_subagent` 共用角色与 32k 文本上限 |
+
+规则：
+
+- **只读**：Chat 里没有审批位置（D3/D11），写盘、diff 与 git 撤销只能回侧边栏；
+- **harness 边界**：`@pi` 只在 Chat 的 **Session Target = Local** 下出现；默认的 Copilot harness 不支持 `contributes.chatParticipants`（上游已弃用，Local 计划 2027-02 移除）。三个工具是 extension tools，两种 harness 都可用；
+- **引用只收工作区内的文件/选区**：工作区外、`untitled:`、不支持的引用形态一律丢弃，并在回答开头用一行说明「已忽略 N 个」；**这只管 `@` 引用**——Add/Fix、`#piSelection` 与「引用选区」会带上 `untitled` 草稿的代码（路径标 `[untitled]`，不带 `@`）。
+- **行号与 `#piSelection` 同口径**：选中整行时结束在下一行行首，不多报一行（`selectionEndLine`）；
+- 单飞：同一时刻只允许一个 Copilot 发起的只读进程；
+- **超时**：`subagentTimeoutMs` 在 Copilot 入口被夹到 300s（`0` 也视为 300s）——Chat 里没有停止入口，否则单飞锁可能被永久占住；侧边栏与 `pi_subagent` 仍保留用户的 `0`；
+- 不新增协议、不新增设置（复用 `subagentEnabled`/`subagentTimeoutMs`/`subagentRoles`）；
+- 不抛错：工具异常一律折成可读文本；宿主没有 `lm`/`chat` 时静默跳过。
+
+### 4.12 状态信息的落位
 
 每一个可展示的状态（模型、thinking、上下文占用、token、费用、队列、压缩、重试、进程、审批计数、能力探测）的来源、刷新时机与呈现位置，**统一以 `docs/status-surfaces.md` 为准**。组件不得自行调用 RPC 读取状态，只消费 `SessionViewModel`。
+
+### 4.13 系统提示词面板（D31）
+
+视图标题栏新增动作（`navigation@4`，历史/新建/重启/**系统提示词**/设置 共 5 个）`$(file-text)`（命令 `piBridge.showSystemPrompt`）在编辑器区打开**只读**面板，展示当前会话实际生效的系统提示词。
+
+| 项 | 规则 |
+| --- | --- |
+| 数据源 | RPC `get_messages` 返回的**当前上下文**（pi 已按当前分支与压缩边界重建，含 `role:"system"` 的消息）；不读会话文件、不备份、不写盘 |
+| 内容 | 按 pi 的语义 **replay** 所有 system 消息：`content` 按出现顺序追加（多段间 `\n\n`），`sections` 按名字覆盖（`null` 删除，覆盖保留原位置），`toolsAdded`/`toolsRemoved` 按名字增删工具；渲染顺序与 pi 的 `getSystemMessageText` 一致（content 在前，分段按插入序） |
+| 动作 | 「复制全文」（replay 后的完整文本）、「复制 JSON」（replay 结果的原始数据）、「刷新」（重新拉 `get_messages`）——全部走宿主↔webview 消息，不引入新协议；复制用面板当前那份数据，不重拉 |
+| 降级 | 无会话 / 当前上下文为空 / 没有 system 消息 / 拉取失败 四种文案分开；纯工具补丁（无正文）也归入“没有 system 消息”，不渲染空白正文 |
+| 安全 | 面板只读（无编辑、无 Apply）；内容不进消息流、不进会话上下文；单段超 40,000 字符时**只在展示上折叠**并标注，「复制全文」仍是完整文本 |
+| 位置契约 | 编辑器区（与历史/设置面板同级），不占侧边栏 400px；不在 webview 的 Tab 顺序内。**新建 / 切会话 / fork / clone / 导入后自动关闭**；重启（同会话）保留面板，但数据是打开或刷新那一刻的快照，需点「刷新」才重拉 |
 
 ## 5. 渲染与性能
 
@@ -422,7 +468,7 @@ type Block =
 - 焦点顺序：banner → 消息流 → 交互层 → 队列/抽屉 → 输入框；`F6` 在面板间切换（VS Code 惯例）。
 - 视图标题栏动作由 VS Code 渲染，不在 webview 的 Tab 顺序内；聊天视图聚焦时提供快捷键：
   `Alt+Ctrl/Cmd+H` 历史、`Alt+Ctrl/Cmd+N` 新建、`Alt+Ctrl/Cmd+Shift+R` 重启、
-  `Alt+Ctrl/Cmd+G` 设置。命令面板始终可用。
+  `Alt+Ctrl/Cmd+G` 设置。命令面板始终可用（系统提示词面板不占快捷键，避免与命令面板冲突）。
 - i18n：`package.nls.json`（en）/ `package.nls.zh-cn.json`（zh-CN）覆盖扩展命令与配置描述；webview 用 `src/webview/i18n/{en,zh-CN}.ts`。新增语言 = 加一个资源文件 + 在 `settings-mapping.md` 的语言枚举里加一项，不改代码逻辑。
 
 ### 6.1 可访问性巡检（M5）
@@ -476,13 +522,14 @@ type Block =
 
 消息流是**带时间线的对话记录**，里面只放"跟这一轮对话有关的内容"：消息、工具卡片、分隔条、错误块。
 任何"系统提示"都不再往流里写——写进去就是永久的，用户没法消除（T51/T52 的两个 bug 都出在这里）。
+例外：`trimmed` 分隔条不是系统提示，而是“历史窗口边界”的时间线标记；它随裁剪更新累计条数，常驻且不重复堆叠。
 
 | 出口 | 放什么 | 生命周期 |
 | --- | --- | --- |
 | **webview toast** | 一次性确认（切换会话、分叉、撤销成功、设置保存…）、以及**不需要用户立刻处理**的失败（单条命令失败、图片超限、shell 取消） | info/warn 8s 自动消失；error 留到用户点掉 |
 | **VS Code 系统通知 + OutputChannel** | **需要用户注意或处理**的事：进程崩溃/重启耗尽、协议失步、自动重试最终失败、撤销失败、设置写入失败、`allowUnsafe` 开启 | 系统通知由 VS Code 管理（可进通知中心），OutputChannel 永久留痕 |
 | **OutputChannel（`Pi Bridge` / `Pi Bridge (pi)`）** | 诊断细节：未识别事件、spawn 参数、pi 的 stderr、扩展 UI 的无效请求 | 只记录，不打扰 |
-| **消息流** | 只有对话本身；**没有任何 notice 行** | 随会话存在 |
+| **消息流** | 只有对话本身；**没有任何 notice 行**（`trimmed` 分隔条属于对话时间线，不是 notice；常驻是有意为之） | 随会话存在 |
 
 判断顺序：**会不会影响用户当下的操作？**
 会 → 系统通知（用户可能没看侧边栏）；不会 → toast；只是排障素材 → Output。

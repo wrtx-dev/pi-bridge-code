@@ -33,8 +33,8 @@ export interface SessionPoolPorts<E extends SessionPoolEntry> {
 export class SessionPool<E extends SessionPoolEntry> {
   private readonly entries = new Map<string, E>();
   private current: E | null = null;
-  /** 正在异步关闭的 key，避免 LRU 重入时重复 dispose。 */
-  private readonly disposing = new Set<string>();
+  /** 正在异步关闭的 entry（按身份，不按 key，避免 rekey 后共享 key 互相阻塞）。 */
+  private readonly disposing = new Set<E>();
 
   constructor(private readonly ports: SessionPoolPorts<E>) {}
 
@@ -79,10 +79,26 @@ export class SessionPool<E extends SessionPoolEntry> {
     if (!key || key === entry.key) return null;
     const existing = this.entries.get(key);
     if (existing && existing !== entry) return existing;
-    this.entries.delete(entry.key);
+    if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
     entry.key = key;
     this.entries.set(key, entry);
     return null;
+  }
+
+  /**
+   * 强制把 entry 的 key 换成 `key`，返回被顶掉的旧 entry（若有）。
+   *
+   * 与 `rekey` 不同，这里不做冲突保护：调用方已经决定当前 entry 拥有该 key，
+   * 用来避免"先 await dispose 再 rekey"期间 key 仍然过期。
+   */
+  rekeyForce(entry: E, key: string): E | null {
+    if (!key || key === entry.key) return null;
+    const existing = this.entries.get(key);
+    if (existing === entry) return null;
+    if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
+    entry.key = key;
+    this.entries.set(key, entry);
+    return existing ?? null;
   }
 
   /** 按身份移除 entry，避免失败清理时误删 rekey 后共享 key 上的健康会话。 */
@@ -92,8 +108,13 @@ export class SessionPool<E extends SessionPoolEntry> {
   }
 
   /** 激活会话；旧活跃会话转后台并开始空闲计时。 */
-  activate(entry: E): void {
-    if (this.current === entry) return;
+  activate(entry: E): boolean {
+    // 先校验身份：rekeyForce 后 current 可能指向已不在 entries 里的 displaced entry。
+    if (this.disposing.has(entry) || this.entries.get(entry.key) !== entry) {
+      this.ports.log(`[session] 拒绝激活已移除/关闭中的会话 ${entry.key}`);
+      return false;
+    }
+    if (this.current === entry) return true;
     const previous = this.current;
     if (previous) {
       this.ports.onDeactivate(previous);
@@ -105,6 +126,7 @@ export class SessionPool<E extends SessionPoolEntry> {
     this.clearIdle(entry);
     this.ports.onActivate(entry);
     void this.enforceLru();
+    return true;
   }
 
   clearIdle(entry: E): void {
@@ -134,15 +156,18 @@ export class SessionPool<E extends SessionPoolEntry> {
   /** 后台进程超过 `maxIdle` 时按 LRU 回收（跳过活跃会话）。 */
   async enforceLru(): Promise<void> {
     const max = this.ports.getMaxIdle();
+    // 快照保留 entry 身份：只按 key 复核会把"复用同一个 key 的新 entry"误当旧 victim。
+    const snapshot = new Map(this.all().map((entry) => [entry.key, entry] as const));
     const victims = selectLruVictims(
-      this.all().map((entry) => ({ key: entry.key, lastUsed: entry.lastUsed })),
+      [...snapshot.values()].map((entry) => ({ key: entry.key, lastUsed: entry.lastUsed })),
       this.current?.key ?? null,
       max,
     );
     for (const key of victims) {
-      if (this.disposing.has(key)) continue;
+      const original = snapshot.get(key);
       const victim = this.entries.get(key);
-      if (!victim) continue;
+      // await 期间用户可能切走、rekey 或新会话占用了同一个 key，必须按身份复核。
+      if (!original || victim !== original || victim === this.current || this.disposing.has(victim)) continue;
       this.ports.log(`[session] LRU 回收 ${key}（上限 ${max}）`);
       await this.disposeEntry(victim, "lru");
     }
@@ -150,10 +175,11 @@ export class SessionPool<E extends SessionPoolEntry> {
 
   /** 关闭一个会话；若它是活跃会话则先回退到空态。 */
   async disposeEntry(entry: E, reason: string): Promise<void> {
-    if (this.disposing.has(entry.key)) return;
-    this.disposing.add(entry.key);
+    if (this.disposing.has(entry)) return;
+    this.disposing.add(entry);
     this.clearIdle(entry);
-    this.entries.delete(entry.key);
+    // 身份安全：rekeyForce 后 displaced.key 可能与存活 entry 相同，不能按 key 误删。
+    if (this.entries.get(entry.key) === entry) this.entries.delete(entry.key);
     if (this.current === entry) {
       this.current = null;
       this.ports.onNoActive();
@@ -161,7 +187,7 @@ export class SessionPool<E extends SessionPoolEntry> {
     try {
       await this.ports.dispose(entry, reason);
     } finally {
-      this.disposing.delete(entry.key);
+      this.disposing.delete(entry);
     }
   }
 

@@ -1,7 +1,7 @@
 # Pi Bridge
 
-[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/khChen.pi-bridge?label=marketplace&color=2f7bd6)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/khChen.pi-bridge)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Marketplace](https://vsmarketplacebadges.dev/version-short/khChen.pi-bridge.svg?label=marketplace)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
+[![Installs](https://vsmarketplacebadges.dev/installs-short/khChen.pi-bridge.svg)](https://marketplace.visualstudio.com/items?itemName=khChen.pi-bridge)
 [![License](https://img.shields.io/badge/license-MIT-blue)](./LICENSE)
 
 **在 VS Code 侧边栏里使用 [`pi`](https://github.com/earendil-works/pi) coding agent，并且看得见它在做什么。**
@@ -55,10 +55,12 @@ Pi Bridge 想做三件事：
 ### 诚实的上下文注入
 
 - `@` 文件引用——只发路径，内容由 pi 用它自己的规则展开
-- `/` 斜杠命令——只透传 `get_commands` 返回的内容（prompt 模板、skill、扩展命令）
+- `/` 斜杠命令——透传 pi 的 `get_commands`（prompt 模板、skill、扩展命令），加上侧边栏自己处理的宿主命令（`/model`、`/compact`、`/new`、`/fork`、`/settings` 等）
 - **编辑器选区引用**——变成带 `path=` / `lines=` 的围栏代码块
+- **系统提示词查看器**——标题栏 `$(file-text)` 动作打开一个只读面板：把当前上下文的 system 消息按 pi 的语义 replay（后来的消息按名改分段），按分段展示并标明 replay 条数；不写盘、不注入对话
+- **现场 VS Code 上下文**——`vscode_diagnostics`（语言服务器诊断，不跑构建）与 `vscode_editor`（焦点文件、选区、可见编辑器），外加每轮一小段诊断/焦点/未保存摘要；用 `piBridge.vscodeToolsEnabled` 关掉
 - **截图粘贴**：`⌘/Ctrl+V` 直接把剪贴板图片作为附件
-- **shell 直通**：`!` 前缀直接执行命令，输出进入模型上下文
+- **shell 直通**：`!` 前缀直接执行命令，输出进入模型上下文（`!!` 不进上下文）
 - **输入历史**：`↑` 调出上一条消息，`↓` 往回翻，`Esc` 还原草稿
 
 ### 会话与分叉
@@ -79,6 +81,23 @@ pi 扩展通过 `ctx.ui` 与用户交互。Pi Bridge 实现了**全部九种方�
 - **多选题渲染成 checkbox**，不用手打 `1,3`——扩展拿到的仍是完全相同的答案字符串
 
 请求按 FIFO 串行，侧边栏隐藏时不丢包，超时会明说而不是静默消失。
+
+### 在 Copilot Chat 里用 pi
+
+装了 GitHub Copilot Chat 的话，Pi Bridge 还会注册一个 `@pi` 参与者与三个只读工具，不切面板也能用同一个 agent：
+
+- `@pi <问题>`：跑一次只读 `pi` 进程，把回答流式写进 Chat
+- `#piProblems`：直接读编辑器已知的诊断（不用跑构建）
+- `#piSelection`：读你正在看的代码——选区，或光标所在行
+- `#piSubagent`：把只读探索委派给 `pi`（需开启 `piBridge.subagentEnabled`）
+
+**先看工具**：`#piProblems` / `#piSelection` / `#piSubagent` 是普通 extension tools，默认的 Copilot harness 也能用；`#` 列表里没看到就在 Tools 选择器里勾上（命令名以你的 VS Code 版本为准）。
+
+`@pi` 另外需要把 Chat 的 **Session Target 切成 `Local`**：会把新会话默认路由到 Copilot harness 的版本（1.149 实测）**不支持** `contributes.chatParticipants`——参与者在上游已弃用，Local harness 计划 2027-02 移除；更早没有这个选择器的版本里 `@pi` 直接在 Chat 视图可用。
+
+Chat 入口**故意只读**：Copilot Chat 里没有审批位置，所以写盘、diff 与 `git` 撤销都留在侧边栏。回答末尾有一个 **在 Pi Bridge 中继续** 按钮，把同一句话放进输入框。
+
+只读不等于本地：这些工具与参与者的返回会进入 Copilot 的对话上下文，等于把文件内容交给你的 Copilot 模型服务商。敏感仓库请改用侧边栏。
 
 ### 可观测与设置
 
@@ -152,10 +171,10 @@ code --install-extension khChen.pi-bridge
 | `piBridge.executablePath` | 自动探测 | `pi` 可执行文件路径；留空时探测 `PI_BIN`、`PATH`、`~/.pi/agent/bin/pi` |
 | `piBridge.editApproval` | `preview` | `preview` 先看 diff 再写 · `perTool` 逐次确认不看 diff · `auto` 直接写（只读 diff + git 撤销） |
 | `piBridge.bashApproval` | `deny-dangerous` | `deny-dangerous` 拦危险命令 · `confirm` 每条都问 · `auto` 全放行 |
-| `piBridge.autoApproveWrite` | `false` | 自动批复写入提案（guard 仍生成提案）；输入框上方的快捷开关可一键切换 |
-| `piBridge.autoApproveBash` | `false` | 自动批复 shell 提案 |
+| `piBridge.editApproval` | `preview` | 写盘审批：`preview` / `perTool` / `autoApprove`（保留提案并自动应用）/ `auto` |
+| `piBridge.bashApproval` | `deny-dangerous` | Shell 审批：`deny-dangerous` / `confirm` / `autoApprove` / `auto` |
 | `piBridge.otherApproval` | `off` | MCP / 未知工具是否需要审批；`confirm` 会生成无 diff 的提案（工具名 + 参数摘要） |
-| `piBridge.autoApproveOther` | `false` | 自动批复这类提案（需把 `otherApproval` 设为 `confirm`） |
+| `piBridge.otherApproval` | `off` | 其它工具审批：`off` / `confirm` / `autoApprove` |
 | `piBridge.allowUnsafe` | `false` | 关闭全部拦截与审批。危险；UI 会常驻告警 |
 | `piBridge.protectedGlobs` | `.git`、`node_modules`、`.env*`、`*.pem`、`*.key`、`.ssh` | 写入时一律硬拦截的路径 |
 | `piBridge.bashDenyPatterns` | `rm -rf /`、`sudo`、`git reset --hard` 等 | shell 危险模式（正则片段） |
@@ -179,6 +198,7 @@ code --install-extension khChen.pi-bridge
 | Pi Bridge: 新建会话 | `⌥⌘N` / `Alt+Ctrl+N` |
 | Pi Bridge: 打开会话历史 | `⌥⌘H` / `Alt+Ctrl+H` |
 | Pi Bridge: 重启 pi | `⌥⌘⇧R` / `Alt+Ctrl+Shift+R` |
+| Pi Bridge: 查看系统提示词 | — |
 | Pi Bridge: 打开 Pi Bridge 设置 | `⌥⌘G` / `Alt+Ctrl+G` |
 | Pi Bridge: 循环切换模型 | `⌥⌘M` / `Alt+Ctrl+M` |
 | Pi Bridge: 循环切换推理等级 | `⌥⌘T` / `Alt+Ctrl+T` |
@@ -186,9 +206,10 @@ code --install-extension khChen.pi-bridge
 | Pi Bridge: 添加到 Pi Bridge | 编辑器右键菜单（需选中）/ 快速修复 |
 | Pi Bridge: 用 Pi Bridge 修复 | 快速修复（仅当范围有诊断时出现） |
 | Pi Bridge: 撤销上一次应用的写入 | — |
+| Pi Bridge: 在 Pi Bridge 中继续 | Copilot Chat 按钮（不进命令面板） |
 | Pi Bridge: 重新检测 pi · 显示日志 · 打开设置 | — |
 
-快捷键只在 Pi Bridge 视图聚焦时生效；所有命令都能在命令面板里找到。
+快捷键只在 Pi Bridge 视图聚焦时生效；命令都能在命令面板里找到（模型/thinking 循环仅在视图聚焦时出现）。*在 Pi Bridge 中继续* 不是面板命令——它只是 Copilot Chat 回答下的按钮。
 
 两个编辑器入口参考 Cline：**添加到 Pi Bridge** 在编辑器右键菜单（需选中）与快速修复菜单里都有，
 把选中代码与附近诊断追加到输入框（**不发送**）；**用 Pi Bridge 修复** 只在范围确实有诊断时出现，
@@ -199,6 +220,7 @@ code --install-extension khChen.pi-bridge
 ## 安全与隐私
 
 - **没有遥测。** 扩展自己不发送任何数据；你输入的内容只会去**你自己**为 `pi` 配置的模型提供商。
+- **工作区现场默认外发，可以关。** `piBridge.vscodeToolsEnabled`（默认开）会在每轮注入一小段现场块——诊断计数、焦点文件与行号、未保存文件名、缩进/EOL/trim——并注册两个只读工具 `vscode_diagnostics` 与 `vscode_editor`（后者能把选中代码交出去）。这些内容与你的消息去同一个模型提供商。注入块**故意不进侧边栏消息流与目标证据**（它是宿主现场，不是对话），但 `/export` 由 pi 侧生成，仍会包含这块。不想发就把 `piBridge.vscodeToolsEnabled` 设为 `false`（需重启 pi 才把工具从工具表里拿掉）。`piBridge.terminalToolEnabled` 在终端工具上线前无效果。
 - **不碰凭据。** 认证属于 `pi auth`，扩展从不读取或保存 API Key。
 - **默认拦住写入。** guard 扩展加载在 `pi` 进程里，在写盘之前就阻塞工具调用，所以"批准"确实意味着"此前什么都没写"。
 - **guard 异常一律失败关闭**：它自己出错时是 block，而不是放行。
@@ -210,10 +232,10 @@ code --install-extension khChen.pi-bridge
 
 | 限制 | 原因 |
 | --- | --- |
-| pi 的终端内置命令（`/login`、`/mcp`、`/share`、`/settings`）不可用 | 它们由 pi 的终端界面处理，不在 RPC 通道里 |
+| pi 的终端内置命令（`/login`、`/mcp`、`/share`）与 pi 自己的 `/settings`（写 `settings.json`）不可用 | 它们由 pi 的终端界面处理，不在 RPC 通道里；侧边栏的 `/settings` 打开的是 Pi Bridge 设置面板 |
 | 仅支持单个工作区根 | 多根工作区不支持；远程工作区（SSH / devcontainer / Codespaces）已支持——装在远端主机即可 |
 | 撤销需要 git 仓库 | 本版本没有影子副本快照 |
-| `autoApproveOther` 目前不起作用 | `pi` 不把 MCP/非文件工具送进 guard，没有可批复的提案 |
+| `otherApproval=autoApprove` | MCP / 未知工具会生成提案（工具名 + 参数预览），宿主自动回 Apply |
 | 输入历史只回填文本 | 选区与图片 pill 不会跟着回来，需要上下文时重新引用 |
 | `0.0.x` | 1.0 之前，界面与设置仍可能调整 |
 

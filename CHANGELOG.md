@@ -1,5 +1,123 @@
 # Changelog
 
+## 0.0.18 — 2026-12-07
+
+预发布更新：0.0.17 已作为 pre-release 发布，本版承接 0.0.17 全部改动（见下一条），版本递增用于下一次预发布发布（`pre-release/v0.0.18`）。
+
+## 0.0.17 — 2026-12-07
+
+### 修复与加固（全量评审 T133–T194）
+
+- 安全：guard 危险 `rm` 语义化判定（`~`/`$HOME`/`..`/`cd / && rm -rf *` 归二次确认）；安全/启动设置改为应用级 `scope` 并忽略 workspace 覆盖；符号链接 realpath 越界硬拦；图片按 base64 实际字节与 MIME 白名单校验；脏缓冲区命中的写盘必须审批并说明。
+- 稳定性：session teardown 单飞与重启竞态、goal resume 失败回滚/评审可中止/跨窗口持久化、宿主桥本端兜底超时、rpc 背压未处理拒绝、subagent 定时器/缓冲帧保留、tile 级清理与代际、transcript 合成 id 单调化、会话标题剥离注入块。
+- 体验：IME 合成态让路、diff/editor 面板响应绑定请求 id、自动批复只认 `Apply` 且后台不批、补全请求失效、多题单选 radio 分组、drawer 高度持久化、esc 优先级、ErrorBoundary。
+- 能力外露（D30）：C2 脏缓冲区保护、C3/C4 `vscode_lsp` 只读导航 + rename/format 走 diff 审批与账本、C5 `vscode_terminal`（默认关、不可逆命令硬拒）。
+- 其余全部 P3 硬化项（T162–T185）与硬化/测试补齐（T193–T194）。
+
+### 新增
+
+- **系统提示词面板（D31）**：视图标题栏新增动作（`navigation@4`，标题栏共五个；命令 `piBridge.showSystemPrompt`）在编辑器区打开**当前会话**的系统提示词：按 `get_messages` 的当前上下文 replay 所有 system 消息（`content` 追加、`sections` 按名补丁），分段展示并标明 replay 条数；可复制全文、复制 JSON、刷新。面板只读，不写盘、不注入对话。
+- **VS Code 能力宿主桥（D30，C1）**：`-e dist/pi-bridge-vscode.js` 注册两个只读工具，并在每轮 idle 输入前注入一段现场摘要（诊断计数 / 焦点文件 / 脏文件 / 缩进·EOL·trim）。**默认开启**（所以升级即生效），关法是 `piBridge.vscodeToolsEnabled=false`（每次启动读，改完需重启 pi）。
+  - `vscode_diagnostics`：直接读语言服务器报的诊断，不用跑构建，可按严重级/路径过滤、限量（默认 50、最多 200）。
+  - `vscode_editor`：读焦点文件与选区（或可见编辑器列表）及范围内的诊断。
+  - 宿主在**入队前**分流（不占对话框队列、不改 run 状态），结果 ≤ 64k 字符（超出截断标注），单次预算 10s。
+  - 代价：摘要在发送路径上同步等宿主，宿主侧预算 1.2s；宿主不响应时两条兜底同时起算（pi `input` 侧给 500ms 余量、shim 看门狗 2s），最坏等 ~3.2s 后 fail-open 原样发送，不会无限等。
+  - `piBridge.terminalToolEnabled` 是预置项：已出现在设置 UI，C5（`vscode_terminal`）上线前无效果。
+- Copilot Chat 集成（逆向通道）：`@pi` 参与者与三个只读工具。
+  - `@pi <问题>`：一次性只读 `pi` 进程（`read`/`grep`/`find`/`ls`），回答流式写入 Chat；结束时附「在 Pi Bridge 中继续」按钮。**需要 Chat 的 Session Target 选 `Local`**（默认的 Copilot harness 不支持 chat participants，上游已弃用）。
+  - `#piSelection`：读取当前选区（空选中取光标行）+ 范围内的诊断。
+  - `#piProblems`：不跑构建，直接读语言服务器报的工作区诊断，可按严重级/路径过滤。
+  - `#piSubagent`：把只读探索委派给 `pi`（受 `piBridge.subagentEnabled` 控制，与 `pi_subagent` 共用角色与 32k 文本上限）。
+  - 边界：Chat 里没有审批位置，所以**只读**；写盘、diff 与 `git` 撤销仍只在侧边栏。
+
+### 工程
+
+- 能力接入评估与设计：`docs/proposals/vscode-capabilities.md`。
+- 每轮摘要只计诊断条数（不再为每条诊断构造对象）；摘要与工具、Add/Fix、引用选区共用同一份路径口径（工作区内相对 / `[external]` / `[untitled]`）。
+
+### 修复
+
+- VS Code 能力桥（D30）C1 评审 8 项（4 个 P1/P2 + 4 个 P3）：恢复旧会话后 `vscode_*` 工具重新注册并补回 `selectedTools`；只读工具不再进审批链（`otherApproval=confirm` 下不写提案、不弹卡；由本版本写入 guard 配置后生效，升级后需重启 pi 进程）；焦点在 Output/webview 时不再当成“选中的代码”（`vscode_editor` / `#piSelection` / Add-Fix / 「引用选区」共用同一份口径与路径写法）；关掉主开关后工具回“已关闭”而不是“能力不存在”；每轮摘要只数诊断、不再物化全部条目；摘要脏文件不再把绝对路径与虚拟文档塞给模型；文档收敛（`terminalToolEnabled` 未上线前无效、能力桥的预算与路径口径写入契约文档）。
+- 子代理 shim 同步修掉一个同款 bug：旧版 pi 上 `getActiveTools()` 不可用时会用空数组覆盖激活集，恢复会话 + 开 `/pi-agent` 后主会话可能只剩 `pi_subagent`。
+- 修「一直显示正在连接 pi、历史会话为空」：pi（1.7 与 1.8 同）把“两个扩展注册同名工具”当致命错误（load 阶段 → `exit(1)`），而用户自己装的 `pi-subagents` 扩展也注册 `pi_subagent` → `pi` 启动即退出。现在三个 `-e` shim 都**不在 load 阶段注册工具**（改到 `session_start` / 首轮前），并先用 `getAllTools().sourceInfo.path` 的 basename 判断同名工具是否已由**别的扩展**提供——是则让位（对方的工具照常可用）并写一行 stderr。升级后无需额外操作；装了同名扩展的用户会在 Output「Pi Bridge (pi)」看到一行让位提示。
+- `#piSubagent` 的 `role` 改为自由字符串，`piBridge.subagentRoles` 里的自定义角色在 Chat 里也能用。
+
+## 0.0.16 — 2026-12-03
+
+本预发布只列 0.0.16 新增改动；0.0.13–0.0.15 的历史条目保持原样。破坏性变更保留指针，方便升级用户定位。
+
+### 新增
+
+- 问卷扩展 `ask_questions`：多题/选项/多选/自由输入，3 题以上为可回退向导。
+- 设置面板去掉逐项保存按钮：修改即写入；需重启的 L2 项仍提示重启后生效。
+- 输入框上方状态简化为「工作中 / 等待输入」两态，不再展示阶段、工具名与计时。
+- 工具卡片（含输出区与子代理执行过程）默认全部折叠，运行中/失败也不主动展开。
+- 主会话默认启用 `grep`/`find`/`ls`，并注入文件工具 guideline，降低模型用 bash 读写文件的倾向。
+- 后台会话的写盘提案不再立即取消；shell 写入保护路径扩展到 `sed -i`/`cp`/`mv` 等。
+
+### 修复
+
+- 审批超时 toast 自动消失；运行中提示按实际键位显示；子代理运行中状态显示正在调用的工具。
+- 审批设置保存后立即写 guard 配置；工作区覆盖时不再假装保存。
+
+### 工程
+
+- 预发布改为固定从 `pre-release/v<X.Y.Z>` 分支构建与发布；下一次换号稳定版发布后删除该分支。稳定版可从 `main` 或对应 tag 触发，但 tag 必须指向 HEAD。
+
+### 破坏性变更
+
+- 审批设置合并为每个工具一套模式；旧的 `autoApprove*` 布尔项已删除，迁移说明见 0.0.15。
+- 删除 `piBridge.maxToolOutputLines`：工具卡片改为严格默认折叠，输出不再自动预览。
+
+## 0.0.15 — 2026-12-03
+
+### 工程
+
+- 交付流程收紧：每次 commit 前必须用只读 subagent 审查最终暂存树，P0/P1/P2 当轮修完并在
+  最终暂存树重跑四道门与 review；复审重复命中原项按阻断计；P3 可登记；直到某一轮没有未解决的 P0/P1/P2 才可提交；`subagentEnabled=false` 不是豁免。
+- 新增工具使用红线 R14：禁止用 `bash` 替代 `read`/`edit`/`write`，`bash` 只用于测试、构建、git 与进程探测等命令操作。
+
+### 破坏性变更
+
+- 审批设置合并：删除 `piBridge.autoApproveWrite` / `autoApproveBash` / `autoApproveOther`，改用
+  `editApproval` / `bashApproval` / `otherApproval` 的 `autoApprove` 档（保留提案并自动应用）。
+  旧的 `true` 需改选对应枚举；`auto` 仍表示直接放行、不生成提案。
+
+### 修复
+
+- **恢复会话/改开关后 `pi_subagent` 不出现**：启动参数与 env 现在每次 start/restart 重新组装，
+  `restartPi` 不再复用旧 argv；改 `goalEnabled`/`subagentEnabled` 后重启即生效。
+- **早期消息被裁剪时没有常驻提示**：消息流顶部显示「已折叠更早的 N 条消息」，避免误以为工具卡片丢失。
+- **`ask_user_question` 选「自定义答案」时输入框被整段问题/预览顶出视口**：扩展把问题、选项和
+  preview 全部塞进 `input` 的 title；长标题现在只显示首行，其余折叠成「展开完整问题与选项」，
+  输入框始终可见、可输入。
+
+## 0.0.14 — 2026-12-02
+
+### 修复
+
+- **恢复已有会话时 `pi_subagent` 工具消失**：pi 会按 transcript 里记录的 system message 还原激活工具表，
+  旧会话里没有这个工具，注册后也不会出现在工具表。shim 现在在 `session_start` 补 `setActiveTools`，
+  并在 `before_agent_start` 把工具补进 `systemPromptOptions.selectedTools`（同时更新提示词与工具声明）。
+  新会话不受影响；0.0.13 及更早的已恢复会话在升级后会恢复该工具。
+
+## 0.0.13 — 2026-12-02
+
+### 新增
+
+- **TUI 内置命令的宿主补齐（D28，只做 RPC 可实现的两类）**：`/model` `/thinking` `/name` `/copy`
+  `/session` `/export` `/fork` `/clone` `/resume` `/tree` `/import` `/settings` `/!!`；
+  命令由宿主拦截执行，不把斜杠命令当消息发给 pi；`get_commands` 同名时 pi 优先
+- `/session` 只读信息面板（名称/文件/模型/用量/上下文/进程）；`/export` 支持 HTML（RPC）与 JSONL（会话文件）；
+  `/import` 校验 session 头 + cwd 不匹配确认；`/fork` `/clone` `/resume` `/tree` 复用历史/fork 面板
+- `/model` `/thinking` 使用 QuickPick；`/name` InputBox；`!!` 走 `bash excludeFromContext`
+- 会话替换（fork/clone/switch/import）统一清理：暂停 goal、取消待决对话框、重置账本/子代理/面板，并重拉命令
+
+### 工程
+
+- `docs/proposals/tui-commands.md` 落定；`/session` 面板 HTML 与 session 文件头校验抽成纯函数并单测
+- R13 三轮只读 subagent 审查（19→6 次工具调用后无阻断项）
+
 ## 0.0.12 — 2026-12-02
 
 ### 新增
@@ -67,7 +185,10 @@
 
 ### 工程
 
-- 新增交付流程红线 R13：每个功能/修复批次在合并前必须用只读 subagent 跑一次干净 review
+- 新增 `docs/proposals/tui-commands.md`：TUI 内置命令的宿主补齐方案（只做 RPC 可实现的 1/2 类，含逐命令实现、冲突策略、会话替换重建与分期）
+
+
+- 新增交付流程红线 R13：每次 commit 前用只读 subagent 审查本次 diff，修完回归并复审至无未解决问题（0.0.15 在此基础上收紧为最终暂存树、P0/P1/P2 当轮清零、`subagentEnabled=false` 不是豁免）
   （`docs/engineering.md §4.1`），结论与证据写进 TODO 板
 
 - 命令 shim 与 guard 一样以 `-e` 显式注入，缺失时只降级为"命令不进补全"

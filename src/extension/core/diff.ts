@@ -143,6 +143,8 @@ export interface ProposalDiffFile {
   hunks: DiffHunk[];
   tooLarge?: boolean;
   truncated?: boolean;
+  /** 原文件过大未读入（before 缺失），但 after 已知：展示新增内容并提示删除行不可见（T139）。 */
+  beforeTruncated?: boolean;
 }
 
 /**
@@ -152,10 +154,17 @@ export interface ProposalDiffFile {
  * "无法显示 diff"——那样用户审批新建文件时看到的是"已截断"，而实际内容一条都没展示（F01）。
  */
 export function diffFileFromProposal(file: ProposalDiffInput): ProposalDiffFile {
-  if (file.truncated || file.after === null) {
+  // after 算不出来才是「无法显示 diff」；before 缺失但 after 已知（write 到超大文件）仍展示待写入内容。
+  if (file.after === null) {
     return { path: file.path, hunks: [], truncated: true };
   }
   const before = file.before ?? "";
   const diff = computeDiff(before, file.after);
-  return { path: file.path, hunks: diff.hunks, ...(diff.tooLarge ? { tooLarge: true } : {}) };
+  return {
+    path: file.path,
+    hunks: diff.hunks,
+    ...(diff.tooLarge ? { tooLarge: true } : {}),
+    // 只有 before 真的缺失时才是“原文件过大未读入”；before 可读却带 truncated 不算（语义固定）。
+    ...(file.truncated && file.before === null ? { beforeTruncated: true } : {}),
+  };
 }

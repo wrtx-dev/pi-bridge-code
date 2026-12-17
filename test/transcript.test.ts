@@ -6,6 +6,8 @@ import {
   createTranscriptState,
   MAX_TRANSCRIPT_MESSAGES,
   reduceTranscript,
+  stripVscodeContext,
+  resetAbortMarker,
   seedTranscript,
   type TranscriptState,
 } from "../src/extension/core/transcript";
@@ -37,6 +39,88 @@ function assistantMessage(timestamp: number, text: string, stopReason = "stop"):
     usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { total: 0.01 } },
   };
 }
+
+describe("transcript 工具终态", () => {
+  it("迟到的 update 不改回 running；settle 收尾丢失 end 的工具", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      args: {},
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      text: "done",
+      isError: false,
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_update",
+      toolCallId: "t1",
+      toolName: "pi_subagent",
+      text: "late",
+    });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("ok");
+
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "t2",
+      toolName: "pi_subagent",
+      args: {},
+    });
+    state = reduceTranscript(state, { type: "agent_settled", aborted: false });
+    const second = state.messages[1];
+    expect(second?.kind === "tool" && second.status).toBe("error");
+  });
+
+  it("运行中的 tool_execution_update 可以带 trace（子代理边跑边看）", () => {
+    let state = reduceTranscript(createTranscriptState(), {
+      type: "tool_execution_start",
+      toolCallId: "sub-1",
+      toolName: "pi_subagent",
+      args: { task: "review" },
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_update",
+      toolCallId: "sub-1",
+      toolName: "pi_subagent",
+      text: "",
+      details: { trace: [{ kind: "tool", id: "s1", tool: "grep", args: {}, status: "running" }] },
+    });
+    const node = state.messages[0];
+    expect(node?.kind === "tool" && node.status).toBe("running");
+    expect(node?.kind === "tool" && node.trace?.length).toBe(1);
+  });
+
+  it("settle 不动本地 bash 卡；终态卡不被迟到的 start 复活", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      args: { command: "sleep 5" },
+    });
+    state = reduceTranscript(state, { type: "agent_settled", aborted: false });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("running");
+
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      text: "done",
+      isError: false,
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "bash-1",
+      toolName: "bash",
+      args: {},
+    });
+    expect(state.messages[0]?.kind === "tool" && state.messages[0].status).toBe("ok");
+  });
+});
 
 describe("transcript reducer（真实 fixture 回放）", () => {
   const events = loadFixtureEvents();
@@ -116,6 +200,213 @@ describe("transcript reducer（边界）", () => {
     expect(node.blocks[0]).toEqual({ kind: "text", text: "hello", done: true });
   });
 
+  it("contentIndex 越界/非整数的流式更新被忽略，不破坏消息树（T148）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 2, stopReason: "pending" },
+    });
+    const before = state.messages[0];
+    const beforeVersion = state;
+    for (const bad of [1e9, -1, 1.5, Number.NaN, "1" as unknown as number]) {
+      const next = reduceTranscript(state, {
+        type: "message_update",
+        update: { type: "text_delta", contentIndex: bad, delta: "x" },
+      });
+      expect(next).toBe(beforeVersion);
+    }
+    // 稀疏数组没有产生：消息仍只有一条，blocks 未增长
+    expect(state.messages).toHaveLength(1);
+    const node = state.messages[0];
+    if (node?.kind !== "assistant") throw new Error("expected assistant");
+    expect(node.blocks).toEqual([]);
+    expect(before).toBe(node);
+  });
+
+  it("records 把越界/非数值 contentIndex 的 message_update 归为 unknown（T148）", () => {
+    for (const bad of [1e9, 64, -1, 1.5, "1", null, true]) {
+      const event = toPiEvent({
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", contentIndex: bad, delta: "x" },
+      });
+      expect(event.type, String(bad)).toBe("unknown");
+    }
+    const missing = toPiEvent({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", delta: "x" },
+    });
+    expect(missing.type).toBe("message_update");
+    const ok = toPiEvent({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", contentIndex: 63, delta: "x" },
+    });
+    expect(ok.type).toBe("message_update");
+  });
+
+  it("流式文本无限累加时有上限并标注截断（T148）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 2, stopReason: "pending" },
+    });
+    state = reduceTranscript(state, { type: "message_update", update: { type: "text_start", contentIndex: 0 } });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_delta", contentIndex: 0, delta: "a".repeat(200_001) },
+    });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_delta", contentIndex: 0, delta: "b" },
+    });
+    const node = state.messages[0];
+    if (node?.kind !== "assistant") throw new Error("expected assistant");
+    const block = node.blocks[0];
+    if (block?.kind !== "text") throw new Error("expected text block");
+    expect(block.text.length).toBeLessThan(200_100);
+    expect(block.text.endsWith("（已截断）")).toBe(true);
+    // 再追 delta 不再增长
+    const capped = block.text;
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_delta", contentIndex: 0, delta: "c" },
+    });
+    const again = (state.messages[0] as Extract<MessageNode, { kind: "assistant" }>).blocks[0];
+    expect(again?.kind === "text" ? again.text : "").toBe(capped);
+    // text_end 权威覆盖也遵守上限
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_end", contentIndex: 0, content: "z".repeat(250_000) },
+    });
+    const ended = (state.messages[0] as Extract<MessageNode, { kind: "assistant" }>).blocks[0];
+    expect(ended?.kind === "text" ? ended.text.length : 0).toBeLessThan(200_100);
+    expect(ended?.kind === "text" && ended.text.endsWith("（已截断）")).toBe(true);
+  });
+
+  it("toolcall_end 与 message_end 的完整内容也遵守流式上限（T148）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 2, stopReason: "pending" },
+    });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: {
+        type: "toolcall_end",
+        contentIndex: 0,
+        toolCall: { id: "tc-1", name: "write", arguments: { content: "q".repeat(250_000) } },
+      },
+    });
+    const tc = (state.messages[0] as Extract<MessageNode, { kind: "assistant" }>).blocks[0];
+    expect(tc?.kind === "toolcall" ? tc.argsJson.length : 0).toBeLessThan(200_100);
+
+    state = reduceTranscript(state, {
+      type: "message_end",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: "w".repeat(250_000) }],
+        timestamp: 2,
+        stopReason: "stop",
+      },
+    });
+    const ended = (state.messages[0] as Extract<MessageNode, { kind: "assistant" }>).blocks[0];
+    expect(ended?.kind === "text" ? ended.text.length : 0).toBeLessThan(200_100);
+    expect(ended?.kind === "text" && ended.text.endsWith("（已截断）")).toBe(true);
+  });
+
+  it("裁剪后无时间戳消息的合成 id 不回退撞车（T153）", () => {
+    let state = createTranscriptState();
+    const push = (content: string, timestamp?: number): void => {
+      const message: PiMessage = { role: "user", content, ...(timestamp !== undefined ? { timestamp } : {}) };
+      state = reduceTranscript(state, { type: "message_start", message });
+    };
+    for (let index = 0; index < 2000; index += 1) push(`m${index}`, index + 1);
+    // 触发一次裁剪（丢最旧 200 条并加一条 trimmed 分隔条）：长度 2001-200+1=1802
+    push("trigger-1", 3001);
+    expect(state.messages.length).toBe(1802);
+    expect(state.messages[0]?.kind === "divider" ? state.messages[0].variant : "").toBe("trimmed");
+
+    push("dup");
+    const firstId = state.messages.at(-1)?.id ?? "";
+    expect(firstId.startsWith("user-")).toBe(true);
+
+    // 恰好再填 199 条，使下一次裁剪把长度收回 1802：旧公式（用 messages.length）会算出相同 id 而被去重丢弃
+    for (let index = 0; index < 199; index += 1) push(`n${index}`, 4000 + index);
+    expect(state.messages.length).toBe(1802);
+    push("dup");
+    const secondId = state.messages.at(-1)?.id ?? "";
+    expect(secondId).not.toBe(firstId);
+    expect(state.indexes.has(firstId)).toBe(true);
+    expect(state.indexes.has(secondId)).toBe(true);
+    const dups = state.messages.filter((node) => node.kind === "user" && node.text === "dup");
+    expect(dups).toHaveLength(2);
+  });
+
+  it("无时间戳的流式助手保留 pending 序号，裁剪后不撞 id（T153）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: undefined, stopReason: "pending" },
+    });
+    const pendingId = state.activeAssistantId ?? "";
+    const pendingSuffix = /(\d+)$/.exec(pendingId)?.[1] ?? "";
+    state = reduceTranscript(state, {
+      type: "message_end",
+      message: { role: "assistant", content: [{ type: "text", text: "hi" }], stopReason: "stop" },
+    });
+    const finalId = state.messages.at(-1)?.id ?? "";
+    expect(finalId.endsWith(`-${pendingSuffix}`)).toBe(true);
+    expect(state.messages).toHaveLength(1);
+    // 第二条无时间戳 pending 用下一个序号（不覆盖上一条）
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: undefined, stopReason: "pending" },
+    });
+    expect(state.activeAssistantId).not.toBe(pendingId);
+  });
+
+  it("compaction/error/aborted 节点 id 也单调，不因无新消息而互相覆盖（T172）", () => {
+    let state = createTranscriptState();
+    // 两次压缩分隔条（中间无新消息）：旧公式会用同一个 id 覆盖
+    state = reduceTranscript(state, { type: "compaction_start", reason: "manual" });
+    state = reduceTranscript(state, {
+      type: "compaction_end",
+      reason: "manual",
+      aborted: false,
+      tokensBefore: 10,
+      estimatedTokensAfter: 5,
+    });
+    state = reduceTranscript(state, { type: "compaction_start", reason: "manual" });
+    state = reduceTranscript(state, {
+      type: "compaction_end",
+      reason: "manual",
+      aborted: false,
+      tokensBefore: 10,
+      estimatedTokensAfter: 5,
+    });
+    expect(state.messages.filter((node) => node.kind === "divider" && node.variant === "compaction")).toHaveLength(2);
+
+    // 两次扩展错误（同一长度）：不能覆盖
+    state = reduceTranscript(state, {
+      type: "extension_error",
+      extensionPath: "/ext",
+      event: "a",
+      error: "boom1",
+    });
+    state = reduceTranscript(state, {
+      type: "extension_error",
+      extensionPath: "/ext",
+      event: "b",
+      error: "boom2",
+    });
+    expect(state.messages.filter((node) => node.kind === "error")).toHaveLength(2);
+
+    // 两次中止分隔条（同一长度）：不能覆盖
+    state = reduceTranscript(state, { type: "agent_settled", aborted: true });
+    state = resetAbortMarker(state);
+    state = reduceTranscript(state, { type: "agent_settled", aborted: true });
+    expect(state.messages.filter((node) => node.kind === "divider" && node.variant === "aborted")).toHaveLength(2);
+  });
+
   it("超过 2000 条时按批丢弃最旧节点并保持索引可用", () => {
     let state = createTranscriptState();
     for (let index = 0; index < MAX_TRANSCRIPT_MESSAGES + 250; index += 1) {
@@ -124,7 +415,12 @@ describe("transcript reducer（边界）", () => {
       state = reduceTranscript(state, { type: "message_end", message });
     }
 
-    expect(state.messages.length).toBeLessThanOrEqual(MAX_TRANSCRIPT_MESSAGES);
+    const visible = state.messages.filter((node) => !(node.kind === "divider" && node.variant === "trimmed"));
+    expect(visible.length).toBeLessThanOrEqual(MAX_TRANSCRIPT_MESSAGES);
+    expect(state.messages.filter((node) => node.kind === "divider" && node.variant === "trimmed")).toHaveLength(1);
+    const first = state.messages[0];
+    expect(first?.kind === "divider" ? first.variant : "").toBe("trimmed");
+    expect(first?.kind === "divider" ? first.detail : "").toBe(String(state.dropped));
     const last = state.messages.at(-1);
     expect(last?.kind === "user" ? last.text : "").toBe(`消息 ${MAX_TRANSCRIPT_MESSAGES + 249}`);
     expect(state.indexes.size).toBe(state.messages.length);
@@ -132,6 +428,19 @@ describe("transcript reducer（边界）", () => {
       const node = state.messages[index];
       if (node) expect(state.indexes.get(node.id)).toBe(index);
     }
+
+    // 再触发一次裁剪：折叠标记必须更新而不是堆叠。
+    for (let index = 0; index < 250; index += 1) {
+      const message: PiMessage = { role: "user", content: `追加 ${index}`, timestamp: index };
+      state = reduceTranscript(state, { type: "message_start", message });
+      state = reduceTranscript(state, { type: "message_end", message });
+    }
+    const markers = state.messages.filter((node) => node.kind === "divider" && node.variant === "trimmed");
+    expect(markers).toHaveLength(1);
+    // 统计真实的 user 消息节点，避免用 state.dropped 自证。
+    const realDropped = MAX_TRANSCRIPT_MESSAGES + 250 + 250 - state.messages.filter((node) => node.kind === "user").length;
+    expect(markers[0]?.kind === "divider" ? markers[0].detail : "").toBe(String(realDropped));
+    expect(state.dropped).toBe(realDropped);
   });
 
   it("连发两条内容相同的无时间戳消息不会合并", () => {
@@ -694,5 +1003,36 @@ describe("seedTranscript", () => {
     const state = seedTranscript(messages);
     expect(state.messages.map((node) => node.kind)).toEqual(["user", "assistant"]);
     expect(state.activeAssistantId).toBeNull();
+  });
+});
+
+describe("stripVscodeContext（D30 每轮摘要）", () => {
+  const injected = '<vscode_context source="pi-bridge">\ndiagnostics: 1 errors\nactive: none\n</vscode_context>\n\n';
+
+  it("去掉开头的现场摘要块，保留正文与 [[pi-goal]] marker", () => {
+    expect(stripVscodeContext(`${injected}[[pi-goal]]keep going`)).toBe("[[pi-goal]]keep going");
+    expect(stripVscodeContext("plain text")).toBe("plain text");
+    // 只有块、没有正文：不剥（用户可能就是把导出里的整块重发）。
+    expect(stripVscodeContext(injected)).toBe(injected);
+  });
+
+  it("只剥带来源属性的块：用户手写同名标签不动，正文首行缩进也不动", () => {
+    expect(stripVscodeContext("<vscode_context>\nmine\n</vscode_context>")).toBe(
+      "<vscode_context>\nmine\n</vscode_context>",
+    );
+    expect(stripVscodeContext(`${injected}    indented first line`)).toBe("    indented first line");
+  });
+
+  it("接线到 reduceTranscript：message_start 建出的节点文本已剥", () => {
+    const state = reduceTranscript(createTranscriptState(), {
+      type: "message_start",
+      message: {
+        role: "user",
+        content: [{ type: "text", text: `${injected}why does it fail` }],
+        timestamp: 1,
+      },
+    } as unknown as PiEvent);
+    expect(state.messages[0]?.kind).toBe("user");
+    expect((state.messages[0] as { text: string }).text).toBe("why does it fail");
   });
 });

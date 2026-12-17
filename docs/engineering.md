@@ -55,6 +55,12 @@ export function createRecordDecoder(onRecord: (rec: unknown) => void): RecordDec
 
 React 组件同样适用：组件顶部写清「渲染什么 + 数据来源 + 交互副作用」。
 
+## 3.1 工具使用纪律（R14）
+
+查看文件用 `read`，改文件用 `edit`/`write`；`bash` 只用于测试、构建、git、进程/网络探测等真正的命令操作。
+禁止用 `cat`、`sed`、`python3 - <<` 等 shell 手段替代文件读写编辑，避免会话审计里只剩 bash 卡片，
+也避免绕过编辑工具的 diff/审批链路。
+
 ## 4. 测试
 
 | 层 | 工具 | 覆盖要求 |
@@ -71,30 +77,37 @@ React 组件同样适用：组件顶部写清「渲染什么 + 数据来源 + �
 
 ### 4.1 交付前的 subagent 审查（R13）
 
-**触发**：每个 feature / fix 批次「代码写完 + 本地四道门全绿」之后、合并或交付之前。
+**触发**：**每一次 commit 之前**。先 `git add -A`（忽略项照旧忽略），以**暂存树**跑四道门
+（`typecheck → lint → test → build`），再把 `git diff --cached` 正文和 `git status --short` 交给只读 subagent 审查。
+审查不通过不得 commit。
 
-**前提**：当前 agent 环境支持 subagent（Pi Bridge 的 `/pi-agent` 或 `pi_subagent`，见 `docs/ui-and-state.md §4.0.2`）。
-用**只读** review 角色，审查范围是本批次改动 + 受影响的契约文档。
+**前提**：当前 agent 环境支持 subagent（Pi Bridge 的 `/pi-agent` 或 `pi_subagent`）。subagent 默认关闭（D27），
+环境支持但**未开启或临时不可用**（含临时模型不可用）视为未交付：先开启/恢复后必须跑。subagent 只有 `read/grep/find/ls`，
+不能执行 git，所以主 agent 必须把本次 diff 正文贴进任务，而不是只给文件列表。
 
 **怎么跑**：
 
 ```bash
-# 宿主命令（需要 piBridge.subagentEnabled=true 且重启过 pi）
-/pi-agent --role review "审查本批次 diff：<文件列表>。只看正确性/竞态/资源泄漏/安全边界/契约漂移，
-只报具体问题（file:line + 级别 + 影响 + 修法），没有问题就明确说 No findings。"
+/pi-agent --role review "审查本次 commit 的 diff（正文如下）+ 受影响的契约文档。按 review 角色检查正确性、回归、
+边界与测试缺口、竞态、资源泄漏、安全边界、契约漂移、门禁条款自洽性。只报具体问题（file:line + 级别 + 影响 + 修法），
+没有问题就明确说 No findings。\n\n<git diff --cached 正文>"
 ```
 
 **"干净"的判据**：
 
-1. subagent 报告里**没有未关闭的 P0/P1**；
-2. P2/P3 要么当轮修掉，要么登记进 `docs/todo.md` 并写理由；
-3. 修复后**重跑** subagent，直到某一次审查没有新增问题（允许它报"无发现"）。
+1. **P0/P1/P2 当轮修完，不得登记成欠账**；P3 要么当轮修掉，要么登记进 `docs/todo.md` 并写理由。
+2. **任何文件改动之后**（含 P3 修复、补证据、格式调整）：先 `git add -A`，以**暂存树**重跑四道门，
+   重新取 `git diff --cached` 重跑 review；唯一无需重跑的情况是零文件改动且结论不变。
+3. 直到某一轮**没有未解决的 P0/P1/P2** 才允许 commit；复审重复命中原项算阻断，不算"新增"。
 
-**证据**（写进 `docs/todo.md` 的批次行）：跑了没有、模型/角色、工具调用次数或耗时、结论（无发现 / 列出的问题与处理），
-问题较多时落到 `docs/review-<version>.md`。
+**证据**：提交说明正文写 `review: <role>/<轮次>/<结论或 No findings>`；详情写进 `docs/todo.md`
+对应项的证据列 + §4 变更记录一行；问题多时落到 `docs/review-<version>.md`。
+例外：规则落地/收尾提交允许把本轮结论只写进提交说明，并在**紧邻的下一个提交**补证据列；
+该下一提交同样要重跑门禁与本 review。
 
-**例外**：环境里没有 subagent（扩展未启用、没装 pi、模型不可用）时，交付说明必须写
-「未跑 subagent review：<原因>」。**不得省略，也不得声称跑过**。
+**例外**：仅当**宿主完全不支持** subagent（例如未安装 pi、`pi --print` 无法运行；需附命令与报错）时，
+提交说明正文写「未跑 subagent review：<命令与报错>」。`subagentEnabled=false` 或临时模型不可用不属于此类：
+先恢复/开启后必须跑，否则视为未交付，不得 commit。
 
 **边界**：subagent 只读、不给写权限；它的结论仍需主 agent 复核——它可能误报，也可能漏报；
 主 agent 仍对最终质量负责。

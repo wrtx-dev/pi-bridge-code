@@ -28,6 +28,11 @@ async function main() {
   console.log(`dist/pi-guard.js   ${(guardSize / 1024).toFixed(1)} KB`);
   if (guardSize > 256 * 1024) failures.push("pi-guard.js 超过 256KB");
 
+  // 每个 pi 进程都会加载这几个 shim：单独设预算，避免悄悄变大。
+  const vscodeShimSize = (await stat("dist/pi-bridge-vscode.js")).size;
+  console.log(`dist/pi-bridge-vscode.js  ${(vscodeShimSize / 1024).toFixed(1)} KB`);
+  if (vscodeShimSize > 256 * 1024) failures.push("pi-bridge-vscode.js 超过 256KB");
+
   const files = await listFiles("dist/webview");
   let gzipTotal = 0;
   for (const file of files) {

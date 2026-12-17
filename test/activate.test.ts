@@ -31,10 +31,21 @@ describe("extension activate", () => {
     expect(vscodeStub.__stub.webviewProviders.has("piBridge.chat")).toBe(true);
     // 以 package.json 为唯一清单，避免新增命令忘记注册（review 覆盖缺口）。
     const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
-      contributes: { commands: Array<{ command: string }> };
+      contributes: {
+        commands: Array<{ command: string }>;
+        languageModelTools?: Array<{ name: string }>;
+        chatParticipants?: Array<{ id: string }>;
+      };
     };
     for (const { command } of pkg.contributes.commands) {
       expect(vscodeStub.__stub.commands.has(command), `未注册 ${command}`).toBe(true);
+    }
+    // Copilot 集成：贡献点声明的工具与参与者必须在 activate 时就注册上。
+    for (const { name } of pkg.contributes.languageModelTools ?? []) {
+      expect(vscodeStub.__stub.languageModelTools.has(name), `未注册工具 ${name}`).toBe(true);
+    }
+    for (const { id } of pkg.contributes.chatParticipants ?? []) {
+      expect(vscodeStub.__stub.chatParticipants.has(id), `未注册参与者 ${id}`).toBe(true);
     }
     expect(vscodeStub.__stub.statusBarItems.length).toBe(1);
     expect(vscodeStub.__stub.outputChannels.map((channel) => channel.name)).toEqual(["Pi Bridge", "Pi Bridge (pi)"]);

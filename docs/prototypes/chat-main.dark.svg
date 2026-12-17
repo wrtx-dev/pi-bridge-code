@@ -8,9 +8,10 @@
 <line x1="0.0" y1="36.0" x2="400.0" y2="36.0" stroke="#333335" stroke-width="1"/>
 <circle cx="14.0" cy="18.0" r="4" fill="#0a84ff"/>
 <text x="24.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="11.5" fill="#cccccc" font-weight="700" letter-spacing="0.4">Pi Bridge</text>
-<text x="308.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#9a9a9a" font-weight="400" text-anchor="middle">≡</text>
-<text x="334.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="14" fill="#9a9a9a" font-weight="400" text-anchor="middle">＋</text>
-<text x="360.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#9a9a9a" font-weight="400" text-anchor="middle">⟳</text>
+<text x="286.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#9a9a9a" font-weight="400" text-anchor="middle">≡</text>
+<text x="310.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="14" fill="#9a9a9a" font-weight="400" text-anchor="middle">＋</text>
+<text x="334.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#9a9a9a" font-weight="400" text-anchor="middle">⟳</text>
+<text x="358.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#9a9a9a" font-weight="400" text-anchor="middle">¶</text>
 <text x="382.0" y="22.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#9a9a9a" font-weight="400" text-anchor="middle">⚙</text>
 <rect x="0.0" y="44.0" width="400.0" height="24.0" rx="0" fill="#1e1e1e"/>
 <rect x="0.0" y="44.0" width="2.0" height="24.0" rx="0" fill="#0a84ff"/>
@@ -32,13 +33,11 @@
 <text x="42.0" y="217.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#0a84ff" font-weight="400">read</text>
 <text x="74.0" y="217.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#cccccc" font-weight="400">src/auth.test.ts</text>
 <text x="372.0" y="217.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#6f6f6f" font-weight="400" text-anchor="end">141 行</text>
-<rect x="16.0" y="234.0" width="368.0" height="56.0" rx="6" fill="#2d2d30" stroke="#3c3c3c" stroke-width="1"/>
+<rect x="16.0" y="234.0" width="368.0" height="40.0" rx="6" fill="#2d2d30" stroke="#3c3c3c" stroke-width="1"/>
 <text x="28.0" y="253.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#0a84ff" font-weight="400">bash</text>
 <text x="60.0" y="253.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#cccccc" font-weight="400">npm test -- auth</text>
 <text x="372.0" y="253.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#6f6f6f" font-weight="400" text-anchor="end">1.8s</text>
-<text x="28.0" y="271.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#89d185" font-weight="400">✓ 8 passed</text>
-<text x="96.0" y="271.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#f48771" font-weight="400">× 1 failed</text>
-<text x="28.0" y="283.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#9a9a9a" font-weight="400">decodeToken rejects expired token</text>
+<text x="28.0" y="267.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#9a9a9a" font-weight="400">展开 5 行</text>
 <rect x="16.0" y="298.0" width="368.0" height="108.0" rx="6" fill="#2d2d30" stroke="#d7ba7d" stroke-width="1.2"/>
 <text x="28.0" y="318.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#0a84ff" font-weight="400">edit</text>
 <text x="56.0" y="318.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#cccccc" font-weight="400">src/auth.ts</text>

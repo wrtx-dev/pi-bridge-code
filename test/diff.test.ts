@@ -63,13 +63,22 @@ describe("提案文件 → diff（新建文件不能退化成「已截断」）"
     expect(added.map((line) => line.text.trim())).toEqual(["export const a = 1;", "export const b = 2;"]);
   });
 
-  it("真的读不到 after 或标记 truncated 时仍然退化为截断", () => {
+  it("after 读不到时退化为截断；before 缺失但 after 已知时仍展示将写入内容（T139）", () => {
     expect(
       diffFileFromProposal({ path: "a.ts", existed: true, before: "x", after: null }),
     ).toMatchObject({ truncated: true });
+    const truncatedBefore = diffFileFromProposal({
+      path: "a.ts",
+      existed: true,
+      before: null,
+      after: "new1\nnew2\n",
+      truncated: true,
+    });
+    expect(truncatedBefore.truncated).toBeUndefined();
+    expect(truncatedBefore.beforeTruncated).toBe(true);
     expect(
-      diffFileFromProposal({ path: "a.ts", existed: true, before: "x", after: "y", truncated: true }),
-    ).toMatchObject({ truncated: true });
+      truncatedBefore.hunks.flatMap((hunk) => hunk.lines).filter((line) => line.kind === "add"),
+    ).toHaveLength(2);
   });
 
   it("修改文件照常给出增删行", () => {

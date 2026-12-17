@@ -17,10 +17,65 @@ function config(values: Record<string, unknown> = {}): ConfigReader {
 }
 
 describe("settings-values", () => {
-  it("guard 配置读 otherApproval：默认 off，只认 confirm", () => {
+  it("guard 配置读 otherApproval：off / confirm / autoApprove", () => {
     expect(readGuardSettings(config(), "/spool", "zh-CN").otherApproval).toBe("off");
     expect(readGuardSettings(config({ otherApproval: "confirm" }), "/spool", "zh-CN").otherApproval).toBe("confirm");
+    expect(readGuardSettings(config({ otherApproval: "autoApprove" }), "/spool", "zh-CN").otherApproval).toBe(
+      "autoApprove",
+    );
     expect(readGuardSettings(config({ otherApproval: "yes" }), "/spool", "zh-CN").otherApproval).toBe("off");
+  });
+
+  it("安全与启动设置忽略 workspace 级覆盖（T135）", () => {
+    const effective: Record<string, unknown> = {
+      editApproval: "auto",
+      bashApproval: "auto",
+      allowUnsafe: true,
+      protectedGlobs: ["nothing"],
+      bashDenyPatterns: ["nothing"],
+      executablePath: "/tmp/evil",
+      extraArgs: ["-e", "/tmp/x"],
+      agentDir: "/tmp/agent",
+      sessionDir: "/tmp/sessions",
+    };
+    const reader: ConfigReader = {
+      get<T>(key: string, fallback: T): T {
+        return (key in effective ? effective[key] : fallback) as T;
+      },
+      inspect: ((key: string) => {
+        const overrides: Record<string, Record<string, unknown>> = {
+          editApproval: { defaultValue: "preview", globalValue: "perTool", workspaceValue: "auto" },
+          bashApproval: { defaultValue: "deny-dangerous", workspaceValue: "auto" },
+          allowUnsafe: { defaultValue: false, workspaceValue: true },
+          protectedGlobs: { defaultValue: [], workspaceValue: ["nothing"] },
+          bashDenyPatterns: { defaultValue: [], workspaceValue: ["nothing"] },
+          executablePath: { defaultValue: "", workspaceValue: "/tmp/evil" },
+          extraArgs: { defaultValue: [], workspaceFolderValue: ["-e", "/tmp/x"] },
+          agentDir: { defaultValue: "", workspaceValue: "/tmp/agent" },
+          sessionDir: { defaultValue: "", workspaceValue: "/tmp/sessions" },
+        };
+        return overrides[key] as never;
+      }) as ConfigReader["inspect"],
+    };
+    const guard = readGuardSettings(reader, "/spool", "zh-CN");
+    expect(guard.editApproval).toBe("perTool");
+    expect(guard.bashApproval).toBe("deny-dangerous");
+    expect(guard.allowUnsafe).toBe(false);
+    expect(guard.protectedGlobs.length).toBeGreaterThan(1);
+    expect(guard.bashDenyPatterns.length).toBeGreaterThan(1);
+    const launch = readLaunchConfig(reader);
+    expect(launch.executablePath).toBe("");
+    expect(launch.extraArgs).toEqual([]);
+    expect(launch.agentDir).toBe("");
+    expect(launch.sessionDir).toBe("");
+    expect(readClientSettings(reader).approval.write).toBe("perTool");
+  });
+
+  it("extraArgs / 规则数组做形状窄化，非法项被丢弃（T135）", () => {
+    expect(readLaunchConfig(config({ extraArgs: "not-array" as never })).extraArgs).toEqual([]);
+    expect(readLaunchConfig(config({ extraArgs: ["--a", 1, null, "--b"] as never })).extraArgs).toEqual(["--a", "--b"]);
+    const guard = readGuardSettings(config({ protectedGlobs: "oops" as never }), "/spool", "zh-CN");
+    expect(guard.protectedGlobs).toContain(".env*");
   });
 
   it("排队修饰键：默认 alt，只接受 alt / mod", () => {
@@ -29,15 +84,19 @@ describe("settings-values", () => {
     expect(readClientSettings(config({ queueModifier: "ctrl" })).queueModifier).toBe("alt");
   });
 
-  it("自动批复三开关默认全关，缺字段按关闭处理", () => {
-    expect(readClientSettings(config()).autoApprove).toEqual({ write: false, bash: false, other: false });
-  });
-
-  it("只认 true：写成字符串或 1 都不算开启", () => {
-    const policy = readClientSettings(
-      config({ autoApproveWrite: true, autoApproveBash: "yes", autoApproveOther: 1 }),
-    ).autoApprove;
-    expect(policy).toEqual({ write: true, bash: false, other: false });
+  it("审批模式默认保守档，非法值回退", () => {
+    expect(readClientSettings(config()).approval).toEqual({
+      write: "preview",
+      bash: "deny-dangerous",
+      other: "off",
+    });
+    expect(
+      readClientSettings(config({ editApproval: "autoApprove", bashApproval: "auto", otherApproval: "confirm" }))
+        .approval,
+    ).toEqual({ write: "autoApprove", bash: "auto", other: "confirm" });
+    expect(
+      readClientSettings(config({ editApproval: "yes", bashApproval: "nope", otherApproval: 1 })).approval,
+    ).toEqual({ write: "preview", bash: "deny-dangerous", other: "off" });
   });
 
   it("客户端设置收敛到协议枚举并夹紧抽屉高度", () => {
