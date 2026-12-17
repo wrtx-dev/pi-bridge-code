@@ -555,6 +555,62 @@
 | T194 | 功能：批次 43/44 遗留 P3（`path=` 引号、队列条清空、Esc 优先级用例、`tool-owner` 用例等） | 硬化 | 按 todo 原验收逐条落地或明确不做理由 | 已做：Esc 优先级用例（运行中先退历史不 abort，再次 Esc 才 abort）；`tool-owner` 用例（T142）；todo 变更记录按日期重排（T133）；无文件夹路径口径（T177/T187）；系统提示词面板 epoch 用例（T185）。未做并留理由：`path=` 加引号需同步多份 prompt 断言与 `architecture.md §6.1`，风险大于收益（路径含空格场景已有 fenced header 容错）单开一项；`§6` 状态机图属历史示意图，实现与 `RunState` 四态已由 `host-commands.ts` 注释为准；队列条靠 pi 补发空 `queue_update` 清空，自动清可能在跑下一轮时误清（保持现状）。 | 🟨 |
 | T195 | 发版收口：0.0.17（版本号/CHANGELOG/合并/预发布分支） | 发布收口 | 见 T128 验收；本批修完后统一回归并收口 | `feature/system-prompt-viewer` squash 合并到 `develop`（`51e7749`）；合并 `develop` 到 `pre-release/v0.0.17`（`5b2a994`，解 CHANGELOG/roadmap/todo 冲突）；版本 0.0.17（package/lock 一致）、CHANGELOG 定稿（含全量评审修复段）；回归：typecheck / lint / test（808 passed, 12 skipped）/ build / bench（更新基线 `8e0c3dd`）/ `vsce package --pre-release`（20 文件 275KB）/ `smoke:vscode`（16 条命令、activate 55ms）/ `PI_BRIDGE_LIVE=1 live-session` 7/7 全绿；已 push `develop` 与 `pre-release/v0.0.17`；Marketplace 预发布发布仍待手动跑 `publish.yml`（M11） | ✅ |
 
+## 1.45 批次四十六：0.0.18 全量评审修复（`docs/review-0.0.18.md`）
+
+> 来源：5 分片只读 subagent 全量 code review（分片 1 为 `/pi-goal` 端到端专项）。
+> 规则：一次只修一个问题；每项独立提交，提交前四道门 + 只读 subagent 只针对本次修复 review；
+> 需要人工手操验证的问题不在本轮处理。
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T196 | `/pi-goal` P1：预算前置检查导致最后一轮永不评审；`start`/`resume` 的 `rounds` 口径不对称 | bug（状态机） | 最后一轮必被评审（done 优先于超限）；start 与 resume 同为 rounds=1 起算；补用例 | 待修 | ⬜ |
+| T197 | `/pi-goal` P2：评审后 `run !== "idle"` 把 `aborted` 当忙且提前扣 `rounds/stalls` | bug（状态机） | 用 `blocksIdleCommand` 判忙；忙时不写 tick 状态（不白烧预算）；补用例 | 待修 | ⬜ |
+| T198 | `/pi-goal` P2：评审期间插话触发重复评审与轮次/停顿双计 | bug（竞态） | 队列单飞合并 + 运行中跳过过期推进；补用例 | 待修 | ⬜ |
+| T199 | `/pi-goal` P2：切会话/fork 后旧目标串台，新会话持久化目标读不到 | bug（隔离） | applyState 后清旧目标（不写新 key）再恢复新会话目标；补用例 | 待修 | ⬜ |
+| T200 | `/pi-goal` P2：证据摘要只截工具输出头部，丢测试结论/退出码 | bug（判定） | 工具输出头+尾保留；补用例 | 待修 | ⬜ |
+| T201 | `/pi-goal` P2：目标活跃时每轮弹"pi 已完成"通知 | bug（通知） | 目标 active 时抑制 `notifyComplete`；补用例/证据 | 待修 | ⬜ |
+| T202 | `/pi-goal` P2：`onGoalPaused` 未接线，自动暂停/崩溃无系统通知 | bug（通知） | host 接 `onGoalPaused` + i18n；崩溃暂停也触发；补证据 | 待修 | ⬜ |
+| T203 | `/pi-goal` P2 文档漂移：持久化口径（ui-and-state §4.0.1 / T63 / T54 / goal-vs-opencode §5）+ AGENTS §8 评审指针 + D26 持久化边界 | 文档 ↔ 实现 | 上述四处口径与 T190 实现一致；AGENTS §8 指向 `docs/review-0.0.18.md`；D26 补持久化边界一句 | 待修 | ⬜ |
+| T204 | `/pi-goal` P3：折叠标签显示未替换的 `{rounds}` 且 resume 分支是死代码 | bug（UI） | 折叠标签文案真实替换/区分 kickoff 与续跑；补断言 | 待修 | ⬜ |
+| T205 | `/pi-goal` P3：系统 reason 硬编码英文；`goal.empty` 死 key；带引号控制词 | bug（i18n/解析） | reason 走 i18n；清死 key；控制词判定放在去引号前；补用例 | 待修 | ⬜ |
+| T206 | `/pi-goal` P3：`goalMaxRounds` 无上界钳制且与设置面板/文档不一致 | bug（边界） | 读取统一钳制到 1..500；面板或文档口径一致 | 待修 | ⬜ |
+| T207 | `/pi-goal` P3：持久化 update reject 未接、`loadGoal` 未校验、恢复不看开关、残留样式 | bug（健壮性） | 异步失败兜住；形状校验；`goalEnabled` 判定；删 `.goalExhausted` | 待修 | ⬜ |
+| T208 | `/pi-goal` P3：评审提示词走 argv，Windows 可能超 32k 上限 | bug（平台） | 按总长度预算自适应收缩 digest；补用例 | 待修 | ⬜ |
+| T209 | `/pi-goal` P3：`parseVerdict` 首尾花括号贪婪切片在杂音含花括号时失败 | bug（解析） | 平衡括号候选解析；补用例 | 待修 | ⬜ |
+| T210 | P1：`vscode_terminal` 不可逆命令硬拒只认 `/` 绝对路径（`rm -rf ~/..` 放行） | bug（安全） | 复用共享危险命令策略；补 `~`/`..`/`cd / && rm -rf *` 用例 | 待修 | ⬜ |
+| T211 | P2：`vscode_terminal` 忽略 schema 声明的 `cwd` | bug（契约） | 按工作区包含校验处理 cwd（或删参数并同步描述）；补用例 | 待修 | ⬜ |
+| T212 | P2：`vscode_lsp` 的 `targetUri` / applyEdit entries 无工作区包含校验 | bug（安全） | 越界拒绝；补用例 | 待修 | ⬜ |
+| T213 | P2：guard 配置解析失败静默回退 defaults（spoolDir 丢失 → 写入全 block） | bug（正确性） | 无效配置回退 inline 快照；补用例 | 待修 | ⬜ |
+| T214 | P2：`message_start` 清重试条但 `stateChanged=false`（phase 同源） | bug（状态同步） | 非消息状态变化都置 `stateChanged`；补用例 | 待修 | ⬜ |
+| T215 | P2：切会话/停用后子代理卡片永久卡运行中 | bug（状态） | 取消后仍写终结卡片；补用例 | 待修 | ⬜ |
+| T216 | P2：`/pi-agent` 单飞检查在 await 前，可并发双进程 | bug（竞态） | await 后复查/占位；补用例 | 待修 | ⬜ |
+| T217 | P2：设置面板可写字段 `hint` 从不渲染 | bug（UI） | 渲染 hint；补断言 | 待修 | ⬜ |
+| T218 | P2：store stale/重复 rev 补丁触发 resync | bug（状态） | 统一丢弃 stale/重复补丁；补用例 | 待修 | ⬜ |
+| T219 | P2：Composer 输入历史含 `[[pi-goal]]` 脚手架 | bug（交互） | 过滤脚手架；补用例 | 待修 | ⬜ |
+| T220 | P2：外部改 `composerText` 不重置补全 trigger | bug（交互） | 外部更新清补全态；补用例 | 待修 | ⬜ |
+| T221 | P2：Composer 历史键/Transcript toolIds 每 patch 全量扫描 | 性能 | 版本化/缓存派生；补基准或断言 | 待修 | ⬜ |
+| T222 | P2：`isHostMessage` 校验过浅 | bug（健壮性） | 按 kind 校验必需字段/ops 形状；补用例 | 待修 | ⬜ |
+| T223 | P3：原型链查表族（host-call / pi-bridge-vscode / agent-roles） | bug（边界） | `Object.hasOwn`/Map；`__proto__` 过滤；补用例 | 待修 | ⬜ |
+| T224 | P3：transcript 工具节点 `ts` 差一 | bug（数据） | 用自增后的 seq；补断言 | 待修 | ⬜ |
+| T225 | P3：`addNotice` id 封顶后撞 | bug（数据） | 单调计数器；补用例 | 待修 | ⬜ |
+| T226 | P3：R7 函数级注释缺失/错位/重复 | 规范（R7） | 补齐注释并移正 | 待修 | ⬜ |
+| T227 | P3：`client.dispose` 早退跳过清理；`encodeRecord` 可覆盖 id/type；`getMessages` 抛裸 Error | bug（协议层） | 三处修好并补用例 | 待修 | ⬜ |
+| T228 | P3：`supervisor.stop()` 进程已退出时跳过清进程组 | bug（资源） | 同分支清进程组；补用例 | 待修 | ⬜ |
+| T229 | P3：guard allowlists 并发覆盖；受保护 glob 用词法路径（软链绕过） | bug（安全） | 入口即建 Set；realpath 匹配受保护；补用例 | 待修 | ⬜ |
+| T230 | P3：pi-bridge-ask 让位时吞掉 `fileToolRule` | bug（提示词） | 规则先 push；补用例 | 待修 | ⬜ |
+| T231 | P3：`vscode_terminal` 等待定时器不清、超时后流仍消费 | bug（资源） | finally clearTimeout；超时处理；补证据 | 待修 | ⬜ |
+| T232 | P3：`/export` stat 非 ENOENT 失败仍继续覆盖写盘 | bug（正确性） | 失败即 return；补用例 | 待修 | ⬜ |
+| T233 | P3：重启提示清单缺 `vscodeToolsEnabled`/`terminalToolEnabled`/`subagentRoles` | bug（契约） | 补进清单；补证据 | 待修 | ⬜ |
+| T234 | P3：`openHistoryPanel` await 后缺会话守卫 | bug（竞态） | 复用 epoch/身份守卫；补用例 | 待修 | ⬜ |
+| T235 | P3：设置面板 `postMessage` 未吞 reject | bug（资源） | 接 rejection；补证据 | 待修 | ⬜ |
+| T236 | P3：回退空态时状态栏/badge 残留 | bug（状态） | `onNoActive`/`setViewModel` 同步刷新；补证据 | 待修 | ⬜ |
+| T237 | P3：`@pi` 无工作区时绝对路径进 prompt | bug（隐私） | 统一 `displayDocumentPath`；补用例 | 待修 | ⬜ |
+| T238 | P3：缩略图路径边界只做词法判断 | bug（安全） | realpath + 按段判断；补用例 | 待修 | ⬜ |
+| T239 | P3：subagent `timeoutMs=0` 时只 exit 不 close 挂死 | bug（资源） | exit 后宽限结算/销毁流；补用例 | 待修 | ⬜ |
+| T240 | P3：`session-tree` 递归无深度上限 | bug（健壮性） | 加 maxDepth/截断标记；补用例 | 待修 | ⬜ |
+| T241 | P3：后台提案 120s 兜底定时器激活后不撤销 | bug（交互） | 激活时清除/改期；补用例 | 待修 | ⬜ |
+| T242 | P3：webview 残余 P3 族（GoalBar title、AskForm pending/aria、drawer 键盘落盘、方向键焦点、aria-live、copy 卸载、Toasts +N、错误页 i18n/`lang`、addImages 批次、`/` 空态） | bug（UI/a11y） | 逐条修或分项登记理由 | 待修 | ⬜ |
+
 ---
 
 ## 2. 里程碑剩余（roadmap 视角）
@@ -766,3 +822,4 @@
 | 2026-12-07 | T167 完成：subagent 缓冲超限保留后续完整帧 |
 | 2026-12-07 | T168 完成（T143 引用 CAS 已覆盖）；T169 换会话刷新失败标 crashed；T170 修复 !! 排除标记丢失；T171 session-file 健壮性 |
 | 2026-12-07 | 0.0.17 已作为 pre-release 发布，升版到 **0.0.18**：`develop` 同步 pre-release/v0.0.17 全部提交后切 `pre-release/v0.0.18`；package/lock/CHANGELOG/roadmap 同步，M11 改为发 0.0.18 |
+| 2026-12-08 | 全量评审（5 分片只读 subagent，含 `/pi-goal` 端到端专项）结论落盘 `docs/review-0.0.18.md`；登记批次四十六 T196–T242（goal 专项 1 P1 + 7 P2 + 6 P3；其余 1 P1 + 12 P2 + 20 P3） |
