@@ -36,10 +36,13 @@ const SECTION_LABEL_KEYS: Record<string, MessageKey> = {
   prompt: "systemPrompt.section.prompt",
 };
 
-/** 分段标题的展示名（未知段原样显示）。 */
+/** 分段标题的展示名（未知段/原型链名字原样显示，T159）。 */
 function sectionLabel(locale: Locale, name: string): string {
-  const key = SECTION_LABEL_KEYS[name];
-  return key ? t(locale, key) : name;
+  // 不能用 `SECTION_LABEL_KEYS[name]`直接查：section 名来自提示词，可为 constructor/toString/__proto__
+  const key = Object.prototype.hasOwnProperty.call(SECTION_LABEL_KEYS, name)
+    ? SECTION_LABEL_KEYS[name]
+    : undefined;
+  return typeof key === "string" ? t(locale, key) : name;
 }
 
 /** 不可用原因 → 可操作文案。 */

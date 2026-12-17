@@ -29,6 +29,20 @@ function data(
 }
 
 describe("renderSystemPromptPanelHtml", () => {
+  it("分段名命中原型链（constructor/toString/__proto__）不崩，原样显示（T159）", () => {
+    // 用 JSON.parse 造出自有的 __proto__ 键（字面量 `__proto__: x` 只会设原型）
+    const sections = JSON.parse(
+      '{"constructor":"a","toString":"b","__proto__":"d","custom_section":"c"}',
+    ) as Record<string, string>;
+    const weird = data([{ role: "system", sections }]);
+    const html = renderSystemPromptPanelHtml({ ...base, data: weird });
+    // 导航标签（sectionLabel 的输出）必须是原名，而不是被原型链函数/错值替换
+    for (const name of ["constructor", "toString", "__proto__", "custom_section"]) {
+      expect(html, name).toContain(`class="navItem">${name}</a>`);
+    }
+    expect(html).toContain("Content-Security-Policy");
+  });
+
   it("渲染元信息、分段导航、正文与三个动作", () => {
     const withPrompt = data([{ role: "system", sections: { preamble: "You are pi.", tools: "- read", cwd: "/work" } }]);
     const html = renderSystemPromptPanelHtml({ ...base, data: withPrompt });

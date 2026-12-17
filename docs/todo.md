@@ -516,7 +516,7 @@
 | T156 | P2：Composer 订阅整个 `messages`，流式每帧重渲染 | 性能（R9） | 只订阅用户消息文本键（派生选择器/相等函数）+ memo；补/跑渲染用例 | `src/webview/surfaces/Composer.tsx`：导出 `historyFromMessages`；改为只订阅 `JSON.stringify(history)` 键并 `useMemo` 解析（流式 delta 只改助手节点时键不变不重渲染）；`test/webview.test.tsx` 新增提取/去重/上限用例 | ✅ |
 | T157 | P2：markdown 内联分词 O(n²) | 性能/健壮性 | 单遍扫描（合并正则或手写），token/行长上限降级；补用例 | `src/webview/messages/markdown-parser.ts`：`tokenizeInline` 改为单遍扫描 + 粘性正则（`y`），仅可能在标记字符位置尝试；新增长度 20k / token 4k 上限，超限整行降级纯文本；`test/markdown.test.ts` 补用例（超长行、过多 token、万级不闭合星号） | ✅ |
 | T158 | P2：`store.applyOps` 的 reset/空补丁接受任意 rev，迟到旧快照可倒退 | bug（竞态） | 仅 `rev >= transcriptRev` 接受；补用例 | `src/webview/state/store.ts`：`applyOps` 计算 `stale = rev < prevRev`，迟到旧包直接丢弃（不改状态）；reset 旧快照忽略、不回退 `transcriptRev`；增量补丁仍必须 rev+1；空补丁同样要求顺序（旧 rev 忽略、跳号返回 false 触发 resync）；`test/transcript-store.test.ts` 更新+新增用例（旧 reset 丢弃后增量仍可继续、空补丁跳号/旧 rev） | ✅ |
-| T159 | P2：系统提示词面板 `SECTION_LABEL_KEYS[name]` 查原型链可崩 | bug（健壮性） | `Object.hasOwn`/Map + 非字符串回落；补用例 | 待填 | ⬜ |
+| T159 | P2：系统提示词面板 `SECTION_LABEL_KEYS[name]` 查原型链可崩 | bug（健壮性） | `Object.hasOwn`/Map + 非字符串回落；补用例 | `src/extension/views/system-prompt-panel-html.ts`：`sectionLabel` 改用 `Object.prototype.hasOwnProperty.call` 并校验 key 为字符串，未知/原型链名回显原名；`test/system-prompt-panel.test.ts` 新增用例（constructor/toString/custom_section） | ✅ |
 | T160 | P2：editor 面板重开同一请求重写 html，草稿丢 | bug（交互） | 同请求存活面板只 reveal，或回传 draft；补用例 | 待填 | ⬜ |
 | T161 | P3：framing `onRecord` 抛错卡住缓冲并跳过守卫；64MB 按 UTF-16 长度 | bug（协议/健壮性） | try/catch 上报并续跑；按 UTF-8 字节判定；补用例 | 待填 | ⬜ |
 | T162 | P3：supervisor stderr 按 chunk 限长；`stop()` 不杀进程组 | bug（资源） | 按行/字节限长保留尾部；detached + 杀进程组（含回退）；补用例 | 待填 | ⬜ |
@@ -754,3 +754,4 @@
 | 2026-12-07 | T156 完成：Composer 只订阅用户历史键避免流式重渲染 |
 | 2026-12-07 | T157 完成：markdown 内联分词改单遍扫描并设上限 |
 | 2026-12-07 | T158 完成：store 丢弃迟到旧快照并校验空补丁 rev |
+| 2026-12-07 | T159 完成：系统提示词面板分段名不再查原型链 |
