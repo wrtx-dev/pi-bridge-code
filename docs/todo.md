@@ -510,7 +510,7 @@
 | T150 | P2：图片大小信任 webview 的 `bytes`，可绕过 `maxImageBytes` | bug（安全） | 按 `data` 实际长度校验 + mime 白名单；超限丢弃并提示；补用例 | 新增 `src/shared/image.ts`（`ALLOWED_IMAGE_MIMES` png/jpeg/gif/webp、`isAllowedImageMime`、`normalizeImageBase64`：去空白/补 `=`/校验形状并算真实字节）；`prompt-builder.ts` 按规范化后字节判上限并写入规范化数据（`imageInvalid` 警告）；`Composer.tsx` 用同一白名单在添加时拦下不支持类型（`composer.imageUnsupported`）；`host.ts` 与 `shared/i18n.ts` 补 `notice.imageInvalid`/`composer.imageUnsupported`；`shared/protocol.ts` 注释更新；`test/prompt-builder.test.ts` 补用例（声明值撒谎、实际值优先、非法 MIME/base64、规范化边界、带填充/无填充放行） | ✅ |
 | T151 | P2：会话标题泄出 `<vscode_context>` 注入块；`name` 被任意 entry 类型覆盖 | bug（隐私/正确性） | 复用 `stripVscodeContext`；name 仅取命名条目类型；补用例 | `src/extension/core/transcript.ts` 导出 `isVscodeContextOnly`（与 strip 共用块正则，只认 `source="pi-bridge"` + `diagnostics:`）；`session-index.ts` 的 name 只从 `entry.type === "session_info"` 取且后一条可清空（空串/null）、其它类型 name 不生效；firstUserMessage 对纯注入消息跳过、否则 strip 后按码点截 80；`test/session-index.test.ts` 新增 4 用例（其他 entry name 不覆盖、标题剥注入/跳过纯注入、后一条 session_info 清空 + 外来同名标签保留、数组 content） | ✅ |
 | T152 | P2：spool 清理只遍历一级子目录（平铺提案永不清）；删除失败不计入 kept | bug（资源/隐私） | 根目录 `*.json` 也参与 24h 与预算清理；删除失败仍计入 kept/bytes；补用例 | `src/extension/core/spool.ts`：根目录平铺 `*.json` 仅限 `isSafeProposalId` 文件名，按同样 24h/预算（最旧优先）清理并计入 bytes；超期/预算删除失败的文件留在 kept（仍计预算，不触发空目录回收）；会话目录逐条目 stat（单词条失败不影响整个会话，只收 `isFile()` 不计符号链接）；`PruneOptions.remove` 可注入删除实现便测试；`test/spool.test.ts` 新增 4 用例（平铺超期/预算、注入删除失败计入 bytes、非提案 json 不误删） | ✅ |
-| T153 | P2：transcript 合成 id 后缀用可变 `messages.length`，裁剪后回退撞 id | bug（数据丢失） | 统一单调计数器生成合成/节点 id；补用例 | 待填 | ⬜ |
+| T153 | P2：transcript 合成 id 后缀用可变 `messages.length`，裁剪后回退撞 id | bug（数据丢失） | 统一单调计数器生成合成/节点 id；补用例 | `src/extension/core/transcript.ts`：`TranscriptState`/`Draft` 新增单调 `idSeq`，`nextSyntheticSuffix` 生成无时间戳 user / pending assistant 后缀；无时间戳助手最终 id 优先沿用 pending 序号（一条消息占一个序号）；`test/transcript.test.ts` 新增 2 用例（裁剪回同一长度后同内容无时间戳消息 id 不撞且共存、无时间戳助手沿用 pending 序号且不覆盖） | ✅ |
 | T154 | P2：多题单选 radio 无 `name`，选第 2 题原生取消第 1 题 | bug（正确性） | 每题独立 name；补用例 | 待填 | ⬜ |
 | T155 | P2：补全回包不校验 query（可插入旧结果）；无触发时不清 debounce | bug（交互） | onChange 无条件清定时器与 pending；回包校验 query；补用例 | 待填 | ⬜ |
 | T156 | P2：Composer 订阅整个 `messages`，流式每帧重渲染 | 性能（R9） | 只订阅用户消息文本键（派生选择器/相等函数）+ memo；补/跑渲染用例 | 待填 | ⬜ |
@@ -748,3 +748,4 @@
 | 2026-12-07 | T150 完成：图片按 base64 实际字节与 MIME 白名单校验 |
 | 2026-12-07 | T151 完成：会话标题剥离注入块且会话名只取 session_info |
 | 2026-12-07 | T152 完成：spool 平铺提案参与清理且删除失败计入 kept |
+| 2026-12-07 | T153 完成：transcript 合成 id 改用单调 idSeq 计数器 |

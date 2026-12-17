@@ -71,6 +71,8 @@ export interface TranscriptState {
   abortedDividerPending: boolean;
   /** 单调序号：给没有时间戳的事件造确定性 id / 时间，保证回放结果可复现。 */
   seq: number;
+  /** 合成 id 后缀计数器（T153）：单调递增，不用可变的 `messages.length`（裁剪后会回退撞 id）。 */
+  idSeq: number;
   /** 因超出上限被丢弃的节点总数（只由 commit 的裁剪累加，去重不计）。 */
   dropped: number;
 }
@@ -84,6 +86,7 @@ export function createTranscriptState(): TranscriptState {
     activeCompactionId: null,
     abortedDividerPending: false,
     seq: 0,
+    idSeq: 0,
     dropped: 0,
   };
 }
@@ -96,6 +99,7 @@ interface Draft {
   activeCompactionId: string | null;
   abortedDividerPending: boolean;
   seq: number;
+  idSeq: number;
   dropped: number;
 }
 
@@ -107,6 +111,7 @@ function draftOf(state: TranscriptState): Draft {
     activeCompactionId: state.activeCompactionId,
     abortedDividerPending: state.abortedDividerPending,
     seq: state.seq,
+    idSeq: state.idSeq,
     dropped: state.dropped,
   };
 }
@@ -185,29 +190,40 @@ export function stripVscodeContext(text: string): string {
   return rest.trim().length > 0 ? rest : text;
 }
 
+/** 取下一个合成 id 后缀（T153）：独立单调计数器，裁剪后不回退不撞 id。 */
+function nextSyntheticSuffix(draft: Draft): number {
+  draft.idSeq += 1;
+  return draft.idSeq;
+}
+
 /**
  * 用户消息 id：内容指纹 + 时间戳。
  *
- * 缺少时间戳时追加当前序号：连发两条相同的"继续"不会合并。
+ * 缺少时间戳时追加单调计数器：连发两条相同的"继续"不会合并，裁剪后也不会撞旧 id。
  * 有时间戳时同一内容的重放得到同一 id（幂等）。
  */
-function userMessageId(state: TranscriptState, message: PiMessage): string {
+function userMessageId(message: PiMessage, draft: Draft): string {
   const signature = hashText(messageText(message));
   if (message.timestamp !== undefined) return `user-${message.timestamp}-${signature}`;
-  return `user-${state.seq + state.messages.length + 1}-${signature}`;
+  return `user-${nextSyntheticSuffix(draft)}-${signature}`;
 }
 
-/** 流式助手消息的临时 id；message_end 时按最终内容重命名。 */
-function pendingAssistantId(state: TranscriptState): string {
-  return `assistant-pending-${state.seq + state.messages.length + 1}`;
+/** 流式助手消息的临时 id（单调计数器）；message_end 时按最终内容重命名。 */
+function pendingAssistantId(draft: Draft): string {
+  return `assistant-pending-${nextSyntheticSuffix(draft)}`;
 }
 
 /**
  * 助手消息的最终 id：时间戳 + 内容块指纹。
  *
- * 同一时间戳的两条不同回复不会被覆盖；重放相同回复时 id 稳定。
+ * 同一时间戳的两条不同回复不会被覆盖；重放相同回复时 id 稳定；无时间戳时用单调计数器。
  */
-function assistantMessageId(state: TranscriptState, message: PiMessage, blocks: readonly Block[]): string {
+function assistantMessageId(
+  draft: Draft,
+  message: PiMessage,
+  blocks: readonly Block[],
+  pendingId: string | null,
+): string {
   const signature = hashText(
     blocks
       .map((block) =>
@@ -220,7 +236,11 @@ function assistantMessageId(state: TranscriptState, message: PiMessage, blocks: 
       .join("\u0000"),
   );
   if (message.timestamp !== undefined) return `assistant-${message.timestamp}-${signature}`;
-  return `assistant-no-ts-${signature}-${state.seq + state.messages.length + 1}`;
+  // 无时间戳：后缀尽可能沿用 pending 的序号（一条消息只占一个序号，裁剪后仍单调）。
+  // 注：无 pending 的孤立 message_end（异常注入）会消费新序号；正常事件流总是先有 message_start。
+  const fromPending = pendingId ? /^assistant-pending-(\d+)$/.exec(pendingId) : null;
+  const suffix = fromPending?.[1] ?? String(nextSyntheticSuffix(draft));
+  return `assistant-no-ts-${signature}-${suffix}`;
 }
 
 /** 写入一个本地节点（不属于 pi 事件，例如子代理卡片）；同 id 覆盖。 */
@@ -358,9 +378,12 @@ export function reduceTranscript(state: TranscriptState, event: PiEvent): Transc
 /** `message_start`：只处理 user 与 assistant；system/toolResult 不进消息树。 */
 function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptState {
   if (message.role === "user") {
-    const id = userMessageId(state, message);
-    if (state.indexes.has(id)) return state;
+    if (message.timestamp !== undefined) {
+      const signature = hashText(messageText(message));
+      if (state.indexes.has(`user-${message.timestamp}-${signature}`)) return state;
+    }
     const draft = draftOf(state);
+    const id = userMessageId(message, draft);
     const images = imageCountOf(message);
     setNode(draft, id, {
       kind: "user",
@@ -375,8 +398,8 @@ function onMessageStart(state: TranscriptState, message: PiMessage): TranscriptS
   }
 
   if (message.role === "assistant") {
-    const id = pendingAssistantId(state);
     const draft = draftOf(state);
+    const id = pendingAssistantId(draft);
     setNode(draft, id, {
       kind: "assistant",
       id,
@@ -399,9 +422,9 @@ function onMessageEnd(state: TranscriptState, message: PiMessage): TranscriptSta
   if (message.role !== "assistant") return state;
 
   const blocks = blocksFromMessage(message);
-  const finalId = assistantMessageId(state, message, blocks);
   const draft = draftOf(state);
   const pendingId = state.activeAssistantId;
+  const finalId = assistantMessageId(draft, message, blocks, pendingId);
   const pending = pendingId ? getNode(draft, pendingId) : undefined;
   const usage = usageOf(message);
 

@@ -312,6 +312,57 @@ describe("transcript reducer（边界）", () => {
     expect(ended?.kind === "text" && ended.text.endsWith("（已截断）")).toBe(true);
   });
 
+  it("裁剪后无时间戳消息的合成 id 不回退撞车（T153）", () => {
+    let state = createTranscriptState();
+    const push = (content: string, timestamp?: number): void => {
+      const message: PiMessage = { role: "user", content, ...(timestamp !== undefined ? { timestamp } : {}) };
+      state = reduceTranscript(state, { type: "message_start", message });
+    };
+    for (let index = 0; index < 2000; index += 1) push(`m${index}`, index + 1);
+    // 触发一次裁剪（丢最旧 200 条并加一条 trimmed 分隔条）：长度 2001-200+1=1802
+    push("trigger-1", 3001);
+    expect(state.messages.length).toBe(1802);
+    expect(state.messages[0]?.kind === "divider" ? state.messages[0].variant : "").toBe("trimmed");
+
+    push("dup");
+    const firstId = state.messages.at(-1)?.id ?? "";
+    expect(firstId.startsWith("user-")).toBe(true);
+
+    // 恰好再填 199 条，使下一次裁剪把长度收回 1802：旧公式（用 messages.length）会算出相同 id 而被去重丢弃
+    for (let index = 0; index < 199; index += 1) push(`n${index}`, 4000 + index);
+    expect(state.messages.length).toBe(1802);
+    push("dup");
+    const secondId = state.messages.at(-1)?.id ?? "";
+    expect(secondId).not.toBe(firstId);
+    expect(state.indexes.has(firstId)).toBe(true);
+    expect(state.indexes.has(secondId)).toBe(true);
+    const dups = state.messages.filter((node) => node.kind === "user" && node.text === "dup");
+    expect(dups).toHaveLength(2);
+  });
+
+  it("无时间戳的流式助手保留 pending 序号，裁剪后不撞 id（T153）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: undefined, stopReason: "pending" },
+    });
+    const pendingId = state.activeAssistantId ?? "";
+    const pendingSuffix = /(\d+)$/.exec(pendingId)?.[1] ?? "";
+    state = reduceTranscript(state, {
+      type: "message_end",
+      message: { role: "assistant", content: [{ type: "text", text: "hi" }], stopReason: "stop" },
+    });
+    const finalId = state.messages.at(-1)?.id ?? "";
+    expect(finalId.endsWith(`-${pendingSuffix}`)).toBe(true);
+    expect(state.messages).toHaveLength(1);
+    // 第二条无时间戳 pending 用下一个序号（不覆盖上一条）
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: undefined, stopReason: "pending" },
+    });
+    expect(state.activeAssistantId).not.toBe(pendingId);
+  });
+
   it("超过 2000 条时按批丢弃最旧节点并保持索引可用", () => {
     let state = createTranscriptState();
     for (let index = 0; index < MAX_TRANSCRIPT_MESSAGES + 250; index += 1) {
