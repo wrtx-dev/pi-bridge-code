@@ -51,6 +51,8 @@ export interface GuardConfig {
    * 由宿主按当前能力表派生，不读用户配置；缺省为空（只有静态白名单生效）。
    */
   readOnlyTools?: string[];
+  /** 编辑器里有未保存修改的文件（相对路径，T186）：命中的写盘提案弹审批卡并说明。 */
+  dirtyPaths?: string[];
   /** proposal 落盘的根目录。 */
   spoolDir: string;
   /** 等用户决策的上限；超时按 block 处理。 */
@@ -173,6 +175,7 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
     protectedGlobs: [...DEFAULT_PROTECTED_GLOBS],
     bashDenyPatterns: [...DEFAULT_BASH_DENY_PATTERNS],
     readOnlyTools: [],
+    dirtyPaths: [],
     spoolDir: "",
     timeoutMs: DEFAULT_TIMEOUT_MS,
     maxBeforeBytes: DEFAULT_MAX_BEFORE_BYTES,
@@ -207,6 +210,7 @@ export function parseGuardConfig(raw: string | undefined): GuardConfig {
     protectedGlobs: globs,
     bashDenyPatterns: deny,
     readOnlyTools: nonEmptyStrings(obj.readOnlyTools) ?? [],
+    dirtyPaths: nonEmptyStrings(obj.dirtyPaths) ?? [],
     spoolDir: typeof obj.spoolDir === "string" ? obj.spoolDir : "",
     timeoutMs:
       typeof obj.timeoutMs === "number" && Number.isFinite(obj.timeoutMs) && obj.timeoutMs >= 1000
@@ -1031,14 +1035,17 @@ async function decide(
     return { block: true, reason: t(config.locale, "guard.block.protected", { rule: protectedGlob }) };
   }
 
-  if (allowlist.has(event.toolName)) return undefined;
+  // 脏缓冲区保护（T186）：命中未保存文件时不走 allowlist/auto 静默写入，必须弹审批卡并说明。
+  const isDirty = (config.dirtyPaths ?? []).some((dirty) => dirty.replace(/^\.\//, "") === inside.rel);
+  if (!isDirty && allowlist.has(event.toolName)) return undefined;
 
   const proposal = await buildProposal(event, config, host);
   if (!proposal) return { block: true, reason: t(config.locale, "guard.block.noProposal") };
+  if (isDirty) proposal.reason = t(config.locale, "guard.dirty.reason", { path: inside.rel });
   await writeProposal(proposal, host);
 
-  // auto：直接放行，但仍写只读提案（diff 回看 + auto 撤销需要 existed 判断）。
-  if (config.editApproval === "auto") return undefined;
+  // auto：直接放行，但仍写只读提案（diff 回看 + auto 撤销需要 existed 判断）；脏文件例外。
+  if (config.editApproval === "auto" && !isDirty) return undefined;
 
   if (config.editApproval === "perTool") {
     const answer = await askWithTimeout(

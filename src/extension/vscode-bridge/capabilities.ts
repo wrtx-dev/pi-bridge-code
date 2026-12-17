@@ -76,11 +76,17 @@ function dirtyLabel(document: vscode.TextDocument): string | null {
 
 /** 有未保存修改的文件（A3 的读侧）；超出上限只保留数量提示。 */
 function dirtyDocuments(): { listed: string[]; total: number } {
-  const all = vscode.workspace.textDocuments
+  const all = dirtyFilePaths();
+  return { listed: all.slice(0, SUMMARY_DIRTY_LIMIT), total: all.length };
+}
+
+/** 当前所有脏文件的展示路径（guard 下发用，T186）：最多 64 条，防止配置无限大。 */
+export function dirtyFilePaths(): string[] {
+  return vscode.workspace.textDocuments
     .filter((document) => document.isDirty)
     .map((document) => dirtyLabel(document))
-    .filter((label): label is string => label !== null);
-  return { listed: all.slice(0, SUMMARY_DIRTY_LIMIT), total: all.length };
+    .filter((label): label is string => label !== null)
+    .slice(0, 64);
 }
 
 /**

@@ -62,7 +62,7 @@ import { displayDocumentPath, isFileEditor } from "./copilot/workspace-uri";
 import { selectionEndLine, trimSelectionText } from "./core/editor-actions";
 import { registerCopilotIntegration } from "./copilot";
 import { runHostCall } from "./core/host-call";
-import { createVscodeCapabilities, readOnlyHostTools, selectCapabilities } from "./vscode-bridge/capabilities";
+import { createVscodeCapabilities, dirtyFilePaths, readOnlyHostTools, selectCapabilities } from "./vscode-bridge/capabilities";
 import { loadThumbnail } from "./core/thumbnails";
 import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
@@ -277,6 +277,24 @@ export class PiBridgeHost implements vscode.Disposable {
       vscode.workspace.onDidCreateFiles(() => this.fileIndex.invalidate()),
       vscode.workspace.onDidDeleteFiles(() => this.fileIndex.invalidate()),
       vscode.workspace.onDidRenameFiles(() => this.fileIndex.invalidate()),
+      ...(() => {
+        // 脏文件集合变化时刷新 guard-config.json（T186）：guard 每次 tool_call 重读。
+        let lastKey: string | null = null;
+        const syncDirty = (): void => {
+          const key = dirtyFilePaths().join("\u0000");
+          if (key === lastKey) return;
+          lastKey = key;
+          void this.writeGuardConfig();
+        };
+        return [
+          vscode.workspace.onDidChangeTextDocument((event) => {
+            if (event.document.isDirty) syncDirty();
+          }),
+          vscode.workspace.onDidOpenTextDocument(syncDirty),
+          vscode.workspace.onDidCloseTextDocument(syncDirty),
+          vscode.workspace.onDidSaveTextDocument(syncDirty),
+        ];
+      })(),
     );
   }
 
@@ -2193,11 +2211,13 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 读 guard 配置（C 层）：审批策略、保护路径、危险命令、spool/超时。 */
-  private readGuardConfig(): ReturnType<typeof readGuardSettings> & { readOnlyTools: string[] } {
+  private readGuardConfig(): ReturnType<typeof readGuardSettings> & { readOnlyTools: string[]; dirtyPaths: string[] } {
     return {
       ...readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale()),
       // 只读的 `vscode_*` 不该进审批链（D30）：白名单由能力表派生，新增执行类工具不会被顺带放行。
       readOnlyTools: readOnlyHostTools(this.vscodeCapabilities()),
+      // 脏缓冲区保护（T186）：命中的 edit/write 必须弹审批卡。
+      dirtyPaths: dirtyFilePaths(),
     };
   }
 

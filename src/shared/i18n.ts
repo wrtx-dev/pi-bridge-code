@@ -283,6 +283,10 @@ export const MESSAGES = {
     "zh-CN": "allowUnsafe 已开启：写入与 shell 的全部硬拦截已关闭",
   },
   "guard.block.outside": { en: "Target path is outside the workspace", "zh-CN": "目标路径不在工作区内" },
+  "guard.dirty.reason": {
+    en: "File has unsaved changes in the editor: {path} (applying will overwrite them)",
+    "zh-CN": "该文件在编辑器里有未保存的修改：{path}（应用会覆盖）",
+  },
   "guard.block.protected": {
     en: "Blocked by protected path rule \"{rule}\"",
     "zh-CN": "命中受保护路径规则「{rule}」",

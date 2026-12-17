@@ -264,6 +264,10 @@ export const workspace = {
     };
   },
   onDidChangeConfiguration: () => disposable(),
+  onDidChangeTextDocument: () => disposable(),
+  onDidOpenTextDocument: () => disposable(),
+  onDidCloseTextDocument: () => disposable(),
+  onDidSaveTextDocument: () => disposable(),
   onDidGrantWorkspaceTrust: () => disposable(),
   isTrusted: true,
   onDidChangeWorkspaceFolders: () => disposable(),

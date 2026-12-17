@@ -269,6 +269,34 @@ describe("buildProposal", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("脏缓冲区：命中的写盘即使在 auto/allowlist 下也要弹审批卡并说明（T186）", async () => {
+    const harness = makeHarness({ files: { "src/a.ts": "a\n" }, answer: "Apply" });
+    const config = makeConfig({ editApproval: "auto", dirtyPaths: ["src/a.ts"] });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] }),
+        config,
+        harness.host,
+        new Set(["edit"]),
+      ),
+    ).resolves.toBeUndefined();
+    expect(harness.asks).toHaveLength(1);
+    const proposal = JSON.parse(harness.proposals[0]?.contents ?? "{}") as { reason?: string };
+    expect(proposal.reason).toContain("未保存");
+
+    // 非脏文件 + auto + allowlist：照旧不询问
+    const clean = makeHarness({ files: { "src/b.ts": "a\n" } });
+    await expect(
+      handleToolCall(
+        editEvent({ path: "src/b.ts", edits: [{ oldText: "a", newText: "c" }] }),
+        config,
+        clean.host,
+        new Set(["edit"]),
+      ),
+    ).resolves.toBeUndefined();
+    expect(clean.asks).toHaveLength(0);
+  });
+
   it("超过读取上限：write 降级出提案，edit 保留 fail-safe block（T139）", async () => {
     const { host } = makeHarness({ truncated: true });
     const write = await buildProposal(
