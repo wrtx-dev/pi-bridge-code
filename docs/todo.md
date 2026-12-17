@@ -509,7 +509,7 @@
 | T149 | P2：`approvals` 在 `sessionId` 非法/缺失时回退全局扫描，可读别会话提案 | bug（安全/隐私） | sessionId 非法直接返回空；缺失只查平铺并严格匹配 toolCallId；补用例 | `src/extension/core/approvals.ts`：带 sessionId 时只读自身目录、非法直接 null（fail-closed）；无 sessionId 先查平铺，再受限扫描会话目录但只接受 `toolCallId` 严格匹配且全池唯一的提案（多个同名返回 null，兼顾身份未就绪/guard `unknown-*` 桶可用）；抽出 `readProposalFile` 一律严格匹配 toolCallId（缺 id 旧提案不盲信）；`test/approvals.test.ts` 更新+新增用例（唯一匹配可读/多会话同名拒、错位与缺 id 拒、会话目录错位+A错B对唯一命中、非法 sessionId 不回退）；扫描上限 `MAX_PROPOSAL_SCAN_DIRS=64`；`docs/rpc-adapter.md §4.2` 补读取侧与平铺兼容口径。P3 登记（归 T152/T194）：ledger 的 `readProposal` 仍取当下 identity（换会话时序可能漏记账）、host 空串 sessionId 归一 | ✅ |
 | T150 | P2：图片大小信任 webview 的 `bytes`，可绕过 `maxImageBytes` | bug（安全） | 按 `data` 实际长度校验 + mime 白名单；超限丢弃并提示；补用例 | 新增 `src/shared/image.ts`（`ALLOWED_IMAGE_MIMES` png/jpeg/gif/webp、`isAllowedImageMime`、`normalizeImageBase64`：去空白/补 `=`/校验形状并算真实字节）；`prompt-builder.ts` 按规范化后字节判上限并写入规范化数据（`imageInvalid` 警告）；`Composer.tsx` 用同一白名单在添加时拦下不支持类型（`composer.imageUnsupported`）；`host.ts` 与 `shared/i18n.ts` 补 `notice.imageInvalid`/`composer.imageUnsupported`；`shared/protocol.ts` 注释更新；`test/prompt-builder.test.ts` 补用例（声明值撒谎、实际值优先、非法 MIME/base64、规范化边界、带填充/无填充放行） | ✅ |
 | T151 | P2：会话标题泄出 `<vscode_context>` 注入块；`name` 被任意 entry 类型覆盖 | bug（隐私/正确性） | 复用 `stripVscodeContext`；name 仅取命名条目类型；补用例 | `src/extension/core/transcript.ts` 导出 `isVscodeContextOnly`（与 strip 共用块正则，只认 `source="pi-bridge"` + `diagnostics:`）；`session-index.ts` 的 name 只从 `entry.type === "session_info"` 取且后一条可清空（空串/null）、其它类型 name 不生效；firstUserMessage 对纯注入消息跳过、否则 strip 后按码点截 80；`test/session-index.test.ts` 新增 4 用例（其他 entry name 不覆盖、标题剥注入/跳过纯注入、后一条 session_info 清空 + 外来同名标签保留、数组 content） | ✅ |
-| T152 | P2：spool 清理只遍历一级子目录（平铺提案永不清）；删除失败不计入 kept | bug（资源/隐私） | 根目录 `*.json` 也参与 24h 清理；删除失败仍计入 kept/bytes；补用例 | 待填 | ⬜ |
+| T152 | P2：spool 清理只遍历一级子目录（平铺提案永不清）；删除失败不计入 kept | bug（资源/隐私） | 根目录 `*.json` 也参与 24h 与预算清理；删除失败仍计入 kept/bytes；补用例 | `src/extension/core/spool.ts`：根目录平铺 `*.json` 仅限 `isSafeProposalId` 文件名，按同样 24h/预算（最旧优先）清理并计入 bytes；超期/预算删除失败的文件留在 kept（仍计预算，不触发空目录回收）；会话目录逐条目 stat（单词条失败不影响整个会话，只收 `isFile()` 不计符号链接）；`PruneOptions.remove` 可注入删除实现便测试；`test/spool.test.ts` 新增 4 用例（平铺超期/预算、注入删除失败计入 bytes、非提案 json 不误删） | ✅ |
 | T153 | P2：transcript 合成 id 后缀用可变 `messages.length`，裁剪后回退撞 id | bug（数据丢失） | 统一单调计数器生成合成/节点 id；补用例 | 待填 | ⬜ |
 | T154 | P2：多题单选 radio 无 `name`，选第 2 题原生取消第 1 题 | bug（正确性） | 每题独立 name；补用例 | 待填 | ⬜ |
 | T155 | P2：补全回包不校验 query（可插入旧结果）；无触发时不清 debounce | bug（交互） | onChange 无条件清定时器与 pending；回包校验 query；补用例 | 待填 | ⬜ |
@@ -747,3 +747,4 @@
 | 2026-12-07 | T149 完成：提案读取按会话隔离且不再全局扫描 |
 | 2026-12-07 | T150 完成：图片按 base64 实际字节与 MIME 白名单校验 |
 | 2026-12-07 | T151 完成：会话标题剥离注入块且会话名只取 session_info |
+| 2026-12-07 | T152 完成：spool 平铺提案参与清理且删除失败计入 kept |
