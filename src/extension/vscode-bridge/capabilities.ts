@@ -183,8 +183,47 @@ export function selectCapabilities(
  *
  * `vscode_editor` / `vscode_lsp` / `vscode_terminal` 在后续批次加入同名 implementation。
  */
-export function createVscodeCapabilities(): HostCapabilities {
+/** 写类能力（rename/format）的审批与收尾端口（T188）：由宿主接入 diff 面板与 ApprovalLedger。 */
+export interface VscodeCapabilityDeps {
+  approveWrite?(files: Array<{ path: string; before: string; after: string }>, title: string): Promise<boolean>;
+  onApplied?(files: Array<{ path: string }>): void;
+}
+
+export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostCapabilities {
   let ownTerminal: vscode.Terminal | null = null;
+
+  /** 把 TextEdit[] 应用到字符串（用行起始偏移）得到 after 文本（T188）。 */
+  const applyEditsToString = (before: string, edits: readonly vscode.TextEdit[]): string => {
+    const lines = before.split("\n");
+    const offsets: number[] = [];
+    let acc = 0;
+    for (const line of lines) {
+      offsets.push(acc);
+      acc += line.length + 1;
+    }
+    const offsetOf = (pos: vscode.Position): number =>
+      Math.min(before.length, (offsets[pos.line] ?? before.length) + Math.min(pos.character, (lines[pos.line] ?? "").length));
+    const sorted = [...edits].sort((a, b) => offsetOf(b.range.start) - offsetOf(a.range.start));
+    let out = before;
+    for (const edit of sorted) {
+      out = out.slice(0, offsetOf(edit.range.start)) + edit.newText + out.slice(offsetOf(edit.range.end));
+    }
+    return out;
+  };
+  /** WorkspaceEdit → 每文件 before/after，交宿主审批（T188）。 */
+  const filesOfEdit = async (edit: vscode.WorkspaceEdit): Promise<Array<{ path: string; before: string; after: string }>> => {
+    const files: Array<{ path: string; before: string; after: string }> = [];
+    for (const [uri, edits] of edit.entries()) {
+      const document = await vscode.workspace.openTextDocument(uri);
+      const before = document.getText();
+      files.push({
+        path: displayDocumentPath(uri, uri.fsPath),
+        before,
+        after: applyEditsToString(before, edits),
+      });
+    }
+    return files;
+  };
 
   /** 参数里的 path → Uri（相对工作区）；缺省取活动编辑器。 */
   const targetUri = (path: unknown): vscode.Uri | null => {
@@ -333,14 +372,17 @@ export function createVscodeCapabilities(): HostCapabilities {
             newName,
           );
           if (!edit) return unsupported("rename");
-          const choice = await vscode.window.showWarningMessage(
-            `重命名（${newName}）会修改工作区文件，是否应用？`,
-            { modal: true },
-            "应用",
-          );
-          if (choice !== "应用") return { text: "Rename cancelled by user." };
+          const files = await filesOfEdit(edit);
+          if (!deps.approveWrite) {
+            return { text: "vscode_lsp: rename needs approval, but diff approval is unavailable; use edit instead." };
+          }
+          if (!(await deps.approveWrite(files, `重命名 → ${newName}`))) {
+            return { text: "Rename rejected by user." };
+          }
           const applied = await vscode.workspace.applyEdit(edit);
-          return { text: applied ? `Renamed to ${newName}.` : "Rename failed to apply." };
+          if (!applied) return { text: "Rename failed to apply." };
+          deps.onApplied?.(files);
+          return { text: `Renamed to ${newName} (${files.length} file(s)).` };
         }
         if (action === "format") {
           const edits = await vscode.commands.executeCommand<vscode.TextEdit[] | undefined>(
@@ -350,12 +392,19 @@ export function createVscodeCapabilities(): HostCapabilities {
           );
           if (!edits) return unsupported("format");
           if (edits.length === 0) return { text: "Already formatted." };
-          const choice = await vscode.window.showWarningMessage("格式化会修改当前文件，是否应用？", { modal: true }, "应用");
-          if (choice !== "应用") return { text: "Format cancelled by user." };
           const edit = new vscode.WorkspaceEdit();
           for (const item of edits) edit.replace(uri, item.range, item.newText);
+          const files = await filesOfEdit(edit);
+          if (!deps.approveWrite) {
+            return { text: "vscode_lsp: format needs approval, but diff approval is unavailable; use edit instead." };
+          }
+          if (!(await deps.approveWrite(files, "格式化文件"))) {
+            return { text: "Format rejected by user." };
+          }
           const applied = await vscode.workspace.applyEdit(edit);
-          return { text: applied ? `Formatted with ${edits.length} edit(s).` : "Format failed to apply." };
+          if (!applied) return { text: "Format failed to apply." };
+          deps.onApplied?.(files);
+          return { text: `Formatted with ${edits.length} edit(s).` };
         }
         return { text: `vscode_lsp: unknown action "${action}".` };
       } catch (error) {
@@ -380,8 +429,10 @@ export function createVscodeCapabilities(): HostCapabilities {
       ownTerminal.show(true);
       const integration = ownTerminal.shellIntegration;
       if (!integration) {
-        ownTerminal.sendText(command, true);
-        return { text: "vscode_terminal: shell integration unavailable; command sent without output capture." };
+        // 无 shell integration 不降级为 sendText：拿不到退出码/输出，明确报错（T189 复审）。
+        return {
+          text: "vscode_terminal: shell integration unavailable; cannot capture exit code/output. Ask the user to run it or enable terminal shell integration.",
+        };
       }
       const execution = integration.executeCommand(command);
       let tail = "";

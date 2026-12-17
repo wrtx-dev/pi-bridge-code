@@ -157,6 +157,9 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly copilotRuns = new Set<SubagentRun>();
   /** VS Code 能力表（D30）：lazy 建一次，进程内复用。 */
   private capabilities: ReturnType<typeof createVscodeCapabilities> | null = null;
+  /** LSP 写类（rename/format）的待审批回调（T188）：按临时 id 路由 DiffPanel 决定。 */
+  private readonly pendingLspApprovals = new Map<string, (ok: boolean) => void>();
+  private lspApprovalSeq = 0;
   /** 单飞锁：在探测 pi 之前就置位，避免并发请求各开一个进程。 */
   private copilotBusy = false;
   private workspaceCwd: string | null = null;
@@ -178,7 +181,7 @@ export class PiBridgeHost implements vscode.Disposable {
       log: (line) => this.outputs.log(line),
     });
     this.diffPanel = new DiffPanel({
-      onDecision: (id, response) => this.respondDialog(id, response),
+      onDecision: (id, response) => this.onDiffDecision(id, response),
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
@@ -687,7 +690,14 @@ export class PiBridgeHost implements vscode.Disposable {
    * 否则 pi 进程里任何扩展都能用 `pi-bridge:host:` 直接调用它（绕过 env 白名单）。
    */
   private vscodeCapabilities(): ReturnType<typeof createVscodeCapabilities> {
-    this.capabilities ??= createVscodeCapabilities();
+    this.capabilities ??= createVscodeCapabilities({
+      approveWrite: (files, title) => this.requestLspWrite(files, title),
+      onApplied: (files) => {
+        const ledger = this.ledgerFor(this.vm);
+        if (!ledger) return;
+        for (const file of files) void ledger.recordAuto(file.path, true);
+      },
+    });
     const settings = vscode.workspace.getConfiguration("piBridge");
     return selectCapabilities(this.capabilities, {
       vscodeToolsEnabled: settings.get<boolean>("vscodeToolsEnabled", true),
@@ -1798,6 +1808,47 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
+  /** DiffPanel 决定路由：LSP 写类审批（T188）走临时回调，其余仍进对话框回包。 */
+  private onDiffDecision(id: string, response: DialogResponse): void {
+    const pending = this.pendingLspApprovals.get(id);
+    if (pending) {
+      this.pendingLspApprovals.delete(id);
+      const approved =
+        "value" in response && (response.value === "Apply" || response.value === "Apply all");
+      pending(approved);
+      return;
+    }
+    this.respondDialog(id, response);
+  }
+
+  /** LSP 写类能力的审批：用 DiffPanel 展示每文件 before/after，等待 Apply/Reject（T188）。 */
+  private requestLspWrite(
+    files: Array<{ path: string; before: string; after: string }>,
+    title: string,
+  ): Promise<boolean> {
+    const id = `lsp-write-${++this.lspApprovalSeq}`;
+    const viewFiles: DiffFileView[] = files.map((file) =>
+      diffFileFromProposal({ path: file.path, existed: true, before: file.before, after: file.after }),
+    );
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        if (!this.pendingLspApprovals.delete(id)) return;
+        resolve(false);
+      }, 120_000);
+      this.pendingLspApprovals.set(id, (ok) => {
+        clearTimeout(timer);
+        resolve(ok);
+      });
+      try {
+        this.diffPanel.show({ id, title, toolName: "vscode_lsp", command: null, files: viewFiles });
+      } catch {
+        clearTimeout(timer);
+        this.pendingLspApprovals.delete(id);
+        resolve(false);
+      }
+    });
+  }
+
   private respondDialog(id: string, response: DialogResponse): void {
     const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
 
