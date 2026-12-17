@@ -22,14 +22,23 @@ function stamp(line: string): string {
 export function createOutputs(): Outputs {
   const extension = vscode.window.createOutputChannel("Pi Bridge");
   const pi = vscode.window.createOutputChannel("Pi Bridge (pi)");
+  /** stderr 按行缓冲：stderr 片段边界不按行对齐，直接打会插入行中间（T174）。 */
+  let piPending = "";
 
   return {
     log(line) {
       extension.appendLine(stamp(line));
     },
     logPi(chunk) {
-      // stderr 是流式片段，按原样追加；不补换行，避免把一行日志拆成多行。
-      pi.append(stamp(chunk.trimEnd()));
+      piPending += chunk;
+      const lines = piPending.split("\n");
+      piPending = lines.pop() ?? "";
+      for (const line of lines) pi.appendLine(stamp(line.replace(/\r$/, "")));
+      // 一直不换行的巨量诊断：不无限缓冲，整段当成一行落盘。
+      if (piPending.length > 8192) {
+        pi.appendLine(stamp(piPending));
+        piPending = "";
+      }
     },
     show() {
       extension.show(true);
