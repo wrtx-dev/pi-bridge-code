@@ -19,7 +19,8 @@ export interface HostCommandInfo {
  * 现在是否该拒掉 `requiresIdle` 的命令。
  *
  * 只看“真在跑”的两态：`aborted` 是一轮**已经结束**（用户按了 Esc），它要等到下一轮 `agent_start`
- * （或 `seedMessages` / `resetTranscript` / `setStreaming(false)`）才回到 `idle`。
+ * （或 `setStreaming(false)` / `resetTranscript`）才回到 `idle`；fork/clone/切换后由 `get_state.isStreaming`
+ * 经 `applyState` 归位。
  * 中止后接着 fork / 换会话是最常见的路径，不能拒。
  *
  * 白名单式：将来 `RunState` 新增一态时，这里的 `never` 会被编译器拦下，必须显式决定新态算不算忙。
