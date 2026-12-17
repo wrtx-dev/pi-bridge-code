@@ -18,6 +18,10 @@ export interface ExecutableProbe {
 
 /** stderr 保留的行数：崩溃报告够用，又不至于把内存吃掉（architecture.md §3.3）。 */
 const MAX_STDERR_LINES = 200;
+/** 单行 stderr 尾部上限（字符）：避免一条无换行的巨量诊断把内存吃满（T162）。 */
+const MAX_STDERR_LINE_CHARS = 2_000;
+/** 未换行 pending 片段的硬上限（超出只保留尾部）。 */
+const MAX_STDERR_PENDING_CHARS = 4_000;
 
 /** 判断路径是否可执行（Windows 上补常见后缀）。 */
 async function isExecutable(path: string): Promise<boolean> {
@@ -131,6 +135,8 @@ export interface SupervisorOptions {
 export class PiSupervisor {
   private child: ChildProcessWithoutNullStreams | null = null;
   private readonly stderrLines: string[] = [];
+  /** 尚未遇到换行的 stderr 片段（按行切分后再入环形缓冲，T162）。 */
+  private stderrPending = "";
   private stopping = false;
 
   constructor(private readonly options: SupervisorOptions) {}
@@ -144,9 +150,29 @@ export class PiSupervisor {
     return this.child !== null && !this.stopping;
   }
 
-  /** 最近 200 行 stderr，供崩溃报告使用。 */
+  /** 最近 200 行 stderr（每行限长，含未换行尾部），供崩溃报告使用。 */
   recentStderr(): string {
-    return this.stderrLines.join("");
+    const tail = this.stderrPending.trimEnd().slice(-MAX_STDERR_LINE_CHARS);
+    if (!tail) return this.stderrLines.join("\n");
+    // pending 也算一行：超过 200 行时丢最旧的一行（T162 复审）。
+    const lines = this.stderrLines.length >= MAX_STDERR_LINES ? this.stderrLines.slice(1) : this.stderrLines;
+    return [...lines, tail].join("\n");
+  }
+
+  /** 按行收 stderr：单行截断、只保留尾部 200 行、未换行 pending 设硬上限（T162）。 */
+  private appendStderr(chunk: string): void {
+    this.stderrPending += chunk;
+    let newlineIndex: number;
+    while ((newlineIndex = this.stderrPending.indexOf("\n")) !== -1) {
+      const line = this.stderrPending.slice(0, newlineIndex).slice(-MAX_STDERR_LINE_CHARS);
+      this.stderrPending = this.stderrPending.slice(newlineIndex + 1);
+      this.stderrLines.push(line);
+      if (this.stderrLines.length > MAX_STDERR_LINES) this.stderrLines.shift();
+    }
+    if (this.stderrPending.length > MAX_STDERR_PENDING_CHARS) {
+      // 保留尾部（最新的诊断更有用），但不能无限增长。
+      this.stderrPending = this.stderrPending.slice(-MAX_STDERR_PENDING_CHARS);
+    }
   }
 
   /**
@@ -162,13 +188,14 @@ export class PiSupervisor {
       cwd: this.options.cwd,
       env: this.options.env ?? process.env,
       stdio: ["pipe", "pipe", "pipe"],
+      // 独立进程组：关停时能连 pi 派生的工具子进程一起杀，不留孤儿（T162）。
+      detached: process.platform !== "win32",
     });
     this.child = child;
 
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk: string) => {
-      this.stderrLines.push(chunk);
-      if (this.stderrLines.length > MAX_STDERR_LINES) this.stderrLines.shift();
+      this.appendStderr(chunk);
       this.options.onStderr(chunk);
     });
 
@@ -192,17 +219,50 @@ export class PiSupervisor {
       // stdin 可能已经断开，继续走信号阶梯。
     }
     if (await waitFor(exited, 5000)) {
+      this.killRemainingGroup(child.pid);
       this.child = null;
       return;
     }
-    child.kill("SIGTERM");
+    signalProcessTree(child, "SIGTERM");
     if (await waitFor(exited, 2000)) {
+      // 直接子进程退出后，进程组里可能还有忽略 SIGTERM 的工具子进程（T162 复审）。
+      this.killRemainingGroup(child.pid);
       this.child = null;
       return;
     }
-    child.kill("SIGKILL");
+    signalProcessTree(child, "SIGKILL");
     await waitFor(exited, 2000);
+    this.killRemainingGroup(child.pid);
     this.child = null;
+  }
+
+  /** 直接子进程已退时，若进程组还有存活进程则补一发 SIGKILL（POSIX；失败忽略）。 */
+  private killRemainingGroup(pid: number | undefined): void {
+    if (process.platform === "win32" || pid === undefined) return;
+    try {
+      process.kill(-pid, 0); // 探测进程组存活
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // 组已不存在或无权：忽略。
+    }
+  }
+}
+
+/** 向进程组发信号（POSIX）；失败或 Windows 回退到只杀子进程本体（T162）。 */
+function signalProcessTree(child: ChildProcessWithoutNullStreams, signal: NodeJS.Signals): void {
+  const pid = child.pid;
+  if (process.platform !== "win32" && pid !== undefined) {
+    try {
+      process.kill(-pid, signal);
+      return;
+    } catch {
+      // 进程组不存在（已退出/非 detached）：回退单进程。
+    }
+  }
+  try {
+    child.kill(signal);
+  } catch {
+    // 已退出：忽略。
   }
 }
 
