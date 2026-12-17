@@ -1047,11 +1047,26 @@ export class PiBridgeHost implements vscode.Disposable {
     );
   }
 
-  /** 配置读取端口（面板与 schema 共用）。 */
-  private configReader(): { get<T>(key: string, fallback: T): T } {
+  /** 配置读取端口（面板与 schema 共用）；带 `inspect` 以便忽略 workspace 级覆盖（T135）。 */
+  private configReader(): {
+    get<T>(key: string, fallback: T): T;
+    inspect<T>(key: string):
+      | { defaultValue?: T; globalValue?: T; workspaceValue?: T; workspaceFolderValue?: T }
+      | undefined;
+  } {
     const config = vscode.workspace.getConfiguration("piBridge");
     return {
       get: <T>(key: string, fallback: T): T => config.get<T>(key, fallback),
+      inspect: <T>(key: string) => {
+        const inspected = config.inspect<T>(key);
+        if (!inspected) return undefined;
+        return {
+          defaultValue: inspected.defaultValue,
+          globalValue: inspected.globalValue,
+          workspaceValue: inspected.workspaceValue,
+          workspaceFolderValue: inspected.workspaceFolderValue,
+        };
+      },
     };
   }
 
@@ -1189,7 +1204,7 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
 
-    const agentDir = vscode.workspace.getConfiguration("piBridge").get<string>("agentDir", "");
+    const agentDir = this.readConfig().agentDir;
     const base = agentDir.trim() || join(homedir(), ".pi", "agent");
     const file = join(base, "settings.json");
     try {
@@ -1357,7 +1372,7 @@ export class PiBridgeHost implements vscode.Disposable {
 
   /** pi 的 session 目录：配置 > 环境变量 > `~/.pi/agent/sessions`。 */
   private sessionRoot(): string {
-    const configured = vscode.workspace.getConfiguration("piBridge").get<string>("sessionDir", "").trim();
+    const configured = this.readConfig().sessionDir.trim();
     if (configured) return configured;
     const fromEnv = process.env.PI_CODING_AGENT_SESSION_DIR?.trim();
     return fromEnv || join(homedir(), ".pi", "agent", "sessions");

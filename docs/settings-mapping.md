@@ -74,6 +74,8 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 审批相关的项（`editApproval` / `bashApproval` / `otherApproval` / `protectedGlobs` / `bashDenyPatterns` / `allowUnsafe`）由宿主写入
 `<globalStorage>/guard-config.json`，guard 在每次 `tool_call` 重新读取，因此改完**不需要重启 pi**。
 
+**作用域（T135）**：安全与启动类设置（上述六项 + `executablePath` / `extraArgs` / `agentDir` / `sessionDir` / `vscodeToolsEnabled` / `terminalToolEnabled` / `subagentEnabled` / `goalEnabled` / `subagentRoles`）在 `package.json` 里声明 `"scope": "application"`，宿主读取时还用 `WorkspaceConfiguration.inspect` 忽略 workspace / workspaceFolder 覆盖——仓库里的 `.vscode/settings.json` 不能改写审批档、`allowUnsafe`、保护规则、能力开关或可执行文件/附加参数（也不能借此污染共享的 `guard-config.json`）。被 workspace 覆盖时以 global 值或默认值为准。
+
 | 键 | 类型 / 默认 | 说明 |
 | --- | --- | --- |
 | `piBridge.editApproval` | `"preview" \| "auto" \| "perTool" \| "autoApprove"` / `"preview"` | 写入审批策略；`preview` = guard 阻塞 + diff 审批；`autoApprove` = 保留提案并自动应用；`auto` = 直接写 + 只读 diff + git 撤销；`perTool` = 逐次 confirm 不看 diff |
@@ -176,6 +178,6 @@ pi 的 settings 分三类处理。**下表就是“支持所有设置项”的�
 
 - 所有 `string[]` 设置允许为空；空值时用默认值并在 hint 里注明。
 - `enum` 设置使用 VS Code 的 `enumDescriptions` 提供中文说明（`package.nls.zh-cn.json`）。
-- 破坏性设置（`allowUnsafe`）必须 `"scope": "application"` 且带 `markdownDescription` 警告。
+- 破坏性设置（`allowUnsafe`）与安全/启动类设置（审批档、保护规则、可执行文件、额外参数、`agentDir`/`sessionDir`）必须 `"scope": "application"`，读取时忽略 workspace 覆盖，且带 `markdownDescription` 警告。
 - 设置键一旦发布不得重命名；如需改名保留旧键做弃用映射，并在 `package.json` 的 `deprecationMessage` 中提示。
 - L2 值变化时通过 `onDidChangeConfiguration` 监听，**不自动重启**，而是显示状态栏提示「设置已更新，重启 pi 后生效 [立即重启]」。
