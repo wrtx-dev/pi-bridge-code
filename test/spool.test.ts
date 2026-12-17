@@ -1,7 +1,7 @@
 /**
  * 审批 spool 清理：超期删除、会话体积裁剪、空目录回收。
  */
-import { mkdir, mkdtemp, rm, stat, writeFile, utimes } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -92,10 +92,17 @@ describe("pruneProposalSpool", () => {
     const oldLocked = await writeProposal(root, "s1", "locked.json", 60, 30 * 60 * 60 * 1000);
     const fresh = await writeProposal(root, "s1", "fresh.json", 10, 60 * 1000);
 
-    // 模拟 locked.json 删不掉：旧、新文件都应保留并计入 bytes
-    const ageResult = await pruneProposalSpool(root, {
-      remove: async (path) => path !== oldLocked,
-    });
+    // 模拟 locked.json 删不掉，其它文件真实删除（注入实现不删盘，必须自己调 rm）
+    const removeAllButLocked = async (path: string): Promise<boolean> => {
+      if (path === oldLocked) return false;
+      try {
+        await rm(path);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const ageResult = await pruneProposalSpool(root, { remove: removeAllButLocked });
     expect(ageResult.removed).toBe(0);
     expect(ageResult.bytes).toBe(70);
     await expect(stat(oldLocked)).resolves.toBeTruthy();
@@ -104,7 +111,7 @@ describe("pruneProposalSpool", () => {
     // 预算裁剪：最旧的 locked.json 删不掉 → 它仍计入预算，改删较新的 fresh.json
     const budget = await pruneProposalSpool(root, {
       maxBytesPerSession: 40,
-      remove: async (path) => path !== oldLocked,
+      remove: removeAllButLocked,
     });
     expect(budget.removed).toBe(1);
     expect(budget.bytes).toBe(60);
