@@ -7,6 +7,7 @@ import {
   MAX_TRANSCRIPT_MESSAGES,
   reduceTranscript,
   stripVscodeContext,
+  resetAbortMarker,
   seedTranscript,
   type TranscriptState,
 } from "../src/extension/core/transcript";
@@ -361,6 +362,49 @@ describe("transcript reducer（边界）", () => {
       message: { role: "assistant", content: [], timestamp: undefined, stopReason: "pending" },
     });
     expect(state.activeAssistantId).not.toBe(pendingId);
+  });
+
+  it("compaction/error/aborted 节点 id 也单调，不因无新消息而互相覆盖（T172）", () => {
+    let state = createTranscriptState();
+    // 两次压缩分隔条（中间无新消息）：旧公式会用同一个 id 覆盖
+    state = reduceTranscript(state, { type: "compaction_start", reason: "manual" });
+    state = reduceTranscript(state, {
+      type: "compaction_end",
+      reason: "manual",
+      aborted: false,
+      tokensBefore: 10,
+      estimatedTokensAfter: 5,
+    });
+    state = reduceTranscript(state, { type: "compaction_start", reason: "manual" });
+    state = reduceTranscript(state, {
+      type: "compaction_end",
+      reason: "manual",
+      aborted: false,
+      tokensBefore: 10,
+      estimatedTokensAfter: 5,
+    });
+    expect(state.messages.filter((node) => node.kind === "divider" && node.variant === "compaction")).toHaveLength(2);
+
+    // 两次扩展错误（同一长度）：不能覆盖
+    state = reduceTranscript(state, {
+      type: "extension_error",
+      extensionPath: "/ext",
+      event: "a",
+      error: "boom1",
+    });
+    state = reduceTranscript(state, {
+      type: "extension_error",
+      extensionPath: "/ext",
+      event: "b",
+      error: "boom2",
+    });
+    expect(state.messages.filter((node) => node.kind === "error")).toHaveLength(2);
+
+    // 两次中止分隔条（同一长度）：不能覆盖
+    state = reduceTranscript(state, { type: "agent_settled", aborted: true });
+    state = resetAbortMarker(state);
+    state = reduceTranscript(state, { type: "agent_settled", aborted: true });
+    expect(state.messages.filter((node) => node.kind === "divider" && node.variant === "aborted")).toHaveLength(2);
   });
 
   it("超过 2000 条时按批丢弃最旧节点并保持索引可用", () => {

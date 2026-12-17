@@ -721,7 +721,7 @@ function onBashDelta(
 /** `compaction_start`：插入分隔条，等 `compaction_end` 补上数字或错误。 */
 function onCompactionStart(state: TranscriptState, reason: string): TranscriptState {
   const draft = draftOf(state);
-  const id = `compaction-${state.messages.length}-${reason}`;
+  const id = `compaction-${nextSyntheticSuffix(draft)}-${reason}`;
   draft.activeCompactionId = id;
   setNode(draft, id, { kind: "divider", id, variant: "compaction", detail: reason });
   return commit(draft);
@@ -758,7 +758,7 @@ function onExtensionError(
   event: Extract<PiEvent, { type: "extension_error" }>,
 ): TranscriptState {
   const draft = draftOf(state);
-  const id = `error-${state.messages.length}`;
+  const id = `error-${nextSyntheticSuffix(draft)}`;
   setNode(draft, id, {
     kind: "error",
     id,
@@ -823,7 +823,7 @@ function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptSta
     draft.activeAssistantId = null;
   }
   if (!draft.abortedDividerPending) {
-    const id = `aborted-${state.messages.length}`;
+    const id = `aborted-${nextSyntheticSuffix(draft)}`;
     setNode(draft, id, { kind: "divider", id, variant: "aborted", detail: "aborted" });
     draft.abortedDividerPending = true;
   }

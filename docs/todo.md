@@ -525,11 +525,11 @@
 | T165 | P3：`goalQueue` 在 dispose/挂起后仍跑；评审进程不可取消 | bug（资源） | 链头早退 + 评审可取消；补用例 | `src/extension/core/session.ts`：`goalQueue` 链头与评审后检查 `disposed`；`SessionDeps.runReview` 增加可选 `AbortSignal`，`review` 每次创建 `AbortController`、`abortGoalReview` 在 `setGoal` 非 active / `cancelDialogs` / `dispose` 时中止；`host.runGoalReview` 透传 signal 给 `execFileAsync`；`test/goal-session.test.ts` 新增用例（pause 与 dispose 均中止在飞评审） | ✅ |
 | T166 | P3：`dispose()` 顺序在 teardown 前调 `dialogs.dispose()`（不回包） | bug（一致性） | 统一 `cancelAll → dispose → client.dispose` 顺序；补用例 | `src/extension/core/session.ts` `dispose()` 不再提前 `dialogs.dispose()`，统一交给 `teardownProcess`（`cancelAll(false)` 先回 cancelled → `dispose()` → `client.dispose()`）；与类头契约一致 | ✅ |
 | T167 | P3：subagent 缓冲超限整段清空会丢完整帧（含 `agent_settled`） | bug（健壮性） | 丢弃未完成行并对齐下一个换行，记 truncated；补用例 | `src/extension/core/subagent.ts`：`consume` 超限时丢弃当前未完成行到下一个换行（保留同 chunk 后续完整帧），跨 chunk 用 `discardingLine` 继续对齐；`test/fixtures/fake-subagent-flood.mjs` + `test/subagent.test.ts` 新用例（390k+20k 尾段+settle 仍能成功）；`eslint.config.mjs` 登记新 fixture | ✅ |
-| T168 | P3：goal CAS 令牌只用毫秒 `updatedAt`，同毫秒碰撞 | bug（状态机） | 增加单调 `rev` 作 CAS 令牌；补用例 | 待填 | ⬜ |
-| T169 | P3：`refreshAfterSwitch` 失败留下半切换状态 | bug（状态机） | try/catch 收进函数，失败转 crashed/重新握手；补用例 | 待填 | ⬜ |
-| T170 | P3：`runCheckedShell` 的 `excludeFromContext` 死参数 | 清理 | 透传实现或删除参数；类型检查 + 用例 | 待填 | ⬜ |
-| T171 | P3：`session-file` 读取无 try/catch、8KB 截断长首行、未剥 BOM | bug（健壮性） | 兜错返回 null、剥 BOM、按行读到上限；补用例 | 待填 | ⬜ |
-| T172 | P3：`compaction/error/aborted` 节点 id 用 `messages.length` 会覆盖旧节点 | bug（数据丢失） | 统一单调 seq 生成节点 id；补用例 | 待填 | ⬜ |
+| T168 | P3：goal CAS 令牌只用毫秒 `updatedAt`，同毫秒碰撞 | bug（状态机） | 增加单调 `rev` 作 CAS 令牌；补用例 | 已在 T143 改为引用相等 CAS（`current !== expected`，`advanceGoalOnce` 陈旧过滤同步），同毫秒 pause→resume 不再误命中 | ✅ |
+| T169 | P3：`refreshAfterSwitch` 失败留下半切换状态 | bug（状态机） | try/catch 收进函数，失败转 crashed/重新握手；补用例 | `src/extension/core/session.ts`：`refreshAfterSwitch` 全过程 try/catch，失败记日志并置 `crashed` | ✅ |
+| T170 | P3：`runCheckedShell` 的 `excludeFromContext` 死参数 | 清理 | 透传实现或删除参数；类型检查 + 用例 | `src/extension/host.ts`：改传 `session.runBash(command, excludeFromContext)` | ✅ |
+| T171 | P3：`session-file` 读取无 try/catch、8KB 截断长首行、未剥 BOM | bug（健壮性） | 兜错返回 null、剥 BOM、按行读到上限；补用例 | `src/extension/core/session-file.ts`：打开失败/目录/异常返回 null；分块读到首个换行（上限 1MB）；解析剥 BOM；`test/session-file.test.ts` 补 4 类用例 | ✅ |
+| T172 | P3：`compaction/error/aborted` 节点 id 用 `messages.length` 会覆盖旧节点 | bug（数据丢失） | 统一单调 seq 生成节点 id；补用例 | `src/extension/core/transcript.ts`：三处节点 id 改用 `nextSyntheticSuffix(draft)`；`test/transcript.test.ts` 新增用例（同长度两次压缩/错误/中止分隔条均不覆盖） | ✅ |
 | T173 | P3：sidebar 订阅累积泄漏、`postMessage` 无 catch、兜底 HTML 无 CSP | bug（资源/合规） | onDidDispose 释放订阅；postMessage catch；兜底 HTML 补 CSP；补用例 | 待填 | ⬜ |
 | T174 | P3：`output.logPi` 时间戳插在行中间/拼接同行 | bug（可读性） | 宿主侧按行缓冲；补用例 | 待填 | ⬜ |
 | T175 | P3：`file-index` 无 in-flight 去重、失效竞态、拒绝未兜 | bug（性能/正确性） | 缓存 in-flight + 代际丢弃过期结果 + 失败清缓存；补用例 | 待填 | ⬜ |
