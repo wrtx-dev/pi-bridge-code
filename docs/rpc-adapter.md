@@ -236,7 +236,7 @@ pi                        guard                       extension host            
 
 ### 4.2 提案文件
 
-路径：`<globalStorage>/spool/<sessionId>/<toolCallId>.json`
+路径：`<globalStorage>/spool/<sessionId>/<toolCallId>.json`（旧版平铺 `<spool>/<toolCallId>.json` 仅作只读兼容、优先尝试但必须严格匹配 `toolCallId`，新写入只用会话目录）
 
 guard 的配置通过环境变量传入（pi 进程继承 env）：`PI_BRIDGE_GUARD_CONFIG_FILE` 指向
 `<globalStorage>/guard-config.json`（优先，guard 每次调用重新读取，改策略不需要重启 pi），
@@ -274,6 +274,7 @@ reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
 - `before` 由 guard **在工具执行前**读取，因此 diff 是真实基线。
 - `after` 由 guard 应用 `edit` 的 `oldText/newText` 替换或 `write` 的 `content` 计算得出；计算失败时置 `null`，客户端降级为“仅展示将要写入的片段”。**超限处理（T139）**：`write` 仍写出降级提案（`before:null`、`after` 为完整待写入内容、`truncated:true`，面板展示新增并提示删除行不可见）；`edit` 超限时无法计算 `after` 也无法校验替换命中，保留 fail-safe `block`。
 - spool 文件在会话结束后 24h 清理；`Apply all` 记录到会话级 allowlist（仅对该会话生效）：按 sessionId 隔离，进程内切换会话不共享；切回旧会话时其集合保留（懒存入，上限 32 个会话按最久未使用淘汰）；拿不到 sessionId 时按上下文对象隔离，绝不回落到共享常量。
+- **读取侧（T149）**：带 `sessionId` 时只认 `<spool>/<sessionId>/<toolCallId>.json`（非法 sessionId 直接失败，不回退）；无 `sessionId` 时先查平铺路径，再受限扫描会话目录，只接受 `toolCallId` 严格匹配且全池唯一的提案（多个同名返回 null，不张冠李戴）；缺 `toolCallId` 的旧提案不再盲信。
 
 ### 4.3 客户端决策映射
 

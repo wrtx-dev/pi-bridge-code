@@ -14,6 +14,9 @@ export function isSafeProposalId(toolCallId: string): boolean {
   return isSafeId(toolCallId);
 }
 
+/** 无 sessionId 时受限扇描的最大会话目录数（超过则放弃，避免 O(会话×文件) IO，T149）。 */
+export const MAX_PROPOSAL_SCAN_DIRS = 64;
+
 /** 读取提案摘要；文件缺失/损坏返回 null（UI 退化成普通 select）。 */
 export async function readProposal(
   spoolDir: string,
@@ -65,21 +68,41 @@ export async function readProposalDetail(
   sessionId?: string,
 ): Promise<ProposalDetail | null> {
   if (!isSafeProposalId(toolCallId)) return null;
-
-  for (const path of await candidatePaths(spoolDir, toolCallId, sessionId)) {
-    try {
-      const parsed = JSON.parse(await readFile(path, "utf8")) as unknown;
-      const detail = toDetail(parsed);
-      // scoped 必须严格匹配；unscoped 兼容旧提案（允许缺 id）。
-      const matches = sessionId
-        ? detail?.toolCallId === toolCallId
-        : Boolean(detail && (!detail.toolCallId || detail.toolCallId === toolCallId));
-      if (detail && matches) return detail;
-    } catch {
-      // 换下一个候选路径；全部失败则返回 null。
-    }
+  // 明确带了 sessionId：只认它自己的目录；非法 id 直接失败（fail-closed，不回退扫描，T149）。
+  if (sessionId !== undefined) {
+    if (!isSafeProposalId(sessionId)) return null;
+    return readProposalFile(join(spoolDir, sessionId, `${toolCallId}.json`), toolCallId);
   }
-  return null;
+  // 无 sessionId（身份未就绪/旧调用）：先查平铺；再扫各会话目录，但只接受严格匹配且全池唯一的结果。
+  // 多个会话同名时返回 null（宁可不显示 diff，也不张冠李戴读别人的提案，T149）。
+  const flat = await readProposalFile(join(spoolDir, `${toolCallId}.json`), toolCallId);
+  if (flat) return flat;
+  const matches: ProposalDetail[] = [];
+  let scanned = 0;
+  try {
+    const entries = await readdir(spoolDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !isSafeProposalId(entry.name)) continue;
+      scanned += 1;
+      if (scanned > MAX_PROPOSAL_SCAN_DIRS) return null;
+      const found = await readProposalFile(join(spoolDir, entry.name, `${toolCallId}.json`), toolCallId);
+      if (found) matches.push(found);
+    }
+  } catch {
+    return null;
+  }
+  return matches.length === 1 ? (matches[0] ?? null) : null;
+}
+
+/** 读单个提案文件并窄化；toolCallId 必须严格匹配（缺 id 的旧提案不再盲信，T149）。 */
+async function readProposalFile(path: string, toolCallId: string): Promise<ProposalDetail | null> {
+  try {
+    const parsed = JSON.parse(await readFile(path, "utf8")) as unknown;
+    const detail = toDetail(parsed);
+    return detail?.toolCallId === toolCallId ? detail : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 窄化完整提案；只保留渲染 diff 需要的字段。 */
@@ -124,24 +147,3 @@ function toDetail(value: unknown): ProposalDetail | null {
   };
 }
 
-/**
- * 候选路径：知道 sessionId 时只查自己的目录（避免跨会话同 id 串提案）；
- * 不知道时退回全局扫描（旧调用/测试兼容）。
- */
-async function candidatePaths(spoolDir: string, toolCallId: string, sessionId?: string): Promise<string[]> {
-  // 有 sessionId 时只查它自己的目录，不再回退平铺/别的会话。
-  if (sessionId && isSafeProposalId(sessionId)) {
-    return [join(spoolDir, sessionId, `${toolCallId}.json`)];
-  }
-  const paths: string[] = [];
-  try {
-    const entries = await readdir(spoolDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isDirectory()) paths.push(join(spoolDir, entry.name, `${toolCallId}.json`));
-    }
-  } catch {
-    // spool 目录还没创建时按平铺路径尝试。
-  }
-  paths.push(join(spoolDir, `${toolCallId}.json`));
-  return paths;
-}
