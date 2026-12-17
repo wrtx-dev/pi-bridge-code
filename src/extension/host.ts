@@ -1315,8 +1315,11 @@ export class PiBridgeHost implements vscode.Disposable {
     if (action === "refresh") {
       const sessionId = this.vm.getState().identity.sessionId;
       const session = this.session;
+      const epoch = this.systemPromptPanel.epoch;
       const data = await this.systemPromptData();
       if (this.session !== session || this.vm.getState().identity.sessionId !== sessionId) return;
+      // 刷新期间用户关掉面板（或重建了新面板）：不能把旧刷新结果重新弹出来（T185）。
+      if (epoch !== this.systemPromptPanel.epoch) return;
       this.systemPromptPanel.show(data);
       return;
     }

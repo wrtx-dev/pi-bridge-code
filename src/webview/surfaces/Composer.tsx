@@ -392,15 +392,21 @@ export function Composer(): ReactNode {
     const gen = ++imageGenRef.current;
 
     const max = state.settings.maxPromptImages;
-    let remaining = Math.max(0, max - pills.filter((pill) => pill.kind === "image").length);
+    // 用实时 store 计数：连续两次粘贴时渲染闭包里的 pills 是旧的（T182）。
+    let remaining = Math.max(
+      0,
+      max - useAppStore.getState().pills.filter((pill) => pill.kind === "image").length,
+    );
 
     for (const file of images) {
       if (remaining <= 0) {
-        setImageError(t("composer.imageLimit", { count: max }));
+        if (gen === imageGenRef.current) setImageError(t("composer.imageLimit", { count: max }));
         break;
       }
       if (file.size > MAX_IMAGE_BYTES) {
-        setImageError(t("composer.imageTooLarge", { name: file.name || "image" }));
+        if (gen === imageGenRef.current) {
+          setImageError(t("composer.imageTooLarge", { name: file.name || "image" }));
+        }
         continue;
       }
       let dataUrl: string;

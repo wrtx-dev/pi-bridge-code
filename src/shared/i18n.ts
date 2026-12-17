@@ -176,6 +176,7 @@ export const MESSAGES = {
   "message.aborted": { en: "aborted", "zh-CN": "已中止" },
   "message.usage": { en: "{total} tok · {cost}", "zh-CN": "{total} tok · {cost}" },
   "message.copy": { en: "Copy", "zh-CN": "复制" },
+  "message.copyFailed": { en: "Copy failed", "zh-CN": "复制失败" },
   "message.copied": { en: "Copied", "zh-CN": "已复制" },
 
   "tool.pending": { en: "pending", "zh-CN": "等待" },

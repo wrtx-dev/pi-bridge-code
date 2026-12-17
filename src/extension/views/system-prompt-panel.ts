@@ -31,6 +31,14 @@ export class SystemPromptPanel implements vscode.Disposable {
     return this.current;
   }
 
+  /** 打开代际（T185）：关闭/重建都会递增，用于丢弃关闭后的迟到刷新。 */
+  private generation = 0;
+
+  /** 当前代际号：异步刷新前捕获，回来时不一致则丢弃。 */
+  get epoch(): number {
+    return this.generation;
+  }
+
   /** 打开或复用面板并渲染数据。 */
   show(data: SystemPromptPanelData): void {
     this.current = data;
@@ -40,6 +48,7 @@ export class SystemPromptPanel implements vscode.Disposable {
       this.deps.log("[system-prompt-panel] refreshed");
       return;
     }
+    this.generation += 1;
 
     const panel = vscode.window.createWebviewPanel(
       "piBridge.systemPrompt",
@@ -67,6 +76,7 @@ export class SystemPromptPanel implements vscode.Disposable {
       () => {
         this.panel = null;
         this.current = null;
+        this.generation += 1;
         this.deps.log("[system-prompt-panel] closed");
       },
       undefined,
@@ -79,6 +89,7 @@ export class SystemPromptPanel implements vscode.Disposable {
     const panel = this.panel;
     this.panel = null;
     this.current = null;
+    this.generation += 1;
     panel?.dispose();
   }
 

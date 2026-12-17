@@ -23,18 +23,31 @@ export function onHostMessage(handler: (message: HostToWebview) => void): () => 
   return () => window.removeEventListener("message", listener);
 }
 
-/** 宿主的消息形状校验；不认识的记录直接丢弃，避免渲染出 `undefined`。 */
+/** 宿主的消息形状校验：按 kind 校验关键字段，避免畸形记录把渲染打崩（T181）。 */
 function isHostMessage(value: unknown): value is HostToWebview {
   if (typeof value !== "object" || value === null) return false;
-  const kind = (value as { kind?: unknown }).kind;
-  return (
-    kind === "state" ||
-    kind === "transcript" ||
-    kind === "composer/text" ||
-    kind === "composer/pill" ||
-    kind === "composer/mention" ||
-    kind === "completion/result" ||
-    kind === "tool/thumbnail" ||
-    kind === "composer/append"
-  );
+  const record = value as Record<string, unknown>;
+  const kind = record.kind;
+  switch (kind) {
+    case "state":
+      return typeof record.state === "object" && record.state !== null;
+    case "transcript":
+      return Array.isArray(record.ops);
+    case "composer/text":
+    case "composer/append":
+      return typeof record.text === "string";
+    case "composer/pill":
+      return typeof record.pill === "object" && record.pill !== null;
+    case "composer/mention":
+      return typeof record.path === "string";
+    case "completion/result":
+      return typeof record.requestId === "string" && Array.isArray(record.items);
+    case "tool/thumbnail":
+      return (
+        typeof record.requestId === "string" &&
+        (record.dataUrl === null || typeof record.dataUrl === "string")
+      );
+    default:
+      return false;
+  }
 }

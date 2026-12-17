@@ -538,11 +538,11 @@
 | T178 | P3：history panel `depth` 未校验入 style | 健壮性 | clamp 到 0..64 整数；补用例 | `src/extension/views/history-panel-html.ts`：depth 非有限值归 0，否则 `Math.max(0, Math.min(64, floor))` | ✅ |
 | T179 | P3：participant `onDelta` 的 `stream.markdown` 未 try/catch | bug（资源） | 回调捕获并触发取消，外层记日志；补用例 | `src/extension/copilot/participant.ts`：`onDelta` try/catch，失败置 `streamBroken` 不再写并记日志 | ✅ |
 | T180 | P3：drawer 高度不持久化、不响应设置变化、未 setPointerCapture | bug（交互） | onUp 落盘（防抖）、同步外部设置、pointer capture；补用例 | `src/webview/surfaces/DialogLayer.tsx`：拖拽结束 `dialog/drawer-height` 落盘、同步 `configuredHeight`、`setPointerCapture`；`protocol.ts`/`sidebar.ts`/`host.ts` 新增并处理该消息（写 Global 设置） | ✅ |
-| T181 | P3：host 消息无结构校验；webview 无 ErrorBoundary | bug（健壮性） | 按 kind 校验字段；加 ErrorBoundary 降级提示；补用例 | 待填 | ⬜ |
-| T182 | P3：`addImages` 闭包 pills 计数可超限；`setImageError` 无 gen 校验 | bug（交互） | 读实时 count、所有错误提示判 gen；补用例 | 待填 | ⬜ |
-| T183 | P3：copy 定时器卸载不清理；剪贴板失败静默 | bug（交互） | 定时器 ref + 卸载清理/重入清理；失败提示；补用例 | 待填 | ⬜ |
-| T184 | P3：Transcript 容器 aria-live 流式刷屏；`toolCallIds` 选择器每 patch O(n) | 性能/a11y | 移除容器 aria-live 改一次性播报；toolCallIds 增量维护/自定相等；补用例 | 待填 | ⬜ |
-| T185 | P3：系统提示词面板宿主守卫用例缺失；「刷新」await 期间关面板仍会重建 | bug（用例/交互） | 补宿主守卫用例 + 「用户已关」标记；补用例 | 待填 | ⬜ |
+| T181 | P3：host 消息无结构校验；webview 无 ErrorBoundary | bug（健壮性） | 按 kind 校验字段；加 ErrorBoundary 降级提示；补用例 | `src/webview/bridge.ts`：`isHostMessage` 按 kind 校验关键字段；`src/webview/main.tsx` 加 `ErrorBoundary` 降级页（含错误与重试） | ✅ |
+| T182 | P3：`addImages` 闭包 pills 计数可超限；`setImageError` 无 gen 校验 | bug（交互） | 读实时 count、所有错误提示判 gen；补用例 | `src/webview/surfaces/Composer.tsx`：`remaining` 改读 `useAppStore.getState().pills` 实时值；数量/过大错误提示均先判 gen 未失效 | ✅ |
+| T183 | P3：copy 定时器卸载不清理；剪贴板失败静默 | bug（交互） | 定时器 ref + 卸载清理/重入清理；失败提示；补用例 | `src/webview/messages/CodeBlock.tsx` 与 `surfaces/Guide.tsx`：定时器 ref + useEffect 清理 + 重入清理，失败显示「复制失败」（新增 i18n `message.copyFailed`） | ✅ |
+| T184 | P3：Transcript 容器 aria-live 流式刷屏；`toolCallIds` 选择器每 patch O(n) | 性能/a11y | 移除容器 aria-live 改一次性播报；toolCallIds 增量维护/自定相等；补用例 | `src/webview/surfaces/Transcript.tsx`：容器改 `aria-live="off"`；去掉额外选择器订阅，`toolCallIds` 用 ref 缓存 Set（仅工具 id 变化才换引用） | ✅ |
+| T185 | P3：系统提示词面板宿主守卫用例缺失；「刷新」await 期间关面板仍会重建 | bug（用例/交互） | 补宿主守卫用例 + 「用户已关」标记；补用例 | `src/extension/views/system-prompt-panel.ts` 新增 `epoch`（新建/关闭递增）；`host.handleSystemPromptAction` 刷新前捕获 epoch、回来不一致则丢弃；`test/system-prompt-panel-view.test.ts` 用例 | ✅ |
 | T186 | 功能：T116② A3 脏缓冲区保护（guard 识别未保存文件并在写盘时弹审批说明） | 功能（D30） | 脏文件写进 guard 配置、`edit/write` 命中弹审批卡并说明；摘要/卡片可见；文档同步 | 待填 | ⬜ |
 | T187 | 功能：T117 `vscode_lsp` 只读导航（definition/references/documentSymbol/workspaceSymbol/hover） | 功能（D30） | 只读、失败明确告知；位置带 path:line:col + 摘要与上限；不依赖提案 API；文档/契约同步 | 待填 | ⬜ |
 | T188 | 功能：T118 `vscode_lsp` rename/format 接审批 | 功能（D30） | 先补 `host-call` 取消；生成提案 → diff → Apply 后 `workspace.applyEdit`；走 ledger；文档同步 | 待填 | ⬜ |
