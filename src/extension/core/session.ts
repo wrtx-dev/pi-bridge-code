@@ -26,6 +26,7 @@ import { PiSupervisor } from "../rpc/supervisor";
 import { DialogBridge, type DialogBridgePorts } from "./dialog-bridge";
 import type { HostCallReply, HostCallRequest } from "../../shared/host-call";
 import { mergeCommands, parseSlashIntent } from "./slash";
+import { blocksIdleCommand } from "../../shared/host-commands";
 import {
   buildEvidenceDigest,
   canResume,
@@ -378,7 +379,7 @@ export class PiSession {
       const parsed = parseGoalArgs(intent.rest, this.deps.getGoalMaxRounds?.() ?? DEFAULT_MAX_ROUNDS);
       // 只有 start/resume 会发 prompt；invalid 要报参数错误（tooLong/empty），不能被忙碌提示盖掉。
       const control = parsed.kind !== "start" && parsed.kind !== "resume";
-      if (!control && mode !== "send" && this.deps.vm.getState().run !== "idle") {
+      if (!control && mode !== "send" && blocksIdleCommand(this.deps.vm.getState().run)) {
         this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
         return "failed";
       }
@@ -389,7 +390,7 @@ export class PiSession {
     if (intent.kind === "agent") return "not-handled";
 
     if (this.hasRemoteCommand("compact")) return "not-handled";
-    if (mode !== "send" && this.deps.vm.getState().run !== "idle") {
+    if (mode !== "send" && blocksIdleCommand(this.deps.vm.getState().run)) {
       this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
       return "failed";
     }
@@ -466,10 +467,16 @@ export class PiSession {
         this.deps.vm.flash("info", t(locale, "goal.notPaused"));
         return "handled";
       }
-      const resumed = resumeGoal(this.goal, this.boot, this.clock.now());
+      const previous = this.goal;
+      const resumed = resumeGoal(previous, this.boot, this.clock.now());
       this.setGoal(resumed);
       this.toolCallsThisTurn = 0;
-      return (await this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`)) ? "handled" : "failed";
+      if (await this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`)) return "handled";
+      // 续跑未发出：回滚为 paused（不能停在永远不会有 settle 的 active，T143）；
+      // 保留 resume 前的轮数/停顿（不能用 paused 快照直接 pauseGoal，那会原样返回旧 reason）。
+      const failed = { ...resumed, rounds: previous.rounds, stalls: previous.stalls };
+      this.replaceGoal(resumed, pauseGoal(failed, "The resume could not be sent", this.clock.now()));
+      return "failed";
     }
 
     // start：新目标覆盖旧目标（opencode 同样直接覆盖）。
@@ -487,8 +494,8 @@ export class PiSession {
     this.setGoal(goal);
     this.toolCallsThisTurn = 0;
     if (await this.prompt(`${GOAL_MARKER}${goalKickoffPrompt(goal)}`)) return "handled";
-    // 首轮没发出去（进程不在）：保留条件但暂停，用户可 `/pi-goal resume`。
-    this.setGoal(pauseGoal(goal, "The goal could not start", this.clock.now()));
+    // 首轮没发出去（进程不在）：保留条件但暂停，用户可 `/pi-goal resume`（CAS：期间用户清空/暂停不能覆盖）。
+    this.replaceGoal(goal, pauseGoal(goal, "The goal could not start", this.clock.now()));
     return "failed";
   }
 
@@ -500,14 +507,8 @@ export class PiSession {
    */
   private replaceGoal(expected: GoalState, next: GoalState): boolean {
     const current = this.goal;
-    if (
-      !current ||
-      current.id !== expected.id ||
-      current.updatedAt !== expected.updatedAt ||
-      current.status !== expected.status
-    ) {
-      return false;
-    }
+    // 引用相等即可（setGoal 存的就是同一个对象）：同毫秒 leave/resume 不会碰撞（T143 复审）。
+    if (!current || current !== expected) return false;
     this.setGoal(next);
     return true;
   }
@@ -543,9 +544,9 @@ export class PiSession {
     const digest = buildEvidenceDigest(this.deps.vm.getMessages());
     const verdict = await this.review(goalJudgePrompt(goal, digest));
 
-    // 评审期间目标可能被暂停/清空/替换：以最新状态为准，旧结果作废。
+    // 评审期间目标可能被暂停/清空/替换：以最新状态为准，旧结果作废（引用相等，T143）。
     const latest = this.goal;
-    if (!latest || latest.id !== goal.id || latest.updatedAt !== goal.updatedAt || latest.status !== "active") return;
+    if (!latest || latest !== goal || latest.status !== "active") return;
 
     const tick = tickGoal(latest, verdict, usedTools, latest.maxRounds, this.clock.now());
     if (tick.kind === "complete") {
@@ -567,10 +568,11 @@ export class PiSession {
     if (this.deps.vm.getState().run !== "idle") return;
     const text = `${GOAL_MARKER}${goalContinuePrompt(tick.goal, tick.verdict)}`;
     if (!(await this.prompt(text))) {
-      const current = this.goal;
-      if (current && current.id === tick.goal.id && current.status === "active") {
-        this.setGoal(pauseGoal(current, "The continuation could not be sent", this.clock.now()));
-      }
+      // CAS：期间用户 pause→resume 换成了新对象时不能把新目标暂停掉（T143）。
+      this.replaceGoal(
+        tick.goal,
+        pauseGoal(tick.goal, "The continuation could not be sent", this.clock.now()),
+      );
     }
   }
 
@@ -609,10 +611,20 @@ export class PiSession {
       return;
     }
     if (!canResume(goal)) return;
-    const resumed = resumeGoal(goal, this.boot, this.clock.now());
+    // 运行中点横幅 Resume 不能把续跑硬插进当前轮（T143）；aborted 是一轮已结束，不阻。
+    if (blocksIdleCommand(this.deps.vm.getState().run)) {
+      this.deps.vm.flash("warn", t(this.deps.getLocale(), "agent.waitIdle"));
+      return;
+    }
+    const previous = goal;
+    const resumed = resumeGoal(previous, this.boot, this.clock.now());
     this.setGoal(resumed);
     this.toolCallsThisTurn = 0;
-    void this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`);
+    void this.prompt(`${GOAL_MARKER}${goalResumePrompt(resumed)}`).then((sent) => {
+      if (sent) return;
+      const failed = { ...resumed, rounds: previous.rounds, stalls: previous.stalls };
+      this.replaceGoal(resumed, pauseGoal(failed, "The resume could not be sent", this.clock.now()));
+    });
   }
 
   /** 切换模型（L1，立即生效）；成功后同步头部状态。 */

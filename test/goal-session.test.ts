@@ -46,7 +46,7 @@ interface Setup {
 /** 起一个假 pi 会话；`review` 是评审桩，返回原始文本。 */
 async function setup(
   review: (prompt: string) => Promise<string>,
-  options: { maxRounds?: number; enabled?: boolean } = {},
+  options: { maxRounds?: number; enabled?: boolean; start?: boolean } = {},
 ): Promise<Setup> {
   const dir = mkdtempSync(join(tmpdir(), "pi-goal-"));
   const logPath = join(dir, "prompts.jsonl");
@@ -72,7 +72,7 @@ async function setup(
     runReview: review,
     bootId: "test-boot",
   });
-  expect(await session.start()).toBe(true);
+  if (options.start ?? true) expect(await session.start()).toBe(true);
   cleanups.push(async () => {
     await session.dispose();
     if (previous === undefined) delete process.env.FAKE_PI_PROMPT_LOG;
@@ -197,5 +197,55 @@ describe("/pi-goal 宿主链路", () => {
     // 续跑立刻发出，可能已经又推进了一轮；这里只验证状态与 stalls 归零，
     // 「resume 后 rounds=1」由 goal.test.ts 的纯函数用例锁定。
     expect(goalOf(vm)).toMatchObject({ status: "active", stalls: 0 });
+  }, 30_000);
+
+  it("resume 发送失败时回滚为 paused（命令与横幅入口，T143）", async () => {
+    // 不启动进程：prompt 会失败，模拟 pi 不在。
+    const { session, vm } = await setup(async () => cont(), { start: false });
+    expect(await session.runLocalCommand("/pi-goal 让测试全绿")).toBe("failed");
+    expect(goalOf(vm)?.status).toBe("paused");
+    expect(await session.runLocalCommand("/pi-goal resume")).toBe("failed");
+    expect(goalOf(vm)?.status).toBe("paused");
+    expect(goalOf(vm)?.reason).toBe("The resume could not be sent");
+    // 横幅入口同样不能停在 active
+    session.controlGoal("resume");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(goalOf(vm)?.status).toBe("paused");
+    expect(goalOf(vm)?.reason).toBe("The resume could not be sent");
+  }, 30_000);
+
+  it("运行中点横幅 Resume 被拒，不往当前轮插续跑（T143）", async () => {
+    let calls = 0;
+    const { session, vm, prompts } = await setup(async () => {
+      calls += 1;
+      if (calls === 1) return cont("还差一个用例");
+      return new Promise<string>(() => undefined);
+    });
+    await session.runLocalCommand("/pi-goal 修测试");
+    await waitFor(() => (goalOf(vm)?.rounds ?? 0) >= 1);
+    await session.runLocalCommand("/pi-goal pause");
+    await waitFor(() => goalOf(vm)?.status === "paused");
+    const before = prompts().length;
+    vm.setStreaming(true);
+    session.controlGoal("resume");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(goalOf(vm)?.status).toBe("paused");
+    expect(prompts().length).toBe(before);
+    vm.setStreaming(false);
+  }, 30_000);
+
+  it("aborted 态（Esc 中止后）横幅 Resume 仍可续跑（T143）", async () => {
+    const { session, vm, prompts } = await setup(async () => new Promise<string>(() => undefined));
+    expect(await session.runLocalCommand("/pi-goal 修测试")).toBe("handled");
+    expect(goalOf(vm)?.status).toBe("active");
+    await session.runLocalCommand("/pi-goal pause");
+    vm.setStreaming(true);
+    vm.applyEvent({ type: "agent_settled", aborted: true } as never);
+    expect(vm.getState().run).toBe("aborted");
+    const before = prompts().length;
+    session.controlGoal("resume");
+    await waitFor(() => goalOf(vm)?.status === "active");
+    // 不只状态变化：续跑 prompt 必须真的发出
+    await waitFor(() => prompts().length === before + 1);
   }, 30_000);
 });
