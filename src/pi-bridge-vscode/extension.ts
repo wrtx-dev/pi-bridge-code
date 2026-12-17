@@ -79,10 +79,62 @@ const EDITOR_TOOL: ToolSpec = {
   ],
 };
 
+const LSP_TOOL: ToolSpec = {
+  name: "vscode_lsp",
+  label: "VS Code language server",
+  description:
+    "Query VS Code language servers: definition, references, documentSymbol, workspaceSymbol, hover, rename, format. " +
+    "Navigation is read-only; rename/format asks the user before applying edits.",
+  parameters: {
+    type: "object",
+    properties: {
+      action: {
+        type: "string",
+        enum: ["definition", "references", "documentSymbol", "workspaceSymbol", "hover", "rename", "format"],
+      },
+      path: { type: "string", description: "Workspace-relative path; defaults to the active editor." },
+      line: { type: "number", description: "1-based line." },
+      column: { type: "number", description: "1-based column." },
+      newName: { type: "string", description: "New name for rename." },
+      query: { type: "string", description: "Query for workspaceSymbol." },
+    },
+    required: ["action"],
+    additionalProperties: false,
+  },
+  promptSnippet: "Query VS Code language servers (definitions/references/symbols/hover, rename/format)",
+  promptGuidelines: [
+    "Use vscode_lsp for go-to-definition, find-references, symbols and hover before falling back to grep; if the language server is unavailable it says so explicitly.",
+  ],
+};
+
+const TERMINAL_TOOL: ToolSpec = {
+  name: "vscode_terminal",
+  label: "VS Code terminal",
+  description:
+    "Run a command in Pi Bridge's own visible VS Code terminal and return exit code + output tail. " +
+    "Irreversible commands are rejected outright.",
+  parameters: {
+    type: "object",
+    properties: {
+      command: { type: "string", description: "Shell command to run." },
+      cwd: { type: "string", description: "Working directory (defaults to workspace root)." },
+      waitMs: { type: "number", description: "How long to wait for completion (default 15000)." },
+    },
+    required: ["command"],
+    additionalProperties: false,
+  },
+  promptSnippet: "Run a command in Pi Bridge's visible VS Code terminal",
+  promptGuidelines: [
+    "Use vscode_terminal when the user asks to run something in the integrated terminal; irreversible commands are rejected.",
+  ],
+};
+
 /** 已实现的工具集合；新增能力时在这里登记，并在宿主侧同名实现。 */
 const TOOLS: Record<string, ToolSpec> = {
   [DIAGNOSTICS_TOOL.name]: DIAGNOSTICS_TOOL,
   [EDITOR_TOOL.name]: EDITOR_TOOL,
+  [LSP_TOOL.name]: LSP_TOOL,
+  [TERMINAL_TOOL.name]: TERMINAL_TOOL,
 };
 
 /** 宿主通过该环境变量告诉 shim：哪些能力可用（逗号分隔的短名或工具名都接受）。 */

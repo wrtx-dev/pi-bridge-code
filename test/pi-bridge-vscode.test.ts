@@ -101,7 +101,7 @@ describe("pi-bridge-vscode shim", () => {
   it("只注册环境变量里列出且已实现的工具", () => {
     const { api, tools } = makeApi();
     shim(api as never, { [TOOLS_ENV]: "diagnostics,editor,lsp" } as NodeJS.ProcessEnv);
-    expect([...tools.keys()].sort()).toEqual(["vscode_diagnostics", "vscode_editor"]);
+    expect([...tools.keys()].sort()).toEqual(["vscode_diagnostics", "vscode_editor", "vscode_lsp"]);
   });
 
   it("开关全关（没有工具）时不注册任何东西", () => {

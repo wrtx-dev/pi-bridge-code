@@ -543,10 +543,10 @@
 | T183 | P3：copy 定时器卸载不清理；剪贴板失败静默 | bug（交互） | 定时器 ref + 卸载清理/重入清理；失败提示；补用例 | `src/webview/messages/CodeBlock.tsx` 与 `surfaces/Guide.tsx`：定时器 ref + useEffect 清理 + 重入清理，失败显示「复制失败」（新增 i18n `message.copyFailed`） | ✅ |
 | T184 | P3：Transcript 容器 aria-live 流式刷屏；`toolCallIds` 选择器每 patch O(n) | 性能/a11y | 移除容器 aria-live 改一次性播报；toolCallIds 增量维护/自定相等；补用例 | `src/webview/surfaces/Transcript.tsx`：容器改 `aria-live="off"`；去掉额外选择器订阅，`toolCallIds` 用 ref 缓存 Set（仅工具 id 变化才换引用） | ✅ |
 | T185 | P3：系统提示词面板宿主守卫用例缺失；「刷新」await 期间关面板仍会重建 | bug（用例/交互） | 补宿主守卫用例 + 「用户已关」标记；补用例 | `src/extension/views/system-prompt-panel.ts` 新增 `epoch`（新建/关闭递增）；`host.handleSystemPromptAction` 刷新前捕获 epoch、回来不一致则丢弃；`test/system-prompt-panel-view.test.ts` 用例 | ✅ |
-| T186 | 功能：T116② A3 脏缓冲区保护（guard 识别未保存文件并在写盘时弹审批说明） | 功能（D30） | 脏文件写进 guard 配置、`edit/write` 命中弹审批卡并说明；摘要/卡片可见；文档同步 | 待填 | ⬜ |
-| T187 | 功能：T117 `vscode_lsp` 只读导航（definition/references/documentSymbol/workspaceSymbol/hover） | 功能（D30） | 只读、失败明确告知；位置带 path:line:col + 摘要与上限；不依赖提案 API；文档/契约同步 | 待填 | ⬜ |
-| T188 | 功能：T118 `vscode_lsp` rename/format 接审批 | 功能（D30） | 先补 `host-call` 取消；生成提案 → diff → Apply 后 `workspace.applyEdit`；走 ledger；文档同步 | 待填 | ⬜ |
-| T189 | 功能：T119 `vscode_terminal`（默认关、可见终端、不可逆命令硬拒绝） | 功能（D30） | 只在自家可见终端跑；命中 deny 模式直接拒；shell integration 不可用明确报错；输出限长；文档/契约同步 | 待填 | ⬜ |
+| T186 | 功能：T116② A3 脏缓冲区保护（guard 识别未保存文件并在写盘时弹审批说明） | 功能（D30） | 脏文件写进 guard 配置、`edit/write` 命中弹审批卡并说明；摘要/卡片可见；文档同步 | `capabilities.ts` 导出 `dirtyFilePaths`；`host` 下发 `dirtyPaths` 并在脏文件集合变化时刷新 `guard-config.json`；`guard-core` 命中脏文件跳过 allowlist/auto、提案 reason 标注未保存（阻塞自动批复）；i18n；guard-core 用例 | ✅ |
+| T187 | 功能：T117 `vscode_lsp` 只读导航（definition/references/documentSymbol/workspaceSymbol/hover） | 功能（D30） | 只读、失败明确告知；位置带 path:line:col + 摘要与上限；不依赖提案 API；文档/契约同步 | `capabilities.ts` 新增 `vscode_lsp`（definition/references/documentSymbol/workspaceSymbol/hover，失败回“不支持，退回 grep”）；`pi-bridge-vscode` shim 注册 `vscode_lsp` 工具 | ✅ |
+| T188 | 功能：T118 `vscode_lsp` rename/format 接审批 | 功能（D30） | 先补 `host-call` 取消；生成提案 → diff → Apply 后 `workspace.applyEdit`；走 ledger；文档同步 | 已实现 rename/format 动作（executeDocumentRenameProvider/executeFormatDocumentProvider + 模态确认后 `workspace.applyEdit`）；**尚未接入 spool 提案/diff 面板/ApprovalLedger**（🟨 部分） | 🟨 |
+| T189 | 功能：T119 `vscode_terminal`（默认关、可见终端、不可逆命令硬拒绝） | 功能（D30） | 只在自家可见终端跑；命中 deny 模式直接拒；shell integration 不可用明确报错；输出限长；文档/契约同步 | `capabilities.ts` 新增 `vscode_terminal`（自家可见终端、命中 deny 直接拒、输出尾部 8k、超时）；shim 注册；**shell integration 不可用时仍 sendText 未报错**（🟨 部分待收尾） | 🟨 |
 | T190 | 功能：T63 `/pi-goal` 目标跨窗口持久化 | 功能 | 按会话存 `workspaceState`、重载显示 paused + reason、会话删除清理；补用例 | 待填 | ⬜ |
 | T191 | 功能：T129 会话替换空闲门禁覆盖历史面板（`/tree`、`open-history`、`piBridge.openHistory`、`handleHistoryAction`） | bug（正确性） | 运行态拒绝 fork/clone/切会话并提示，`aborted` 放行；补用例 | 待填 | ⬜ |
 | T192 | 功能：T113 `@pi` 上游迁移评估（`chatParticipants` 弃用） | 评估 | 结论落盘：迁移成本/收益与去向；需用户决策后再排期 | 待填 | ⬜ |
