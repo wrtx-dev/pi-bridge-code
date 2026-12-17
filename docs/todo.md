@@ -483,6 +483,77 @@
 | T131 | 视图标题栏新增动作（`navigation@4`）+ `piBridge.showSystemPrompt`：在编辑器区只读展示**当前会话**的系统提示词（数据源 = RPC `get_messages` 的当前上下文，按 pi 语义 replay 所有 system 消息） | 观察能力（D31） | ① view/title 新增动作（`navigation@4`，标题栏共五个）可见且有 codicon，命令面板也能调；无会话/无消息/无 system 消息/拉取失败 四种降级文案分开；② 面板只读：展示全文 + 分段导航，复制全文/复制 JSON/刷新 都走宿主侧，复制用当前数据（不重拉）；③ replay 语义与 pi 一致：`content` 追加（展示为首段 `content`）、`sections` 按名覆盖、`null` 删除、`toolsAdded`/`toolsRemoved`（对象）增删；单段 >40k 字符**仅展示折叠**，复制仍是全文；④ 不新增 RPC、不写盘、不把提示词注入对话，**换会话/切分支即关闭**；⑤ 原型补第七屏 `system-prompt.{dark,light}.svg` 与标题栏新图标 | `src/extension/core/system-prompt.ts`（`replaySystemPrompt` / `displaySections`）、`src/extension/views/system-prompt-panel{,-html}.ts`、`src/extension/core/session.ts`（`fetchRawMessages`）、`src/extension/host.ts`（命令、数据、剪贴板/刷新）、`package.json`（命令 `$(file-text)` + `navigation@4`，设置改到 `@5`）/`package.nls*`/`src/shared/i18n.ts`；用例：`system-prompt.test.ts` 16、`system-prompt-panel.test.ts` 8、`activate.test.ts`（命令已注册）、`readme-commands.test.ts`（README 命令表覆盖）；**真机验证**：`pi --mode rpc --session <file>` + `get_messages` → replay，单条会话 7 段/7,903 字符，5 条 system 消息的会话 replay 出 7 段/14 个工具/22,872 字符；原型：`system-prompt.{dark,light}.svg` 新生成，其余屏标题栏同步第五个图标 | ✅ |
 | T132 | 安装 0.0.17 后“一直正在连接 pi”：pi 1.8 把同名工具当致命冲突（用户的 `pi-subagents` 扩展也注册 `pi_subagent`），`-e` shim 在 load 阶段注册 → pi 直接退出 → 客户端握手永远不完成 | bug（兼容性，P1） | ① 三个 shim（agent / vscode / ask）都不在 load 阶段注册工具，改到 `session_start`；② 注册前用 `getAllTools().sourceInfo.path` 的 basename 判断是否已由别的扩展提供，是则让位并写一行 stderr；③ `session_start`/每轮补激活语义不变（T120）；④ 两面真机验证：让位路径能启动，非让位路径工具确实进工具表并声明给模型 | `src/shared/tool-owner.ts`、`src/pi-bridge-agent/extension.ts`、`src/pi-bridge-vscode/extension.ts`、`src/pi-bridge-ask/extension.ts`、`docs/rpc-adapter.md §3.6`；用例：`pi-bridge-agent.test.ts`（load 不注册、session_start 注册、同名让位不写 `selectedTools`）、`pi-bridge-vscode.test.ts` / `pi-bridge-ask.test.ts`（同上改为先会话后注册）；共用的归属判断 `src/shared/tool-owner.ts`（basename 判等，不用 endsWith）；真机：① 带用户的 `pi-subagents` 扩展 → pi 能启动、`get_state` 有回包、stderr 打印让位；② `-ne` 无第三方扩展 + `PI_BRIDGE_AGENT_DIAG=1` → `session_start:after` 的 `all` 含 `pi_subagent`，首轮 `provider` 的 tools 含 `pi_subagent/ask_questions/vscode_diagnostics/vscode_editor` | ✅ |
 
+## 1.44 批次四十五：0.0.17 全量评审修复（功能缺口 + 全量 code review）
+
+> 结论落盘见 `docs/review-0.0.17.md`（功能缺口评审 + 5 分片全量静态 code review）。
+> 逐项修复，每项单独提交；代码/缺陷/性能类先补失败用例再修（文档/评估类只要求可复现证据），再以暂存树跑四道门 + 只读 subagent review。
+
+| ID | 项 | 类型 | 验收标准 | 证据 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| T133 | 文档漂移修正：`docs/todo.md` T49–T53 行多 2 列、T54 过期状态、F02 未标 🚫、§4 变更记录时间序；`docs/roadmap.md` 与 todo 矛盾（hotfix/A3/体积/C1）与验收清单未勾选；`AGENTS.md §3.1` 与未交付能力（T116②/T117–T119）口径；T116 标注已交付部分 | 文档 | 各表列数一致、状态与代码一致；roadmap 清单只勾已验收项并链回 todo | 待填 | ⬜ |
+| T134 | P1：guard 危险 `rm` 只认 `/` 开头——`~`/`$HOME`/`..`/`cd / && rm -rf *` 全部放行 | bug（安全） | 语义化目标判定（剥引号、展开 `~`/`$HOME`、相对路径按 cwd 解析），`/`/家目录/越出 cwd 的 rm 归 `always`；补 4 条单测 | 待填 | ⬜ |
+| T135 | P1：安全与启动设置无 `scope`，仓库 `.vscode/settings.json` 可覆盖 `allowUnsafe`/审批档/`protectedGlobs`/`bashDenyPatterns`/`executablePath`/`extraArgs` | bug（安全） | 敏感键声明应用级 scope（或读取用 `inspect` 忽略 workspace 值）；`extraArgs` 形状校验；写 `guard-config.json` 来源校验；补用例与文档 | 待填 | ⬜ |
+| T136 | P1：`teardownProcess()` 无防重入且 `await` 后才清 supervisor；`doStart()` 不清理已有 supervisor/dialogs | bug（竞态/泄漏） | teardown 单飞 + 先取局部变量置空；`doStart` 先 teardown 旧实例、旧 bridge 必 dispose；补用例 | 待填 | ⬜ |
+| T137 | P1：webview 输入未判 IME 合成态（Composer 补全/发送、DialogLayer input/multiSelect 的 Enter/Esc） | bug（交互） | `isComposing`/keyCode 229 早退；补用例 | 待填 | ⬜ |
+| T138 | P1：diff/editor 面板审批响应不带请求 id，面板换页时 A 的 Apply 落到 B | bug（正确性/安全） | 渲染注入请求 id 并入消息体，宿主校验 id 不匹配丢弃；补用例 | 待填 | ⬜ |
+| T139 | P2：guard 对 >512KB 文件所有档位都 block，`truncated` 从未赋值 | bug（契约） | 超限仍出提案（`truncated:true`、`before/after` 按契约置 null），仅真读失败才抛；补用例 | 待填 | ⬜ |
+| T140 | P2：`Apply all` allowlist 进程级，跨会话泄漏（审批绕过） | bug（安全） | 按 sessionId 隔离/切换时清空；补用例 | 待填 | ⬜ |
+| T141 | P2：rpc client pending Promise 在 `await write` 期间 settle → unhandledRejection | bug（稳定性） | 创建后挂守卫或先转 settled promise；补用例 | 待填 | ⬜ |
+| T142 | P2：`tool-owner` 拿不到 `sourceInfo.path` 时继续注册（复现同名冲突致命退出）；自身名硬编码 | bug（兼容性） | path 不可得按占用让位并记日志；自身名由构建/文件名派生；补用例 | 待填 | ⬜ |
+| T143 | P2：goal resume 失败不回滚（永久 active）；`controlGoal` 的 resume 丢弃结果且不查 idle | bug（状态机） | resume 失败回滚 pause；controlGoal 等结果并检查 idle；补用例 | 待填 | ⬜ |
+| T144 | P2：`seedMessages` 把 `agentState` 重置 idle，接管运行中会话时运行态错位 | bug（状态） | replay 不覆盖 streaming 状态，start/switch 后恢复；补用例 | 待填 | ⬜ |
+| T145 | P2：宿主桥调用无本端超时，宿主 promise 不 settle 时永久挂起 | bug（协议） | bridge 侧按 `resolveHostCallTimeout` 起定时器到点回错误并清理；补用例 | 待填 | ⬜ |
+| T146 | P2：subagent 每次完成后残留 3s SIGKILL timer 且无 exited 判断 | bug（泄漏） | kill timer 回调判 exited、unref、close 清定时器；补用例 | 待填 | ⬜ |
+| T147 | P2：自动批复猜接受值 + 后台会话（`isActive()===false`）仍自动批复 | bug（安全） | 只认白名单接受值（Apply/Run），找不到不自动批复；后台会话不自动批复；补用例 | 待填 | ⬜ |
+| T148 | P2：`contentIndex` 未校验（稀疏数组/OOM）+ 流式文本无上限 | bug（健壮性） | 整数范围校验、非法忽略并记日志；文本上限截断标记；补用例 | 待填 | ⬜ |
+| T149 | P2：`approvals` 在 `sessionId` 非法/缺失时回退全局扫描，可读别会话提案 | bug（安全/隐私） | sessionId 非法直接返回空；缺失只查平铺并严格匹配 toolCallId；补用例 | 待填 | ⬜ |
+| T150 | P2：图片大小信任 webview 的 `bytes`，可绕过 `maxImageBytes` | bug（安全） | 按 `data` 实际长度校验 + mime 白名单；超限丢弃并提示；补用例 | 待填 | ⬜ |
+| T151 | P2：会话标题泄出 `<vscode_context>` 注入块；`name` 被任意 entry 类型覆盖 | bug（隐私/正确性） | 复用 `stripVscodeContext`；name 仅取命名条目类型；补用例 | 待填 | ⬜ |
+| T152 | P2：spool 清理只遍历一级子目录（平铺提案永不清）；删除失败不计入 kept | bug（资源/隐私） | 根目录 `*.json` 也参与 24h 清理；删除失败仍计入 kept/bytes；补用例 | 待填 | ⬜ |
+| T153 | P2：transcript 合成 id 后缀用可变 `messages.length`，裁剪后回退撞 id | bug（数据丢失） | 统一单调计数器生成合成/节点 id；补用例 | 待填 | ⬜ |
+| T154 | P2：多题单选 radio 无 `name`，选第 2 题原生取消第 1 题 | bug（正确性） | 每题独立 name；补用例 | 待填 | ⬜ |
+| T155 | P2：补全回包不校验 query（可插入旧结果）；无触发时不清 debounce | bug（交互） | onChange 无条件清定时器与 pending；回包校验 query；补用例 | 待填 | ⬜ |
+| T156 | P2：Composer 订阅整个 `messages`，流式每帧重渲染 | 性能（R9） | 只订阅用户消息文本键（派生选择器/相等函数）+ memo；补/跑渲染用例 | 待填 | ⬜ |
+| T157 | P2：markdown 内联分词 O(n²) | 性能/健壮性 | 单遍扫描（合并正则或手写），token/行长上限降级；补用例 | 待填 | ⬜ |
+| T158 | P2：`store.applyOps` 的 reset/空补丁接受任意 rev，迟到旧快照可倒退 | bug（竞态） | 仅 `rev >= transcriptRev` 接受；补用例 | 待填 | ⬜ |
+| T159 | P2：系统提示词面板 `SECTION_LABEL_KEYS[name]` 查原型链可崩 | bug（健壮性） | `Object.hasOwn`/Map + 非字符串回落；补用例 | 待填 | ⬜ |
+| T160 | P2：editor 面板重开同一请求重写 html，草稿丢 | bug（交互） | 同请求存活面板只 reveal，或回传 draft；补用例 | 待填 | ⬜ |
+| T161 | P3：framing `onRecord` 抛错卡住缓冲并跳过守卫；64MB 按 UTF-16 长度 | bug（协议/健壮性） | try/catch 上报并续跑；按 UTF-8 字节判定；补用例 | 待填 | ⬜ |
+| T162 | P3：supervisor stderr 按 chunk 限长；`stop()` 不杀进程组 | bug（资源） | 按行/字节限长保留尾部；detached + 杀进程组（含回退）；补用例 | 待填 | ⬜ |
+| T163 | P3：`resolveInsideCwd` 不解析符号链接（软链可写出 cwd） | bug（安全） | 增加 realpath 端口，对目标/父目录做包含性检查；补用例 | 待填 | ⬜ |
+| T164 | P3：`truncateText` 按 UTF-16 单元切劈开代理对 | bug（数据） | 按码点切；补用例 | 待填 | ⬜ |
+| T165 | P3：`goalQueue` 在 dispose/挂起后仍跑；评审进程不可取消 | bug（资源） | 链头早退 + 评审可取消；补用例 | 待填 | ⬜ |
+| T166 | P3：`dispose()` 顺序在 teardown 前调 `dialogs.dispose()`（不回包） | bug（一致性） | 统一 `cancelAll → dispose → client.dispose` 顺序；补用例 | 待填 | ⬜ |
+| T167 | P3：subagent 缓冲超限整段清空会丢完整帧（含 `agent_settled`） | bug（健壮性） | 丢弃未完成行并对齐下一个换行，记 truncated；补用例 | 待填 | ⬜ |
+| T168 | P3：goal CAS 令牌只用毫秒 `updatedAt`，同毫秒碰撞 | bug（状态机） | 增加单调 `rev` 作 CAS 令牌；补用例 | 待填 | ⬜ |
+| T169 | P3：`refreshAfterSwitch` 失败留下半切换状态 | bug（状态机） | try/catch 收进函数，失败转 crashed/重新握手；补用例 | 待填 | ⬜ |
+| T170 | P3：`runCheckedShell` 的 `excludeFromContext` 死参数 | 清理 | 透传实现或删除参数；类型检查 + 用例 | 待填 | ⬜ |
+| T171 | P3：`session-file` 读取无 try/catch、8KB 截断长首行、未剥 BOM | bug（健壮性） | 兜错返回 null、剥 BOM、按行读到上限；补用例 | 待填 | ⬜ |
+| T172 | P3：`compaction/error/aborted` 节点 id 用 `messages.length` 会覆盖旧节点 | bug（数据丢失） | 统一单调 seq 生成节点 id；补用例 | 待填 | ⬜ |
+| T173 | P3：sidebar 订阅累积泄漏、`postMessage` 无 catch、兜底 HTML 无 CSP | bug（资源/合规） | onDidDispose 释放订阅；postMessage catch；兜底 HTML 补 CSP；补用例 | 待填 | ⬜ |
+| T174 | P3：`output.logPi` 时间戳插在行中间/拼接同行 | bug（可读性） | 宿主侧按行缓冲；补用例 | 待填 | ⬜ |
+| T175 | P3：`file-index` 无 in-flight 去重、失效竞态、拒绝未兜 | bug（性能/正确性） | 缓存 in-flight + 代际丢弃过期结果 + 失败清缓存；补用例 | 待填 | ⬜ |
+| T176 | P3：`session-panel-html` 本地 esc 不转义单引号、缺 lang/CSP | 合规/安全 | 复用共享 `escapeHtml`，补 lang 与 `script-src 'none'`；补用例 | 待填 | ⬜ |
+| T177 | P3：copilot 无工作区文件夹时泄漏绝对路径；`role` 原样拼进 invocationMessage | bug（隐私） | 走 `displayDocumentPath` 口径；role 校验白名单/转义；补用例 | 待填 | ⬜ |
+| T178 | P3：history panel `depth` 未校验入 style | 健壮性 | clamp 到 0..64 整数；补用例 | 待填 | ⬜ |
+| T179 | P3：participant `onDelta` 的 `stream.markdown` 未 try/catch | bug（资源） | 回调捕获并触发取消，外层记日志；补用例 | 待填 | ⬜ |
+| T180 | P3：drawer 高度不持久化、不响应设置变化、未 setPointerCapture | bug（交互） | onUp 落盘（防抖）、同步外部设置、pointer capture；补用例 | 待填 | ⬜ |
+| T181 | P3：host 消息无结构校验；webview 无 ErrorBoundary | bug（健壮性） | 按 kind 校验字段；加 ErrorBoundary 降级提示；补用例 | 待填 | ⬜ |
+| T182 | P3：`addImages` 闭包 pills 计数可超限；`setImageError` 无 gen 校验 | bug（交互） | 读实时 count、所有错误提示判 gen；补用例 | 待填 | ⬜ |
+| T183 | P3：copy 定时器卸载不清理；剪贴板失败静默 | bug（交互） | 定时器 ref + 卸载清理/重入清理；失败提示；补用例 | 待填 | ⬜ |
+| T184 | P3：Transcript 容器 aria-live 流式刷屏；`toolCallIds` 选择器每 patch O(n) | 性能/a11y | 移除容器 aria-live 改一次性播报；toolCallIds 增量维护/自定相等；补用例 | 待填 | ⬜ |
+| T185 | P3：系统提示词面板宿主守卫用例缺失；「刷新」await 期间关面板仍会重建 | bug（用例/交互） | 补宿主守卫用例 + 「用户已关」标记；补用例 | 待填 | ⬜ |
+| T186 | 功能：T116② A3 脏缓冲区保护（guard 识别未保存文件并在写盘时弹审批说明） | 功能（D30） | 脏文件写进 guard 配置、`edit/write` 命中弹审批卡并说明；摘要/卡片可见；文档同步 | 待填 | ⬜ |
+| T187 | 功能：T117 `vscode_lsp` 只读导航（definition/references/documentSymbol/workspaceSymbol/hover） | 功能（D30） | 只读、失败明确告知；位置带 path:line:col + 摘要与上限；不依赖提案 API；文档/契约同步 | 待填 | ⬜ |
+| T188 | 功能：T118 `vscode_lsp` rename/format 接审批 | 功能（D30） | 先补 `host-call` 取消；生成提案 → diff → Apply 后 `workspace.applyEdit`；走 ledger；文档同步 | 待填 | ⬜ |
+| T189 | 功能：T119 `vscode_terminal`（默认关、可见终端、不可逆命令硬拒绝） | 功能（D30） | 只在自家可见终端跑；命中 deny 模式直接拒；shell integration 不可用明确报错；输出限长；文档/契约同步 | 待填 | ⬜ |
+| T190 | 功能：T63 `/pi-goal` 目标跨窗口持久化 | 功能 | 按会话存 `workspaceState`、重载显示 paused + reason、会话删除清理；补用例 | 待填 | ⬜ |
+| T191 | 功能：T129 会话替换空闲门禁覆盖历史面板（`/tree`、`open-history`、`piBridge.openHistory`、`handleHistoryAction`） | bug（正确性） | 运行态拒绝 fork/clone/切会话并提示，`aborted` 放行；补用例 | 待填 | ⬜ |
+| T192 | 功能：T113 `@pi` 上游迁移评估（`chatParticipants` 弃用） | 评估 | 结论落盘：迁移成本/收益与去向；需用户决策后再排期 | 待填 | ⬜ |
+| T193 | 功能：T110 / T112 硬化项（工具入口单飞、`#piProblems` 性能、冒烟守卫） | 硬化 | 按 todo 原验收逐条落地或明确不做理由 | 待填 | ⬜ |
+| T194 | 功能：批次 43/44 遗留 P3（`path=` 引号、队列条清空、Esc 优先级用例、`tool-owner` 用例等） | 硬化 | 按 todo 原验收逐条落地或明确不做理由 | 待填 | ⬜ |
+| T195 | 发版收口：0.0.17（版本号/CHANGELOG/合并/预发布分支） | 发布收口 | 见 T128 验收；本批修完后统一回归并收口 | 待填 | ⬜ |
+
 ---
 
 ## 2. 里程碑剩余（roadmap 视角）
@@ -656,3 +727,4 @@
 | 2026-12-06 | 登记 T128：0.0.17 预发布收口（feature → develop squash 合并、`pre-release/v0.0.17` 升版、CHANGELOG 定稿） |
 | 2026-12-06 | 文档评审（第二轮）：1 P1 + 4 P2 + 8 P3 当轮修完——README 隐私口径（工作区现场默认外发可关）、CHANGELOG 补默认值与真实最坏耗时（~3.2s）、M10 范围收窄到已交付项、评审计数统一 4+4、`ui-and-state §4.4` 补 `vscode_*` 输出分档与 §4.4.1 顺序、`rpc-adapter §5.4.1` 补预算表（带常量名）、AGENTS D27 四个只读入口与真实 spawn 参数、proposal §5.6 改为已并入、roadmap 版本口径 |
 | 2026-12-06 | 登记并完成 T131（D31）：视图标题栏新增动作（`navigation@4`）+ `piBridge.showSystemPrompt`，只读面板展示当前会话的系统提示词（先按“读会话 JSONL 最后一条 system”实现，**复审后改为 `get_messages` + replay**，见 T131 行）；原型补第七屏与标题栏新图标 |
+| 2026-12-07 | 全量评审（功能缺口 + 5 分片静态 code review）结论落盘 `docs/review-0.0.17.md`；登记批次四十五 T133–T195（文档漂移 1、P1 代码 5、P2 22、P3 25、功能缺口 9、收口 1） |

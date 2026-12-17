@@ -223,7 +223,7 @@ CI 四道门：`typecheck` → `lint` → `test` → `build`，全绿才可合�
 | 提交、分支、发版、上架市场 | `docs/git-workflow.md` |
 | 完成口径 / 里程碑验收标准 | `docs/roadmap.md` |
 | **开工前 / 收尾时**：要做什么、做到哪了 | `docs/todo.md`（唯一进度真源，R11） |
-| 查最近一轮代码审查与测试结论、已知问题分级 | `docs/review-0.0.1.md` |
+| 查最近一轮代码审查与测试结论、已知问题分级 | `docs/review-0.0.17.md`（最新全量评审）、`docs/review-0.0.1.md`（历史） |
 | 改图标 | `assets/README.md` |
 | 改原型 | `docs/prototypes/README.md` |
 | 理解进程模型与审批机制 | `docs/architecture.md` |
