@@ -124,6 +124,8 @@ export class SubagentRun {
   private killTimer: ReturnType<typeof setTimeout> | null = null;
   private timeoutTimer: ReturnType<typeof setTimeout> | null = null;
   private buffer = "";
+  /** 超出缓冲上限后正在丢弃未完成的那一行，直到下一个换行重新对齐（T167）。 */
+  private discardingLine = false;
   private stdout = "";
   private stderr = "";
   private lastText = "";
@@ -226,13 +228,28 @@ export class SubagentRun {
 
   /** 解析 JSONL（只按 LF 拆帧，与协议铁律一致）。 */
   private consume(chunk: string, finish: (status: SubagentResult["status"], extra?: string) => void): void {
-    // 单条 JSONL 没有换行时不能无限涨：超过 2 倍上限直接丢弃缓冲（宁可丢这一条）。
-    if (this.buffer.length + chunk.length > MAX_OUTPUT_CHARS * 2) {
-      this.buffer = "";
-      this.stdoutTruncated = true;
-      return;
+    let text = chunk;
+    if (this.discardingLine) {
+      const nl = text.indexOf("\n");
+      if (nl === -1) return;
+      text = text.slice(nl + 1);
+      this.discardingLine = false;
+      if (!text) return;
     }
-    this.buffer += chunk;
+    // 单条 JSONL 没有换行时不能无限涨：超过 2 倍上限丢弃当前未完成行直到下一个换行，
+    // 保留同一 chunk 里后续完整帧（含 agent_settled/response），不能整段清空丢掉它们（T167）。
+    if (this.buffer.length + text.length > MAX_OUTPUT_CHARS * 2) {
+      this.stdoutTruncated = true;
+      const combined = this.buffer + text;
+      const nl = combined.indexOf("\n");
+      this.buffer = "";
+      if (nl === -1) {
+        this.discardingLine = true;
+        return;
+      }
+      text = combined.slice(nl + 1);
+    }
+    this.buffer += text;
     let index: number;
     while ((index = this.buffer.indexOf("\n")) !== -1) {
       const line = this.buffer.slice(0, index);

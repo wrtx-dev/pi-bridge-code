@@ -15,6 +15,7 @@ const FAKE = fileURLToPath(new URL("./fixtures/fake-subagent.mjs", import.meta.u
 /** 会按 RPC 回放事件的假 pi（用于"正常完成 + 执行过程"用例）。 */
 const FAKE_PI = fileURLToPath(new URL("./fixtures/fake-pi.mjs", import.meta.url));
 const FAKE_MANY = fileURLToPath(new URL("./fixtures/fake-subagent-many.mjs", import.meta.url));
+const FAKE_FLOOD = fileURLToPath(new URL("./fixtures/fake-subagent-flood.mjs", import.meta.url));
 
 function config(overrides: Partial<Parameters<typeof buildSubagentArgs>[0]> = {}) {
   return {
@@ -136,6 +137,14 @@ describe("SubagentRun", () => {
     expect(result.status).toBe("timeout");
     expect(result.error).toContain("timed out");
   }, 10_000);
+
+  it("输出缓冲超限只丢未完成行，保留后续 agent_settled 帧（T167）", async () => {
+    const run = new SubagentRun(config({ script: FAKE_FLOOD }), "x", 8_000);
+    const result = await run.promise;
+    // 旧行为：整段清空 buffer 并 return，会把同 chunk 的 agent_settled 一起丢掉（拖到超时）
+    expect(result.status).toBe("ok");
+    expect(result.output).toBe("完成");
+  }, 15_000);
 
   it("超过 120 步时 trace 截断且下标不错位（无空洞）", async () => {
     const run = new SubagentRun(config({ script: FAKE_MANY }), "x", 10_000);

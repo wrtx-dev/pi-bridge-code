@@ -524,7 +524,7 @@
 | T164 | P3：`truncateText` 按 UTF-16 单元切劈开代理对 | bug（数据） | 按码点切；补用例 | `src/shared/format.ts`：`truncateText` 按码点（Array.from）截断、limit 负值夹到 0；`test/format-projector.test.ts` 补 emoji/混合串用例 | ✅ |
 | T165 | P3：`goalQueue` 在 dispose/挂起后仍跑；评审进程不可取消 | bug（资源） | 链头早退 + 评审可取消；补用例 | `src/extension/core/session.ts`：`goalQueue` 链头与评审后检查 `disposed`；`SessionDeps.runReview` 增加可选 `AbortSignal`，`review` 每次创建 `AbortController`、`abortGoalReview` 在 `setGoal` 非 active / `cancelDialogs` / `dispose` 时中止；`host.runGoalReview` 透传 signal 给 `execFileAsync`；`test/goal-session.test.ts` 新增用例（pause 与 dispose 均中止在飞评审） | ✅ |
 | T166 | P3：`dispose()` 顺序在 teardown 前调 `dialogs.dispose()`（不回包） | bug（一致性） | 统一 `cancelAll → dispose → client.dispose` 顺序；补用例 | `src/extension/core/session.ts` `dispose()` 不再提前 `dialogs.dispose()`，统一交给 `teardownProcess`（`cancelAll(false)` 先回 cancelled → `dispose()` → `client.dispose()`）；与类头契约一致 | ✅ |
-| T167 | P3：subagent 缓冲超限整段清空会丢完整帧（含 `agent_settled`） | bug（健壮性） | 丢弃未完成行并对齐下一个换行，记 truncated；补用例 | 待填 | ⬜ |
+| T167 | P3：subagent 缓冲超限整段清空会丢完整帧（含 `agent_settled`） | bug（健壮性） | 丢弃未完成行并对齐下一个换行，记 truncated；补用例 | `src/extension/core/subagent.ts`：`consume` 超限时丢弃当前未完成行到下一个换行（保留同 chunk 后续完整帧），跨 chunk 用 `discardingLine` 继续对齐；`test/fixtures/fake-subagent-flood.mjs` + `test/subagent.test.ts` 新用例（390k+20k 尾段+settle 仍能成功）；`eslint.config.mjs` 登记新 fixture | ✅ |
 | T168 | P3：goal CAS 令牌只用毫秒 `updatedAt`，同毫秒碰撞 | bug（状态机） | 增加单调 `rev` 作 CAS 令牌；补用例 | 待填 | ⬜ |
 | T169 | P3：`refreshAfterSwitch` 失败留下半切换状态 | bug（状态机） | try/catch 收进函数，失败转 crashed/重新握手；补用例 | 待填 | ⬜ |
 | T170 | P3：`runCheckedShell` 的 `excludeFromContext` 死参数 | 清理 | 透传实现或删除参数；类型检查 + 用例 | 待填 | ⬜ |
@@ -762,3 +762,4 @@
 | 2026-12-07 | T164 完成：truncateText 按码点截断 |
 | 2026-12-07 | T165 完成：goal 评审可中止且 dispose 后不再推进 |
 | 2026-12-07 | T166 完成：dispose 经 teardown 先回 cancelled 再释放桥 |
+| 2026-12-07 | T167 完成：subagent 缓冲超限保留后续完整帧 |
