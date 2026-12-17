@@ -572,10 +572,20 @@ export class PiSession {
       return;
     }
 
+    // 评审要几秒，期间用户可能已经开始下一轮：别往运行中的会话硬塞续跑，
+    // 也不能先扣掉本轮预算（否则没发续跑却白扣 rounds/stalls，T197）。
+    const run = this.deps.vm.getState().run;
+    if (blocksIdleCommand(run)) return;
+    // aborted 是一轮已结束但被中止（`blocksIdleCommand` 视为空闲）：不自动续跑，
+    // 按用户中止暂停目标，避免横幅永远卡在 active（T197）。
+    if (run === "aborted") {
+      const paused = pauseGoal(latest, "Stopped by the user", this.clock.now());
+      if (!this.replaceGoal(latest, paused)) return;
+      this.deps.vm.flash("warn", t(locale, "goal.paused", { reason: paused.reason ?? "" }));
+      this.deps.onGoalPaused?.(paused);
+      return;
+    }
     if (!this.replaceGoal(latest, tick.goal)) return;
-    // 评审要几秒，期间用户可能已经开始下一轮：别往运行中的会话硬塞续跑。
-    // 目标保持 active，等那一轮结束（下一次 settle）自然还会再评一次。
-    if (this.deps.vm.getState().run !== "idle") return;
     const text = `${GOAL_MARKER}${goalContinuePrompt(tick.goal, tick.verdict)}`;
     if (!(await this.prompt(text))) {
       // CAS：期间用户 pause→resume 换成了新对象时不能把新目标暂停掉（T143）。

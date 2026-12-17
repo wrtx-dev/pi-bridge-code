@@ -114,6 +114,53 @@ describe("/pi-goal 宿主链路", () => {
     expect(prompts()).toEqual([]);
   }, 30_000);
 
+  it("评审后会话仍在运行：不抢发续跑也不扣预算，下一轮 settle 再推进（T197）", async () => {
+    const hold = gate();
+    let calls = 0;
+    const { session, vm, prompts } = await setup(async () => {
+      calls += 1;
+      if (calls === 1) {
+        hold.started.value = true;
+        await hold.opened;
+        return cont("还差一步");
+      }
+      return done("后续轮已完成");
+    });
+    expect(await session.runLocalCommand("/pi-goal 完成 Y")).toBe("handled");
+    await waitFor(() => hold.started.value);
+    vm.setStreaming(true);
+    hold.release();
+    // 评审返回后会话在跑：保持 active、不扣 rounds/stalls、不发第 2 条 prompt。
+    await waitFor(() => vm.getState().run === "running");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(goalOf(vm)).toMatchObject({ status: "active", rounds: 1, stalls: 0 });
+    expect(prompts()).toHaveLength(1);
+    // 用户这一轮结束后，下一次 settle 重新评审并收尾。
+    await session.prompt("继续");
+    await waitFor(() => goalOf(vm)?.status === "complete");
+    expect(goalOf(vm)?.reason).toBe("后续轮已完成");
+  }, 30_000);
+
+  it("评审后会话处于 aborted：按用户中止暂停目标，不自动续跑（T197）", async () => {
+    const hold = gate();
+    const { session, vm, prompts } = await setup(async () => {
+      hold.started.value = true;
+      await hold.opened;
+      return cont("还差一步");
+    });
+    expect(await session.runLocalCommand("/pi-goal 完成 Z")).toBe("handled");
+    await waitFor(() => hold.started.value);
+    vm.applyEvent({ type: "agent_settled", aborted: true });
+    hold.release();
+    await waitFor(() => goalOf(vm)?.status === "paused");
+    expect(goalOf(vm)?.reason).toContain("Stopped by the user");
+    expect(prompts()).toHaveLength(1);
+    // 断言后保持稳定：不复活、不再发 prompt。
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(goalOf(vm)?.status).toBe("paused");
+    expect(prompts()).toHaveLength(1);
+  }, 30_000);
+
   it("评审 continue 后续跑，done 后结束；命令本身不发给 pi", async () => {
     const verdicts = [cont("还差一个用例"), cont("还差文档"), done()];
     const { session, vm, prompts } = await setup(async () => verdicts.shift() ?? done());
@@ -267,7 +314,7 @@ describe("/pi-goal 宿主链路", () => {
     expect(goalOf(vm)?.status).toBe("active");
     await session.runLocalCommand("/pi-goal pause");
     vm.setStreaming(true);
-    vm.applyEvent({ type: "agent_settled", aborted: true } as never);
+    vm.applyEvent({ type: "agent_settled", aborted: true });
     expect(vm.getState().run).toBe("aborted");
     const before = prompts().length;
     session.controlGoal("resume");
