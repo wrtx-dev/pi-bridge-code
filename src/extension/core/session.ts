@@ -1132,8 +1132,7 @@ export class PiSession {
       this.clock.clearTimeout(this.statsTimer);
       this.statsTimer = null;
     }
-    this.dialogs?.dispose();
-    this.dialogs = null;
+    // 不在这里提前 dispose 桥：交给 teardownProcess 按「cancelAll（通道还开着先回 cancelled）→ dispose → client.dispose」统一顺序（T166）。
     await this.teardownProcess();
   }
 
