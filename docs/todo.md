@@ -513,7 +513,7 @@
 | T153 | P2：transcript 合成 id 后缀用可变 `messages.length`，裁剪后回退撞 id | bug（数据丢失） | 统一单调计数器生成合成/节点 id；补用例 | `src/extension/core/transcript.ts`：`TranscriptState`/`Draft` 新增单调 `idSeq`，`nextSyntheticSuffix` 生成无时间戳 user / pending assistant 后缀；无时间戳助手最终 id 优先沿用 pending 序号（一条消息占一个序号）；`test/transcript.test.ts` 新增 2 用例（裁剪回同一长度后同内容无时间戳消息 id 不撞且共存、无时间戳助手沿用 pending 序号且不覆盖） | ✅ |
 | T154 | P2：多题单选 radio 无 `name`，选第 2 题原生取消第 1 题 | bug（正确性） | 每题独立 name；补用例 | `src/webview/surfaces/DialogLayer.tsx`：单选 radio 加 `name={`ask-${question.id}`}`（checkbox 不设）；`test/webview.test.tsx` 新增用例断言同题同名、不同题不同名且非空 | ✅ |
 | T155 | P2：补全回包不校验 query（可插入旧结果）；无触发时不清 debounce | bug（交互） | onChange 无条件清定时器与 pending；回包按唯一 requestId 校验（含挂载前缀）；补用例 | `src/webview/surfaces/Composer.tsx`：`onChange` 每次变更都清 debounce 并把 `pendingRequestRef` 置空；`closeCompletion` 统一清定时器/pending/trigger/items（Esc 清空走 `clearInput`，发送/插入/历史也自然失效）；请求 id 带每次挂载唯一前缀（防 webview 重建后旧回包误认领）；定时器回调置 null、回包认领后作废 pending；`test/webview.test.tsx` 新用例（删除触发词后等过防抖不发请求、旧回包不弹候选；换查询后立即投旧回包也不显示） | ✅ |
-| T156 | P2：Composer 订阅整个 `messages`，流式每帧重渲染 | 性能（R9） | 只订阅用户消息文本键（派生选择器/相等函数）+ memo；补/跑渲染用例 | 待填 | ⬜ |
+| T156 | P2：Composer 订阅整个 `messages`，流式每帧重渲染 | 性能（R9） | 只订阅用户消息文本键（派生选择器/相等函数）+ memo；补/跑渲染用例 | `src/webview/surfaces/Composer.tsx`：导出 `historyFromMessages`；改为只订阅 `JSON.stringify(history)` 键并 `useMemo` 解析（流式 delta 只改助手节点时键不变不重渲染）；`test/webview.test.tsx` 新增提取/去重/上限用例 | ✅ |
 | T157 | P2：markdown 内联分词 O(n²) | 性能/健壮性 | 单遍扫描（合并正则或手写），token/行长上限降级；补用例 | 待填 | ⬜ |
 | T158 | P2：`store.applyOps` 的 reset/空补丁接受任意 rev，迟到旧快照可倒退 | bug（竞态） | 仅 `rev >= transcriptRev` 接受；补用例 | 待填 | ⬜ |
 | T159 | P2：系统提示词面板 `SECTION_LABEL_KEYS[name]` 查原型链可崩 | bug（健壮性） | `Object.hasOwn`/Map + 非字符串回落；补用例 | 待填 | ⬜ |
@@ -751,3 +751,4 @@
 | 2026-12-07 | T153 完成：transcript 合成 id 改用单调 idSeq 计数器 |
 | 2026-12-07 | T154 完成：问卷多道单选题按题独立 radio name |
 | 2026-12-07 | T155 完成：补全清 debounce/pending 与旧回包丢弃 |
+| 2026-12-07 | T156 完成：Composer 只订阅用户历史键避免流式重渲染 |
