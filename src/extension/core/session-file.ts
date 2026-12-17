@@ -10,11 +10,14 @@ export interface SessionFileHeader {
   cwd: string;
 }
 
-/** 解析第一行；非法/缺字段返回 null。 */
+/** 第一行最大读取量（T171）：超过后判非法，避免无换行的超大文件把内存吃满。 */
+const MAX_HEADER_BYTES = 1024 * 1024;
+
+/** 解析第一行；非法/缺字段返回 null（自动剥 UTF-8 BOM）。 */
 export function parseSessionHeader(line: string): SessionFileHeader | null {
   let value: unknown;
   try {
-    value = JSON.parse(line);
+    value = JSON.parse(line.replace(/^\uFEFF/, ""));
   } catch {
     return null;
   }
@@ -27,21 +30,46 @@ export function parseSessionHeader(line: string): SessionFileHeader | null {
   return { id, cwd };
 }
 
-/** 只读文件前 8KB 取第一行（会话文件可能很大）。 */
+/** 只读文件头部取第一行（最多 1MB；会话文件可能很大）；读失败/目录/无换行超限返回 null（T171）。 */
 export async function readSessionFileHeader(path: string): Promise<SessionFileHeader | null> {
   const { open } = await import("node:fs/promises");
-  const handle = await open(path, "r");
+  let handle: Awaited<ReturnType<typeof open>>;
   try {
-    const buffer = Buffer.alloc(8192);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return parseSessionFile(buffer.subarray(0, bytesRead).toString("utf8"));
+    handle = await open(path, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let foundNewline = false;
+    while (total < MAX_HEADER_BYTES) {
+      const buffer = Buffer.alloc(Math.min(8192, MAX_HEADER_BYTES - total));
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, total);
+      if (bytesRead <= 0) break;
+      const slice = buffer.subarray(0, bytesRead);
+      const nl = slice.indexOf(0x0a);
+      if (nl !== -1) {
+        chunks.push(slice.subarray(0, nl));
+        foundNewline = true;
+        break;
+      }
+      chunks.push(slice);
+      total += bytesRead;
+    }
+    if (!foundNewline && total >= MAX_HEADER_BYTES) return null;
+    const text = Buffer.concat(chunks).toString("utf8").replace(/^\uFEFF/, "");
+    return parseSessionHeader(text);
+  } catch {
+    return null;
   } finally {
-    await handle.close();
+    await handle.close().catch(() => undefined);
   }
 }
 
 /** 从完整文件文本取第一行并解析（便于单测）。 */
 export function parseSessionFile(text: string): SessionFileHeader | null {
-  const firstLine = text.split("\n", 1)[0] ?? "";
+  const cleaned = text.replace(/^\uFEFF/, "");
+  const firstLine = cleaned.split("\n", 1)[0] ?? "";
   return parseSessionHeader(firstLine);
 }

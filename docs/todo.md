@@ -763,3 +763,4 @@
 | 2026-12-07 | T165 完成：goal 评审可中止且 dispose 后不再推进 |
 | 2026-12-07 | T166 完成：dispose 经 teardown 先回 cancelled 再释放桥 |
 | 2026-12-07 | T167 完成：subagent 缓冲超限保留后续完整帧 |
+| 2026-12-07 | T168 完成（T143 引用 CAS 已覆盖）；T169 换会话刷新失败标 crashed；T170 修复 !! 排除标记丢失；T171 session-file 健壮性 |

@@ -1973,7 +1973,7 @@ export class PiBridgeHost implements vscode.Disposable {
       if (run !== t(locale, "shell.run")) return false;
     }
 
-    await session.runBash(command);
+    await session.runBash(command, excludeFromContext);
     return true;
   }
 
