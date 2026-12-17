@@ -546,7 +546,16 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
   const [selected, setSelected] = useState(0);
   const configuredHeight = useAppStore((store) => store.state.settings.drawerHeight);
   const [height, setHeight] = useState(configuredHeight);
+  const heightRef = useRef(height);
+  heightRef.current = height;
+  const lastPostedRef = useRef(configuredHeight);
   const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+
+  // 宿主设置变化（设置面板/其它窗口）同步过来（T180）。
+  useEffect(() => {
+    if (dragRef.current) return;
+    setHeight(configuredHeight);
+  }, [configuredHeight]);
 
   const respond = (response: DialogResponse): void => {
     postToHost({ kind: "dialog/respond", id: request.id, response });
@@ -562,7 +571,14 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
       setHeight(Math.min(80, Math.max(30, drag.startHeight + delta)));
     };
     const onUp = (): void => {
+      if (!dragRef.current) return;
       dragRef.current = null;
+      // 拖拽结束后落盘一次（T180）；键盘调整也在下方 onKeyDown 里落盘。
+      const next = Math.round(heightRef.current);
+      if (next !== lastPostedRef.current) {
+        lastPostedRef.current = next;
+        postToHost({ kind: "dialog/drawer-height", height: next });
+      }
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -616,6 +632,7 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
         tabIndex={0}
         onPointerDown={(event) => {
           dragRef.current = { startY: event.clientY, startHeight: height };
+          event.currentTarget.setPointerCapture?.(event.pointerId);
         }}
         onKeyDown={(event) => {
           if (isImeComposing(event)) return;

@@ -380,6 +380,10 @@ export function parseWebviewMessage(message: unknown): WebviewToHost | null {
       if (typeof obj.provider !== "string" || typeof obj.modelId !== "string") return null;
       return { kind: "set-model", provider: obj.provider, modelId: obj.modelId };
     }
+    case "dialog/drawer-height": {
+      const height = typeof obj.height === "number" && Number.isFinite(obj.height) ? obj.height : null;
+      return height === null ? null : { kind: "dialog/drawer-height", height };
+    }
     case "approval/mode":
       if (
         (obj.key !== "write" && obj.key !== "bash" && obj.key !== "other") ||

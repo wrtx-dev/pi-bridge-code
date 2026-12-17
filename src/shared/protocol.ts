@@ -431,6 +431,7 @@ export type WebviewToHost =
   | { kind: "dialog/open-editor"; id: string }
   /** 写盘审批：在编辑器区打开 diff 面板。 */
   | { kind: "dialog/open-diff"; id: string }
+  | { kind: "dialog/drawer-height"; height: number }
   | {
       kind: "action";
       action:

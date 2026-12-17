@@ -468,6 +468,13 @@ export class PiBridgeHost implements vscode.Disposable {
       case "approval/mode":
         void this.setApprovalMode(message);
         return;
+      case "dialog/drawer-height": {
+        const height = Math.min(80, Math.max(30, Math.round(message.height)));
+        void vscode.workspace
+          .getConfiguration("piBridge")
+          .update("drawerHeight", height, vscode.ConfigurationTarget.Global);
+        return;
+      }
       case "queue/clear":
         void this.session?.clearQueueToComposer();
         return;

@@ -531,13 +531,13 @@
 | T171 | P3：`session-file` 读取无 try/catch、8KB 截断长首行、未剥 BOM | bug（健壮性） | 兜错返回 null、剥 BOM、按行读到上限；补用例 | `src/extension/core/session-file.ts`：打开失败/目录/异常返回 null；分块读到首个换行（上限 1MB）；解析剥 BOM；`test/session-file.test.ts` 补 4 类用例 | ✅ |
 | T172 | P3：`compaction/error/aborted` 节点 id 用 `messages.length` 会覆盖旧节点 | bug（数据丢失） | 统一单调 seq 生成节点 id；补用例 | `src/extension/core/transcript.ts`：三处节点 id 改用 `nextSyntheticSuffix(draft)`；`test/transcript.test.ts` 新增用例（同长度两次压缩/错误/中止分隔条均不覆盖） | ✅ |
 | T173 | P3：sidebar 订阅累积泄漏、`postMessage` 无 catch、兜底 HTML 无 CSP | bug（资源/合规） | onDidDispose 释放订阅；postMessage catch；兜底 HTML 补 CSP；补用例 | `src/extension/views/sidebar.ts`：`disposeViewSubscriptions` 在重新 resolve/视图 dispose/provider dispose 时释放；`post` 的 `postMessage` rejection 吞掉；产物缺失兜底 HTML 加 CSP meta | ✅ |
-| T174 | P3：`output.logPi` 时间戳插在行中间/拼接同行 | bug（可读性） | 宿主侧按行缓冲；补用例 | 待填 | ⬜ |
-| T175 | P3：`file-index` 无 in-flight 去重、失效竞态、拒绝未兜 | bug（性能/正确性） | 缓存 in-flight + 代际丢弃过期结果 + 失败清缓存；补用例 | 待填 | ⬜ |
-| T176 | P3：`session-panel-html` 本地 esc 不转义单引号、缺 lang/CSP | 合规/安全 | 复用共享 `escapeHtml`，补 lang 与 `script-src 'none'`；补用例 | 待填 | ⬜ |
-| T177 | P3：copilot 无工作区文件夹时泄漏绝对路径；`role` 原样拼进 invocationMessage | bug（隐私） | 走 `displayDocumentPath` 口径；role 校验白名单/转义；补用例 | 待填 | ⬜ |
-| T178 | P3：history panel `depth` 未校验入 style | 健壮性 | clamp 到 0..64 整数；补用例 | 待填 | ⬜ |
-| T179 | P3：participant `onDelta` 的 `stream.markdown` 未 try/catch | bug（资源） | 回调捕获并触发取消，外层记日志；补用例 | 待填 | ⬜ |
-| T180 | P3：drawer 高度不持久化、不响应设置变化、未 setPointerCapture | bug（交互） | onUp 落盘（防抖）、同步外部设置、pointer capture；补用例 | 待填 | ⬜ |
+| T174 | P3：`output.logPi` 时间戳插在行中间/拼接同行 | bug（可读性） | 宿主侧按行缓冲；补用例 | `src/extension/views/output.ts`：`logPi` 按行缓冲（split 后完整行才 `appendLine(stamp(line))`，未换行 pending ≤ 8k 强制落行）；`test/output.test.ts` 新用例 | ✅ |
+| T175 | P3：`file-index` 无 in-flight 去重、失效竞态、拒绝未兜 | bug（性能/正确性） | 缓存 in-flight + 代际丢弃过期结果 + 失败清缓存；补用例 | `src/extension/views/file-index.ts`：`inFlight` 共享扫描、`generation` 失效后不写回缓存、`findFiles` 异常返回空；`test/file-index.test.ts` 2 用例 | ✅ |
+| T176 | P3：`session-panel-html` 本地 esc 不转义单引号、缺 lang/CSP | 合规/安全 | 复用共享 `escapeHtml`，补 lang 与 `script-src 'none'`；补用例 | `src/extension/views/session-panel-html.ts`：改用 `diff-panel-html` 的 `escapeHtml`，html 补 `lang` 与 `script-src 'none'` | ✅ |
+| T177 | P3：copilot 无工作区文件夹时泄漏绝对路径；`role` 原样拼进 invocationMessage | bug（隐私） | 走 `displayDocumentPath` 口径；role 校验白名单/转义；补用例 | `src/extension/copilot/tools.ts`：无文件夹诊断路径走 `displayDocumentPath`（不泄绝对路径），`prepareInvocation` 的 role 去 markdown 字符并截 64 | ✅ |
+| T178 | P3：history panel `depth` 未校验入 style | 健壮性 | clamp 到 0..64 整数；补用例 | `src/extension/views/history-panel-html.ts`：depth 非有限值归 0，否则 `Math.max(0, Math.min(64, floor))` | ✅ |
+| T179 | P3：participant `onDelta` 的 `stream.markdown` 未 try/catch | bug（资源） | 回调捕获并触发取消，外层记日志；补用例 | `src/extension/copilot/participant.ts`：`onDelta` try/catch，失败置 `streamBroken` 不再写并记日志 | ✅ |
+| T180 | P3：drawer 高度不持久化、不响应设置变化、未 setPointerCapture | bug（交互） | onUp 落盘（防抖）、同步外部设置、pointer capture；补用例 | `src/webview/surfaces/DialogLayer.tsx`：拖拽结束 `dialog/drawer-height` 落盘、同步 `configuredHeight`、`setPointerCapture`；`protocol.ts`/`sidebar.ts`/`host.ts` 新增并处理该消息（写 Global 设置） | ✅ |
 | T181 | P3：host 消息无结构校验；webview 无 ErrorBoundary | bug（健壮性） | 按 kind 校验字段；加 ErrorBoundary 降级提示；补用例 | 待填 | ⬜ |
 | T182 | P3：`addImages` 闭包 pills 计数可超限；`setImageError` 无 gen 校验 | bug（交互） | 读实时 count、所有错误提示判 gen；补用例 | 待填 | ⬜ |
 | T183 | P3：copy 定时器卸载不清理；剪贴板失败静默 | bug（交互） | 定时器 ref + 卸载清理/重入清理；失败提示；补用例 | 待填 | ⬜ |
