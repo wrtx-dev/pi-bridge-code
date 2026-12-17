@@ -976,18 +976,24 @@ export class PiSession {
     this.deps.onSessionReplaced?.();
     const previousFile = this.deps.vm.getState().identity.sessionFile;
 
-    const state = await client.getState();
-    this.applyState(state);
-    // 进程内换会话后 sessionFile 变了：宿主据此重排进程池的 key（否则旧路径会命中错误进程）。
-    this.deps.onSessionFileChanged?.(previousFile);
-    await this.replayMessages(client);
-    await this.refreshStats(true);
-    // 新会话的模型/thinking 能力可能不同，下拉与 /model 不能沿用旧列表。
-    await this.probeCapabilities(client);
-    // 新会话的 extension/prompt/skill 命令可能不同：重新探测，保持"pi 优先"。
-    // 探测失败一次时重试一次，避免一次网络/扩展抖动让宿主命令永久不可用。
-    await this.refreshCommands(client);
-    if (!this.commandsProbed) await this.refreshCommands(client);
+    try {
+      const state = await client.getState();
+      this.applyState(state);
+      // 进程内换会话后 sessionFile 变了：宿主据此重排进程池的 key（否则旧路径会命中错误进程）。
+      this.deps.onSessionFileChanged?.(previousFile);
+      await this.replayMessages(client);
+      await this.refreshStats(true);
+      // 新会话的模型/thinking 能力可能不同，下拉与 /model 不能沿用旧列表。
+      await this.probeCapabilities(client);
+      // 新会话的 extension/prompt/skill 命令可能不同：重新探测，保持"pi 优先"。
+      // 探测失败一次时重试一次，避免一次网络/扩展抖动让宿主命令永久不可用。
+      await this.refreshCommands(client);
+      if (!this.commandsProbed) await this.refreshCommands(client);
+    } catch (error) {
+      // 半切换状态（已清命令/已暂停目标）不可用：标记 crashed，由重连/重启重建（T169）。
+      this.deps.log(`[switch] 刷新失败: ${errorText(error)}`);
+      this.deps.vm.setConnection("crashed");
+    }
   }
 
   /** 自动压缩开关（L1）。 */
