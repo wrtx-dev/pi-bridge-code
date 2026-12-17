@@ -5,6 +5,7 @@
  */
 import { t } from "../../shared/i18n";
 import type { ChatState, Locale, SessionStats } from "../../shared/protocol";
+import { escapeHtml } from "./diff-panel-html";
 
 export interface SessionPanelData {
   name: string | null;
@@ -20,10 +21,8 @@ export interface SessionPanelData {
   remote: string | null;
 }
 
-/** 转义 HTML 文本。 */
-function esc(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
+/** 转义 HTML 文本（与其它面板共用，含单引号转义，T176）。 */
+const esc = escapeHtml;
 
 /** 数字或占位符。 */
 function num(value: number | null | undefined): string {
@@ -53,8 +52,8 @@ export function renderSessionPanelHtml(data: SessionPanelData, cspSource: string
   const body = rows
     .map(([key, value]) => `<tr><th>${esc(key)}</th><td>${esc(value)}</td></tr>`)
     .join("");
-  return `<!DOCTYPE html><html><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource} 'unsafe-inline';">
+  return `<!DOCTYPE html><html lang="${locale}"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src ${cspSource} 'unsafe-inline';">
 <style>
 body{font:12px var(--vscode-font-family);color:var(--vscode-foreground);padding:12px;}
 table{border-collapse:collapse;min-width:60%;}

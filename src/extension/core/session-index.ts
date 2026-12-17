@@ -8,6 +8,7 @@
 import { open, readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
+import { isVscodeContextOnly, stripVscodeContext } from "./transcript";
 
 export interface SessionSummary {
   file: string;
@@ -94,7 +95,11 @@ export function parseSessionFile(content: string, complete = true): ParsedSessio
       if (typeof entry.cwd === "string") cwd = entry.cwd;
       continue;
     }
-    if (typeof entry.name === "string" && entry.name.trim().length > 0) name = entry.name;
+    // 会话名只认 pi 的命名条目（session_info），不能拿其它条目的 name 字段覆盖（T151）；
+    // 后面的 session_info（含空串/null）覆盖前面的，支持“清除名字”。
+    if (entry.type === "session_info") {
+      name = typeof entry.name === "string" ? entry.name.trim() : "";
+    }
     if (entry.type === "model_change" && typeof entry.modelId === "string") model = entry.modelId;
 
     const message = typeof entry.message === "object" && entry.message !== null ? (entry.message as Record<string, unknown>) : null;
@@ -115,7 +120,11 @@ export function parseSessionFile(content: string, complete = true): ParsedSessio
                   .filter(Boolean)
                   .join(" ")
               : "";
-        firstUserMessage = text.replace(/\s+/g, " ").trim().slice(0, 80);
+        // 剥掉每轮注入的 <vscode_context> 摘要块（否则标题里会带本地诊断/路径）；
+        // 只有注入块、没有正文的消息不作标题，继续找下一条（T151）。
+        const stripped = isVscodeContextOnly(text) ? "" : stripVscodeContext(text);
+        const title = [...stripped.replace(/\s+/g, " ").trim()].slice(0, 80).join("");
+        if (title.length > 0) firstUserMessage = title;
       }
     }
     if (message.role === "assistant") {

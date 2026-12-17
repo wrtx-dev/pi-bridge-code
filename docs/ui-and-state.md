@@ -34,7 +34,7 @@
 
 ```
 ┌─ VS Code 侧边栏（默认 400px 宽，可拖拽）──────────────┐
-│ ① VS Code 视图标题栏（chrome）：容器标题 Pi Bridge + 历史/新建/重启/设置图标；会话名在状态抽屉 │
+│ ① VS Code 视图标题栏（chrome）：容器标题 Pi Bridge + 历史/新建/重启/系统提示词/设置图标；会话名在状态抽屉 │
 ├──────────────────────────────────────────────────────┤
 │ ② 消息流（唯一的滚动容器）                            │
 │    · 用户消息（左对齐，带上下文 pill）                │
@@ -437,6 +437,19 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 
 每一个可展示的状态（模型、thinking、上下文占用、token、费用、队列、压缩、重试、进程、审批计数、能力探测）的来源、刷新时机与呈现位置，**统一以 `docs/status-surfaces.md` 为准**。组件不得自行调用 RPC 读取状态，只消费 `SessionViewModel`。
 
+### 4.13 系统提示词面板（D31）
+
+视图标题栏新增动作（`navigation@4`，历史/新建/重启/**系统提示词**/设置 共 5 个）`$(file-text)`（命令 `piBridge.showSystemPrompt`）在编辑器区打开**只读**面板，展示当前会话实际生效的系统提示词。
+
+| 项 | 规则 |
+| --- | --- |
+| 数据源 | RPC `get_messages` 返回的**当前上下文**（pi 已按当前分支与压缩边界重建，含 `role:"system"` 的消息）；不读会话文件、不备份、不写盘 |
+| 内容 | 按 pi 的语义 **replay** 所有 system 消息：`content` 按出现顺序追加（多段间 `\n\n`），`sections` 按名字覆盖（`null` 删除，覆盖保留原位置），`toolsAdded`/`toolsRemoved` 按名字增删工具；渲染顺序与 pi 的 `getSystemMessageText` 一致（content 在前，分段按插入序） |
+| 动作 | 「复制全文」（replay 后的完整文本）、「复制 JSON」（replay 结果的原始数据）、「刷新」（重新拉 `get_messages`）——全部走宿主↔webview 消息，不引入新协议；复制用面板当前那份数据，不重拉 |
+| 降级 | 无会话 / 当前上下文为空 / 没有 system 消息 / 拉取失败 四种文案分开；纯工具补丁（无正文）也归入“没有 system 消息”，不渲染空白正文 |
+| 安全 | 面板只读（无编辑、无 Apply）；内容不进消息流、不进会话上下文；单段超 40,000 字符时**只在展示上折叠**并标注，「复制全文」仍是完整文本 |
+| 位置契约 | 编辑器区（与历史/设置面板同级），不占侧边栏 400px；不在 webview 的 Tab 顺序内。**新建 / 切会话 / fork / clone / 导入后自动关闭**；重启（同会话）保留面板，但数据是打开或刷新那一刻的快照，需点「刷新」才重拉 |
+
 ## 5. 渲染与性能
 
 - 流式文本：`requestAnimationFrame` 合并，最多 16ms 一次；单 block 内容以 `textContent` 增量写入而非重排整棵树。
@@ -455,7 +468,7 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 - 焦点顺序：banner → 消息流 → 交互层 → 队列/抽屉 → 输入框；`F6` 在面板间切换（VS Code 惯例）。
 - 视图标题栏动作由 VS Code 渲染，不在 webview 的 Tab 顺序内；聊天视图聚焦时提供快捷键：
   `Alt+Ctrl/Cmd+H` 历史、`Alt+Ctrl/Cmd+N` 新建、`Alt+Ctrl/Cmd+Shift+R` 重启、
-  `Alt+Ctrl/Cmd+G` 设置。命令面板始终可用。
+  `Alt+Ctrl/Cmd+G` 设置。命令面板始终可用（系统提示词面板不占快捷键，避免与命令面板冲突）。
 - i18n：`package.nls.json`（en）/ `package.nls.zh-cn.json`（zh-CN）覆盖扩展命令与配置描述；webview 用 `src/webview/i18n/{en,zh-CN}.ts`。新增语言 = 加一个资源文件 + 在 `settings-mapping.md` 的语言枚举里加一项，不改代码逻辑。
 
 ### 6.1 可访问性巡检（M5）

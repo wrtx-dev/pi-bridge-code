@@ -16,6 +16,7 @@ import { resolveLocale, t } from "../shared/i18n";
 import {
   type ComposerPill,
   type DialogRequest,
+  type GoalState,
   type Locale,
   type MessageNode,
   type DialogResponse,
@@ -62,7 +63,7 @@ import { displayDocumentPath, isFileEditor } from "./copilot/workspace-uri";
 import { selectionEndLine, trimSelectionText } from "./core/editor-actions";
 import { registerCopilotIntegration } from "./copilot";
 import { runHostCall } from "./core/host-call";
-import { createVscodeCapabilities, readOnlyHostTools, selectCapabilities } from "./vscode-bridge/capabilities";
+import { createVscodeCapabilities, dirtyFilePaths, readOnlyHostTools, selectCapabilities } from "./vscode-bridge/capabilities";
 import { loadThumbnail } from "./core/thumbnails";
 import { exportOpenBehavior, remoteLabel } from "./core/remote";
 import { PiSession } from "./core/session";
@@ -70,6 +71,13 @@ import { SessionViewModel } from "./core/session-view-model";
 import { resolvePiExecutable } from "./rpc/supervisor";
 import { DiffPanel } from "./views/diff-panel";
 import { HistoryPanel, type HistoryPanelAction } from "./views/history-panel";
+import { SystemPromptPanel, type SystemPromptAction } from "./views/system-prompt-panel";
+import {
+  buildSystemPromptPanelData,
+  systemPromptCopyText,
+  type SystemPromptPanelData,
+  type SystemPromptSource,
+} from "./core/system-prompt";
 import type { HistoryPanelData } from "./views/history-panel-html";
 import { SettingsPanel } from "./views/settings-panel";
 import { SessionPanel } from "./views/session-panel";
@@ -125,6 +133,7 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly editorPanel: EditorDialogPanel;
   private readonly diffPanel: DiffPanel;
   private readonly historyPanel: HistoryPanel;
+  private readonly systemPromptPanel: SystemPromptPanel;
   private readonly settingsPanel: SettingsPanel;
   private readonly sessionPanel: SessionPanel;
   private readonly disposables: vscode.Disposable[] = [];
@@ -149,8 +158,13 @@ export class PiBridgeHost implements vscode.Disposable {
   private readonly copilotRuns = new Set<SubagentRun>();
   /** VS Code 能力表（D30）：lazy 建一次，进程内复用。 */
   private capabilities: ReturnType<typeof createVscodeCapabilities> | null = null;
+  /** LSP 写类（rename/format）的待审批回调（T188）：按临时 id 路由 DiffPanel 决定。 */
+  private readonly pendingLspApprovals = new Map<string, (ok: boolean) => void>();
+  private lspApprovalSeq = 0;
   /** 单飞锁：在探测 pi 之前就置位，避免并发请求各开一个进程。 */
   private copilotBusy = false;
+  /** 工具入口（subagent）排队链：一个轮里并发多个 #piSubagent 时依次跑而不是报 busy（T193）。 */
+  private copilotChain: Promise<void> = Promise.resolve();
   private workspaceCwd: string | null = null;
   private disposed = false;
 
@@ -170,12 +184,17 @@ export class PiBridgeHost implements vscode.Disposable {
       log: (line) => this.outputs.log(line),
     });
     this.diffPanel = new DiffPanel({
-      onDecision: (id, response) => this.respondDialog(id, response),
+      onDecision: (id, response) => this.onDiffDecision(id, response),
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
     this.historyPanel = new HistoryPanel({
       onAction: (action) => void this.handleHistoryAction(action),
+      getLocale: () => this.vm.getState().locale,
+      log: (line) => this.outputs.log(line),
+    });
+    this.systemPromptPanel = new SystemPromptPanel({
+      onAction: (action) => void this.handleSystemPromptAction(action),
       getLocale: () => this.vm.getState().locale,
       log: (line) => this.outputs.log(line),
     });
@@ -207,6 +226,8 @@ export class PiBridgeHost implements vscode.Disposable {
         this.editorPanel.close();
         this.diffPanel.close();
         this.sessionPanel.close();
+        // 系统提示词面板展示的是当前会话的上下文：切走就关，避免“看着 A 复制出 B”。
+        this.systemPromptPanel.close();
       },
       onActivate: (entry) => {
         this.bindActiveVm(entry.vm);
@@ -245,6 +266,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.editorPanel,
       this.diffPanel,
       this.historyPanel,
+      this.systemPromptPanel,
       this.settingsPanel,
       this.sessionPanel,
       { dispose: () => this.activeVmSubscription?.() },
@@ -261,6 +283,24 @@ export class PiBridgeHost implements vscode.Disposable {
       vscode.workspace.onDidCreateFiles(() => this.fileIndex.invalidate()),
       vscode.workspace.onDidDeleteFiles(() => this.fileIndex.invalidate()),
       vscode.workspace.onDidRenameFiles(() => this.fileIndex.invalidate()),
+      ...(() => {
+        // 脏文件集合变化时刷新 guard-config.json（T186）：guard 每次 tool_call 重读。
+        let lastKey: string | null = null;
+        const syncDirty = (): void => {
+          const key = dirtyFilePaths().join("\u0000");
+          if (key === lastKey) return;
+          lastKey = key;
+          void this.writeGuardConfig();
+        };
+        return [
+          vscode.workspace.onDidChangeTextDocument((event) => {
+            if (event.document.isDirty) syncDirty();
+          }),
+          vscode.workspace.onDidOpenTextDocument(syncDirty),
+          vscode.workspace.onDidCloseTextDocument(syncDirty),
+          vscode.workspace.onDidSaveTextDocument(syncDirty),
+        ];
+      })(),
     );
   }
 
@@ -375,6 +415,7 @@ export class PiBridgeHost implements vscode.Disposable {
     register("piBridge.referenceSelection", () => this.referenceSelection());
     register("piBridge.revertLastChange", () => this.revertLastChange());
     register("piBridge.openHistory", () => this.openHistoryPanel());
+    register("piBridge.showSystemPrompt", () => this.openSystemPromptPanel());
     register("piBridge.openSettingsPanel", () => this.openSettingsPanel());
     register("piBridge.cycleModel", () => this.session?.cycleModel());
     register("piBridge.cycleThinking", () => this.session?.cycleThinking());
@@ -451,6 +492,13 @@ export class PiBridgeHost implements vscode.Disposable {
       case "approval/mode":
         void this.setApprovalMode(message);
         return;
+      case "dialog/drawer-height": {
+        const height = Math.min(80, Math.max(30, Math.round(message.height)));
+        void vscode.workspace
+          .getConfiguration("piBridge")
+          .update("drawerHeight", height, vscode.ConfigurationTarget.Global);
+        return;
+      }
       case "queue/clear":
         void this.session?.clearQueueToComposer();
         return;
@@ -645,7 +693,14 @@ export class PiBridgeHost implements vscode.Disposable {
    * 否则 pi 进程里任何扩展都能用 `pi-bridge:host:` 直接调用它（绕过 env 白名单）。
    */
   private vscodeCapabilities(): ReturnType<typeof createVscodeCapabilities> {
-    this.capabilities ??= createVscodeCapabilities();
+    this.capabilities ??= createVscodeCapabilities({
+      approveWrite: (files, title) => this.requestLspWrite(files, title),
+      onApplied: (files) => {
+        const ledger = this.ledgerFor(this.vm);
+        if (!ledger) return;
+        for (const file of files) void ledger.recordAuto(file.path, true);
+      },
+    });
     const settings = vscode.workspace.getConfiguration("piBridge");
     return selectCapabilities(this.capabilities, {
       vscodeToolsEnabled: settings.get<boolean>("vscodeToolsEnabled", true),
@@ -734,10 +789,15 @@ export class PiBridgeHost implements vscode.Disposable {
   ): Promise<{ status: string; output: string; error?: string }> {
     // 单飞锁必须在第一次 await 之前就地打上：两个调用同时到这里时，
     // 若只看 `copilotRuns.size`，探测 pi 的窗口里两边都会通过。
-    if (this.copilotBusy) {
+    // 参与者入口保持 busy 语义；工具（subagent）入口排队依次执行（T193）。
+    const queue = options.label.startsWith("subagent");
+    if (this.copilotBusy && !queue) {
       return { status: "busy", output: "", error: "another read-only pi request is still running" };
     }
-    this.copilotBusy = true;
+    const release = await this.acquireCopilotSlot(queue);
+    if (!release) {
+      return { status: "busy", output: "", error: "another read-only pi request is still running" };
+    }
     try {
       if (this.disposed) return { status: "cancelled", output: "", error: "extension is shutting down" };
       // 已取消的 token 不能再开进程：模型一次发多个工具调用后用户按停止，
@@ -793,8 +853,25 @@ export class PiBridgeHost implements vscode.Disposable {
         this.copilotRuns.delete(run);
       }
     } finally {
-      this.copilotBusy = false;
+      release();
     }
+  }
+
+  /** 获取只读进程单飞锁；非排队模式被占时返回 null（T193）。 */
+  private async acquireCopilotSlot(queue: boolean): Promise<(() => void) | null> {
+    if (!queue && this.copilotBusy) return null;
+    let releaseGate!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    const previous = this.copilotChain;
+    this.copilotChain = previous.then(() => gate);
+    await previous;
+    this.copilotBusy = true;
+    return () => {
+      this.copilotBusy = false;
+      releaseGate();
+    };
   }
 
   /** 卡片「发给 pi」：把子代理输出作为一条用户消息发进主会话。 */
@@ -913,6 +990,8 @@ export class PiBridgeHost implements vscode.Disposable {
         );
       } else if (warning.reason === "imageTooMany") {
         this.vm.flash("warn", t(locale, "notice.imageTooMany", { count: warning.limit }));
+      } else if (warning.reason === "imageInvalid") {
+        this.vm.flash("warn", t(locale, "notice.imageInvalid", { name: warning.detail }));
       } else {
         this.vm.flash("warn", t(locale, "notice.imageTooLarge", { name: warning.detail, mb: warning.limit }));
       }
@@ -993,7 +1072,7 @@ export class PiBridgeHost implements vscode.Disposable {
    * @param prompt 已组装好的评审提示词（含目标与证据摘要）
    * @returns 评审的原始输出（由调用方解析 JSON）
    */
-  private async runGoalReview(vm: SessionViewModel, prompt: string): Promise<string> {
+  private async runGoalReview(vm: SessionViewModel, prompt: string, signal?: AbortSignal): Promise<string> {
     const config = this.readConfig();
     const probe = await resolvePiExecutable({ configured: config.executablePath });
     if (!probe) throw new Error("pi executable not found");
@@ -1016,6 +1095,7 @@ export class PiBridgeHost implements vscode.Disposable {
       timeout: 120_000,
       maxBuffer: 4 * 1024 * 1024,
       env: process.env,
+      ...(signal ? { signal } : {}),
     });
     return stdout;
   }
@@ -1030,11 +1110,26 @@ export class PiBridgeHost implements vscode.Disposable {
     );
   }
 
-  /** 配置读取端口（面板与 schema 共用）。 */
-  private configReader(): { get<T>(key: string, fallback: T): T } {
+  /** 配置读取端口（面板与 schema 共用）；带 `inspect` 以便忽略 workspace 级覆盖（T135）。 */
+  private configReader(): {
+    get<T>(key: string, fallback: T): T;
+    inspect<T>(key: string):
+      | { defaultValue?: T; globalValue?: T; workspaceValue?: T; workspaceFolderValue?: T }
+      | undefined;
+  } {
     const config = vscode.workspace.getConfiguration("piBridge");
     return {
       get: <T>(key: string, fallback: T): T => config.get<T>(key, fallback),
+      inspect: <T>(key: string) => {
+        const inspected = config.inspect<T>(key);
+        if (!inspected) return undefined;
+        return {
+          defaultValue: inspected.defaultValue,
+          globalValue: inspected.globalValue,
+          workspaceValue: inspected.workspaceValue,
+          workspaceFolderValue: inspected.workspaceFolderValue,
+        };
+      },
     };
   }
 
@@ -1172,7 +1267,7 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
 
-    const agentDir = vscode.workspace.getConfiguration("piBridge").get<string>("agentDir", "");
+    const agentDir = this.readConfig().agentDir;
     const base = agentDir.trim() || join(homedir(), ".pi", "agent");
     const file = join(base, "settings.json");
     try {
@@ -1228,6 +1323,81 @@ export class PiBridgeHost implements vscode.Disposable {
     this.historyPanel.show(data);
   }
 
+  /**
+   * 打开系统提示词面板（D31）：拉当前会话的上下文并把 system 消息 replay 成提示词。
+   * 不新增 RPC、不写盘；拉不到时面板内部给可操作提示。
+   */
+  private async openSystemPromptPanel(): Promise<void> {
+    // 用 sessionId 做快照：fork / clone / switch / import 在同一个 PiSession 实例上换会话，
+    // 但 sessionId 会变；`this.session` 不变，不能只比对象。
+    const sessionId = this.vm.getState().identity.sessionId;
+    const session = this.session;
+    const data = await this.systemPromptData();
+    if (this.session !== session || this.vm.getState().identity.sessionId !== sessionId) return;
+    this.systemPromptPanel.show(data);
+  }
+
+  /**
+   * 组当前会话的系统提示词面板数据。
+   *
+   * 数据源是 RPC `get_messages`（pi 已按当前分支与压缩边界重建的上下文，含 system 消息），
+   * 组装与降级都在 `buildSystemPromptPanelData` 里，宿主只负责取和渲染。
+   */
+  private async systemPromptData(): Promise<SystemPromptPanelData> {
+    const state = this.vm.getState();
+    const session = this.session;
+    const source: SystemPromptSource = {
+      sessionName: state.identity.name ?? "",
+      modelName: state.model?.name ?? state.model?.id ?? "",
+      // 与状态抽屉/状态行同一个权威数字（D16），不再自己数 user 节点。
+      messageCount: state.counts.messages,
+      hasSession: session !== null,
+    };
+    if (!session) return buildSystemPromptPanelData(source);
+    try {
+      source.messages = await session.fetchRawMessages();
+    } catch (error) {
+      source.error = error instanceof Error ? error.message : String(error);
+    }
+    return buildSystemPromptPanelData(source);
+  }
+
+  /** 面板动作：复制用面板当前数据（不再重拉），刷新才重新拉。 */
+  private async handleSystemPromptAction(action: SystemPromptAction): Promise<void> {
+    const locale = this.vm.getState().locale;
+    if (action === "refresh") {
+      const sessionId = this.vm.getState().identity.sessionId;
+      const session = this.session;
+      const epoch = this.systemPromptPanel.epoch;
+      const data = await this.systemPromptData();
+      if (this.session !== session || this.vm.getState().identity.sessionId !== sessionId) return;
+      // 刷新期间用户关掉面板（或重建了新面板）：不能把旧刷新结果重新弹出来（T185）。
+      if (epoch !== this.systemPromptPanel.epoch) return;
+      this.systemPromptPanel.show(data);
+      return;
+    }
+    // 复制用面板里的那份数据：长会话每次点复制都重走 `get_messages` 是浪费，
+    // 而且会把“看的是哪一份”变得不可预测（要新的就点刷新）。
+    const data = this.systemPromptPanel.data ?? (await this.systemPromptData());
+    const text = systemPromptCopyText(data, action);
+    if (text === null) {
+      this.vm.flash("warn", t(locale, "systemPrompt.noMessage"));
+      return;
+    }
+    await vscode.env.clipboard.writeText(text).then(
+      () => {
+        this.vm.flash("info", t(locale, "systemPrompt.copied"));
+        this.outputs.log(`[system-prompt] copied ${action} (${text.length} chars)`);
+      },
+      (error: unknown) => {
+        // 剪贴板可能被系统拒绝：不能静默，否则用户以为复制成功了。
+        const reason = error instanceof Error ? error.message : String(error);
+        this.outputs.log(`[system-prompt] clipboard failed: ${reason}`);
+        this.vm.flash("warn", t(locale, "systemPrompt.copyFailed"));
+      },
+    );
+  }
+
   /** 组装历史面板数据；无会话时返回 null。 */
   private async historyData(): Promise<HistoryPanelData | null> {
     const session = this.session;
@@ -1268,21 +1438,26 @@ export class PiBridgeHost implements vscode.Disposable {
 
   /** pi 的 session 目录：配置 > 环境变量 > `~/.pi/agent/sessions`。 */
   private sessionRoot(): string {
-    const configured = vscode.workspace.getConfiguration("piBridge").get<string>("sessionDir", "").trim();
+    const configured = this.readConfig().sessionDir.trim();
     if (configured) return configured;
     const fromEnv = process.env.PI_CODING_AGENT_SESSION_DIR?.trim();
     return fromEnv || join(homedir(), ".pi", "agent", "sessions");
   }
 
-  /** 切换会话：复用池里的进程；没有则新进程 + `--session`（D1）。 */
+  /** 切换会话：复用池里的进程；没有则新进程 + `--session`（D1）。运行中拒绝（T191）。 */
   private openSessionFile(file: string): Promise<void> {
     if (!file) return Promise.resolve();
+    if (blocksIdleCommand(this.vm.getState().run)) {
+      this.vm.flash("warn", t(this.vm.getState().locale, "command.busy"));
+      return Promise.resolve();
+    }
     return this.openInFlight.run(file, () => this.openSessionFileOnce(file));
   }
 
   /** 打开会话的实际流程；同一 file 的并发调用已被 SingleFlight 合并。 */
   private async openSessionFileOnce(file: string): Promise<void> {
     this.historyPanel.close();
+    this.systemPromptPanel.close();
     const existing = this.pool
       .all()
       .find((entry) => entry.key === file || entry.vm.getState().identity.sessionFile === file);
@@ -1300,6 +1475,14 @@ export class PiBridgeHost implements vscode.Disposable {
     const session = this.session;
     if (!session) return;
     const locale = this.vm.getState().locale;
+    // 会话替换类动作（fork/clone/切会话）在运行中拒绝（T191）：aborted 算空闲。
+    if (
+      (action.action === "fork" || action.action === "clone" || action.action === "open-session") &&
+      blocksIdleCommand(this.vm.getState().run)
+    ) {
+      this.vm.flash("warn", t(locale, "command.busy"));
+      return;
+    }
 
     switch (action.action) {
       case "open-session":
@@ -1350,6 +1533,9 @@ export class PiBridgeHost implements vscode.Disposable {
     this.diffPanel.close();
     this.editorPanel.close();
     this.sessionPanel.close();
+    // 进程内换会话（fork / clone / switch / import）不走进程池的 onDeactivate：
+    // 这里也要关，否则面板还是旧会话的上下文，“复制”会拿错东西。
+    this.systemPromptPanel.close();
     const running = this.subagents.get(vm);
     running?.run.cancel();
     this.subagents.delete(vm);
@@ -1659,6 +1845,47 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
+  /** DiffPanel 决定路由：LSP 写类审批（T188）走临时回调，其余仍进对话框回包。 */
+  private onDiffDecision(id: string, response: DialogResponse): void {
+    const pending = this.pendingLspApprovals.get(id);
+    if (pending) {
+      this.pendingLspApprovals.delete(id);
+      const approved =
+        "value" in response && (response.value === "Apply" || response.value === "Apply all");
+      pending(approved);
+      return;
+    }
+    this.respondDialog(id, response);
+  }
+
+  /** LSP 写类能力的审批：用 DiffPanel 展示每文件 before/after，等待 Apply/Reject（T188）。 */
+  private requestLspWrite(
+    files: Array<{ path: string; before: string; after: string }>,
+    title: string,
+  ): Promise<boolean> {
+    const id = `lsp-write-${++this.lspApprovalSeq}`;
+    const viewFiles: DiffFileView[] = files.map((file) =>
+      diffFileFromProposal({ path: file.path, existed: true, before: file.before, after: file.after }),
+    );
+    return new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        if (!this.pendingLspApprovals.delete(id)) return;
+        resolve(false);
+      }, 120_000);
+      this.pendingLspApprovals.set(id, (ok) => {
+        clearTimeout(timer);
+        resolve(ok);
+      });
+      try {
+        this.diffPanel.show({ id, title, toolName: "vscode_lsp", command: null, files: viewFiles });
+      } catch {
+        clearTimeout(timer);
+        this.pendingLspApprovals.delete(id);
+        resolve(false);
+      }
+    });
+  }
+
   private respondDialog(id: string, response: DialogResponse): void {
     const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
 
@@ -1862,7 +2089,7 @@ export class PiBridgeHost implements vscode.Disposable {
       if (run !== t(locale, "shell.run")) return false;
     }
 
-    await session.runBash(command);
+    await session.runBash(command, excludeFromContext);
     return true;
   }
 
@@ -2072,11 +2299,13 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /** 读 guard 配置（C 层）：审批策略、保护路径、危险命令、spool/超时。 */
-  private readGuardConfig(): ReturnType<typeof readGuardSettings> & { readOnlyTools: string[] } {
+  private readGuardConfig(): ReturnType<typeof readGuardSettings> & { readOnlyTools: string[]; dirtyPaths: string[] } {
     return {
       ...readGuardSettings(this.configReader(), this.guardSpoolDir, this.currentLocale()),
       // 只读的 `vscode_*` 不该进审批链（D30）：白名单由能力表派生，新增执行类工具不会被顺带放行。
       readOnlyTools: readOnlyHostTools(this.vscodeCapabilities()),
+      // 脏缓冲区保护（T186）：命中的 edit/write 必须弹审批卡。
+      dirtyPaths: dirtyFilePaths(),
     };
   }
 
@@ -2309,8 +2538,26 @@ export class PiBridgeHost implements vscode.Disposable {
       getGoalMaxRounds: () =>
         vscode.workspace.getConfiguration("piBridge").get<number>("goalMaxRounds", DEFAULT_MAX_ROUNDS),
       isGoalEnabled: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false),
-      runReview: (prompt) => this.runGoalReview(vm, prompt),
+      runReview: (prompt, signal) => this.runGoalReview(vm, prompt, signal),
       onGoalFinished: () => this.notifyGoal(vm),
+      // 目标跨窗口持久化（T190）：按会话文件存 workspaceState；重载后以 paused 恢复。
+      loadGoal: (file) => {
+        if (!file) return null;
+        try {
+          return this.context.workspaceState?.get<GoalState>(`piBridge.goal:${file}`) ?? null;
+        } catch {
+          return null;
+        }
+      },
+      onGoalChanged: (goal) => {
+        const file = vm.getState().identity.sessionFile;
+        if (!file) return;
+        try {
+          void this.context.workspaceState?.update(`piBridge.goal:${file}`, goal ?? undefined);
+        } catch {
+          // 持久化失败不影响当前会话。
+        }
+      },
       onSessionReplaced: () => this.onSessionReplaced(vm),
       onSessionFileChanged: (previousFile) => void this.rekeySessionEntry(vm, previousFile),
       isActive: (): boolean => this.active?.session === session,
@@ -2497,6 +2744,7 @@ export class PiBridgeHost implements vscode.Disposable {
     this.editorPanel.close();
     this.diffPanel.close();
     this.historyPanel.close();
+    this.systemPromptPanel.close();
     await this.pool.disposeAll("dispose");
   }
 

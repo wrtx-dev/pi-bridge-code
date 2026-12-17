@@ -27,6 +27,8 @@ export class Uri {
 
 export const StatusBarAlignment = { Left: 1, Right: 2 } as const;
 
+export const ViewColumn = { Active: -1, Beside: -2, One: 1 } as const;
+
 export const ExtensionMode = { Production: 1, Development: 2, Test: 3 } as const;
 
 export class ThemeColor {
@@ -48,6 +50,13 @@ export const __stub = {
   languageModelTools: new Map<string, unknown>(),
   chatParticipants: new Map<string, { handler: (...args: unknown[]) => unknown; dispose(): void }>(),
   commands: new Map<string, (...args: unknown[]) => unknown>(),
+  /** createWebviewPanel 创建的假面板（diff / editor 对话框）。 */
+  panels: [] as Array<{
+    viewType: string;
+    title: string;
+    webview: { html: string; cspSource: string };
+    __receive: (message: unknown) => void;
+  }>,
   webviewProviders: new Map<string, unknown>(),
   statusBarItems: [] as Array<{ text: string; tooltip?: string; command?: string; show(): void; dispose(): void }>,
   outputChannels: [] as Array<{ name: string; lines: string[]; disposed: boolean }>,
@@ -203,6 +212,35 @@ export const window = {
   showErrorMessage: async () => undefined,
   /** 文件选择器（📎 附件入口）：测试通过 `__stub.openDialogResult` 注入返回值。 */
   showOpenDialog: async () => __stub.openDialogResult,
+  /** 编辑器区面板（diff / editor 对话框）：记录实例，测试通过 `__receive` 注入消息。 */
+  createWebviewPanel(viewType: string, title: string) {
+    let handler: ((message: unknown) => void) | null = null;
+    const disposeHandlers: Array<() => void> = [];
+    const panel = {
+      viewType,
+      title,
+      webview: {
+        html: "",
+        cspSource: "vscode-webview://test",
+        onDidReceiveMessage(callback: (message: unknown) => void) {
+          handler = callback;
+          return disposable();
+        },
+        postMessage: async () => true,
+      },
+      reveal: () => undefined,
+      onDidDispose(callback: () => void) {
+        disposeHandlers.push(callback);
+        return disposable();
+      },
+      dispose: () => {
+        for (const callback of disposeHandlers) callback();
+      },
+      __receive: (message: unknown) => handler?.(message),
+    };
+    __stub.panels.push(panel);
+    return panel;
+  },
 };
 
 export const workspace = {
@@ -226,6 +264,10 @@ export const workspace = {
     };
   },
   onDidChangeConfiguration: () => disposable(),
+  onDidChangeTextDocument: () => disposable(),
+  onDidOpenTextDocument: () => disposable(),
+  onDidCloseTextDocument: () => disposable(),
+  onDidSaveTextDocument: () => disposable(),
   onDidGrantWorkspaceTrust: () => disposable(),
   isTrusted: true,
   onDidChangeWorkspaceFolders: () => disposable(),

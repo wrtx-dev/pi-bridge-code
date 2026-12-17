@@ -394,11 +394,14 @@ export class SessionViewModel {
     this.emit({ ops: diffMessages(before, this.transcript.messages), stateChanged: false });
   }
 
-  /** 用历史消息整份替换消息树（恢复会话 / webview 重建 / 进程重启后重放）。 */
+  /**
+   * 用历史消息整份替换消息树（恢复 / 切换 / 进程重启后重放；webview 重建走宿主快照，不经过这里）。
+   *
+   * 只换消息树，不碰运行态（T144）：接管正在跑的会话时，`get_state.isStreaming`
+   * 已经在握手/切换时写进了 agentState，这里假设 idle 会把 working 行/停止按钮与真实状态弄反。
+   */
   seedMessages(messages: readonly PiMessage[]): void {
     this.transcript = seedTranscript(messages);
-    this.agentState = "idle";
-    this.clearRunClock();
     this.emit({ ops: [{ kind: "reset", nodes: [...this.transcript.messages] }], stateChanged: true });
   }
 
@@ -430,7 +433,7 @@ export class SessionViewModel {
     this.emit({ ops: [], stateChanged: true });
   }
 
-  /** 清空消息树与运行态（新建会话 / 进程重启前）。 */
+  /** 清空消息树并把运行态收回 idle（重置/显式清空；`src/` 内目前只由测试驱动）。 */
   resetTranscript(): void {
     const before = this.transcript.messages;
     this.transcript = createTranscriptState();

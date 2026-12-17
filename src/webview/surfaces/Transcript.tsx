@@ -4,7 +4,7 @@
  * - 只在用户停留在底部时自动跟随；否则显示"有新消息"按钮，避免抢滚动位置
  * - 系统通知（`notify`）也在这里留痕，保证不只靠会消失的 toast
  */
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import type { MessageNode } from "../../shared/protocol";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
@@ -58,14 +58,19 @@ const MessageRow = memo(function MessageRow({
 
 export function Transcript(): ReactNode {
   const messages = useAppStore((store) => store.messages);
-  // 只在工具卡集合变化时换 Set 引用；避免每个 delta 让所有 AssistantMessage 重渲染。
-  const toolCallIdsKey = useAppStore((store) =>
-    store.messages
-      .filter((node) => node.kind === "tool")
-      .map((node) => node.toolCallId)
-      .join("\u0000"),
-  );
-  const toolCallIds = useMemo(() => new Set(toolCallIdsKey.split("\u0000").filter(Boolean)), [toolCallIdsKey]);
+  // 只在工具卡集合变化时换 Set 引用；避免每个 delta 让所有 AssistantMessage 重渲染（T184）。
+  const toolIdsCacheRef = useRef<{ key: string; set: Set<string> }>({ key: "", set: new Set() });
+  let toolIdsKey = "";
+  for (const node of messages) {
+    if (node.kind === "tool") toolIdsKey += `${node.toolCallId}\u0000`;
+  }
+  if (toolIdsKey !== toolIdsCacheRef.current.key) {
+    toolIdsCacheRef.current = {
+      key: toolIdsKey,
+      set: new Set(toolIdsKey.split("\u0000").filter(Boolean)),
+    };
+  }
+  const toolCallIds = toolIdsCacheRef.current.set;
   const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);
@@ -99,7 +104,8 @@ export function Transcript(): ReactNode {
       className={styles.transcript}
       ref={containerRef}
       role="log"
-      aria-live="polite"
+      // 不在容器上 aria-live：流式 delta 会每帧重读整段（T184）；只交给显式播报。
+      aria-live="off"
       aria-label={t("transcript.aria")}
     >
       {isEmpty ? (

@@ -64,12 +64,16 @@ export function renderHistoryPanelHtml(options: HistoryPanelHtmlOptions): string
     data.tree.length === 0
       ? `<p class="muted">${escapeHtml(t(locale, "history.treeEmpty"))}</p>`
       : `<ul class="tree">${data.tree
-          .map(
-            (item) => `<li class="treeRow${item.active ? " active" : ""}" style="padding-left:${8 + item.depth * 14}px">
+          .map((item) => {
+            // depth 来自 RPC：限制为非负整数（T178）
+            const depth = Number.isFinite(item.depth)
+              ? Math.max(0, Math.min(64, Math.floor(item.depth)))
+              : 0;
+            return `<li class="treeRow${item.active ? " active" : ""}" style="padding-left:${8 + depth * 14}px">
               <span class="forkText" title="${escapeHtml(item.label)}">${escapeHtml(item.label)}</span>
               <button data-action="fork" data-entry="${escapeHtml(item.entryId)}">${escapeHtml(t(locale, "history.fork"))}</button>
-            </li>`,
-          )
+            </li>`;
+          })
           .join("")}</ul>${
           data.treeTruncated ? `<p class="muted">${escapeHtml(t(locale, "history.treeTruncated"))}</p>` : ""
         }`;
@@ -166,6 +170,7 @@ ${forks}
     });
   });
   document.getElementById("name").addEventListener("keydown", (event) => {
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") { event.preventDefault(); post("rename", event.target.value); }
   });
 </script>

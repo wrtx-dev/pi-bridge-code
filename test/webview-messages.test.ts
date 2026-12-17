@@ -33,6 +33,7 @@ const SAMPLES: { [K in WebviewToHost["kind"]]: ByKind<K> } = {
   "dialog/dismiss": { kind: "dialog/dismiss", id: "d1" },
   "dialog/open-editor": { kind: "dialog/open-editor", id: "d1" },
   "dialog/open-diff": { kind: "dialog/open-diff", id: "d1" },
+  "dialog/drawer-height": { kind: "dialog/drawer-height", height: 50 },
   "tool/open-diff": { kind: "tool/open-diff", toolCallId: "tc-1" },
   "tool/thumbnail/request": { kind: "tool/thumbnail/request", requestId: "p.png", path: "p.png" },
   action: { kind: "action", action: "revert" },

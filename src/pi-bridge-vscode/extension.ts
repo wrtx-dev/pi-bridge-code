@@ -9,6 +9,7 @@
  * 不 import 任何 pi 包（`AGENTS.md §5` 的硬性禁止），只按最小结构声明用到的 API。
  */
 import { GOAL_MARKER } from "../shared/constants";
+import { ownBundleName, toolOwnedByOtherExtension } from "../shared/tool-owner";
 import {
   HOST_CALL_TIMEOUT_MS,
   decodeHostReply,
@@ -78,10 +79,62 @@ const EDITOR_TOOL: ToolSpec = {
   ],
 };
 
+const LSP_TOOL: ToolSpec = {
+  name: "vscode_lsp",
+  label: "VS Code language server",
+  description:
+    "Query VS Code language servers: definition, references, documentSymbol, workspaceSymbol, hover, rename, format. " +
+    "Navigation is read-only; rename/format asks the user before applying edits.",
+  parameters: {
+    type: "object",
+    properties: {
+      action: {
+        type: "string",
+        enum: ["definition", "references", "documentSymbol", "workspaceSymbol", "hover", "rename", "format"],
+      },
+      path: { type: "string", description: "Workspace-relative path; defaults to the active editor." },
+      line: { type: "number", description: "1-based line." },
+      column: { type: "number", description: "1-based column." },
+      newName: { type: "string", description: "New name for rename." },
+      query: { type: "string", description: "Query for workspaceSymbol." },
+    },
+    required: ["action"],
+    additionalProperties: false,
+  },
+  promptSnippet: "Query VS Code language servers (definitions/references/symbols/hover, rename/format)",
+  promptGuidelines: [
+    "Use vscode_lsp for go-to-definition, find-references, symbols and hover before falling back to grep; if the language server is unavailable it says so explicitly.",
+  ],
+};
+
+const TERMINAL_TOOL: ToolSpec = {
+  name: "vscode_terminal",
+  label: "VS Code terminal",
+  description:
+    "Run a command in Pi Bridge's own visible VS Code terminal and return exit code + output tail. " +
+    "Irreversible commands are rejected outright.",
+  parameters: {
+    type: "object",
+    properties: {
+      command: { type: "string", description: "Shell command to run." },
+      cwd: { type: "string", description: "Working directory (defaults to workspace root)." },
+      waitMs: { type: "number", description: "How long to wait for completion (default 15000)." },
+    },
+    required: ["command"],
+    additionalProperties: false,
+  },
+  promptSnippet: "Run a command in Pi Bridge's visible VS Code terminal",
+  promptGuidelines: [
+    "Use vscode_terminal when the user asks to run something in the integrated terminal; irreversible commands are rejected.",
+  ],
+};
+
 /** 已实现的工具集合；新增能力时在这里登记，并在宿主侧同名实现。 */
 const TOOLS: Record<string, ToolSpec> = {
   [DIAGNOSTICS_TOOL.name]: DIAGNOSTICS_TOOL,
   [EDITOR_TOOL.name]: EDITOR_TOOL,
+  [LSP_TOOL.name]: LSP_TOOL,
+  [TERMINAL_TOOL.name]: TERMINAL_TOOL,
 };
 
 /** 宿主通过该环境变量告诉 shim：哪些能力可用（逗号分隔的短名或工具名都接受）。 */
@@ -138,7 +191,7 @@ interface ShimApi {
     handler: (event: { systemPromptOptions?: { promptGuidelines?: string[]; selectedTools?: string[] } }) => void,
   ): void;
   /** 当前工具表 / 激活集：用来确认工具在恢复旧会话后仍可调用。 */
-  getAllTools?(): Array<{ name?: unknown }>;
+  getAllTools?(): Array<{ name?: unknown; sourceInfo?: { path?: unknown } }>;
   getActiveTools?(): string[];
   setActiveTools?(names: string[]): void;
 }
@@ -255,20 +308,51 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
     });
   };
 
-  /** 注册能力表里的全部工具；单个失败不带走其余（也不把整个 shim 搞挂）。 */
-  const registerAll = (): void => {
+  /** 工具在表里/激活失败只提示一次：每轮都写 stderr 会变成噪声。 */
+  let warnedMissing = false;
+  /** “同名工具已被别的扩展占名”的提示也只写一次。 */
+  let warnedForeign = false;
+  /** 本 shim 实际注册成功的工具名（让位给别的扩展的不算，T142）。 */
+  const registeredNames = new Set<string>();
+  /** 已成功注册过：避免每轮重复 register 造成提示词抖动。 */
+  let registeredAny = false;
+
+  /** 同名工具是否已由别的扩展提供（pi ≥1.8 同名冲突会直接杀掉 pi）。 */
+  const ownedByOther = (name: string): boolean =>
+    toolOwnedByOtherExtension(
+      pi.getAllTools?.(),
+      name,
+      ownBundleName("vscode"),
+      registeredNames.has(name),
+    );
+
+  /**
+   * 注册能力表里的工具（可以重复调用）：单个失败不带走其余，已被别的扩展占名的让位。
+   *
+   * **不在 load 阶段注册**（见 `src/shared/tool-owner.ts`）。
+   */
+  const registerAll = (): string[] => {
+    const registeredNow: string[] = [];
     for (const name of available) {
+      // 已由本 shim 注册过的名字 + 条目没有路径（旧版 pi）才算自己；有条目带路径时仍按 basename 判归属。
+      if (ownedByOther(name)) {
+        if (!warnedForeign) {
+          warnedForeign = true;
+          console.warn(`[pi-bridge-vscode] ${name} 已由另一个扩展提供，本 shim 跳过注册（保持只有一个提供者）`);
+        }
+        continue;
+      }
       try {
         registerTool(TOOLS[name] as ToolSpec);
+        registeredNames.add(name);
+        registeredNow.push(name);
+        registeredAny = true;
       } catch {
         // 注册失败最多是“模型看不到这个工具”，每轮摘要仍要能跑。
       }
     }
+    return registeredNow;
   };
-  registerAll();
-
-  /** 工具在表里/激活失败只提示一次：每轮都写 stderr 会变成噪声。 */
-  let warnedMissing = false;
 
   /**
    * 确认工具真的在 pi 的工具表里且已激活；返回**可以写进提示词**的工具名。
@@ -283,15 +367,23 @@ export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = pro
     // 旧版 pi 没有 `registerTool`：一个工具也没注册，绝不能声明。
     if (available.length === 0 || !pi.registerTool) return { names: [], verified: false };
     try {
-      // 恢复会话时旧 transcript 的 loadout 可能把工具当成 removed，重新 register 才能刷新。
-      if (reregister) registerAll();
+      // 不在 load 阶段注册；首次、会话开始刷新或旧版 pi（无 getAllTools）时在这里注册。
+      let registeredNow: string[] = [];
+      if (reregister || !registeredAny || typeof pi.getAllTools !== "function") {
+        registeredNow = registerAll();
+      }
       const all = pi.getAllTools?.();
       const active = pi.getActiveTools?.();
       // 激活集为空：不能只塞我们的工具，那会把 read/grep 挤掉；这一轮什么都不声明。
       if (active && active.length === 0) return { names: [], verified: false };
-      // 拿不到工具表（旧版 pi）时无法确认：按“load 阶段注册成功”写 selectedTools，但不写 guideline。
-      if (!all) return { names: available, verified: false };
-      const present = available.filter((name) => all.some((tool) => tool.name === name));
+      // 拿不到工具表（旧版 pi）时无法确认表内容：只声明本轮刚注册成功的名字，且不写 guideline。
+      if (!all) {
+        return { names: available.filter((name) => registeredNow.includes(name)), verified: false };
+      }
+      // 只认本 shim 注册成功的名字：同名工具由别的扩展提供时即使出现在表里也不得声明/激活（T142）。
+      const present = available.filter(
+        (name) => registeredNames.has(name) && all.some((tool) => tool.name === name),
+      );
       if (present.length === 0) {
         if (!warnedMissing) {
           warnedMissing = true;

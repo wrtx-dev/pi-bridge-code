@@ -79,8 +79,12 @@ export function formatRelativeTime(
 
 /** 文本截断：保留前 `limit` 个码点，超出时加标记（工具输出 200KB 上限）。 */
 export function truncateText(text: string, limit: number): { text: string; truncated: boolean } {
-  if (text.length <= limit) return { text, truncated: false };
-  return { text: text.slice(0, limit), truncated: true };
+  // 按码点截断：不能把代理对劈开（emoji / 扩展区汉字会留下孤立高代理，T164）。
+  const max = Math.max(0, limit);
+  if (text.length <= max) return { text, truncated: false };
+  const chars = Array.from(text);
+  if (chars.length <= max) return { text, truncated: false };
+  return { text: chars.slice(0, max).join(""), truncated: true };
 }
 
 /** 去掉 `1.0` 这种多余的小数零，`1.2` 保持不变。 */

@@ -104,6 +104,10 @@ export const MESSAGES = {
   "queue.aria": { en: "queued messages", "zh-CN": "排队消息" },
   "composer.imageLimit": { en: "At most {count} images per message", "zh-CN": "一条消息最多 {count} 张图片" },
   "composer.imageTooLarge": { en: "Image over 5MB: {name}", "zh-CN": "图片超过 5MB：{name}" },
+  "composer.imageUnsupported": {
+    en: "Unsupported image type (png/jpeg/gif/webp only): {name}",
+    "zh-CN": "不支持的图片类型（仅 png/jpeg/gif/webp）：{name}",
+  },
   "composer.selectionOnly": {
     en: "Select some code in the editor first",
     "zh-CN": "先在编辑器里选中一段代码",
@@ -172,6 +176,7 @@ export const MESSAGES = {
   "message.aborted": { en: "aborted", "zh-CN": "已中止" },
   "message.usage": { en: "{total} tok · {cost}", "zh-CN": "{total} tok · {cost}" },
   "message.copy": { en: "Copy", "zh-CN": "复制" },
+  "message.copyFailed": { en: "Copy failed", "zh-CN": "复制失败" },
   "message.copied": { en: "Copied", "zh-CN": "已复制" },
 
   "tool.pending": { en: "pending", "zh-CN": "等待" },
@@ -278,6 +283,10 @@ export const MESSAGES = {
     "zh-CN": "allowUnsafe 已开启：写入与 shell 的全部硬拦截已关闭",
   },
   "guard.block.outside": { en: "Target path is outside the workspace", "zh-CN": "目标路径不在工作区内" },
+  "guard.dirty.reason": {
+    en: "File has unsaved changes in the editor: {path} (applying will overwrite them)",
+    "zh-CN": "该文件在编辑器里有未保存的修改：{path}（应用会覆盖）",
+  },
   "guard.block.protected": {
     en: "Blocked by protected path rule \"{rule}\"",
     "zh-CN": "命中受保护路径规则「{rule}」",
@@ -366,6 +375,14 @@ export const MESSAGES = {
   "approval.reject": { en: "Reject", "zh-CN": "驳回" },
   "approval.applyAll": { en: "Apply all", "zh-CN": "全部应用" },
   "approval.truncated": { en: "Too large to diff", "zh-CN": "文件过大，未计算 diff" },
+  "notice.imageInvalid": {
+    en: "Image rejected (unsupported type or broken data): {name}",
+    "zh-CN": "图片被拒绝（类型不支持或数据损坏）：{name}",
+  },
+  "approval.beforeTruncated": {
+    en: "Original file too large to read: removals are not shown, only the new content",
+    "zh-CN": "原文件过大未读入：仅展示将写入的内容，不展示删除行",
+  },
   "approval.tooLarge": { en: "File too large for a line diff", "zh-CN": "文件过大，未计算行级 diff" },
   "approval.noChanges": { en: "No line changes", "zh-CN": "没有行级变化" },
   "approval.commentPlaceholder": {
@@ -575,6 +592,54 @@ export const MESSAGES = {
   "history.fork": { en: "Fork", "zh-CN": "分叉" },
   "history.tree": { en: "Fork tree", "zh-CN": "分叉树" },
   "history.treeEmpty": { en: "No forkable messages yet", "zh-CN": "还没有可 fork 的消息" },
+  "systemPrompt.title": { en: "System prompt", "zh-CN": "系统提示词" },
+  "systemPrompt.copy": { en: "Copy", "zh-CN": "复制全文" },
+  "systemPrompt.copyJson": { en: "Copy JSON", "zh-CN": "复制 JSON" },
+  "systemPrompt.copied": { en: "Copied to clipboard", "zh-CN": "已复制到剪贴板" },
+  "systemPrompt.copyFailed": { en: "Copy failed — the clipboard was refused", "zh-CN": "复制失败：剪贴板拒绝写入" },
+  "systemPrompt.refresh": { en: "Refresh", "zh-CN": "刷新" },
+  "systemPrompt.unnamed": { en: "Untitled session", "zh-CN": "未命名会话" },
+  "systemPrompt.messageCount": { en: "{count} messages", "zh-CN": "{count} 条消息" },
+  "systemPrompt.source": { en: "read-only · live session context", "zh-CN": "只读 · 来自当前会话上下文" },
+  "systemPrompt.replayed": {
+    en: "replayed {count} system messages",
+    "zh-CN": "由 {count} 条 system 消息 replay 得到",
+  },
+  "systemPrompt.noSession": {
+    en: "No active session. Send a message first, then open this panel again.",
+    "zh-CN": "当前没有会话：先发一条消息，再打开这个面板。",
+  },
+  "systemPrompt.noMessages": {
+    en: "This session has no context yet. Send a message, then refresh.",
+    "zh-CN": "这个会话还没有上下文：先发一条消息，再刷新。",
+  },
+  "systemPrompt.noMessage": {
+    en: "No system message in the current context yet. Send a message, then refresh.",
+    "zh-CN": "当前上下文里还没有 system 消息：先发一条消息，再刷新。",
+  },
+  "systemPrompt.readFailed": {
+    en: "Reading the system prompt failed:",
+    "zh-CN": "读取系统提示词失败：",
+  },
+  "systemPrompt.foldedNote": {
+    en: "Long sections are folded for display; Copy still returns the full text.",
+    "zh-CN": "长分段在展示时折叠；「复制全文」仍是完整文本。",
+  },
+  "systemPrompt.sectionFolded": {
+    en: "Folded for display ({count} chars in total; copy is complete).",
+    "zh-CN": "展示已折叠（共 {count} 字符；复制仍是完整文本）。",
+  },
+  "systemPrompt.tools": { en: "Tools at this point: {tools}", "zh-CN": "此时的工具：{tools}" },
+  "systemPrompt.section.preamble": { en: "Role", "zh-CN": "角色" },
+  "systemPrompt.section.tools": { en: "Tools", "zh-CN": "工具" },
+  "systemPrompt.section.rules": { en: "Rules", "zh-CN": "规则" },
+  "systemPrompt.section.docs": { en: "Docs", "zh-CN": "文档" },
+  "systemPrompt.section.project_context": { en: "Project context", "zh-CN": "项目上下文" },
+  "systemPrompt.section.skills": { en: "Skills", "zh-CN": "技能" },
+  "systemPrompt.section.cwd": { en: "Working directory", "zh-CN": "工作目录" },
+  "systemPrompt.section.addendum": { en: "Addendum", "zh-CN": "附加指令" },
+  "systemPrompt.section.content": { en: "Instructions", "zh-CN": "指令正文" },
+  "systemPrompt.section.prompt": { en: "Prompt", "zh-CN": "提示词" },
   "history.treeTruncated": { en: "Tree truncated", "zh-CN": "树过大，已截断" },
   "history.sessions": { en: "Recent sessions", "zh-CN": "最近会话" },
   "history.noSessions": { en: "No local sessions found", "zh-CN": "没有找到本地会话" },

@@ -7,6 +7,7 @@
  * - 图片单独走 `images`，与文本分开；超限时拒绝并给出可见提示
  */
 import type { ComposerPill } from "../../shared/protocol";
+import { isAllowedImageMime, normalizeImageBase64 } from "../../shared/image";
 import type { ImagePayload } from "../rpc/client";
 
 export interface PromptLimits {
@@ -16,8 +17,8 @@ export interface PromptLimits {
 }
 
 export interface PromptWarning {
-  reason: "selectionTruncated" | "imageTooMany" | "imageTooLarge";
-  /** 选区 label（selectionTruncated）或图片名（imageTooLarge）。 */
+  reason: "selectionTruncated" | "imageTooMany" | "imageTooLarge" | "imageInvalid";
+  /** 选区 label（selectionTruncated）或图片名（imageTooLarge/imageInvalid）。 */
   detail: string;
   /** 上限数值：行数或图片张数。 */
   limit: number;
@@ -79,8 +80,14 @@ export function buildPrompt(text: string, pills: readonly ComposerPill[], limits
       continue;
     }
 
+    // 不信任 `pill.bytes`：按 base64 实际长度与 MIME 白名单校验（T150），并写入规范化后的数据。
+    const normalized = isAllowedImageMime(pill.mimeType) ? normalizeImageBase64(pill.data) : null;
+    if (!normalized) {
+      warnings.push({ reason: "imageInvalid", detail: pill.name, limit: 0 });
+      continue;
+    }
     // 先判体积再判数量：一张超限的大图应提示"太大"，而不是笼统的"太多"。
-    if (pill.bytes > limits.maxImageBytes) {
+    if (normalized.bytes > limits.maxImageBytes) {
       warnings.push({
         reason: "imageTooLarge",
         detail: pill.name,
@@ -92,7 +99,7 @@ export function buildPrompt(text: string, pills: readonly ComposerPill[], limits
       warnings.push({ reason: "imageTooMany", detail: pill.name, limit: limits.maxImages });
       continue;
     }
-    images.push({ type: "image", data: pill.data, mimeType: pill.mimeType });
+    images.push({ type: "image", data: normalized.data, mimeType: pill.mimeType });
   }
 
   const trimmed = text.trim();

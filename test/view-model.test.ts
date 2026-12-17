@@ -184,15 +184,26 @@ describe("运行计时回收（T31）", () => {
     expect(vm.getState().phase).toEqual({ kind: "thinking" });
   });
 
-  it("重置与恢复消息时也清掉运行态", () => {
+  it("重置消息树清掉运行态；重放历史不覆盖运行态（T144）", () => {
     const vm = new SessionViewModel("zh-CN");
     vm.applyEvent({ type: "agent_start" });
     vm.resetTranscript();
     expect(vm.getState().runStartedAt).toBeNull();
     expect(vm.getState().phase).toBeNull();
 
-    vm.applyEvent({ type: "agent_start" });
+    // 接管正在跑的会话：get_state.isStreaming=true → 重放消息后仍为 running 且计时/阶段不被清
+    vm.setStreaming(true);
+    const started = vm.getState().runStartedAt;
+    const phase = vm.getState().phase;
     vm.seedMessages([]);
+    expect(vm.getState().run).toBe("running");
+    expect(vm.getState().runStartedAt).toBe(started);
+    expect(vm.getState().phase).toEqual(phase);
+
+    // 空闲时重放（进程重启/切换）保持 idle
+    vm.setStreaming(false);
+    vm.seedMessages([]);
+    expect(vm.getState().run).toBe("idle");
     expect(vm.getState().runStartedAt).toBeNull();
   });
 });

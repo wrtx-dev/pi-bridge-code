@@ -240,7 +240,7 @@ pi RPC 没有 synthetic 通道。可行的缓解（不改协议）：
 | 评审输入 | `buildEvidenceDigest`：用户/助手文本 + 工具名/参数/输出，按总预算从最早丢弃（RPC 拿不到"同会话非变更生成"） |
 | rounds 预算 | `rounds` 自设置/`resume` 起算，`maxRounds` 默认 50（`piBridge.goalMaxRounds`），到上限暂停；`resume` 重置为 1 |
 | 插话 | 不再暂停目标；`/pi-goal pause` 或评审判 `paused` 才停 |
-| CAS | `replaceGoal(expected, next)` 比较 `id/updatedAt/status`，评审期间的用户操作优先 |
+| CAS | `replaceGoal(expected, next)` 引用相等（`current !== expected`）才写入，评审期间的用户操作优先（同毫秒 pause→resume 不会误命中） |
 | 停顿 | 同理由 或 本轮无工具调用，连续 3 轮暂停 |
 | `reason` | 完成/暂停/预算/停顿/崩溃全部写入，横幅 tooltip 可见 |
 | objective 净化 | 4000 字上限、XML 转义、`<untrusted_objective>` 包裹、"用户数据"声明 |

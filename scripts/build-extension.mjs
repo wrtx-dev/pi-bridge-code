@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { build, context } from "esbuild";
 
 const watch = process.argv.includes("--watch");
@@ -38,44 +38,31 @@ const guardOptions = {
 };
 
 /**
+ * 构建期把产物文件名注入 shim：`tool-owner.ownBundleName()` 用它判断“是不是自己注册的工具”，
+ * 改名后不会静默让位或撞同名冲突（T142）。
+ */
+const shimOptions = (entryPoints, outfile) => ({
+  entryPoints,
+  outfile,
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node20",
+  sourcemap,
+  minify: !watch,
+  logLevel: "info",
+  define: { __PI_BRIDGE_SHIM_BUNDLE__: JSON.stringify(outfile.replace(/^dist\//, "")) },
+});
+
+/**
  * 注入 pi 的命令 shim：纯声明，ESM，无依赖，由宿主以第二个 `-e` 加载。
  * 与 guard 分开构建，两者互不依赖（guard 可单独关闭，命令可单独关闭）。
  */
-const askOptions = {
-  entryPoints: ["src/pi-bridge-ask/extension.ts"],
-  outfile: "dist/pi-bridge-ask.js",
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  target: "node20",
-  sourcemap,
-  minify: !watch,
-  logLevel: "info",
-};
+const askOptions = shimOptions(["src/pi-bridge-ask/extension.ts"], "dist/pi-bridge-ask.js");
 
-const agentOptions = {
-  entryPoints: ["src/pi-bridge-agent/extension.ts"],
-  outfile: "dist/pi-bridge-agent.js",
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  target: "node20",
-  sourcemap,
-  minify: !watch,
-  logLevel: "info",
-};
+const agentOptions = shimOptions(["src/pi-bridge-agent/extension.ts"], "dist/pi-bridge-agent.js");
 
-const vscodeOptions = {
-  entryPoints: ["src/pi-bridge-vscode/extension.ts"],
-  outfile: "dist/pi-bridge-vscode.js",
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  target: "node20",
-  sourcemap,
-  minify: !watch,
-  logLevel: "info",
-};
+const vscodeOptions = shimOptions(["src/pi-bridge-vscode/extension.ts"], "dist/pi-bridge-vscode.js");
 
 if (!watch) {
   // 清掉上一次构建的残留（尤其是 debug 构建的 .map），避免打进 vsix。
@@ -110,4 +97,20 @@ if (watch) {
   await build(agentOptions);
   await build(askOptions);
   await build(vscodeOptions);
+  // 自检：产物里必须含注入的自身文件名、且不能残留另外两个 bundle 名（否则无法证明 define 生效，T142）。
+  const shimBundles = [askOptions, agentOptions, vscodeOptions].map((options) =>
+    options.outfile.replace(/^dist\//, ""),
+  );
+  for (const options of [askOptions, agentOptions, vscodeOptions]) {
+    const bundleName = options.outfile.replace(/^dist\//, "");
+    const text = (await readFile(options.outfile, "utf8")).replace(/^\/\/# sourceMappingURL=.*$/gm, "");
+    if (!text.includes(JSON.stringify(bundleName))) {
+      throw new Error(`${options.outfile} 缺少构建期注入的自身产物名 ${bundleName}`);
+    }
+    for (const other of shimBundles) {
+      if (other !== bundleName && text.includes(other)) {
+        throw new Error(`${options.outfile} 仍包含回退表 ${other}，无法证明 define 生效`);
+      }
+    }
+  }
 }

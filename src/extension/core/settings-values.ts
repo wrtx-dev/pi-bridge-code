@@ -16,6 +16,34 @@ import {
 
 export interface ConfigReader {
   get<T>(key: string, fallback: T): T;
+  /** VS Code `WorkspaceConfiguration.inspect`；用来识别并忽略 workspace 级覆盖（T135）。 */
+  inspect?<T>(key: string): ConfigInspectResult<T> | undefined;
+}
+
+/** 只声明用到的字段；其余字段（语言级值）不参与判定。 */
+export interface ConfigInspectResult<T> {
+  defaultValue?: T;
+  globalValue?: T;
+  workspaceValue?: T;
+  workspaceFolderValue?: T;
+}
+
+/**
+ * 只读用户/应用级值（T135）：忽略 workspace / workspaceFolder 覆盖。
+ *
+ * 安全与启动设置（审批档、allowUnsafe、保护规则、可执行文件、extraArgs 等）不允许被仓库里的
+ * `.vscode/settings.json` 改写；没有 `inspect` 端口时回退到 `get`（兼容旧测试与旧 VS Code）。
+ * 只要存在 workspace/folder 值，就以 global 值（或默认值）为准，不使用 effective 值。
+ */
+function appScopedGet<T>(config: ConfigReader, key: string, fallback: T): T {
+  const inspected = config.inspect?.<T>(key);
+  if (!inspected) return config.get<T>(key, fallback);
+  const overridden =
+    inspected.workspaceValue !== undefined || inspected.workspaceFolderValue !== undefined;
+  if (!overridden) return config.get<T>(key, fallback);
+  if (inspected.globalValue !== undefined) return inspected.globalValue;
+  if (inspected.defaultValue !== undefined) return inspected.defaultValue;
+  return fallback;
 }
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
@@ -41,11 +69,11 @@ function clampNumber(value: number, min: number, max: number, fallback: number):
   return Number.isFinite(value) ? Math.round(Math.min(max, Math.max(min, value))) : fallback;
 }
 
-/** 审批模式（C 层）：非法/旧值回退保守档。 */
+/** 审批模式（C 层）：非法/旧值回退保守档；审批档不允许 workspace 覆盖。 */
 export function readApprovalModes(config: ConfigReader): ApprovalModes {
-  const write = config.get<string>("editApproval", "preview");
-  const bash = config.get<string>("bashApproval", "deny-dangerous");
-  const other = config.get<string>("otherApproval", "off");
+  const write = appScopedGet<string>(config, "editApproval", "preview");
+  const bash = appScopedGet<string>(config, "bashApproval", "deny-dangerous");
+  const other = appScopedGet<string>(config, "otherApproval", "off");
   return {
     write:
       write === "perTool" || write === "autoApprove" || write === "auto" ? write : "preview",
@@ -76,17 +104,18 @@ export function readClientSettings(config: ConfigReader): ChatState["settings"] 
 export function readLaunchConfig(config: ConfigReader): LaunchConfig & { executablePath: string } {
   const thinking = config.get<string>("thinkingLevel", "");
   return {
-    executablePath: config.get<string>("executablePath", ""),
+    // 路径/执行类设置不允许 workspace 覆盖（T135）。
+    executablePath: appScopedGet<string>(config, "executablePath", ""),
     provider: config.get<string>("provider", ""),
     model: config.get<string>("model", ""),
     thinkingLevel: (THINKING_LEVELS as readonly string[]).includes(thinking)
       ? (thinking as ThinkingLevelValue)
       : "",
-    enabledModels: config.get<string[]>("enabledModels", []),
-    agentDir: config.get<string>("agentDir", ""),
-    sessionDir: config.get<string>("sessionDir", ""),
+    enabledModels: readStringArray(config.get<unknown>("enabledModels", [])),
+    agentDir: appScopedGet<string>(config, "agentDir", ""),
+    sessionDir: appScopedGet<string>(config, "sessionDir", ""),
     sessionPersistence: config.get<boolean>("sessionPersistence", true),
-    extraArgs: config.get<string[]>("extraArgs", []),
+    extraArgs: readStringArray(appScopedGet<unknown>(config, "extraArgs", [])),
   };
 }
 
@@ -103,21 +132,27 @@ export const GUARD_SETTING_KEYS = [
 
 /** guard 配置；spoolDir 由宿主按 globalStorage 注入，locale 由宿主 currentLocale 传入。 */
 export function readGuardSettings(config: ConfigReader, spoolDir: string, locale: Locale): GuardSettings {
-  const edit = config.get<string>("editApproval", "preview");
-  const bash = config.get<string>("bashApproval", "deny-dangerous");
+  const edit = appScopedGet<string>(config, "editApproval", "preview");
+  const bash = appScopedGet<string>(config, "bashApproval", "deny-dangerous");
   return {
     editApproval:
       edit === "auto" || edit === "perTool" || edit === "autoApprove" ? edit : "preview",
     bashApproval:
       bash === "confirm" || bash === "auto" || bash === "autoApprove" ? bash : "deny-dangerous",
     otherApproval: (() => {
-      const other = config.get<string>("otherApproval", "off");
+      const other = appScopedGet<string>(config, "otherApproval", "off");
       return other === "confirm" || other === "autoApprove" ? other : "off";
     })(),
-    allowUnsafe: config.get<boolean>("allowUnsafe", false),
+    allowUnsafe: appScopedGet<boolean>(config, "allowUnsafe", false),
     // 空数组 = 回到默认规则：这两项只能放宽，不能静默关掉（rpc-adapter.md §4.4）。
-    protectedGlobs: withDefaults(config.get<string[]>("protectedGlobs", []), DEFAULT_PROTECTED_GLOBS),
-    bashDenyPatterns: withDefaults(config.get<string[]>("bashDenyPatterns", []), DEFAULT_BASH_DENY_PATTERNS),
+    protectedGlobs: withDefaults(
+      appScopedGet<string[]>(config, "protectedGlobs", []),
+      DEFAULT_PROTECTED_GLOBS,
+    ),
+    bashDenyPatterns: withDefaults(
+      appScopedGet<string[]>(config, "bashDenyPatterns", []),
+      DEFAULT_BASH_DENY_PATTERNS,
+    ),
     spoolDir,
     timeoutMs: DEFAULT_TIMEOUT_MS,
     maxBeforeBytes: DEFAULT_MAX_BEFORE_BYTES,
@@ -135,7 +170,14 @@ export function readPromptLimits(config: ConfigReader): PromptLimits {
 }
 
 /** 空/全空白的配置数组回退默认规则；否则按用户给的来（可以放宽）。 */
-function withDefaults(value: readonly string[], defaults: readonly string[]): string[] {
-  const kept = value.map((item) => item.trim()).filter(Boolean);
+function withDefaults(value: unknown, defaults: readonly string[]): string[] {
+  const kept = readStringArray(value)
+    .map((item) => item.trim())
+    .filter(Boolean);
   return kept.length > 0 ? kept : [...defaults];
+}
+
+/** 配置值的字符串数组窄化：非数组/非字符串项直接丢弃（防止手改 settings.json 造成运行时抛错）。 */
+function readStringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }

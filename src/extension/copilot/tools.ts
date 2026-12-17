@@ -8,7 +8,7 @@
  */
 import * as vscode from "vscode";
 import { collectEditorContext } from "../editor-actions";
-import { isFileUri, isWorkspaceEntry } from "./workspace-uri";
+import { isFileUri, isWorkspaceEntry, displayDocumentPath } from "./workspace-uri";
 import { severityNameOf } from "../core/editor-actions";
 import {
   clampProblemLimit,
@@ -86,7 +86,10 @@ export function collectProblemEntries(): ProblemEntry[] {
   const entries: ProblemEntry[] = [];
   for (const [uri, diagnostics] of vscode.languages.getDiagnostics()) {
     if (!includeUri(uri, hasFolder)) continue;
-    const relative = vscode.workspace.asRelativePath(uri, false);
+    // 无工作区文件夹时不能用 asRelativePath（会回绝绝对路径），走 displayDocumentPath（T177）。
+    const relative = hasFolder
+      ? vscode.workspace.asRelativePath(uri, false)
+      : displayDocumentPath(uri, undefined);
     for (const diagnostic of diagnostics) {
       entries.push({
         path: relative,
@@ -194,8 +197,10 @@ function subagentTool(deps: CopilotToolDeps): vscode.LanguageModelTool<unknown> 
     },
     prepareInvocation(options) {
       const input = typeof options.input === "object" && options.input !== null ? (options.input as Record<string, unknown>) : {};
-      const role = typeof input.role === "string" && input.role.trim() ? ` (${input.role.trim()})` : "";
-      return { invocationMessage: `Exploring with pi${role}` };
+      // 模型传入的 role 只作纯文本短字段展示，不拼 markdown/不信任（T177）。
+      const rawRole = typeof input.role === "string" ? input.role.trim() : "";
+      const safeRole = rawRole.replace(/[`*_()<>\r\n]|\[|\]/g, "").slice(0, 64);
+      return { invocationMessage: `Exploring with pi${safeRole ? ` (${safeRole})` : ""}` };
     },
   };
 }
