@@ -199,6 +199,119 @@ describe("transcript reducer（边界）", () => {
     expect(node.blocks[0]).toEqual({ kind: "text", text: "hello", done: true });
   });
 
+  it("contentIndex 越界/非整数的流式更新被忽略，不破坏消息树（T148）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 2, stopReason: "pending" },
+    });
+    const before = state.messages[0];
+    const beforeVersion = state;
+    for (const bad of [1e9, -1, 1.5, Number.NaN, "1" as unknown as number]) {
+      const next = reduceTranscript(state, {
+        type: "message_update",
+        update: { type: "text_delta", contentIndex: bad, delta: "x" },
+      });
+      expect(next).toBe(beforeVersion);
+    }
+    // 稀疏数组没有产生：消息仍只有一条，blocks 未增长
+    expect(state.messages).toHaveLength(1);
+    const node = state.messages[0];
+    if (node?.kind !== "assistant") throw new Error("expected assistant");
+    expect(node.blocks).toEqual([]);
+    expect(before).toBe(node);
+  });
+
+  it("records 把越界/非数值 contentIndex 的 message_update 归为 unknown（T148）", () => {
+    for (const bad of [1e9, 64, -1, 1.5, "1", null, true]) {
+      const event = toPiEvent({
+        type: "message_update",
+        assistantMessageEvent: { type: "text_delta", contentIndex: bad, delta: "x" },
+      });
+      expect(event.type, String(bad)).toBe("unknown");
+    }
+    const missing = toPiEvent({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", delta: "x" },
+    });
+    expect(missing.type).toBe("message_update");
+    const ok = toPiEvent({
+      type: "message_update",
+      assistantMessageEvent: { type: "text_delta", contentIndex: 63, delta: "x" },
+    });
+    expect(ok.type).toBe("message_update");
+  });
+
+  it("流式文本无限累加时有上限并标注截断（T148）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 2, stopReason: "pending" },
+    });
+    state = reduceTranscript(state, { type: "message_update", update: { type: "text_start", contentIndex: 0 } });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_delta", contentIndex: 0, delta: "a".repeat(200_001) },
+    });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_delta", contentIndex: 0, delta: "b" },
+    });
+    const node = state.messages[0];
+    if (node?.kind !== "assistant") throw new Error("expected assistant");
+    const block = node.blocks[0];
+    if (block?.kind !== "text") throw new Error("expected text block");
+    expect(block.text.length).toBeLessThan(200_100);
+    expect(block.text.endsWith("（已截断）")).toBe(true);
+    // 再追 delta 不再增长
+    const capped = block.text;
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_delta", contentIndex: 0, delta: "c" },
+    });
+    const again = (state.messages[0] as Extract<MessageNode, { kind: "assistant" }>).blocks[0];
+    expect(again?.kind === "text" ? again.text : "").toBe(capped);
+    // text_end 权威覆盖也遵守上限
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_end", contentIndex: 0, content: "z".repeat(250_000) },
+    });
+    const ended = (state.messages[0] as Extract<MessageNode, { kind: "assistant" }>).blocks[0];
+    expect(ended?.kind === "text" ? ended.text.length : 0).toBeLessThan(200_100);
+    expect(ended?.kind === "text" && ended.text.endsWith("（已截断）")).toBe(true);
+  });
+
+  it("toolcall_end 与 message_end 的完整内容也遵守流式上限（T148）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 2, stopReason: "pending" },
+    });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: {
+        type: "toolcall_end",
+        contentIndex: 0,
+        toolCall: { id: "tc-1", name: "write", arguments: { content: "q".repeat(250_000) } },
+      },
+    });
+    const tc = (state.messages[0] as Extract<MessageNode, { kind: "assistant" }>).blocks[0];
+    expect(tc?.kind === "toolcall" ? tc.argsJson.length : 0).toBeLessThan(200_100);
+
+    state = reduceTranscript(state, {
+      type: "message_end",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: "w".repeat(250_000) }],
+        timestamp: 2,
+        stopReason: "stop",
+      },
+    });
+    const ended = (state.messages[0] as Extract<MessageNode, { kind: "assistant" }>).blocks[0];
+    expect(ended?.kind === "text" ? ended.text.length : 0).toBeLessThan(200_100);
+    expect(ended?.kind === "text" && ended.text.endsWith("（已截断）")).toBe(true);
+  });
+
   it("超过 2000 条时按批丢弃最旧节点并保持索引可用", () => {
     let state = createTranscriptState();
     for (let index = 0; index < MAX_TRANSCRIPT_MESSAGES + 250; index += 1) {

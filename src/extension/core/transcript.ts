@@ -6,7 +6,14 @@
  */
 import { formatTokens, truncateText } from "../../shared/format";
 import type { AgentTraceStep, Block, MessageNode, UsageSummary } from "../../shared/protocol";
-import { toDetails, toolResultText, type PiContentBlock, type PiEvent, type PiMessage } from "../rpc/records";
+import {
+  MAX_STREAM_CONTENT_BLOCKS,
+  toDetails,
+  toolResultText,
+  type PiContentBlock,
+  type PiEvent,
+  type PiMessage,
+} from "../rpc/records";
 
 /** `details` 体积上限（按字符计）：超过只丢 trace，error 仍然保留。 */
 const MAX_DETAILS_CHARS = 64 * 1024;
@@ -26,6 +33,22 @@ function sizeOf(value: unknown): number {
 
 /** 单条工具输出驻留上限（performance.md §1.3），超出截断并在卡片上标注。 */
 const MAX_TOOL_OUTPUT_CHARS = 200_000;
+
+/** 单条流式文本块（text / thinking / toolcall 参数）的字符上限（T148）：超出截断并标注，不能无限累加。 */
+const MAX_STREAM_TEXT_CHARS = 200_000;
+
+/** 追加上限：已到顶就不再增长；越界时截断并标注一次（T148）。 */
+function appendCapped(base: string, delta: string, limit = MAX_STREAM_TEXT_CHARS): string {
+  if (base.length >= limit) return base;
+  const next = base + delta;
+  if (next.length <= limit) return next;
+  return `${next.slice(0, limit)}\n…（已截断）`;
+}
+
+/** `*_end` 的完整内容覆盖：同样遵守流式上限（T148）。 */
+function capStreamText(text: string, limit = MAX_STREAM_TEXT_CHARS): string {
+  return text.length <= limit ? text : `${text.slice(0, limit)}\n…（已截断）`;
+}
 
 /**
  * 单会话消息节点上限（performance.md §1.3）。
@@ -224,7 +247,8 @@ function removeNode(draft: Draft, id: string): void {
 /** 内容块 → VM 的 block；文本/思考/工具调用之外的块（图片）在 M1 忽略。 */
 function blocksFromMessage(message: PiMessage): Block[] {
   if (typeof message.content === "string") {
-    return message.content.length > 0 ? [{ kind: "text", text: message.content, done: true }] : [];
+    const text = capStreamText(message.content);
+    return text.length > 0 ? [{ kind: "text", text, done: true }] : [];
   }
   const blocks: Block[] = [];
   for (const block of message.content) {
@@ -236,9 +260,10 @@ function blocksFromMessage(message: PiMessage): Block[] {
 
 /** 单个内容块的转换；不认识的类型返回 null（不抛错）。 */
 function blockFromContent(block: PiContentBlock): Block | null {
-  if (block.type === "text") return { kind: "text", text: block.text ?? "", done: true };
+  // message_end 的权威覆盖也遵守流式上限，不能绕过（T148）。
+  if (block.type === "text") return { kind: "text", text: capStreamText(block.text ?? ""), done: true };
   if (block.type === "thinking") {
-    const converted: Block = { kind: "thinking", text: block.thinking ?? "", done: true };
+    const converted: Block = { kind: "thinking", text: capStreamText(block.thinking ?? ""), done: true };
     if (block.redacted) converted.redacted = true;
     return converted;
   }
@@ -247,7 +272,7 @@ function blockFromContent(block: PiContentBlock): Block | null {
       kind: "toolcall",
       toolCallId: block.id ?? "",
       name: block.name ?? "unknown",
-      argsJson: JSON.stringify(block.arguments ?? {}),
+      argsJson: capStreamText(JSON.stringify(block.arguments ?? {})),
       done: true,
     };
   }
@@ -423,7 +448,10 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
   const update = event.update;
   const draft = draftOf(state);
   const blocks = [...node.blocks];
-  const at = "contentIndex" in update ? update.contentIndex : 0;
+  // 防御性校验：即使绕过 records 窄化，也不能写出字符串键/稀疏数组（T148）。
+  const rawAt = "contentIndex" in update ? update.contentIndex : 0;
+  if (!Number.isSafeInteger(rawAt) || rawAt < 0 || rawAt >= MAX_STREAM_CONTENT_BLOCKS) return state;
+  const at = rawAt;
 
   switch (update.type) {
     case "text_start":
@@ -433,12 +461,12 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
       const block = blocks[at];
       blocks[at] =
         block && block.kind === "text"
-          ? { ...block, text: block.text + update.delta, done: false }
-          : { kind: "text", text: update.delta, done: false };
+          ? { ...block, text: appendCapped(block.text, update.delta), done: false }
+          : { kind: "text", text: appendCapped("", update.delta), done: false };
       break;
     }
     case "text_end":
-      blocks[at] = { kind: "text", text: update.content, done: true };
+      blocks[at] = { kind: "text", text: capStreamText(update.content), done: true };
       break;
     case "thinking_start":
       blocks[at] = { kind: "thinking", text: "", done: false };
@@ -447,12 +475,12 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
       const block = blocks[at];
       blocks[at] =
         block && block.kind === "thinking"
-          ? { ...block, text: block.text + update.delta, done: false }
-          : { kind: "thinking", text: update.delta, done: false };
+          ? { ...block, text: appendCapped(block.text, update.delta), done: false }
+          : { kind: "thinking", text: appendCapped("", update.delta), done: false };
       break;
     }
     case "thinking_end":
-      blocks[at] = { kind: "thinking", text: update.content, done: true };
+      blocks[at] = { kind: "thinking", text: capStreamText(update.content), done: true };
       break;
     case "toolcall_start":
       blocks[at] = {
@@ -467,8 +495,8 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
       const block = blocks[at];
       blocks[at] =
         block && block.kind === "toolcall"
-          ? { ...block, argsJson: block.argsJson + update.delta }
-          : { kind: "toolcall", toolCallId: "", name: "unknown", argsJson: update.delta, done: false };
+          ? { ...block, argsJson: appendCapped(block.argsJson, update.delta), done: false }
+          : { kind: "toolcall", toolCallId: "", name: "unknown", argsJson: appendCapped("", update.delta), done: false };
       break;
     }
     case "toolcall_end":
@@ -476,7 +504,7 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
         kind: "toolcall",
         toolCallId: update.toolCall.id,
         name: update.toolCall.name,
-        argsJson: JSON.stringify(update.toolCall.arguments ?? {}),
+        argsJson: capStreamText(JSON.stringify(update.toolCall.arguments ?? {})),
         done: true,
       };
       break;

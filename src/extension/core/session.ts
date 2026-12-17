@@ -300,7 +300,11 @@ export class PiSession {
         }
       }
       if (event.type === "unknown") {
-        this.deps.log(`[rpc] 未识别事件: ${JSON.stringify(event.raw).slice(0, 500)}`);
+        // 先裁掉超大字符串字段再序列化，避免为一条坏记录把整段 delta 拷一遍（T148）。
+        const preview = JSON.stringify(event.raw, (_key, value: unknown) =>
+          typeof value === "string" && value.length > 200 ? `${value.slice(0, 200)}…` : value,
+        ).slice(0, 500);
+        this.deps.log(`[rpc] 未识别事件: ${preview}`);
       }
     });
     client.onUiRequest((request) => this.dialogs?.handleRequest(request));
