@@ -222,6 +222,108 @@ describe("buildEvidenceDigest", () => {
     expect(digest).toContain("8 passed");
     expect(digest).not.toContain("先跑测试");
   });
+
+  it("工具长输出保留尾部结论（测试结果 / 退出码，T200）", () => {
+    const output = `开始输出\n${"x".repeat(1000)}MIDDLE_MARKER${"y".repeat(3000)}\nTests 123 passed\nexit code 0`;
+    const digest = buildEvidenceDigest([
+      {
+        kind: "tool",
+        id: "t2",
+        toolCallId: "c2",
+        toolName: "bash",
+        args: { command: "npm test" },
+        status: "ok",
+        output,
+        ts: 4,
+      },
+    ]);
+    expect(digest).toContain("开始输出");
+    expect(digest).toContain("Tests 123 passed");
+    expect(digest).toContain("exit code 0");
+    expect(digest).toMatch(/\[省略 \d+ 字符\]/);
+    // 中段必须真的被丢掉（不能头尾重叠或重复）。
+    expect(digest).not.toContain("MIDDLE_MARKER");
+    expect(digest).not.toContain("y".repeat(900));
+    // 输出部分（含标记）≤ 1200 码点，加上 tool 前缀/参数后仍远小于旧行为。
+    expect(Array.from(digest).length).toBeLessThanOrEqual(1300);
+  });
+
+  it("工具输出截断边界：1200 保留原文，1201 带省略标记且不超上限（T200）", () => {
+    const make = (length: number): MessageNode => ({
+      kind: "tool",
+      id: "tb",
+      toolCallId: "cb",
+      toolName: "bash",
+      args: {},
+      status: "ok",
+      output: `H${"y".repeat(length - 2)}T`,
+      ts: 6,
+    });
+    const exact = buildEvidenceDigest([make(1200)]);
+    expect(exact).toContain("y".repeat(1198));
+    expect(exact).not.toContain("省略");
+    const over = buildEvidenceDigest([make(1201)]);
+    expect(over).toContain("省略");
+    expect(over).not.toContain("y".repeat(1198));
+    expect(over).toContain("T");
+    expect(Array.from(over).length).toBeLessThanOrEqual(1300);
+  });
+
+  it("工具输出已标记截断与代理对不被劈开（T200）", () => {
+    const digest = buildEvidenceDigest([
+      {
+        kind: "tool",
+        id: "t4",
+        toolCallId: "c4",
+        toolName: "bash",
+        args: {},
+        status: "ok",
+        outputTruncated: true,
+        output: `\u{1F600}`.repeat(1500),
+        ts: 7,
+      },
+    ]);
+    expect(digest).toContain("[output truncated]");
+    expect(digest).toContain("省略");
+    // 不得留下孤立高代理。
+    expect(digest).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    expect(Array.from(digest).length).toBeLessThanOrEqual(1300);
+  });
+
+  it("助手段长文本按码点裁剪，不留下孤立高代理（T200）", () => {
+    const digest = buildEvidenceDigest([
+      {
+        kind: "assistant",
+        id: "a2",
+        ts: 8,
+        streaming: false,
+        blocks: [{ kind: "text", text: `a${"\u{1F600}".repeat(1250)}`, done: true }],
+      },
+    ]);
+    expect(digest.startsWith("assistant: ")).toBe(true);
+    expect(digest.endsWith("…")).toBe(true);
+    // 原文 1251 码点 → 裁剪为 1200 码点 + 省略号；不得留下孤立高代理。
+    expect(Array.from(digest).length).toBe("assistant: ".length + 1200 + 1);
+    expect(digest).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it("工具错误标记与 agentError 进入摘要（T200）", () => {
+    const digest = buildEvidenceDigest([
+      {
+        kind: "tool",
+        id: "t3",
+        toolCallId: "c3",
+        toolName: "edit",
+        args: { path: "a.ts" },
+        status: "ok",
+        isError: true,
+        agentError: "permission denied",
+        ts: 5,
+      },
+    ]);
+    expect(digest).toContain("tool edit (error)");
+    expect(digest).toContain("[error] permission denied");
+  });
 });
 
 describe("goalSummary", () => {

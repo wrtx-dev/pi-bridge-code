@@ -290,10 +290,32 @@ export function buildEvidenceDigest(messages: readonly MessageNode[], maxChars =
   return kept.join("\n");
 }
 
-/** 单个节点的摘要行；超过 1200 字符截断。 */
+/** 单个节点的摘要行；单行内容按码点截断。 */
 function digestLine(node: MessageNode): string {
-  const clip = (text: string, limit = 1200): string =>
-    text.length > limit ? `${text.slice(0, limit)}…` : text;
+  // 按码点裁剪（T164/T200）：避免 slice 劈开代理对留下孤立高代理。
+  const clip = (text: string, limit = 1200): string => {
+    const chars = Array.from(text);
+    return chars.length > limit ? `${chars.slice(0, limit).join("")}…` : text;
+  };
+  // 工具输出保留头尾（含标记总长 ≤ `limit` 码点）：测试结论 / 退出码 / 错误末行都在尾部，
+  // 只截头部会让评审看不到证据（T200）。
+  const clipOutput = (text: string, limit = 1200): string => {
+    const chars = Array.from(text);
+    if (chars.length <= limit) return text;
+    if (limit <= 4) return "…".slice(0, Math.max(0, limit));
+    // 先按最长可能的省略数留出标记长度，实际标记只会更短，保证总长 ≤ limit。
+    const fullMarker = `…[省略 ${chars.length} 字符]…`;
+    const markerBudget = Math.min(Array.from(fullMarker).length, limit);
+    // limit 小到放不下完整标记时只留省略号，保证不超上限。
+    if (markerBudget === limit) return "…".slice(0, limit);
+    const keep = limit - markerBudget;
+    const head = Math.floor(keep * 0.35);
+    const tail = keep - head;
+    const omitted = chars.length - head - tail;
+    const headText = chars.slice(0, head).join("");
+    const tailText = tail > 0 ? chars.slice(chars.length - tail).join("") : "";
+    return `${headText}…[省略 ${omitted} 字符]…${tailText}`;
+  };
   if (node.kind === "user") {
     // 目标自己的 kickoff/续跑不进证据：它们是脚手架，不是"用户要求"。
     if (node.text.startsWith(GOAL_MARKER)) return "";
@@ -307,9 +329,11 @@ function digestLine(node: MessageNode): string {
     return text ? `assistant: ${clip(text)}` : "";
   }
   if (node.kind === "tool") {
-    const state = node.status === "ok" ? "ok" : node.status;
-    const output = node.output ? `\n${clip(node.output)}` : "";
-    return `tool ${node.toolName} (${state}): ${clip(JSON.stringify(node.args), 300)}${output}`;
+    const state = node.isError ? "error" : node.status === "ok" ? "ok" : node.status;
+    const error = node.agentError ? `\n[error] ${clip(node.agentError, 300)}` : "";
+    const truncated = node.outputTruncated ? "\n[output truncated]" : "";
+    const output = node.output ? `\n${clipOutput(node.output)}` : "";
+    return `tool ${node.toolName} (${state}): ${clip(JSON.stringify(node.args), 300)}${error}${truncated}${output}`;
   }
   if (node.kind === "divider" && node.variant === "compaction") {
     return `[compaction] ${node.detail ?? ""}`.trim();
