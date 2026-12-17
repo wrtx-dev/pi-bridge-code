@@ -169,11 +169,17 @@ function hashText(text: string): string {
  * 只剥"长得像我们注入的那一块"（首行 `diagnostics:`）且后面仍有正文的消息：
  * 用户手写/粘贴的同名标签、以及把导出里的整块单独重发，都不会被静默吞掉。
  */
+const VSCODE_CONTEXT_BLOCK =
+  /^\s*<vscode_context source="pi-bridge">\r?\n(diagnostics:[\s\S]*?)<\/vscode_context>(?:\r?\n){0,2}/;
+
+/** 整条消息是否只有我们注入的摘要块（用来判断能否当会话标题，T151）。 */
+export function isVscodeContextOnly(text: string): boolean {
+  return /^\s*<vscode_context source="pi-bridge">\r?\n(?:diagnostics:[\s\S]*?)<\/vscode_context>\s*$/.test(text);
+}
+
 export function stripVscodeContext(text: string): string {
   // 只吃块后最多两个换行（不能用 `\s*`，那会吞掉正文首行缩进）。
-  const match = /^\s*<vscode_context source="pi-bridge">\r?\n(diagnostics:[\s\S]*?)<\/vscode_context>(?:\r?\n){0,2}/.exec(
-    text,
-  );
+  const match = VSCODE_CONTEXT_BLOCK.exec(text);
   if (!match) return text;
   const rest = text.slice(match[0].length);
   return rest.trim().length > 0 ? rest : text;

@@ -41,6 +41,88 @@ function sessionFile(id: string, cwd: string, tokens: number, name?: string): st
 }
 
 describe("parseSessionFile", () => {
+  it("会话名只取 session_info，不被其它条目的 name 覆盖；标题剥掉注入的 vscode_context（T151）", () => {
+    const content = [
+      JSON.stringify({ type: "session", version: 3, id: "s-1", cwd: "/work" }),
+      JSON.stringify({ type: "session_info", name: "真实会话名" }),
+      JSON.stringify({ type: "custom", name: "伪造的名字" }),
+      JSON.stringify({
+        type: "message",
+        message: {
+          role: "user",
+          content: '<vscode_context source="pi-bridge">\ndiagnostics: 3 errors\n</vscode_context>\n\n真实问题是什么',
+          timestamp: 1,
+        },
+      }),
+      JSON.stringify({
+        type: "message",
+        message: { role: "user", content: "第二条", timestamp: 2 },
+      }),
+    ].join("\n");
+    const parsed = parseSessionFile(content);
+    expect(parsed.name).toBe("真实会话名");
+    expect(parsed.firstUserMessage).toBe("真实问题是什么");
+    expect(parsed.firstUserMessage).not.toContain("diagnostics");
+  });
+
+  it("只有注入块的消息不作为标题（T151）", () => {
+    const content = [
+      JSON.stringify({ type: "session", version: 3, id: "s-2", cwd: "/work" }),
+      JSON.stringify({
+        type: "message",
+        message: {
+          role: "user",
+          content: '<vscode_context source="pi-bridge">\ndiagnostics: 1 error\n</vscode_context>',
+          timestamp: 1,
+        },
+      }),
+      JSON.stringify({
+        type: "message",
+        message: { role: "user", content: "真正的问题", timestamp: 2 },
+      }),
+    ].join("\n");
+    const parsed = parseSessionFile(content);
+    expect(parsed.firstUserMessage).toBe("真正的问题");
+  });
+
+  it("名字被后一条 session_info 清空；其它类型条目的 name 不生效；外来的 vscode_context 不当注入（T151）", () => {
+    const content = [
+      JSON.stringify({ type: "session", version: 3, id: "s-3", cwd: "/work" }),
+      JSON.stringify({ type: "session_info", name: "旧名字" }),
+      JSON.stringify({ type: "session_info", name: "" }),
+      JSON.stringify({ type: "custom", name: "伪造" }),
+      JSON.stringify({
+        type: "message",
+        message: {
+          role: "user",
+          content: [{ type: "text", text: "<vscode_context source=\"other\">正文" }],
+          timestamp: 1,
+        },
+      }),
+    ].join("\n");
+    const parsed = parseSessionFile(content);
+    expect(parsed.name).toBe("");
+    // 外来同名标签 / 非注入文本不是我们的摘要块，标题保留
+    expect(parsed.firstUserMessage).toContain("<vscode_context source=\"other\">");
+  });
+
+  it("数组内容的消息里带注入块也会被剥离（T151）", () => {
+    const content = [
+      JSON.stringify({ type: "session", version: 3, id: "s-4", cwd: "/work" }),
+      JSON.stringify({
+        type: "message",
+        message: {
+          role: "user",
+          content: [
+            { type: "text", text: '<vscode_context source="pi-bridge">\ndiagnostics: 2 warnings\n</vscode_context>\n\n数组里的问题' },
+          ],
+          timestamp: 1,
+        },
+      }),
+    ].join("\n");
+    expect(parseSessionFile(content).firstUserMessage).toBe("数组里的问题");
+  });
+
   it("读出 id/cwd/name/model/消息数与 token 汇总", () => {
     const parsed = parseSessionFile(sessionFile("s1", "/work/repo", 1200, "my session"));
     expect(parsed).toEqual({
