@@ -1707,6 +1707,23 @@ describe("webview App", () => {
     expect(screen.getAllByText(/等待你回答：Enter 插入引导 · ⌥\/Alt\+Enter 排队后续 · Esc 停止/).length).toBeGreaterThan(0);
   });
 
+  it("运行中 Esc 先退出历史浏览，不触发 abort（T194）", async () => {
+    await mountWith(readyState({ run: "running" }), [
+      { id: "u1", kind: "user", text: "上一条", ts: 1 },
+    ]);
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "草稿" } });
+    textarea.setSelectionRange(0, 0);
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("上一条");
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    // 只退出历史浏览并还原草稿，不能中止运行
+    expect(postMessage).not.toHaveBeenCalledWith({ kind: "abort" });
+    expect(textarea.value).toBe("草稿");
+    fireEvent.keyDown(textarea, { key: "Escape" });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "abort" });
+  });
+
   it("运行中按 Esc 回 abort（宿主负责 clear_queue）", async () => {
     await mountWith(readyState({ run: "running" }));
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" });
