@@ -39,14 +39,20 @@ jobs:
             esac
           else
             case "$GITHUB_REF" in
-              refs/heads/main|refs/tags/v$version) ;;
-              *) echo "stable must be published from main or tag v$version, got $GITHUB_REF"; exit 1 ;;
+              refs/heads/main|refs/heads/release/v$version|refs/tags/v$version) ;;
+              *) echo "stable must be published from main, release/v$version or tag v$version, got $GITHUB_REF"; exit 1 ;;
             esac
-            if ! git tag --points-at HEAD | grep -qx "v$version"; then
-              echo "stable requires tag v$version on HEAD"; exit 1
+            if ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+              echo "stable requires tag v$version to exist"; exit 1
             fi
-            if ! git merge-base --is-ancestor HEAD origin/main; then
-              echo "stable tag must be an ancestor of main"; exit 1
+            if ! git merge-base --is-ancestor "refs/tags/v$version" HEAD; then
+              echo "stable requires tag v$version to be an ancestor of HEAD"; exit 1
+            fi
+            if ! git merge-base --is-ancestor "refs/tags/v$version" origin/main; then
+              echo "stable tag v$version must be merged into main"; exit 1
+            fi
+            if ! git diff --quiet "refs/tags/v$version" HEAD -- src package.json package-lock.json; then
+              echo "stable source differs from tag v$version; publish from tag or bump version"; exit 1
             fi
           fi
 

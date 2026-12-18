@@ -97,13 +97,13 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 
 - 首个版本 **v0.0.1**；tag 形如 `v0.0.1`（带 `v`），与 `package.json` 的 `version`（不带 `v`）一致。
 - 语义化版本：M1–M3 走 `0.0.x`，M4 起进入 `0.x.0`，对外 MVP 稳定后升 `1.0.0`。
-- 稳定版产物（`.vsix`）只从 `main` 的 tag 构建；预发布产物从 `pre-release/v<X.Y.Z>` 构建。
+- 稳定版产物（`.vsix`）只从 `main`、`release/v<X.Y.Z>` 或 tag `v<X.Y.Z>` 构建（三者都要求 tag `v<X.Y.Z>` 已建、是当前提交祖先且已合入 `main`）；预发布产物从 `pre-release/v<X.Y.Z>` 构建。
 - 每次发布更新 `CHANGELOG.md`，并在 tag 注释里写变更摘要。
 - 预发布流程：`develop` → 切 `pre-release/v<X.Y.Z>` → 在该分支把 `package.json`/`package-lock.json`/`CHANGELOG.md` 升到 `<X.Y.Z>` → push → 在 GitHub Actions 选该分支执行 `pre_release=true`；预发布期修复先合 `develop`，再用 `git merge develop` 同步到预发布分支（不用 rebase）。
 - 预发布**不打 tag、不建 `release/*`**；它只存在于 `pre-release/v<X.Y.Z>` 分支与 Marketplace 的 pre-release 通道。
 - 一个预发布版本对应一个分支；预发布期内要发补丁，先升版本号并新建对应的 `pre-release/v<新版本>`，不要在同一分支重复发同一版本。
 - 稳定版号取所有预发布结束后**下一个未使用号**，并在 `main` 上把版本升到该号、更新 CHANGELOG 后再打 tag（例如 `pre-release/v0.0.16`，期间补丁 `pre-release/v0.0.17`，稳定版为 `v0.0.18`）；稳定版发布后删除所有对应预发布分支（本地 + 远端）。
-- 稳定版发布时从 `main` 打 tag，并创建 `release/v<X.Y.Z>`，两者指向同一提交；预发布分支随后本地/远端删除。后续 patch 的 tag 只打在 `main`，`release` 分支跟进同一提交。
+- 稳定版发布时从 `main` 打 tag，并创建 `release/v<X.Y.Z>`，两者指向同一提交；预发布分支随后本地/远端删除。后续 patch 的 tag 只打在 `main`，`release` 分支跟进同一提交。正式版 `publish.yml` 可从 `main`、`release/v<X.Y.Z>` 或 tag `v<X.Y.Z>` 触发（要求 tag 是当前提交的祖先且已合入 `main`；并断言 `src`/`package*.json` 相对 tag 无差异，所以 `release/v` 在 tag 之后只允许流程/文档修复） 。
 - hotfix 流程：`release/v<X.Y.Z>` → `hotfix/x` → 合回 `release` → `develop` → `main`，`main` 打新 patch tag。
 
 ## 7. 发布到 VS Code Marketplace
@@ -134,8 +134,8 @@ npm run check:package
 稳定版/预发布的最终发布必须由 `publish.yml` 在对应分支或 tag 上执行；不要在本地直接 `vsce publish`。
 
 - 预发布（Pre-release）用于给早期用户试新功能：在 GitHub Actions 选择 `pre-release/v<X.Y.Z>` 分支并执行 `pre_release=true`，版本号取 `<X.Y.Z>`（不带 semver 预发布后缀），界面上标注 Pre-release；不再直接从 `develop` 发。
-- 发布前人工检查：稳定版确认 Marketplace 上 `<package.version>` 尚不存在、该版本没有作为 pre-release 发布过（tag 必须已建且指向 HEAD）；pre-release 确认分支是 `pre-release/v<package.version>`。
-- `publish.yml` 自动断言：pre-release 的 ref、stable 的 tag 必须指向 HEAD 且 tag 已合入 `main`；不会检查 Marketplace 是否已发布过该版本，这部分必须人工确认。
+- 发布前人工检查：稳定版确认 Marketplace 上 `<package.version>` 尚不存在、该版本没有作为 pre-release 发布过（tag 必须已建且是当前分支的祖先）；pre-release 确认分支是 `pre-release/v<package.version>`。
+- `publish.yml` 自动断言：pre-release 的 ref 必须是 `pre-release/v<version>`；stable 的 ref 必须是 `main`、`release/v<version>` 或 tag `v<version>`，且 tag `v<version>` 已建、是 HEAD 的祖先、已合入 `main`，并且 `src`/`package.json`/`package-lock.json` 相对 tag 无差异（不能在 tag 后夹带源码改动）；不会检查 Marketplace 是否已发布过该版本，这部分必须人工确认。
 - 首次上架前用 `npx vsce ls` 检查打包内容，确认没有 `node_modules` 冗余、日志、`.env`、fixture 大文件。
 - 发布后立刻检查：市场页图标/README 渲染、安装后激活无报错、首次打开引导页正常。
 
@@ -161,7 +161,7 @@ npm run check:package
    通过 `npx vsce publish --oidc` 换取 15 分钟会话令牌。
 3. 在 Actions 页面手动 Run workflow：
    - `pre_release=true`（默认）→ beta / pre-release；必须在 `pre-release/v<version>` 分支触发
-   - `pre_release=false` → stable；`main` 或 `v<version>` tag 均可触发，但 tag 必须指向 HEAD 且已合入 `main`
+   - `pre_release=false` → stable；`main`、`release/v<version>` 或 `v<version>` tag 均可触发，但 tag 必须已建、是当前提交的祖先且已合入 `main`
    - `run_smoke=true`（默认）→ 发布前先跑真实 VS Code 冒烟；冒烟失败则不发布
 4. 工作流会依次跑 typecheck / lint / test / build / package / check:package，
    再下载 linux-x64 的 VS Code（解压到 `$RUNNER_TEMP`，**不进仓库**）+ xvfb 跑 `npm run smoke:vscode`，全绿才发布。
