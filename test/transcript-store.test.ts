@@ -62,6 +62,59 @@ describe("applyOps rev", () => {
     expect(useAppStore.getState().messages).toHaveLength(0);
   });
 
+  it("toolCallIds 与 historyVersion 只在相关节点变化时更新（T221）", () => {
+    const toolNode = (id: string, toolCallId: string): MessageNode => ({
+      kind: "tool",
+      id,
+      toolCallId,
+      toolName: "bash",
+      args: {},
+      status: "ok",
+      ts: 1,
+    });
+    expect(useAppStore.getState().applyOps([{ kind: "reset", nodes: [user("a")] }], 1)).toBe(true);
+    const historyVersion = useAppStore.getState().historyVersion;
+    const initialTools = useAppStore.getState().toolCallIds;
+    expect(initialTools.size).toBe(0);
+    // 助手节点 upsert：不改历史版本，也不换 toolCallIds 引用。
+    expect(useAppStore.getState().applyOps([upsert(1, { kind: "assistant", id: "as", blocks: [], streaming: false, ts: 2 })], 2)).toBe(true);
+    expect(useAppStore.getState().historyVersion).toBe(historyVersion);
+    expect(useAppStore.getState().toolCallIds).toBe(initialTools);
+    // 工具节点 upsert：换 toolCallIds 引用，但不改 historyVersion。
+    expect(useAppStore.getState().applyOps([upsert(2, toolNode("t1", "c1"))], 3)).toBe(true);
+    expect(useAppStore.getState().toolCallIds).not.toBe(initialTools);
+    expect(useAppStore.getState().toolCallIds.has("c1")).toBe(true);
+    expect(useAppStore.getState().historyVersion).toBe(historyVersion);
+    // 新增用户节点：historyVersion 递增。
+    expect(useAppStore.getState().applyOps([upsert(3, user("b"))], 4)).toBe(true);
+    expect(useAppStore.getState().historyVersion).toBe(historyVersion + 1);
+    // 同一工具节点的更新（流式片段）不换 toolCallIds 引用。
+    const steadyTools = useAppStore.getState().toolCallIds;
+    const updatedTool: MessageNode = {
+      kind: "tool",
+      id: "t1",
+      toolCallId: "c1",
+      toolName: "bash",
+      args: {},
+      status: "ok",
+      output: "more",
+      ts: 1,
+    };
+    expect(useAppStore.getState().applyOps([upsert(2, updatedTool)], 5)).toBe(true);
+    expect(useAppStore.getState().toolCallIds).toBe(steadyTools);
+    // 非 tool → tool 原位替换：重建集合并包含新 id。
+    expect(useAppStore.getState().applyOps([upsert(1, toolNode("t2", "c2"))], 6)).toBe(true);
+    expect(useAppStore.getState().toolCallIds.has("c2")).toBe(true);
+    // 工具 → 非 tool 替换：集合移除旧 id。
+    expect(useAppStore.getState().applyOps([upsert(2, user("c"))], 7)).toBe(true);
+    expect(useAppStore.getState().toolCallIds.has("c1")).toBe(false);
+    // reset 缩小列表：重建集合（c2 丢掉）。
+    const beforeReset = useAppStore.getState().toolCallIds;
+    expect(useAppStore.getState().applyOps([{ kind: "reset", nodes: [toolNode("t3", "c3")] }], 8)).toBe(true);
+    expect(useAppStore.getState().toolCallIds).not.toBe(beforeReset);
+    expect([...useAppStore.getState().toolCallIds]).toEqual(["c3"]);
+  });
+
   it("非空迟到包与同 rev 重复包直接丢弃，不触发 resync（T218）", () => {
     expect(useAppStore.getState().applyOps([upsert(0, user("a"))], 1)).toBe(true);
     expect(useAppStore.getState().applyOps([upsert(1, user("b"))], 2)).toBe(true);

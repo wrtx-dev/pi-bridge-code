@@ -588,7 +588,7 @@
 | T218 | P2：store stale/重复 rev 补丁触发 resync | bug（状态） | 统一丢弃 stale/重复补丁；补用例 | `store.ts` `applyOps` 开头统一 `rev <= prevRev` 直接 return true（含非空/reset 迟到包；缺 rev 的旧报文跳过顺序校验），空补丁与增量仍需严格 +1，负下标也拒绝；`test/transcript-store.test.ts` 新增非空迟到包/同 rev 重复包/负下标用例；全量 vitest 849 passed | ✅ |
 | T219 | P2：Composer 输入历史含 `[[pi-goal]]` 脚手架 | bug（交互） | 过滤脚手架；补用例 | `Composer.tsx` `historyFromMessages` 跳过以 `GOAL_MARKER` 开头的用户消息；`test/webview.test.tsx` 历史用例加入 kickoff/续跑节点并断言不出现；`npx vitest run test/webview.test.tsx` 96 passed | ✅ |
 | T220 | P2：外部改 `composerText` 不重置补全 trigger | bug（交互） | 外部更新清补全态；补用例 | `Composer.tsx` 新增 `localValueRef`/`setLocalValue`，effect 发现值非本地写入时 `closeCompletion()` 并退出历史浏览；所有本地改值改走 `setLocalValue`；`test/webview.test.tsx` 新增「外部写入输入框时清掉旧的补全范围与候选（T220）」（含本地继续输入仍可补全、外部追加后 Enter 只发文本）；`npx vitest run test/webview.test.tsx` 97 passed | ✅ |
-| T221 | P2：Composer 历史键/Transcript toolIds 每 patch 全量扫描 | 性能 | 版本化/缓存派生；补基准或断言 | 待修 | ⬜ |
+| T221 | P2：Composer 历史键/Transcript toolIds 每 patch 全量扫描 | 性能 | 版本化/缓存派生；补基准或断言 | `store.ts` applyOps 仅在用户节点/工具节点变化时递增 `historyVersion` / 重建 `toolCallIds`（reset 同样处理）；`Composer.tsx` 改订阅 `historyVersion` + useMemo 派生历史；`Transcript.tsx` 直读 `store.toolCallIds`；`test/transcript-store.test.ts` 新增版本/引用稳定性用例；全量 vitest 851 passed | ✅ |
 | T222 | P2：`isHostMessage` 校验过浅 | bug（健壮性） | 按 kind 校验必需字段/ops 形状；补用例 | 待修 | ⬜ |
 | T223 | P3：原型链查表族（host-call / pi-bridge-vscode / agent-roles） | bug（边界） | `Object.hasOwn`/Map；`__proto__` 过滤；补用例 | 待修 | ⬜ |
 | T224 | P3：transcript 工具节点 `ts` 差一 | bug（数据） | 用自增后的 seq；补断言 | 待修 | ⬜ |
@@ -849,3 +849,4 @@
 | 2026-12-08 | T218 完成：store 对迟到/重复 rev 补丁一律丢弃，不再触发 resync |
 | 2026-12-08 | T219 完成：Composer 输入历史过滤 `[[pi-goal]]` 脚手架消息 |
 | 2026-12-08 | T220 完成：外部写入输入框时清掉旧补全范围与候选 |
+| 2026-12-08 | T221 完成：store 版本化派生历史与 toolCallIds，Composer/Transcript 不再每 patch 全量扫描 |

@@ -61,7 +61,7 @@ export function detectTrigger(value: string, caret: number): Trigger | null {
 /**
  * 从消息树提取用户输入历史（D24）：去空白、连续去重、最多 MAX_HISTORY 条。
  *
- * 导出给单测；Composer 只订阅它的 JSON 键，流式 delta 更新助手消息时不会重渲染输入区（T156）。
+ * 导出给单测；Composer 只在 store 的 `historyVersion` 变化时重新派生（T221）。
  */
 export function historyFromMessages(messages: readonly MessageNode[]): string[] {
   const texts: string[] = [];
@@ -76,11 +76,6 @@ export function historyFromMessages(messages: readonly MessageNode[]): string[] 
     texts.push(text);
   }
   return texts.slice(-MAX_HISTORY);
-}
-
-/** Composer 订阅的选择器输出（原始字符串）：助手节点的变化不改变它，从而不触发重渲染（T156）。 */
-export function composerHistoryKey(messages: readonly MessageNode[]): string {
-  return JSON.stringify(historyFromMessages(messages));
 }
 
 /** 人读的文件大小。 */
@@ -128,9 +123,12 @@ export function Composer(): ReactNode {
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   /** 进入历史浏览前的草稿，翻回最新一条之后再按 ↓ 要还原它。 */
   const draftRef = useRef("");
-  // 只订阅用户历史的键：流式 delta 只改助手节点，键不变就不会重渲染本组件（T156）。
-  const historyKey = useAppStore((store) => composerHistoryKey(store.messages));
-  const history = useMemo(() => JSON.parse(historyKey) as string[], [historyKey]);
+  // 只订阅用户历史版本：流式 delta 不改它，不重渲染也不重扫全量消息（T156/T221）。
+  const historyVersion = useAppStore((store) => store.historyVersion);
+  const history = useMemo(() => {
+    void historyVersion; // 版本号触发重算（T221）
+    return historyFromMessages(useAppStore.getState().messages);
+  }, [historyVersion]);
 
   // 换会话（消息整份替换）时退出历史浏览，避免下标指向另一段会话。
   const sessionId = useAppStore((store) => store.state.identity.sessionId);

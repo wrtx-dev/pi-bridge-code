@@ -26,6 +26,10 @@ interface AppStore {
   revision: number;
   /** 宿主补丁的 rev；与 store 不一致时 applyOps 返回 false，由 App 请求 resync。 */
   transcriptRev: number;
+  /** 工具卡 toolCallId 集合：只随工具节点变化换引用（T221）。 */
+  toolCallIds: ReadonlySet<string>;
+  /** 用户消息历史版本：只随用户节点变化递增，供 Composer 栅栏式派生历史（T221）。 */
+  historyVersion: number;
   setState: (state: ChatState) => void;
   /** @returns false 表示补丁跳号/越界，调用方应请求全量重发。 */
   applyOps: (ops: TranscriptOp[], rev: number) => boolean;
@@ -62,6 +66,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   composerSource: null,
   revision: 0,
   transcriptRev: 0,
+  toolCallIds: new Set<string>(),
+  historyVersion: 0,
 
   setState: (state) => set({ state }),
 
@@ -85,15 +91,25 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
     let messages = get().messages;
     let changed = false;
+    let historyChanged = reset;
+    let toolChanged = reset;
     for (const op of ops) {
       if (op.kind === "reset") {
         messages = [...op.nodes];
         changed = true;
+        historyChanged = true;
+        toolChanged = true;
         continue;
       }
       if (!Number.isInteger(op.index) || op.index < 0 || op.index > messages.length) {
         return false; // 非整数/越界/负下标：宁可重发，不静默丢
       }
+      const previous = op.index < messages.length ? messages[op.index] : undefined;
+      if (previous?.kind === "user" || op.node.kind === "user") historyChanged = true;
+      // 只在工具卡身份真正变化时重建集合（同一工具节点的流式 update 不换引用，T221）。
+      const previousToolId = previous?.kind === "tool" ? previous.toolCallId : null;
+      const nextToolId = op.node.kind === "tool" ? op.node.toolCallId : null;
+      if (previousToolId !== nextToolId) toolChanged = true;
       if (op.index === messages.length) messages = [...messages, op.node];
       else {
         const next = [...messages];
@@ -104,8 +120,20 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     }
 
     const nextRev = validRev ? rev : prevRev;
-    if (changed) set({ messages, revision: get().revision + 1, transcriptRev: nextRev });
-    else set({ transcriptRev: nextRev });
+    const patch: Partial<AppStore> = { transcriptRev: nextRev };
+    if (changed) {
+      patch.messages = messages;
+      patch.revision = get().revision + 1;
+      if (historyChanged) patch.historyVersion = get().historyVersion + 1;
+      if (toolChanged) {
+        const ids = new Set<string>();
+        for (const node of messages) {
+          if (node.kind === "tool") ids.add(node.toolCallId);
+        }
+        patch.toolCallIds = ids;
+      }
+    }
+    set(patch);
     return true;
   },
 

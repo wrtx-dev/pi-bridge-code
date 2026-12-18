@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
-import { composerHistoryKey, detectTrigger, historyFromMessages } from "../src/webview/surfaces/Composer";
+import { detectTrigger, historyFromMessages } from "../src/webview/surfaces/Composer";
 import { choosePresentation } from "../src/webview/surfaces/DialogLayer";
 import { postMessage } from "./setup-webview";
 
@@ -1569,13 +1569,6 @@ describe("webview App", () => {
     expect(history).toHaveLength(100);
     expect(history[0]).toBe("msg-30");
     expect(history[99]).toBe("msg-129");
-    // 助手节点的流式变化不改变订阅键（Composer 因此不重渲染）；新增 user 节点才变
-    const withAssistant = [
-      ...many,
-      { id: "a1", kind: "assistant" as const, blocks: [{ kind: "text" as const, text: "stream", done: false }], streaming: true, ts: 0 },
-    ];
-    expect(composerHistoryKey(withAssistant)).toBe(composerHistoryKey(many));
-    expect(composerHistoryKey([...many, node("u-new", "新消息")])).not.toBe(composerHistoryKey(many));
   });
 
   it("输入并发送时只发意图，不自造消息", async () => {
