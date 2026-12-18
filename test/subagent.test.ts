@@ -1,6 +1,9 @@
 /**
  * `/pi-agent` 子进程：参数拼装、正常输出、超时与取消。
  */
+import { readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
@@ -187,4 +190,25 @@ describe("SubagentRun", () => {
     expect(result.status).toBe("cancelled");
     expect(result.error).toContain("cancelled");
   }, 10_000);
+
+  it("exit 后 close 被孙进程拖住：宽限后结算，不悬挂（T215/T239）", async () => {
+    const pidFile = join(tmpdir(), `fake-subagent-orphan-${process.pid}-${Date.now()}.pid`);
+    process.env.FAKE_SUBAGENT_PID_FILE = pidFile;
+    try {
+      const run = new SubagentRun(config({ scriptArgs: ["__orphan__"] }), "x", 0);
+      const startedAt = Date.now();
+      const result = await run.promise;
+      expect(result.status).toBe("error");
+      expect(result.error).toContain("before closing streams");
+      expect(Date.now() - startedAt).toBeLessThan(5_000);
+    } finally {
+      delete process.env.FAKE_SUBAGENT_PID_FILE;
+      try {
+        process.kill(Number(readFileSync(pidFile, "utf8")), "SIGKILL");
+      } catch {
+        // 已退出或无 pid 文件。
+      }
+      rmSync(pidFile, { force: true });
+    }
+  }, 15_000);
 });

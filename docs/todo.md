@@ -582,7 +582,7 @@
 | T212 | P2：`vscode_lsp` 的 `targetUri` / applyEdit entries 无工作区包含校验 | bug（安全） | 越界拒绝；补用例 | `capabilities.ts`：`targetUri` 对 `path` 类型/工作区/包含校验（非字符串报错、workspaceSymbol 不受 path 影响），`filesOfEdit` 逐个 entry 校验 file scheme + `resolveInsideCwd` + realpath 且错误不泄露绝对路径（返回 error 结果而非抛错）；注释与 `docs/rpc-adapter.md §4.2` 说明 entries 不含文件操作的边界；`test/stubs/vscode.ts` 补 Position 桩；`test/vscode-bridge.test.ts` 覆盖越界/无工作区/非字符串/workspaceSymbol/越界 WorkspaceEdit 用例；`npx vitest run test/vscode-bridge.test.ts` 24 passed | ✅ |
 | T213 | P2：guard 配置解析失败静默回退 defaults（spoolDir 丢失 → 写入全 block） | bug（正确性） | 无效配置回退 inline 快照；补用例 | `src/pi-guard/extension.ts`：`parseValidConfig` 将 `spoolDir` 为空视为无效，`loadConfig` 读文件无效/坏 JSON 时回退 `PI_BRIDGE_GUARD_CONFIG` 内联快照，最后才回退 defaults；`test/guard-extension.test.ts` 新增「配置文件为空对象或坏 JSON 时回退内联快照」；`npx vitest run test/guard-extension.test.ts` 3 passed | ✅ |
 | T214 | P2：`message_start` 清重试条但 `stateChanged=false`（phase 同源） | bug（状态同步） | 非消息状态变化都置 `stateChanged`；补用例 | `session-view-model.ts` `applyEvent` 快照 `chat` 引用与 `phaseKey(phase)`，`stateChanged = changedByEvent(event) || chat 变化 || phase 键变化`；`test/view-model.test.ts` 新增「message_start 清重试条与工具阶段变化也会置 stateChanged」并断言重复 tool_execution_end 不多报；`npx vitest run test/view-model.test.ts` 17 passed | ✅ |
-| T215 | P2：切会话/停用后子代理卡片永久卡运行中 | bug（状态） | 取消后仍写终结卡片；补用例 | 待修 | ⬜ |
+| T215 | P2：切会话/停用后子代理卡片永久卡运行中 | bug（状态） | 取消后仍写终结卡片；补用例 | `src/extension/host.ts`：onDeactivate / pool dispose / onSessionReplaced 三处改为只 `run.cancel()` 不先 `subagents.delete`，由 `finishSubagent` 写终态卡片后再释放；`src/extension/core/subagent.ts` 新增 `EXIT_CLOSE_GRACE_MS` 宽限定时器（exit 后 close 被孙进程拖住也在 1s 后结算，同时解决 T239）；`test/subagent-card-host.test.ts` 覆盖三条取消分支并断言终态卡片写出；`test/subagent.test.ts` 新增 `__orphan__` 用例（timeoutMs=0 不悬挂）；`npx vitest run test/subagent.test.ts test/subagent-card-host.test.ts` 15 passed | ✅ |
 | T216 | P2：`/pi-agent` 单飞检查在 await 前，可并发双进程 | bug（竞态） | await 后复查/占位；补用例 | 待修 | ⬜ |
 | T217 | P2：设置面板可写字段 `hint` 从不渲染 | bug（UI） | 渲染 hint；补断言 | 待修 | ⬜ |
 | T218 | P2：store stale/重复 rev 补丁触发 resync | bug（状态） | 统一丢弃 stale/重复补丁；补用例 | 待修 | ⬜ |
@@ -606,7 +606,7 @@
 | T236 | P3：回退空态时状态栏/badge 残留 | bug（状态） | `onNoActive`/`setViewModel` 同步刷新；补证据 | 待修 | ⬜ |
 | T237 | P3：`@pi` 无工作区时绝对路径进 prompt | bug（隐私） | 统一 `displayDocumentPath`；补用例 | 待修 | ⬜ |
 | T238 | P3：缩略图路径边界只做词法判断 | bug（安全） | realpath + 按段判断；补用例 | 待修 | ⬜ |
-| T239 | P3：subagent `timeoutMs=0` 时只 exit 不 close 挂死 | bug（资源） | exit 后宽限结算/销毁流；补用例 | 待修 | ⬜ |
+| T239 | P3：subagent `timeoutMs=0` 时只 exit 不 close 挂死 | bug（资源） | exit 后宽限结算/销毁流；补用例 | 与 T215 同提交解决：`subagent.ts` 的 `EXIT_CLOSE_GRACE_MS=1000` 在 exit 后启动宽限定时器，`close` 不到也按退出结算；`test/subagent.test.ts` `__orphan__` 用例（timeoutMs=0、孙进程继承 stdio）断言 5s 内以 error 结算 | ✅ |
 | T240 | P3：`session-tree` 递归无深度上限 | bug（健壮性） | 加 maxDepth/截断标记；补用例 | 待修 | ⬜ |
 | T241 | P3：后台提案 120s 兜底定时器激活后不撤销 | bug（交互） | 激活时清除/改期；补用例 | 待修 | ⬜ |
 | T242 | P3：webview 残余 P3 族（GoalBar title、AskForm pending/aria、drawer 键盘落盘、方向键焦点、aria-live、copy 卸载、Toasts +N、错误页 i18n/`lang`、addImages 批次、`/` 空态） | bug（UI/a11y） | 逐条修或分项登记理由 | 待修 | ⬜ |
@@ -843,3 +843,4 @@
 | 2026-12-08 | T212 完成：`vscode_lsp` 的 path 与 WorkspaceEdit entries 校验工作区包含性 |
 | 2026-12-08 | T213 完成：guard 配置无效/缺 spoolDir 时回退内联快照而非静默默认值 |
 | 2026-12-08 | T214 完成：VM `applyEvent` 的 chat/phase 变化均置 `stateChanged`（修 message_start 清重试条不刷新） |
+| 2026-12-08 | T215 完成：子代理取消后仍由 finishSubagent 写终态卡片，不再永久卡运行中 |

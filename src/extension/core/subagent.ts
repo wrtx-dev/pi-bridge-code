@@ -123,6 +123,7 @@ export class SubagentRun {
   private textDeltaBroken = false;
   private killTimer: ReturnType<typeof setTimeout> | null = null;
   private timeoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private closeGraceTimer: ReturnType<typeof setTimeout> | null = null;
   private buffer = "";
   /** 超出缓冲上限后正在丢弃未完成的那一行，直到下一个换行重新对齐（T167）。 */
   private discardingLine = false;
@@ -188,13 +189,25 @@ export class SubagentRun {
         if (this.stderr.length < 4_000) this.stderr += chunk;
       });
       this.child.on("error", (error) => finish("error", error.message));
-      this.child.on("exit", () => {
+      this.child.on("exit", (code, signal) => {
         // exit 早于 close（如孙进程继承 stdio）：pid 已回收，不再向它发信号（T146）。
         // 只清 SIGKILL 宽限定时器；保留超时定时器，否则 close 被孙进程拖住时 promise 永不结算。
         this.exited = true;
         if (this.killTimer !== null) {
           clearTimeout(this.killTimer);
           this.killTimer = null;
+        }
+        // close 可能永远不来（孙进程继承 stdio / timeoutMs=0）：宽限期后按退出结算（T215/T239）。
+        if (!this.settled && this.closeGraceTimer === null) {
+          this.closeGraceTimer = setTimeout(() => {
+            this.closeGraceTimer = null;
+            if (this.settled) return;
+            this.clearTimers();
+            const why = signal ? `signal ${signal}` : `code ${code ?? "unknown"}`;
+            if (this.cancelled) finish("cancelled");
+            else finish("error", `pi exited (${why}) before closing streams`);
+          }, EXIT_CLOSE_GRACE_MS);
+          (this.closeGraceTimer as unknown as { unref?: () => void }).unref?.();
         }
       });
       this.child.on("close", (code) => {
@@ -384,8 +397,13 @@ export class SubagentRun {
     this.clearTimeoutTimer();
     if (this.killTimer !== null) clearTimeout(this.killTimer);
     this.killTimer = null;
+    if (this.closeGraceTimer !== null) clearTimeout(this.closeGraceTimer);
+    this.closeGraceTimer = null;
   }
 }
+
+/** `exit` 后等待 `close` 的宽限期：孙进程继承 stdio 时 `close` 可能永远不来（T215/T239）。 */
+export const EXIT_CLOSE_GRACE_MS = 1_000;
 
 /** 没有 stderr/错误文本时的兜底原因。 */
 function defaultFailure(status: Exclude<SubagentResult["status"], "ok">, timeoutMs: number): string {

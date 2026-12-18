@@ -221,8 +221,8 @@ export class PiBridgeHost implements vscode.Disposable {
         entry.session.cancelDialogs();
         // 后台会话不能继续自动推进目标/跑子代理；否则切走后仍在花 token。
         entry.session.suspendBackground();
+        // 只取消、不先删条目：让 finishSubagent 把「已取消」写回卡片后再释放（T215）。
         this.subagents.get(entry.vm)?.run.cancel();
-        this.subagents.delete(entry.vm);
         // 面板属于某个会话的提案/对话框：切走就关，避免 Apply 落到新会话。
         this.editorPanel.close();
         this.diffPanel.close();
@@ -249,8 +249,8 @@ export class PiBridgeHost implements vscode.Disposable {
       dispose: async (entry, reason) => {
         // 会话被回收（空闲超时/关闭）时，它名下的子代理也停掉。
         const running = this.subagents.get(entry.vm);
+        // 只取消、不先删：run 结算时 finishSubagent 会把卡片写成终态并删除（T215）。
         running?.run.cancel();
-        this.subagents.delete(entry.vm);
         this.diagnostics("session:dispose", { key: entry.key, reason });
         await entry.session.dispose();
         // session 关停后再移除账本：期间到达的迟到事件仍能找到自己的账本。
@@ -1546,8 +1546,8 @@ export class PiBridgeHost implements vscode.Disposable {
     // 这里也要关，否则面板还是旧会话的上下文，“复制”会拿错东西。
     this.systemPromptPanel.close();
     const running = this.subagents.get(vm);
+    // 只取消、不先删：run 结算时 finishSubagent 会把取消态写回卡片（T215）。
     running?.run.cancel();
-    this.subagents.delete(vm);
     this.ledgerFor(vm)?.reset();
   }
 
