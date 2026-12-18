@@ -198,6 +198,17 @@ describe("buildParticipantPrompt", () => {
     expect(text).toBe("look\n\n@src/a.ts\n\n@src/b.ts");
   });
 
+  it("[external]/[untitled] 标记路径不加 @（T237）", () => {
+    const text = buildParticipantPrompt("look", [
+      { kind: "file", path: "[external] c.ts" },
+      { kind: "file", path: "[untitled] d.ts" },
+    ]);
+    expect(text).toContain("[external] c.ts");
+    expect(text).toContain("[untitled] d.ts");
+    expect(text).not.toContain("@[external]");
+    expect(text).not.toContain("@[untitled]");
+  });
+
   it("选区引用转带 path/lines 的围栏块", () => {
     const text = buildParticipantPrompt("why", [
       { kind: "selection", path: "src/a.ts", language: "typescript", startLine: 4, endLine: 6, code: "a\nb" },
