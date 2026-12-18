@@ -1571,6 +1571,63 @@ describe("webview App", () => {
     expect(history[99]).toBe("msg-129");
   });
 
+  it("宿主消息形状校验：畸形消息被丢弃不影响后续渲染（T222）", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "transcript", ops: [{ kind: "reset", nodes: "bad" }], rev: 2 },
+        }),
+      );
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "transcript", ops: [{ kind: "upsert", index: 1.5, node: null }], rev: 3 },
+        }),
+      );
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "state", state: {} } }));
+      window.dispatchEvent(
+        new MessageEvent("message", { data: { kind: "composer/pill", pill: { id: "x", kind: "selection" } } }),
+      );
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "completion/result", requestId: "r", items: [{ label: "missing insert" }] },
+        }),
+      );
+      // 过浅校验会放行但渲染会崩的节点（assistant 缺 blocks / tool 缺 args）也必须被丢弃。
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "reset",
+                nodes: [
+                  { kind: "assistant", id: "bad-a", ts: 1 },
+                  { kind: "tool", id: "bad-t", toolCallId: "c", toolName: "bash", status: "ok", ts: 2 },
+                  { kind: "assistant", id: "bad-a2", blocks: [{ kind: "text" }], streaming: false, ts: 3 },
+                ],
+              },
+            ],
+            rev: 4,
+          },
+        }),
+      );
+    });
+    expect(useAppStore.getState().messages).toHaveLength(0);
+    expect(useAppStore.getState().pills).toHaveLength(0);
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [{ kind: "reset", nodes: [{ kind: "user", id: "u1", text: "正常消息", ts: 1 }] }],
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("正常消息")).toBeTruthy();
+  });
+
   it("输入并发送时只发意图，不自造消息", async () => {
     await mountWith(readyState());
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
