@@ -701,6 +701,7 @@ export class PiBridgeHost implements vscode.Disposable {
         if (!ledger) return;
         for (const file of files) void ledger.recordAuto(file.path, true);
       },
+      registerDisposable: (dispose) => this.context.subscriptions.push({ dispose }),
     });
     const settings = vscode.workspace.getConfiguration("piBridge");
     return selectCapabilities(this.capabilities, {

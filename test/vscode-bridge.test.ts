@@ -5,6 +5,9 @@
  * 因为这里最容易漂移的是"文案与计数"，只能靠断言钉住。
  */
 import { afterEach, describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import * as vscode from "./stubs/vscode";
 import {
   buildContextSummary,
@@ -306,6 +309,61 @@ describe("vscode_editor", () => {
       expect(allowed.text).not.toContain("rejected");
     } finally {
       workspace.workspaceFolders = previousFolders;
+    }
+  });
+
+  it("vscode_terminal 支持工作区内 cwd，越界/非法/软链拒绝（T211）", async () => {
+    const inside = await capabilities["vscode_terminal"]!({ command: "ls", cwd: "src" });
+    expect(inside.text).not.toContain("rejected");
+    expect(inside.text).not.toContain("outside the workspace");
+    expect(inside.text).not.toContain("does not exist");
+    const outside = await capabilities["vscode_terminal"]!({ command: "ls", cwd: "../outside" });
+    expect(outside.text).toContain("outside the workspace");
+    const missing = await capabilities["vscode_terminal"]!({ command: "ls", cwd: "no-such-dir-xyz" });
+    expect(missing.text).toContain("does not exist");
+    expect(missing.text).not.toContain("outside the workspace");
+    const empty = await capabilities["vscode_terminal"]!({ command: "ls", cwd: "   " });
+    expect(empty.text).toContain("non-empty");
+    const bad = await capabilities["vscode_terminal"]!({ command: "ls", cwd: 42 });
+    expect(bad.text).toContain("`cwd` must be a string");
+    // 软链指向工作区外：真实路径校验拒绝；终端释放回调也能 dispose（T211 复审）。
+    const root = mkdtempSync(join(tmpdir(), "pi-cwd-"));
+    const workspace = vscode.workspace as unknown as { workspaceFolders: unknown };
+    const previousFolders = workspace.workspaceFolders;
+    try {
+      mkdirSync(join(root, "real"));
+      symlinkSync(tmpdir(), join(root, "link"), "dir");
+      workspace.workspaceFolders = [{ uri: vscode.Uri.file(root), name: "w", index: 0 }];
+      const linked = await capabilities["vscode_terminal"]!({ command: "ls", cwd: "link" });
+      expect(linked.text).toContain("outside the workspace");
+      const real = await capabilities["vscode_terminal"]!({ command: "ls", cwd: "real" });
+      expect(real.text).not.toContain("outside the workspace");
+    } finally {
+      workspace.workspaceFolders = previousFolders;
+      rmSync(root, { recursive: true, force: true });
+    }
+    // 能力表释放时关闭自建终端。
+    let cleanup: (() => void) | undefined;
+    const disposable = createVscodeCapabilities({ registerDisposable: (fn) => (cleanup = fn) });
+    await disposable["vscode_terminal"]!({ command: "ls" });
+    const before = vscode.__stub.terminalDisposals;
+    cleanup?.();
+    expect(vscode.__stub.terminalDisposals).toBe(before + 1);
+    // 有 shell integration 时：每次调用都带目标 cwd 的 cd 前缀，且复用同一终端。
+    vscode.__stub.terminalIntegration = true;
+    try {
+      const live = createVscodeCapabilities();
+      const terminalsBefore = vscode.__stub.terminals.length;
+      const sub = await live["vscode_terminal"]!({ command: "pwd", cwd: "src" });
+      expect(sub.text).toContain("exit=0");
+      expect(vscode.__stub.terminalCommands.at(-1)).toBe(`cd -- '${join(process.cwd(), "src")}' && pwd`);
+      const root = await live["vscode_terminal"]!({ command: "pwd" });
+      expect(root.text).toContain("exit=0");
+      // 上一条 cd 不得残留：不带 cwd 时仍显式 cd 回工作区根。
+      expect(vscode.__stub.terminalCommands.at(-1)).toBe(`cd -- '${process.cwd()}' && pwd`);
+      expect(vscode.__stub.terminals.length).toBe(terminalsBefore + 1);
+    } finally {
+      vscode.__stub.terminalIntegration = false;
     }
   });
 });

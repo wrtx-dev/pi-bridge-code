@@ -21,9 +21,29 @@ import {
   decideShellCommand,
   DEFAULT_BASH_DENY_PATTERNS,
   DEFAULT_PROTECTED_GLOBS,
+  resolveInsideCwd,
 } from "../../pi-guard/guard-core";
 import { homedir } from "node:os";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, relative, sep } from "node:path";
 import { VSCODE_CONTEXT_CLOSE, VSCODE_CONTEXT_OPEN } from "../../shared/host-call";
+
+/** 校验 true 路径仍在工作区内（软链逃逸防护，T211 复审）；区分不存在与越界。 */
+async function checkRealCwd(root: string, target: string): Promise<"ok" | "missing" | "outside"> {
+  let realTarget: string;
+  try {
+    realTarget = await realpath(target);
+  } catch {
+    return "missing";
+  }
+  try {
+    const realRoot = await realpath(root);
+    const rel = relative(realRoot, realTarget);
+    return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) ? "ok" : "outside";
+  } catch {
+    return "outside";
+  }
+}
 
 /** 摘要里最多列几个脏文件（再多只报数量）。 */
 const SUMMARY_DIRTY_LIMIT = 5;
@@ -192,10 +212,17 @@ export function selectCapabilities(
 export interface VscodeCapabilityDeps {
   approveWrite?(files: Array<{ path: string; before: string; after: string }>, title: string): Promise<boolean>;
   onApplied?(files: Array<{ path: string }>): void;
+  /** 注册清理回调（目前用于扩展停用时关闭自建终端，T211）。 */
+  registerDisposable?(dispose: () => void): void;
 }
 
 export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostCapabilities {
   let ownTerminal: vscode.Terminal | null = null;
+  // 扩展停用时释放自建终端，避免残留“Pi Bridge”终端（T211 复审）。
+  deps.registerDisposable?.(() => {
+    ownTerminal?.dispose();
+    ownTerminal = null;
+  });
 
   /** 把 TextEdit[] 应用到字符串（用行起始偏移）得到 after 文本（T188）。 */
   const applyEditsToString = (before: string, edits: readonly vscode.TextEdit[]): string => {
@@ -422,8 +449,22 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
       const command = typeof params.command === "string" ? params.command.trim() : "";
       if (!command) return { text: "vscode_terminal: `command` is required." };
       // 终端能力没有审批通道：用与 guard/`!` 同一套完整 shell 策略，非 allow 一律硬拒（T210）。
-      // 无工作区时回退到 homedir，并把同一路径传给终端，避免策略与执行目录不一致。
-      const terminalCwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? homedir();
+      // 无工作区时回退到 homedir；cwd 参数必须落在工作区内（含软链真实路径校验，T211）。
+      const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      let terminalCwd = workspaceRoot ?? homedir();
+      if (params.cwd !== undefined) {
+        if (typeof params.cwd !== "string") return { text: "vscode_terminal: `cwd` must be a string." };
+        if (!params.cwd.trim()) return { text: "vscode_terminal: `cwd` must be a non-empty string." };
+        if (!workspaceRoot) return { text: "vscode_terminal: `cwd` requires a workspace folder." };
+        const resolved = resolveInsideCwd(workspaceRoot, params.cwd.trim());
+        if (!resolved) return { text: `vscode_terminal: cwd is outside the workspace: ${params.cwd}` };
+        const real = await checkRealCwd(workspaceRoot, resolved.abs);
+        if (real === "missing") return { text: `vscode_terminal: cwd does not exist: ${params.cwd}` };
+        if (real === "outside") {
+          return { text: `vscode_terminal: cwd is outside the workspace: ${params.cwd}` };
+        }
+        terminalCwd = resolved.abs;
+      }
       const decision = decideShellCommand(command, {
         bashApproval: "deny-dangerous",
         bashDenyPatterns: DEFAULT_BASH_DENY_PATTERNS,
@@ -441,8 +482,10 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
         typeof params.waitMs === "number" && Number.isFinite(params.waitMs)
           ? Math.min(120_000, Math.max(1_000, Math.floor(params.waitMs)))
           : 15_000;
+      // 复用单一终端（cwd 变化不重建：新终端 shell integration 尚未就绪会必失败），
+      // 需要子目录时在命令前加 `cd -- '<path>' &&`（路径已做工作区包含校验，T211）。
       if (!ownTerminal || ownTerminal.exitStatus !== undefined) {
-        ownTerminal = vscode.window.createTerminal({ name: "Pi Bridge", cwd: terminalCwd });
+        ownTerminal = vscode.window.createTerminal({ name: "Pi Bridge", cwd: workspaceRoot ?? homedir() });
       }
       ownTerminal.show(true);
       const integration = ownTerminal.shellIntegration;
@@ -452,7 +495,9 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
           text: "vscode_terminal: shell integration unavailable; cannot capture exit code/output. Ask the user to run it or enable terminal shell integration.",
         };
       }
-      const execution = integration.executeCommand(command);
+      // 每次都显式回到目标 cwd：终端是单一复用的，上一条命令的 `cd` 会改变后续调用的工作目录。
+      const cdPrefix = `cd -- '${terminalCwd.replaceAll("'", "'\\''")}' && `;
+      const execution = integration.executeCommand(`${cdPrefix}${command}`);
       let tail = "";
       const stream = execution.read();
       const reader = (async () => {
