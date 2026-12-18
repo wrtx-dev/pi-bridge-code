@@ -2718,7 +2718,10 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.sessionPersistence") ||
       event.affectsConfiguration("piBridge.goalEnabled") ||
       event.affectsConfiguration("piBridge.subagentEnabled") ||
-      event.affectsConfiguration("piBridge.subagentTimeoutMs")
+      event.affectsConfiguration("piBridge.subagentTimeoutMs") ||
+      event.affectsConfiguration("piBridge.vscodeToolsEnabled") ||
+      event.affectsConfiguration("piBridge.terminalToolEnabled") ||
+      event.affectsConfiguration("piBridge.subagentRoles")
     ) {
       // 这些项进入 argv/env（模型、--agent-dir、-e shim 开关）。按契约不静默重启，
       // 只提示；`restartPi` 现在会重新组装参数，所以点"重启"是真的生效。
