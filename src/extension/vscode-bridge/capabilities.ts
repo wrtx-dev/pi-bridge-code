@@ -18,13 +18,18 @@ import { countProblemEntries, collectProblemEntries, normalizeProblemQuery } fro
 import { displayDocumentPath, isFileDocument, isFileEditor, isWorkspaceEntry } from "../copilot/workspace-uri";
 import type { HostCapabilities } from "../core/host-call";
 import {
+  decideShellCommand,
   DEFAULT_BASH_DENY_PATTERNS,
-  matchDangerousCommand,
+  DEFAULT_PROTECTED_GLOBS,
 } from "../../pi-guard/guard-core";
+import { homedir } from "node:os";
 import { VSCODE_CONTEXT_CLOSE, VSCODE_CONTEXT_OPEN } from "../../shared/host-call";
 
 /** 摘要里最多列几个脏文件（再多只报数量）。 */
 const SUMMARY_DIRTY_LIMIT = 5;
+
+/** 终端能力没有审批通道：受保护 glob 只保留敏感路径，放行日常 `rm -rf node_modules`（T210）。 */
+const TERMINAL_PROTECTED_GLOBS = DEFAULT_PROTECTED_GLOBS.filter((glob) => !glob.includes("node_modules"));
 
 /**
  * 宿主桥里**只读**的能力：guard 在 `otherApproval=confirm` 下不该拦它们（D30）。
@@ -416,15 +421,28 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
     "vscode_terminal": async (params) => {
       const command = typeof params.command === "string" ? params.command.trim() : "";
       if (!command) return { text: "vscode_terminal: `command` is required." };
-      if (matchDangerousCommand(command, DEFAULT_BASH_DENY_PATTERNS)) {
-        return { text: `vscode_terminal: rejected irreversible/dangerous command: ${command}` };
+      // 终端能力没有审批通道：用与 guard/`!` 同一套完整 shell 策略，非 allow 一律硬拒（T210）。
+      // 无工作区时回退到 homedir，并把同一路径传给终端，避免策略与执行目录不一致。
+      const terminalCwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? homedir();
+      const decision = decideShellCommand(command, {
+        bashApproval: "deny-dangerous",
+        bashDenyPatterns: DEFAULT_BASH_DENY_PATTERNS,
+        allowUnsafe: false,
+        locale: "en",
+        protectedGlobs: TERMINAL_PROTECTED_GLOBS,
+        cwd: terminalCwd,
+        homeDir: homedir(),
+      });
+      if (decision.kind !== "allow") {
+        const rule = decision.kind === "dangerous" ? decision.rule : decision.kind;
+        return { text: `vscode_terminal: rejected irreversible/dangerous command (${rule}): ${command}` };
       }
       const waitMs =
         typeof params.waitMs === "number" && Number.isFinite(params.waitMs)
           ? Math.min(120_000, Math.max(1_000, Math.floor(params.waitMs)))
           : 15_000;
       if (!ownTerminal || ownTerminal.exitStatus !== undefined) {
-        ownTerminal = vscode.window.createTerminal({ name: "Pi Bridge" });
+        ownTerminal = vscode.window.createTerminal({ name: "Pi Bridge", cwd: terminalCwd });
       }
       ownTerminal.show(true);
       const integration = ownTerminal.shellIntegration;

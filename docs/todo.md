@@ -577,7 +577,7 @@
 | T207 | `/pi-goal` P3：持久化 update reject 未接、`loadGoal` 未校验、恢复不看开关、残留样式 | bug（健壮性） | 异步失败兜住；形状校验；`goalEnabled` 判定；删 `.goalExhausted` | `goal.ts` 新增 `sanitizeGoalState` 校验持久化形状；`session.ts` `restorePersistedGoal` 先判 `isGoalEnabled` 再经 `sanitizeGoalState` 窄化；host `onGoalChanged` 已吞异步 reject；删除 `app.module.css` 的 `.goalExhausted`；`test/goal.test.ts` 新增 2 条 sanitize 用例、`test/goal-session.test.ts` 新增「goalEnabled 关闭或存档形状非法时不恢复」；契约 `ui-and-state`/`goal-vs-opencode` 改为「关闭时不恢复」；全量 vitest 835 passed | ✅ |
 | T208 | `/pi-goal` P3：评审提示词走 argv，Windows 可能超 32k 上限 | bug（平台） | 按总长度预算自适应收缩 digest；补用例 | `goal.ts` 新增 `MAX_JUDGE_PROMPT_CHARS=28000`、`DEFAULT_DIGEST_CHARS=24000`、`judgeDigestBudget(goal)`（摘要预算 = 上限 − 提示词骨架，至少 800）；`session.ts` 用 `judgeDigestBudget(goal)` 调 `buildEvidenceDigest`；`test/goal.test.ts` 新增 2 条预算用例（普通 24k 上限；20k 转义目标压缩预算且总长 ≤ 28k）；`npx vitest run test/goal.test.ts test/goal-session.test.ts` 57 passed；全量 vitest 837 passed | ✅ |
 | T209 | `/pi-goal` P3：`parseVerdict` 首尾花括号贪婪切片在杂音含花括号时失败 | bug（解析） | 平衡括号候选解析；补用例 | `goal.ts` 新增 `matchBrace`（字符串内括号/转义不计）与 `toVerdict`，`parseVerdict` 逐个平衡括号候选尝试解析；`test/goal.test.ts` 新增 3 组杂音含花括号/嵌套字符串花括号用例；`npx vitest run test/goal.test.ts` 35 passed；全量 vitest 838 passed | ✅ |
-| T210 | P1：`vscode_terminal` 不可逆命令硬拒只认 `/` 绝对路径（`rm -rf ~/..` 放行） | bug（安全） | 复用共享危险命令策略；补 `~`/`..`/`cd / && rm -rf *` 用例 | 待修 | ⬜ |
+| T210 | P1：`vscode_terminal` 不可逆命令硬拒只认 `/` 绝对路径（`rm -rf ~/..` 放行） | bug（安全） | 复用共享危险命令策略；补 `~`/`..`/`cd / && rm -rf *` 用例 | `capabilities.ts` 的 `vscode_terminal` 改用 `decideShellCommand`（deny-dangerous + 去掉 node_modules 的受保护 glob + homedir + 工作区 cwd 回退 homedir，同步传给 createTerminal），非 allow 一律硬拒；`test/stubs/vscode.ts` 补 createTerminal 桩；`test/vscode-bridge.test.ts` 新增拒绝 7 类命令 + 普通命令/日常 rm 放行 + 无工作区兜底用例；`npx vitest run test/vscode-bridge.test.ts` 22 passed | ✅ |
 | T211 | P2：`vscode_terminal` 忽略 schema 声明的 `cwd` | bug（契约） | 按工作区包含校验处理 cwd（或删参数并同步描述）；补用例 | 待修 | ⬜ |
 | T212 | P2：`vscode_lsp` 的 `targetUri` / applyEdit entries 无工作区包含校验 | bug（安全） | 越界拒绝；补用例 | 待修 | ⬜ |
 | T213 | P2：guard 配置解析失败静默回退 defaults（spoolDir 丢失 → 写入全 block） | bug（正确性） | 无效配置回退 inline 快照；补用例 | 待修 | ⬜ |
@@ -838,3 +838,4 @@
 | 2026-12-08 | T207 完成：持久化目标形状校验、`goalEnabled` 关闭不恢复、删 `.goalExhausted` |
 | 2026-12-08 | T208 完成：评审摘要预算按提示词总长上限自适应，避免 Windows argv 超限 |
 | 2026-12-08 | T209 完成：`parseVerdict` 改平衡花括号候选解析（字符串感知） |
+| 2026-12-08 | T210 完成：`vscode_terminal` 改用共享 shell 策略硬拒不可逆/危险命令（含 ~/..） |

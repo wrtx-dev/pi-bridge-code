@@ -210,6 +210,14 @@ export const window = {
     return disposable();
   },
   state: { focused: false },
+  /** 集成终端桩（`vscode_terminal`）：默认无 shell integration。 */
+  createTerminal() {
+    return {
+      show: () => undefined,
+      exitStatus: undefined as unknown,
+      shellIntegration: undefined as unknown,
+    };
+  },
   showInformationMessage: async (message: string) => {
     __stub.infoMessages.push(message);
     return undefined;

@@ -275,4 +275,37 @@ describe("vscode_editor", () => {
     const result = await capabilities["vscode_editor"]!({ what: "nope" });
     expect(result.text).toContain("unknown what");
   });
+
+  it("vscode_terminal 硬拒不可逆/危险命令（T210）", async () => {
+    for (const command of [
+      "rm -rf ~",
+      "rm -rf $HOME/*",
+      "rm -rf ..",
+      "cd / && rm -rf *",
+      "rm -rf /",
+      "sudo ls",
+      "echo x > .env",
+    ]) {
+      const result = await capabilities["vscode_terminal"]!({ command });
+      expect(result.text).toContain("rejected irreversible/dangerous command");
+    }
+    // 正常命令（含日常 rm node_modules）不命中拒绝（无 shell integration 时报环境错误而不是拒绝）。
+    for (const command of ["ls -la", "rm -rf node_modules && npm i", "rm -rf ./dist"]) {
+      const ok = await capabilities["vscode_terminal"]!({ command });
+      expect(ok.text).not.toContain("rejected");
+      expect(ok.text).toContain("shell integration unavailable");
+    }
+    // 无工作区：回退 homedir 做策略 cwd，`rm -rf *` 同样被拒，顺手能跑普通命令。
+    const workspace = vscode.workspace as unknown as { workspaceFolders: unknown };
+    const previousFolders = workspace.workspaceFolders;
+    try {
+      workspace.workspaceFolders = undefined;
+      const blocked = await capabilities["vscode_terminal"]!({ command: "rm -rf *" });
+      expect(blocked.text).toContain("rejected irreversible/dangerous command");
+      const allowed = await capabilities["vscode_terminal"]!({ command: "ls" });
+      expect(allowed.text).not.toContain("rejected");
+    } finally {
+      workspace.workspaceFolders = previousFolders;
+    }
+  });
 });
