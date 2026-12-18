@@ -37,6 +37,7 @@ import {
   goalResumePrompt,
   goalSummary,
   GOAL_MARKER,
+  judgeDigestBudget,
   MAX_OBJECTIVE,
   parseGoalArgs,
   parseVerdict,
@@ -582,7 +583,7 @@ export class PiSession {
     const turn = this.turnSeq;
     const input = this.inputSeq + this.pendingInputs;
     const reviewToken = this.reviewEpoch;
-    const digest = buildEvidenceDigest(this.deps.vm.getMessages());
+    const digest = buildEvidenceDigest(this.deps.vm.getMessages(), judgeDigestBudget(goal));
     const verdict = await this.review(goalJudgePrompt(goal, digest));
     // 评审期间被 dispose：不能再用已销毁的 VM 写状态（T165）。
     if (this.disposed) return;

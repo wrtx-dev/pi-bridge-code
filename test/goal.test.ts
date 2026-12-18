@@ -10,6 +10,8 @@ import {
   goalJudgePrompt,
   goalKickoffPrompt,
   goalSummary,
+  judgeDigestBudget,
+  MAX_JUDGE_PROMPT_CHARS,
   MAX_OBJECTIVE,
   MAX_ROUNDS_LIMIT,
   MAX_STALLS,
@@ -235,6 +237,23 @@ describe("resume / pause", () => {
   it("暂停只作用于 active", () => {
     expect(pauseGoal(goal(), "why").status).toBe("paused");
     expect(pauseGoal(goal({ status: "complete" }), "why").status).toBe("complete");
+  });
+});
+
+describe("judgeDigestBudget（T208）", () => {
+  it("普通目标保留默认 24k 摘要预算，完整提示词不超上限", () => {
+    const g = goal({ objective: "让测试全绿" });
+    const budget = judgeDigestBudget(g);
+    expect(budget).toBeLessThanOrEqual(24_000);
+    expect(goalJudgePrompt(g, "d".repeat(budget)).length).toBeLessThanOrEqual(MAX_JUDGE_PROMPT_CHARS);
+  });
+
+  it("超长目标（转义后最坏 20k）压缩摘要预算，提示词仍不超 28k（T208）", () => {
+    const g = goal({ objective: "&".repeat(MAX_OBJECTIVE) });
+    const budget = judgeDigestBudget(g);
+    expect(budget).toBeGreaterThanOrEqual(800);
+    expect(budget).toBeLessThan(24_000);
+    expect(goalJudgePrompt(g, "d".repeat(budget)).length).toBeLessThanOrEqual(MAX_JUDGE_PROMPT_CHARS);
   });
 });
 

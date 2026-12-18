@@ -304,6 +304,23 @@ export function pauseGoal(goal: GoalState, reason: string, now = Date.now()): Go
   return goal.status === "active" ? { ...goal, status: "paused", reason, updatedAt: now } : goal;
 }
 
+/** 评审提示词的安全长度上限（Windows CreateProcess 命令行上限 32767，留余量，T208）。 */
+export const MAX_JUDGE_PROMPT_CHARS = 28_000;
+
+/** 证据摘要的默认预算。 */
+export const DEFAULT_DIGEST_CHARS = 24_000;
+
+/**
+ * 计算证据摘要的字符预算：保证完整评审提示词不超过命令行安全上限（T208）。
+ *
+ * @param goal 当前目标（objective 转义后最长可达约 20k）
+ * @param maxPromptChars 整个评审提示词的字符上限
+ */
+export function judgeDigestBudget(goal: GoalState, maxPromptChars = MAX_JUDGE_PROMPT_CHARS): number {
+  const skeleton = goalJudgePrompt(goal, "").length;
+  return Math.max(800, Math.min(DEFAULT_DIGEST_CHARS, maxPromptChars - skeleton));
+}
+
 /**
  * 把会话消息压成评审可读的证据摘要。
  *
@@ -313,7 +330,7 @@ export function pauseGoal(goal: GoalState, reason: string, now = Date.now()): Go
  * @param messages 消息树
  * @param maxChars 总预算（超出后从最早的消息开始丢）
  */
-export function buildEvidenceDigest(messages: readonly MessageNode[], maxChars = 24_000): string {
+export function buildEvidenceDigest(messages: readonly MessageNode[], maxChars = DEFAULT_DIGEST_CHARS): string {
   const lines: string[] = [];
   for (const node of messages) {
     const line = digestLine(node);
