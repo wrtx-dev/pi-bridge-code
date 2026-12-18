@@ -1765,6 +1765,74 @@ describe("webview App", () => {
     await waitFor(() => expect(textarea.value).toBe("/compact "));
   });
 
+  it("外部写入输入框时清掉旧的补全范围与候选（T220）", async () => {
+    await mountWith(
+      readyState({ commands: [{ name: "compact", description: "压缩上下文", source: "local" }] }),
+    );
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "/" } });
+    await waitFor(() => {
+      expect(
+        postMessage.mock.calls.some(([message]) => (message as { kind?: string }).kind === "completion/request"),
+      ).toBe(true);
+    });
+    const request = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; requestId?: string })
+      .find((message) => message.kind === "completion/request");
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: request?.requestId ?? "",
+            items: [{ label: "/compact", detail: "压缩上下文", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    // 本地继续输入不得被误判为外部写入：防抖与查询仍工作。
+    fireEvent.change(textarea, { target: { value: "/c" } });
+    await waitFor(() => {
+      expect(
+        postMessage.mock.calls.some(([message]) => {
+          const msg = message as { kind?: string; query?: string };
+          return msg.kind === "completion/request" && msg.query === "c";
+        }),
+      ).toBe(true);
+    });
+    const secondRequest = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; requestId?: string; query?: string })
+      .filter((message) => message.kind === "completion/request")
+      .at(-1);
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: secondRequest?.requestId ?? "",
+            items: [{ label: "/compact", detail: "压缩上下文", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    // 模拟 Add to Pi Bridge 外部追加文本：补全必须收起，不能再插入 /compact。
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/append", text: "外部文本" } }));
+    });
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(textarea.value).toContain("外部文本");
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    await waitFor(() => {
+      const prompts = postMessage.mock.calls
+        .map(([message]) => message as { kind: string; text?: string })
+        .filter((message) => message.kind === "prompt");
+      expect(prompts.at(-1)?.text).toContain("外部文本");
+      expect(prompts.at(-1)?.text).not.toContain("/compact");
+    });
+  });
+
   it("补全回包按 requestId 校验：查询已变时旧结果不会插入新查询（T155）", async () => {
     await mountWith(
       readyState({ commands: [{ name: "compact", description: "压缩上下文", source: "local" }] }),

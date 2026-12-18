@@ -114,6 +114,8 @@ export function Composer(): ReactNode {
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
   );
   const pendingRequestRef = useRef<string | null>(null);
+  /** 本地最近一次的输入框内容：用于区分外部写入（宿主 append/text/扩展）与用户输入（T220）。 */
+  const localValueRef = useRef(value);
   /** 图片读取的代数：发送/清空/卸载后旧的 FileReader 结果必须丢弃。 */
   const imageGenRef = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -189,11 +191,30 @@ export function Composer(): ReactNode {
     setItems([]);
   }, []);
 
+  // 外部改输入框（Add to Pi Bridge / 扩展写入）：旧的 trigger 范围/候选已失效，直接清补全（T220）。
+  useEffect(() => {
+    if (value === localValueRef.current) return;
+    localValueRef.current = value;
+    // 外部写入覆盖输入框：草稿基准也同步，避免退出历史时回到旧草稿（T220）。
+    draftRef.current = value;
+    closeCompletion();
+    setHistoryIndex(null);
+  }, [value, closeCompletion]);
+
+  /** 本地改输入框：先记下值，避免被误判为外部写入（T220）。 */
+  const setLocalValue = useCallback(
+    (next: string): void => {
+      localValueRef.current = next;
+      setValue(next);
+    },
+    [setValue],
+  );
+
   /** 清空输入框并收起补全（Esc 空闲时用，T155）。 */
   const clearInput = useCallback((): void => {
     closeCompletion();
-    setValue("");
-  }, [closeCompletion, setValue]);
+    setLocalValue("");
+  }, [closeCompletion, setLocalValue]);
 
   /** 发送（或运行中 steer / followUp）；空消息直接忽略。 */
   const send = useCallback(
@@ -204,14 +225,14 @@ export function Composer(): ReactNode {
       // 发送后，还在读的图片不能落进下一次输入。
       imageGenRef.current += 1;
       postToHost({ kind: "prompt", text, pills, mode });
-      setValue("");
+      setLocalValue("");
       clearPills();
       closeCompletion();
       setImageError(null);
       setHistoryIndex(null);
       draftRef.current = "";
     },
-    [clearPills, closeCompletion, pills, setValue, state.connection, value],
+    [clearPills, closeCompletion, pills, setLocalValue, state.connection, value],
   );
 
   /** 把选中的候选项插入输入框，并把光标放到插入内容之后。 */
@@ -220,7 +241,7 @@ export function Composer(): ReactNode {
       if (!trigger) return;
       const inserted = trigger.kind === "file" ? `@${item.insertText}` : item.insertText;
       const next = value.slice(0, trigger.start) + inserted + value.slice(trigger.end);
-      setValue(next);
+      setLocalValue(next);
       const caret = trigger.start + inserted.length;
       closeCompletion();
       requestAnimationFrame(() => {
@@ -230,13 +251,13 @@ export function Composer(): ReactNode {
         element.setSelectionRange(caret, caret);
       });
     },
-    [closeCompletion, setValue, trigger, value],
+    [closeCompletion, setLocalValue, trigger, value],
   );
 
   const onChange = (next: string, caret: number): void => {
     // 一旦动手改文本就不再是"在看历史"，但保留已填的文本。
     if (historyIndex !== null) setHistoryIndex(null);
-    setValue(next);
+    setLocalValue(next);
     const detected = detectTrigger(next, caret);
     setTrigger(detected);
     setSelected(0);
@@ -272,7 +293,7 @@ export function Composer(): ReactNode {
       const next = index === null ? draftRef.current : history[index];
       if (next === undefined) return;
       setHistoryIndex(index);
-      setValue(next);
+      setLocalValue(next);
       // 历史文本里的 `@` / `/` 不该沿用上一轮补全候选。
       closeCompletion();
       requestAnimationFrame(() => {
@@ -282,7 +303,7 @@ export function Composer(): ReactNode {
         element.setSelectionRange(element.value.length, element.value.length);
       });
     },
-    [closeCompletion, history, setValue],
+    [closeCompletion, history, setLocalValue],
   );
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
