@@ -605,7 +605,7 @@
 | T235 | P3：设置面板 `postMessage` 未吞 reject | bug（资源） | 接 rejection；补证据 | `views/settings-panel.ts` syncValues 的 postMessage 接 `.then(undefined, () => undefined)` 吞拒绝 | ✅ |
 | T236 | P3：回退空态时状态栏/badge 残留 | bug（状态） | `onNoActive`/`setViewModel` 同步刷新；补证据 | `sidebar.ts` setViewModel 调 `updateViewMeta()` 同步 badge；`host.ts` onNoActive 调 `statusBar.update(fallbackVm.getState())` | ✅ |
 | T237 | P3：`@pi` 无工作区时绝对路径进 prompt | bug（隐私） | 统一 `displayDocumentPath`；补用例 | `copilot/participant.ts` 三处路径与日志改用 `displayDocumentPath`；`core/copilot.ts` `buildParticipantPrompt` 不给 `[external]/[untitled]` 加 `@`（含预算溢出分支）；测试补无工作区不泄绝对路径、不加 `@[external]` 断言；`npx vitest run test/copilot-participant.test.ts test/copilot-core.test.ts` 45 passed | ✅ |
-| T238 | P3：缩略图路径边界只做词法判断 | bug（安全） | realpath + 按段判断；补用例 | 待修 | ⬜ |
+| T238 | P3：缩略图路径边界只做词法判断 | bug（安全） | realpath + 按段判断；补用例 | `core/thumbnails.ts` 边界改按段判断（`..foo.png` 合法）、可选 `realpath` 端口校验真实路径；`host.ts` 注入 `fs.realpath`；`test/thumbnails.test.ts` 新增 `..foo.png` 与软链拒绝用例；全量 vitest 867 passed | ✅ |
 | T239 | P3：subagent `timeoutMs=0` 时只 exit 不 close 挂死 | bug（资源） | exit 后宽限结算/销毁流；补用例 | 与 T215 同提交解决：`subagent.ts` 的 `EXIT_CLOSE_GRACE_MS=1000` 在 exit 后启动宽限定时器，`close` 不到也按退出结算；`test/subagent.test.ts` `__orphan__` 用例（timeoutMs=0、孙进程继承 stdio）断言 5s 内以 error 结算 | ✅ |
 | T240 | P3：`session-tree` 递归无深度上限 | bug（健壮性） | 加 maxDepth/截断标记；补用例 | 待修 | ⬜ |
 | T241 | P3：后台提案 120s 兜底定时器激活后不撤销 | bug（交互） | 激活时清除/改期；补用例 | 待修 | ⬜ |
@@ -862,3 +862,4 @@
 | 2026-12-08 | T231 完成：终端等待定时器完成即清，超时后后台 reader 吞错 |
 | 2026-12-08 | T232/T233/T234/T235/T236 完成：export stat 失败中止、重启提示清单补全、历史面板会话守卫、设置面板 postMessage 吞拒绝、空态状态栏/badge 同步 |
 | 2026-12-08 | T237 完成：`@pi` 引用路径统一 `displayDocumentPath`，`[external]` 不加 `@` |
+| 2026-12-08 | T238 完成：缩略图边界按段判断并校验 realpath，放行 `..foo.png` |

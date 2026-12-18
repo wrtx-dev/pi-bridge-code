@@ -39,13 +39,16 @@ export function resolveThumbnailPath(cwd: string, target: string): string | null
   if (!trimmed || imageMimeFor(trimmed) === null) return null;
   const abs = isAbsolute(trimmed) ? resolve(trimmed) : resolve(cwd, trimmed);
   const rel = relative(cwd, abs);
-  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return null;
+  // `..foo.png` 是合法文件名，不能只用 startsWith("..") 误伤（T238）。
+  if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return null;
   return abs.split(sep).join(sep);
 }
 
 export interface ThumbnailPorts {
   readFile: (path: string) => Promise<Buffer>;
   stat: (path: string) => Promise<{ size: number }>;
+  /** 可选：真实路径解析，防止工作区内软链指向工作区外的图片（T238）。 */
+  realpath?: (path: string) => Promise<string>;
   cwd: string;
 }
 
@@ -63,6 +66,14 @@ export async function loadThumbnail(
   const mime = imageMimeFor(abs);
   if (!mime) return null;
   try {
+    if (ports.realpath) {
+      const realCwd = await ports.realpath(ports.cwd);
+      const realAbs = await ports.realpath(abs);
+      const realRel = relative(realCwd, realAbs);
+      if (realRel === "" || realRel === ".." || realRel.startsWith(`..${sep}`) || isAbsolute(realRel)) {
+        return null;
+      }
+    }
     const info = await ports.stat(abs);
     if (info.size <= 0 || info.size > MAX_THUMBNAIL_BYTES) return null;
     const buffer = await ports.readFile(abs);

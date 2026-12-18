@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, readFile, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { promisify } from "node:util";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import * as vscode from "vscode";
@@ -1983,6 +1983,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const loaded = await loadThumbnail(path, {
       cwd,
       readFile,
+      realpath: (target) => realpath(target),
       stat: async (target) => {
         const info = await stat(target);
         return { size: info.size };
