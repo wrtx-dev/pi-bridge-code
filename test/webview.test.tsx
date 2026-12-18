@@ -850,7 +850,9 @@ describe("webview App", () => {
     );
 
     // toast 有（role=status），但 transcript 里不能出现同名行。
-    expect(screen.getByRole("status").textContent).toBe("已切换会话");
+    expect(screen.getByRole("status").textContent).toContain("已切换会话");
+    // 可聚焦关闭按钮（T244 决策：键盘可关闭）
+    expect(screen.getByRole("button", { name: "关闭" })).toBeTruthy();
     expect(screen.getAllByText("已切换会话")).toHaveLength(1);
 
     // 无消息时还要能回到空态：transient 通知不得把 EmptyState 挤掉。

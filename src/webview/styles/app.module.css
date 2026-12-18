@@ -1829,6 +1829,23 @@
   border-left: 3px solid var(--vscode-errorForeground);
 }
 
+.toastOverflow {
+  align-self: flex-end;
+  font-size: 10px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.toastClose {
+  margin-left: 6px;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+}
+
 .srOnly {
   position: absolute;
   width: 1px;

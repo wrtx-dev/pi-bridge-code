@@ -313,6 +313,15 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     const assetsRoot = vscode.Uri.joinPath(this.extensionUri, "dist", "webview");
 
     return this.rawHtml
+      // 按当前 locale 写 html lang（错误页/读屏发音用，T244）；兼容属性顺序/缺失 lang。
+      .replace(/<html\b([^>]*)>/i, (_match, attrs: string) => {
+        const locale = this.vm.getState().locale;
+        const langAttr = /(?:^|\s)lang\s*=\s*("|')[^"']*\1/i;
+        const nextAttrs = langAttr.test(attrs)
+          ? attrs.replace(langAttr, (match) => match.replace(/("|')[^"']*\1/, `"${locale}"`))
+          : ` lang="${locale}"${attrs}`;
+        return `<html${nextAttrs}>`;
+      })
       .replaceAll("{{NONCE}}", nonce)
       .replaceAll("{{CSP_SOURCE}}", webview.cspSource)
       // 相对路径在 vscode-webview:// 下必须换成 asWebviewUri 生成的绝对 URI。
