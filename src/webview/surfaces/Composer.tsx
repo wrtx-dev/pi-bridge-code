@@ -17,6 +17,7 @@ import {
 } from "react";
 import type { CompletionItem, MessageNode, PromptMode, ThinkingLevel } from "../../shared/protocol";
 import { blocksIdleCommand } from "../../shared/host-commands";
+import { GOAL_MARKER } from "../../shared/constants";
 import { isAllowedImageMime } from "../../shared/image";
 import { postToHost } from "../bridge";
 import { isImeComposing } from "../ime";
@@ -66,6 +67,8 @@ export function historyFromMessages(messages: readonly MessageNode[]): string[] 
   const texts: string[] = [];
   for (const node of messages) {
     if (node.kind !== "user") continue;
+    // 目标脚手架（kickoff/续跑）不是用户输入：不混进 ↑↓ 历史（T219）。
+    if (node.text.trim().startsWith(GOAL_MARKER)) continue;
     const text = node.text.trim();
     if (!text) continue;
     // 连续重复（用户连按两次"继续"）只留一条，和 shell 历史一致。

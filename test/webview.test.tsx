@@ -1560,6 +1560,8 @@ describe("webview App", () => {
       { id: "a1", kind: "assistant" as const, blocks: [], streaming: false, ts: 0 },
       node("u3", "   "),
       node("u4", "第二条"),
+      node("g1", "[[pi-goal]]A goal is now active for this session."),
+      node("g2", "[[pi-goal]]Continue working toward the active goal.\n\nRound: 2/50"),
     ];
     expect(historyFromMessages(messages)).toEqual(["你好", "第二条"]);
     const many = Array.from({ length: 130 }, (_, index) => node(`m${index}`, `msg-${index}`));
