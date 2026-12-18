@@ -98,4 +98,42 @@ describe("createChannel（T141）", () => {
     }
     expect(alive).toBe(false);
   }, 20_000);
+
+  it("pi 先退出时 stop 仍清掉剩余进程组（T228）", async () => {
+    if (process.platform === "win32") return;
+    let out = "";
+    const supervisor = new PiSupervisor({
+      executable: process.execPath,
+      args: [
+        "-e",
+        'const {spawn}=require("child_process"); const c=spawn(process.execPath,["-e","setInterval(()=>{},1000)"],{stdio:"ignore"}); process.stdout.write(String(c.pid)+"\\n"); setTimeout(()=>process.exit(0), 50);',
+      ],
+      cwd: process.cwd(),
+      onStderr: () => undefined,
+    });
+    const channel = supervisor.start();
+    channel.onData((chunk) => {
+      out += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    });
+    const deadline = Date.now() + 3_000;
+    while (Date.now() < deadline && !/^\d+/.test(out)) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    const grandchild = Number.parseInt(out.trim(), 10);
+    expect(Number.isFinite(grandchild)).toBe(true);
+    // 等 pi 自己退出（exitCode 就绪）后再 stop。
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await supervisor.stop();
+    let alive = true;
+    for (let attempt = 0; attempt < 50 && alive; attempt += 1) {
+      try {
+        process.kill(grandchild, 0);
+        alive = true;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      } catch {
+        alive = false;
+      }
+    }
+    expect(alive).toBe(false);
+  }, 20_000);
 });
