@@ -94,7 +94,8 @@ export class SettingsPanel implements vscode.Disposable {
         if (!field.readOnly && (!allowed || allowed.has(field.key))) values[field.key] = field.value;
       }
     }
-    void this.panel.webview.postMessage({ type: "sync", values });
+    // 面板在 await 期间可能已关闭：postMessage 的拒绝要吞掉，不能成 unhandledRejection（T235）。
+    void this.panel.webview.postMessage({ type: "sync", values }).then(undefined, () => undefined);
   }
 
   /** 面板已打开时刷新内容（语言变化等需要重绘标签的场景）；未打开不主动创建。 */
