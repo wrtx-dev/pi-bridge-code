@@ -591,7 +591,7 @@
 | T221 | P2：Composer 历史键/Transcript toolIds 每 patch 全量扫描 | 性能 | 版本化/缓存派生；补基准或断言 | `store.ts` applyOps 仅在用户节点/工具节点变化时递增 `historyVersion` / 重建 `toolCallIds`（reset 同样处理）；`Composer.tsx` 改订阅 `historyVersion` + useMemo 派生历史；`Transcript.tsx` 直读 `store.toolCallIds`；`test/transcript-store.test.ts` 新增版本/引用稳定性用例；全量 vitest 851 passed | ✅ |
 | T222 | P2：`isHostMessage` 校验过浅 | bug（健壮性） | 按 kind 校验必需字段/ops 形状；补用例 | `bridge.ts` 新增 `isNode`（按 kind 校验渲染必需字段及 ts、assistant streaming、blocks 逐项校验 text/toolcall）/`isTranscriptOp`/`isPill`/`isChatState`：state 校验关键字段、transcript 校验 op 形状（reset nodes 全合法、upsert 整数 index+节点、rev 有限）、pill/completion/thumbnail 字段校验；`test/webview.test.tsx` 新增畸形消息（含缺 blocks/args 的节点）丢弃且后续正常渲染用例；全量 vitest 852 passed | ✅ |
 | T223 | P3：原型链查表族（host-call / pi-bridge-vscode / agent-roles） | bug（边界） | `Object.hasOwn`/Map；`__proto__` 过滤；补用例 | `host-call.ts` 能力表/known 表改 `hasOwnProperty`；`pi-bridge-vscode/extension.ts` 别名/工具表改自有属性；`agent-roles.ts` 新增 `own()` 与保留字键过滤（`__proto__/constructor/prototype`）；三个测试文件各补 constructor/__proto__ 用例；`npx vitest run test/agent-roles.test.ts test/host-call.test.ts test/pi-bridge-vscode.test.ts` 44 passed | ✅ |
-| T224 | P3：transcript 工具节点 `ts` 差一 | bug（数据） | 用自增后的 seq；补断言 | 待修 | ⬜ |
+| T224 | P3：transcript 工具节点 `ts` 差一 | bug（数据） | 用自增后的 seq；补断言 | `transcript.ts` `onToolStart` 与无 start 的 `onToolEnd` 均用 `const seq = (draft.seq += 1)` 写 `ts`；`test/transcript.test.ts` 新增工具节点 ts 用例（start=1、无 start end=2）；`npx vitest run test/transcript.test.ts` 49 passed | ✅ |
 | T225 | P3：`addNotice` id 封顶后撞 | bug（数据） | 单调计数器；补用例 | 待修 | ⬜ |
 | T226 | P3：R7 函数级注释缺失/错位/重复 | 规范（R7） | 补齐注释并移正 | 待修 | ⬜ |
 | T227 | P3：`client.dispose` 早退跳过清理；`encodeRecord` 可覆盖 id/type；`getMessages` 抛裸 Error | bug（协议层） | 三处修好并补用例 | 待修 | ⬜ |
@@ -852,3 +852,4 @@
 | 2026-12-08 | T221 完成：store 版本化派生历史与 toolCallIds，Composer/Transcript 不再每 patch 全量扫描 |
 | 2026-12-08 | T222 完成：webview 宿主消息按 kind 深度校验（节点/op/pill/state 关键字段） |
 | 2026-12-08 | T223 完成：能力表/工具表/角色表改自有属性查找，过滤 `__proto__` 保留字键 |
+| 2026-12-08 | T224 完成：transcript 工具节点 ts 使用自增后的序号 |

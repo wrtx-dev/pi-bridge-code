@@ -1035,4 +1035,26 @@ describe("stripVscodeContext（D30 每轮摘要）", () => {
     expect(state.messages[0]?.kind).toBe("user");
     expect((state.messages[0] as { text: string }).text).toBe("why does it fail");
   });
+
+  it("工具节点 ts 使用自增后的序号（T224）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "t1",
+      toolName: "bash",
+      args: {},
+    });
+    const started = state.messages[0];
+    expect(started?.kind === "tool" ? started.ts : null).toBe(1);
+    // 无 start 的 end（guard 拒绝）同样取自增后的序号。
+    state = reduceTranscript(state, {
+      type: "tool_execution_end",
+      toolCallId: "t2",
+      toolName: "bash",
+      text: "ok",
+      isError: false,
+    });
+    const ended = state.messages.at(-1);
+    expect(ended?.kind === "tool" ? ended.ts : null).toBe(2);
+  });
 });
