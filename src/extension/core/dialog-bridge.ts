@@ -61,7 +61,6 @@ export interface DialogBridgePorts {
   log(line: string): void;
   /** 无 timeout 的请求在此毫秒后主动取消；0 表示一直等。 */
   dialogTimeoutMs: number;
-  /** `notify` 是否额外弹 webview toast（消息流不承载通知，T52）。 */
   /** `notify` 是否额外弹 webview toast（false 时只弹 VS Code 通知，T52）。 */
   notifyToast: boolean;
   /** 宿主桥（D30）：`pi-bridge:host:` 的 `input` 在入队前分流，不进对话框 FIFO。 */

@@ -74,12 +74,13 @@ export interface SessionDeps {
   report: (level: "info" | "warn" | "error", text: string) => void;
   /** pi 的 stderr（独立通道）。 */
   logPi: (chunk: string) => void;
+  /** 宿主通知（VS Code 通知 / toast 分发）。 */
   notify: (level: Notice["level"], text: string) => void;
+  /** 把文本回填输入框（中止后归还队列文本 / 宿主写入）。 */
   onComposerText: (text: string) => void;
   /** 取客户端对话框超时（getter：C 层设置改完立即生效）。 */
   getDialogTimeoutMs: () => number;
   /** `notify` 是否额外弹 webview toast（getter，T52）。 */
-  /** `notify` 是否额外弹 webview toast（T52）。 */
   getNotifyToast: () => boolean;
   /** 本地 `/new` 交给宿主重建会话（这里不直接 spawn）。 */
   onLocalNewSession: () => void;
@@ -202,6 +203,7 @@ export class PiSession {
     return this.supervisor?.pid ?? null;
   }
 
+  /** 会话进程是否在运行（握手后 client 存在）。 */
   get isRunning(): boolean {
     return this.client !== null;
   }
@@ -1269,6 +1271,7 @@ export class PiSession {
 
   // ---- 内部 ----
 
+  /** 聊天桥需要的端口集合（对话框超时、通知、宿主桥调用等）。 */
   private dialogPorts(): DialogBridgePorts {
     const deps = this.deps;
     return {
@@ -1454,6 +1457,7 @@ export class PiSession {
     return run;
   }
 
+  /** 关停前的清理：置 tearingDown、停重启定时器，保证 handleClose 不再安排重启（可重入）。 */
   private async doTeardown(): Promise<void> {
     this.tearingDown = true;
     this.clearRestartTimer();
@@ -1513,6 +1517,7 @@ export class PiSession {
     }, delayMs);
   }
 
+  /** 取消待触发的自动重启定时器（启动成功/主动关停时）。 */
   private clearRestartTimer(): void {
     if (this.restartTimer !== null) {
       this.clock.clearTimeout(this.restartTimer);

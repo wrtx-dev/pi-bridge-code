@@ -38,26 +38,32 @@ export class SessionPool<E extends SessionPoolEntry> {
 
   constructor(private readonly ports: SessionPoolPorts<E>) {}
 
+  /** 当前活跃（绑定在前台）的 entry。 */
   get active(): E | null {
     return this.current;
   }
 
+  /** 池中全部会话（含后台）。 */
   get size(): number {
     return this.entries.size;
   }
 
+  /** 加入一个新会话；不自动激活。 */
   add(entry: E): void {
     this.entries.set(entry.key, entry);
   }
 
+  /** 按 key（sessionFile）取会话。 */
   get(key: string): E | undefined {
     return this.entries.get(key);
   }
 
+  /** 列举办有会话（按加入顺序）。 */
   all(): E[] {
     return [...this.entries.values()];
   }
 
+  /** 按 key 移除会话并清理空闲计时；移除当前活跃会话时通知 onNoActive。 */
   delete(key: string): boolean {
     const entry = this.entries.get(key);
     if (!entry) return false;
@@ -129,6 +135,7 @@ export class SessionPool<E extends SessionPoolEntry> {
     return true;
   }
 
+  /** 清除后台会话的空闲回收定时器（激活/移除时用）。 */
   clearIdle(entry: E): void {
     if (entry.idleTimer !== null) {
       clearTimeout(entry.idleTimer);

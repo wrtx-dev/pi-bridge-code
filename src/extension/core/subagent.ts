@@ -393,6 +393,7 @@ export class SubagentRun {
     this.timeoutTimer = null;
   }
 
+  /** 清掉所有与子进程生命周期相关的定时器（超时 / SIGKILL 宽限 / close 宽限）。 */
   private clearTimers(): void {
     this.clearTimeoutTimer();
     if (this.killTimer !== null) clearTimeout(this.killTimer);

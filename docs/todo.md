@@ -592,8 +592,8 @@
 | T222 | P2：`isHostMessage` 校验过浅 | bug（健壮性） | 按 kind 校验必需字段/ops 形状；补用例 | `bridge.ts` 新增 `isNode`（按 kind 校验渲染必需字段及 ts、assistant streaming、blocks 逐项校验 text/toolcall）/`isTranscriptOp`/`isPill`/`isChatState`：state 校验关键字段、transcript 校验 op 形状（reset nodes 全合法、upsert 整数 index+节点、rev 有限）、pill/completion/thumbnail 字段校验；`test/webview.test.tsx` 新增畸形消息（含缺 blocks/args 的节点）丢弃且后续正常渲染用例；全量 vitest 852 passed | ✅ |
 | T223 | P3：原型链查表族（host-call / pi-bridge-vscode / agent-roles） | bug（边界） | `Object.hasOwn`/Map；`__proto__` 过滤；补用例 | `host-call.ts` 能力表/known 表改 `hasOwnProperty`；`pi-bridge-vscode/extension.ts` 别名/工具表改自有属性；`agent-roles.ts` 新增 `own()` 与保留字键过滤（`__proto__/constructor/prototype`）；三个测试文件各补 constructor/__proto__ 用例；`npx vitest run test/agent-roles.test.ts test/host-call.test.ts test/pi-bridge-vscode.test.ts` 44 passed | ✅ |
 | T224 | P3：transcript 工具节点 `ts` 差一 | bug（数据） | 用自增后的 seq；补断言 | `transcript.ts` `onToolStart` 与无 start 的 `onToolEnd` 均用 `const seq = (draft.seq += 1)` 写 `ts`；`test/transcript.test.ts` 新增工具节点 ts 用例（start=1、无 start end=2）；`npx vitest run test/transcript.test.ts` 49 passed | ✅ |
-| T225 | P3：`addNotice` id 封顶后撞 | bug（数据） | 单调计数器；补用例 | 待修 | ⬜ |
-| T226 | P3：R7 函数级注释缺失/错位/重复 | 规范（R7） | 补齐注释并移正 | 待修 | ⬜ |
+| T225 | P3：`addNotice` id 封顶后撞 | bug（数据） | 单调计数器；补用例 | `session-view-model.ts` 新增 `noticeSeq`，notice id 改 `notice-${++noticeSeq}`；`test/view-model.test.ts` 新增 30 条封顶后 id 唯一用例；全量 vitest 857 passed | ✅ |
+| T226 | P3：R7 函数级注释缺失/错位/重复 | 规范（R7） | 补齐注释并移正 | `session-pool.ts`（active/size/add/get/all/delete/clearIdle）与 `session.ts`（isRunning/dialogPorts/doTeardown/clearRestartTimer、notify/onComposerText）补齐函数/字段注释；`subagent.ts` clearTimers、`approval-ledger.ts` hasChanges 补注释；`session-view-model.ts` setTrusted 注释移正；删除 `session.ts`/`dialog-bridge.ts` 重复注释；全量 vitest 857 passed | ✅ |
 | T227 | P3：`client.dispose` 早退跳过清理；`encodeRecord` 可覆盖 id/type；`getMessages` 抛裸 Error | bug（协议层） | 三处修好并补用例 | 待修 | ⬜ |
 | T228 | P3：`supervisor.stop()` 进程已退出时跳过清进程组 | bug（资源） | 同分支清进程组；补用例 | 待修 | ⬜ |
 | T229 | P3：guard allowlists 并发覆盖；受保护 glob 用词法路径（软链绕过） | bug（安全） | 入口即建 Set；realpath 匹配受保护；补用例 | 待修 | ⬜ |
@@ -853,3 +853,5 @@
 | 2026-12-08 | T222 完成：webview 宿主消息按 kind 深度校验（节点/op/pill/state 关键字段） |
 | 2026-12-08 | T223 完成：能力表/工具表/角色表改自有属性查找，过滤 `__proto__` 保留字键 |
 | 2026-12-08 | T224 完成：transcript 工具节点 ts 使用自增后的序号 |
+| 2026-12-08 | T225 完成：notice id 改单调计数避免封顶后碰撞 |
+| 2026-12-08 | T226 完成：补齐/移正 R7 函数级注释并删除重复注释 |
