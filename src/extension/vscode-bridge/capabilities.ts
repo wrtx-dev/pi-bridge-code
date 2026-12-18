@@ -530,10 +530,19 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
           if (tail.length > 8_000) tail = tail.slice(-8_000);
         }
       })();
-      const timedOut = await Promise.race([
-        reader.then(() => false),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(true), waitMs)),
-      ]);
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const timeoutPromise = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), waitMs);
+      });
+      let timedOut = false;
+      try {
+        timedOut = await Promise.race([reader.then(() => false), timeoutPromise]);
+      } finally {
+        // reader 先完成或抛错时都要清掉定时器（否则残留最长 120s，T231）。
+        if (timer !== null) clearTimeout(timer);
+      }
+      // 超时后后台 reader 需自己吃掉异常，避免未处理拒绝。
+      void reader.catch(() => undefined);
       const code = timedOut ? "(timeout)" : String((execution as { exitCode?: number }).exitCode ?? "unknown");
       return { text: `exit=${code}\n${tail.trimEnd()}` };
     },

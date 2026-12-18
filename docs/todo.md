@@ -598,7 +598,7 @@
 | T228 | P3：`supervisor.stop()` 进程已退出时跳过清进程组 | bug（资源） | 同分支清进程组；补用例 | 待修 | ⬜ |
 | T229 | P3：guard allowlists 并发覆盖；受保护 glob 用词法路径（软链绕过） | bug（安全） | 入口即建 Set；realpath 匹配受保护；补用例 | `pi-guard/extension.ts` 入口即 get-or-create 同一 Set（超 32 会话淘汰最旧）；`guard-core.ts` 受保护 glob 检查后按 `realPathWithSuffix`（目标不存在时向上找已存在祖先 realpath 再拼后缀）再匹配一次；`extension.ts` 超 32 会话淘汰时优先淘汰空条目（不挤掉已有放行记录的会话）；`test/guard-extension.test.ts` 新增软链文件/软链目录新建文件硬拦、并发 Apply all 共享 allowlist、40 个 Reject 会话不挤掉非空条目用例；`npx vitest run test/guard-extension.test.ts` 5 passed | ✅ |
 | T230 | P3：pi-bridge-ask 让位时吞掉 `fileToolRule` | bug（提示词） | 规则先 push；补用例 | 待修 | ⬜ |
-| T231 | P3：`vscode_terminal` 等待定时器不清、超时后流仍消费 | bug（资源） | finally clearTimeout；超时处理；补证据 | 待修 | ⬜ |
+| T231 | P3：`vscode_terminal` 等待定时器不清、超时后流仍消费 | bug（资源） | finally clearTimeout；超时处理；补证据 | `capabilities.ts`：`Promise.race` 定时器存句柄并在 reader 先完成时 clearTimeout；超时后 `void reader.catch(() => undefined)` 吞后台读错误；全量 vitest 864 passed | ✅ |
 | T232 | P3：`/export` stat 非 ENOENT 失败仍继续覆盖写盘 | bug（正确性） | 失败即 return；补用例 | 待修 | ⬜ |
 | T233 | P3：重启提示清单缺 `vscodeToolsEnabled`/`terminalToolEnabled`/`subagentRoles` | bug（契约） | 补进清单；补证据 | 待修 | ⬜ |
 | T234 | P3：`openHistoryPanel` await 后缺会话守卫 | bug（竞态） | 复用 epoch/身份守卫；补用例 | 待修 | ⬜ |
@@ -858,3 +858,5 @@
 | 2026-12-08 | T227 完成：RPC client dispose 清理、payload 不覆盖 id/type、getMessages 抛 ProtocolError |
 | 2026-12-08 | T228 完成：supervisor.stop 在 pi 已退出时仍清理剩余进程组 |
 | 2026-12-08 | T229 完成：guard 并发 allowlist 共享 Set；受保护路径按真实路径二次匹配 |
+| 2026-12-08 | T230 完成：让位外部 ask_questions 时仍注入文件工具纪律 |
+| 2026-12-08 | T231 完成：终端等待定时器完成即清，超时后后台 reader 吞错 |
