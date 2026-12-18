@@ -595,9 +595,9 @@
 | T225 | P3：`addNotice` id 封顶后撞 | bug（数据） | 单调计数器；补用例 | `session-view-model.ts` 新增 `noticeSeq`，notice id 改 `notice-${++noticeSeq}`；`test/view-model.test.ts` 新增 30 条封顶后 id 唯一用例；全量 vitest 857 passed | ✅ |
 | T226 | P3：R7 函数级注释缺失/错位/重复 | 规范（R7） | 补齐注释并移正 | `session-pool.ts`（active/size/add/get/all/delete/clearIdle）与 `session.ts`（isRunning/dialogPorts/doTeardown/clearRestartTimer、notify/onComposerText）补齐函数/字段注释；`subagent.ts` clearTimers、`approval-ledger.ts` hasChanges 补注释；`session-view-model.ts` setTrusted 注释移正；删除 `session.ts`/`dialog-bridge.ts` 重复注释；全量 vitest 857 passed | ✅ |
 | T227 | P3：`client.dispose` 早退跳过清理；`encodeRecord` 可覆盖 id/type；`getMessages` 抛裸 Error | bug（协议层） | 三处修好并补用例 | `client.ts`：新增 `disposed` 标志使 dispose 在通道先关后仍执行 disposers/decoder.reset；请求/回包 payload 展开在 id/type 之前；`getMessages` 抛 `ProtocolError`；`test/rpc-client.test.ts` 新增 3 用例（params 不能覆盖 id/type、形状异常 ProtocolError、通道先关后 dispose 仍清理）；`npx vitest run test/rpc-client.test.ts` 20 passed | ✅ |
-| T228 | P3：`supervisor.stop()` 进程已退出时跳过清进程组 | bug（资源） | 同分支清进程组；补用例 | 待修 | ⬜ |
+| T228 | P3：`supervisor.stop()` 进程已退出时跳过清进程组 | bug（资源） | 同分支清进程组；补用例 | `supervisor.ts` 已退出分支补 `killRemainingGroup(child.pid)` + `child.stdin.destroy()`；`test/supervisor.test.ts` 新增「pi 先退出时 stop 仍清掉剩余进程组」用例；`npx vitest run test/supervisor.test.ts` 6 passed | ✅ |
 | T229 | P3：guard allowlists 并发覆盖；受保护 glob 用词法路径（软链绕过） | bug（安全） | 入口即建 Set；realpath 匹配受保护；补用例 | `pi-guard/extension.ts` 入口即 get-or-create 同一 Set（超 32 会话淘汰最旧）；`guard-core.ts` 受保护 glob 检查后按 `realPathWithSuffix`（目标不存在时向上找已存在祖先 realpath 再拼后缀）再匹配一次；`extension.ts` 超 32 会话淘汰时优先淘汰空条目（不挤掉已有放行记录的会话）；`test/guard-extension.test.ts` 新增软链文件/软链目录新建文件硬拦、并发 Apply all 共享 allowlist、40 个 Reject 会话不挤掉非空条目用例；`npx vitest run test/guard-extension.test.ts` 5 passed | ✅ |
-| T230 | P3：pi-bridge-ask 让位时吞掉 `fileToolRule` | bug（提示词） | 规则先 push；补用例 | 待修 | ⬜ |
+| T230 | P3：pi-bridge-ask 让位时吞掉 `fileToolRule` | bug（提示词） | 规则先 push；补用例 | `pi-bridge-ask/extension.ts` 在 `registered`/工具表门禁之前推入 fileToolRule；`test/pi-bridge-ask.test.ts` 新增让位时仍注入文件纪律用例（保留 T142 两用例）；`npx vitest run test/pi-bridge-ask.test.ts` 4 passed | ✅ |
 | T231 | P3：`vscode_terminal` 等待定时器不清、超时后流仍消费 | bug（资源） | finally clearTimeout；超时处理；补证据 | `capabilities.ts`：`Promise.race` 定时器存句柄并在 reader 先完成时 clearTimeout；超时后 `void reader.catch(() => undefined)` 吞后台读错误；全量 vitest 864 passed | ✅ |
 | T232 | P3：`/export` stat 非 ENOENT 失败仍继续覆盖写盘 | bug（正确性） | 失败即 return；补用例 | `host.ts` export stat catch：非 ENOENT 报错后 `return` 中止，不再跳过覆盖确认写盘（ENOENT 继续） | ✅ |
 | T233 | P3：重启提示清单缺 `vscodeToolsEnabled`/`terminalToolEnabled`/`subagentRoles` | bug（契约） | 补进清单；补证据 | `host.ts` onConfigurationChanged 重启提示清单加入 vscodeToolsEnabled / terminalToolEnabled / subagentRoles，与 buildSessionLaunch 读取项一致 | ✅ |
@@ -867,3 +867,4 @@
 | 2026-12-08 | T240 完成：`session-tree` 改显式栈迭代与父指针回溯，合法长链不截断且不爆栈 |
 | 2026-12-08 | T241 完成：会话回到前台时撤销后台提案 120s 兜底定时器 |
 | 2026-12-08 | T242 部分完成（T244）：GoalBar title、copy 卸载后异步保护、addImages 批次不作废 |
+| 2026-12-08 | T228/T230 收尾补记 TODO 证据（代码已在之前提交交付并过 review） |
