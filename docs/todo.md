@@ -422,8 +422,8 @@
 | M04 | 远端实机验收：devcontainer 走 `architecture.md §3.4` 的 6 条清单（连接/流式/审批落盘/撤销/导出定位/窄宽） | 需要真实 devcontainer 或 SSH 主机，本机没有 | 🔵 |
 | M03 | Marketplace 后台动作：publisher 绑定仓库/`publish.yml`、OIDC 信任、干净环境安装验证 | Marketplace 后台：OIDC 信任已验证（0.0.4 pre-release 发布成功）；剩干净环境安装验证 | 🔵 |
 | M09 | Copilot Chat 真机验收（T107/T108）：① Chat 的 Session Target 切 `Local` 后 `@pi <问题>` 能流式回答并出现「在 Pi Bridge 中继续」按钮；② 默认 Copilot harness 里 `#piProblems` / `#piSelection` / `#piSubagent`（开 `subagentEnabled`）在 Tools 里可用并返回正确内容 | 需要 Copilot 登录态与模型配额；本机自动化只能验证“已注册”（`vscode.lm.tools` 含三个工具）。**注意**：默认 Copilot harness 不支持 chat participants（上游已弃用），所以 `@pi` 只在 Local 下可验 | 🔵 |
-| M11 | 发 `0.0.18` 预发布：在 GitHub Actions 选 `pre-release/v0.0.18` 跑 `publish.yml`（`pre_release=true`，`run_smoke` 建议保持 true）；发布后看市场页 pre-release 标记与图标/README | Marketplace 发布必须走 Actions + OIDC（本地不 `vsce publish`），且版本是否已发过需人工确认 | 🔵 |
-| M10 | D30 C1 真机验收（T114–T115、T120–T127，含 T116①③ 的 `vscode_editor` 三问与摘要脏文件数；**不含**未交付的 T116② / T117–T119）：① 旧会话恢复后 `vscode_diagnostics` / `vscode_editor` 真的可调用（不是只在 `<rules>` 里被提到）；② `otherApproval=confirm` 下读诊断/选区不弹审批卡、spool 无提案；③ 焦点在 Output/webview /git diff 时「引用选区」/`#piSelection`/Add-Fix 都当“没有编辑器”；④ untitled 草稿的 Add/Fix 带 `[untitled] <名>` 且不带 `@`；⑤ 会话中关掉 `vscodeToolsEnabled`（不重启）后调用工具回“被设置关掉了”而非“能力不存在” | 需要真实 VS Code + 真实 pi 进程：自动化只能验证“注册 / 回包 / 降级逻辑”，工具是否真在恢复会话的工具表里、审批卡是否真的不出现只能肉眼确认（`PI_BRIDGE_LIVE=1 npx vitest run test/live-vscode-bridge.test.ts` 只能盖到摘要往返） | 🔵 |
+| M11 | 发 `0.0.19` 正式版：在 GitHub Actions 选 `main`（或 tag `v0.0.19`）跑 `publish.yml`（`pre_release=false`，`run_smoke` 建议保持 true）；发布后看市场页 stable 标记与图标/README | Marketplace 发布必须走 Actions + OIDC（本地不 `vsce publish`），且版本是否已发过需人工确认 | 🔵 |
+| M10 | D30 C1 真机验收（T114–T115、T120–T127，含 T116①③ 的 `vscode_editor` 三问与摘要脏文件数；C2–C5 专项真机验收 T116②/T117–T119 已随 0.0.19 交付，待另行安排真机验收，不在本行范围）：① 旧会话恢复后 `vscode_diagnostics` / `vscode_editor` 真的可调用（不是只在 `<rules>` 里被提到）；② `otherApproval=confirm` 下读诊断/选区不弹审批卡、spool 无提案；③ 焦点在 Output/webview /git diff 时「引用选区」/`#piSelection`/Add-Fix 都当“没有编辑器”；④ untitled 草稿的 Add/Fix 带 `[untitled] <名>` 且不带 `@`；⑤ 会话中关掉 `vscodeToolsEnabled`（不重启）后调用工具回“被设置关掉了”而非“能力不存在” | 需要真实 VS Code + 真实 pi 进程：自动化只能验证“注册 / 回包 / 降级逻辑”，工具是否真在恢复会话的工具表里、审批卡是否真的不出现只能肉眼确认（`PI_BRIDGE_LIVE=1 npx vitest run test/live-vscode-bridge.test.ts` 只能盖到摘要往返） | 🔵 |
 
 ---
 
@@ -437,10 +437,10 @@
 | --- | --- | --- | --- | --- | --- |
 | T114 | C1 基础设施：共享协议 + `-e` shim + 宿主入队前分流 + 超时/取消/容量 | 能力（宿主桥） | ① `pi-bridge:host:` 前缀的 `input` 在 `dialog-bridge` 入队前分流，不进对话框 FIFO、不影响 run 状态；② 宿主必须回包（成功/错误/超时都回），进程退出时随既有逻辑取消；③ 结果文本 ≤64k 字符（超出截断标注）；④ shim 按 `PI_BRIDGE_VSCODE_TOOLS` 只注册已实现工具；⑤ 主开关关闭时不注入 shim | `src/shared/host-call.ts`（前缀/编解码/64k 上限/超时归一）、`src/extension/core/host-call.ts`（超时 + 未知工具 + 抛错都转可读回包）、`src/extension/core/dialog-bridge.ts`（入队前分流，坏载荷直接回 `{cancelled:true}`）、`src/pi-bridge-vscode/extension.ts`（能力短名→工具名、交集注册）、`launch-args.ts` + `host.ts`（`vscodeScript` + `PI_BRIDGE_VSCODE_TOOLS` + `vscodeToolsEnabled`）、`scripts/build-extension.mjs`（新 bundle）、`scripts/check-package.mjs`（白名单 18 文件）；用例：`host-call.test.ts` 8、`pi-bridge-vscode.test.ts` 9、`dialog-bridge.test.ts` +3；门禁：typecheck / lint / 668 passed / build（extension 257KB、`pi-bridge-vscode.js` 4.3KB，新增体积预算）/ smoke / check:package（18 文件）；**真实 pi 端到端**：`PI_BRIDGE_LIVE=1 npx vitest run test/live-vscode-bridge.test.ts` 4 例全绿（摘要请求 + 1.2s 预算 + 摘要进用户消息 + `[[pi-goal]]` 跳过 + 能力关闭/未实现不发请求） | ✅ |
 | T115 | C1 能力：`vscode_diagnostics` + 每轮摘要（含 A4 编辑器配置行） | 能力 | ① 与 `#piProblems` 同口径（严重级/路径/双上限、零条说明 LSP 可能就绪中、无工作区文件夹明说）；② idle 输入前注入 6 行 `<vscode_context>`（诊断计数/焦点文件/脏文件数/缩进），steer/followUp 不注入；③ 注入失败不阻塞发送（fail-open） | `src/extension/vscode-bridge/capabilities.ts`（`vscode_diagnostics` 复用 `normalizeProblemQuery`/`selectProblems`/`formatProblemReport`；`context.summary` 组装诊断计数/焦点文件/脏文件/`indent·eol·trim`）、shim 的 `input` 钩子（idle 才注入、失败 fail-open）、`package.json`/`package.nls*`/`settings-schema`（`vscodeToolsEnabled` 默认 true、`terminalToolEnabled` 默认 false）；用例：`pi-bridge-vscode.test.ts`「idle 注入 / steer·斜杠·扩展消息跳过 / 失败 fail-open」 | ✅ |
-| T116 | C2：`vscode_editor`（A2，已在 C1 交付）+ A3 脏缓冲区保护 | 能力（正确性） | ① active/visible/selection 三问，带行号与上限；② 打开且有未保存修改的文件写进 guard 配置，`edit/write` 命中时弹审批卡并说明"有未保存修改"；③ 卡片与摘要都能看到脏文件数 | ①③（`vscode_editor` 三问 + 摘要脏文件数）已在 C1 交付（`src/pi-bridge-vscode/extension.ts:57-74`、`src/extension/vscode-bridge/capabilities.ts:77-88,133-136,186-208`）；仅剩 ② guard 侧保护（本批 T186） | 🟨 部分完成（T186） |
-| T117 | C3：`vscode_lsp` 只读导航（definition/references/documentSymbol/workspaceSymbol/hover） | 能力 | ① 只读、失败明确告知"该语言不支持"并建议退回 grep；② 位置列表带 path:line:col + 一行摘要，总量上限；③ 不依赖提案 API | 待填 | ⬜ |
-| T118 | C4：`vscode_lsp` rename/format 接审批 | 能力（写类） | ① 不直接改盘：生成 proposal（每文件 before/after）→ diff 面板 → Apply 后 `workspace.applyEdit`；② 走同一份 ApprovalLedger，可 git 撤销；③ 拒绝/超时不改盘 | 待填 | ⬜ |
-| T119 | C5：`vscode_terminal`（默认关、可见终端、不可逆命令硬拒绝） | 能力（执行） | ① 只在 Pi Bridge 自己的可见终端里跑（`createTerminal` + shell integration），不劫持用户终端；② 命中 `bashDenyPatterns` 的不可逆命令直接返回错误（不审批）；③ shell integration 不可用时明确报错；④ 输出尾部有上限 | 待填 | ⬜ |
+| T116 | C2：`vscode_editor`（A2，已在 C1 交付）+ A3 脏缓冲区保护 | 能力（正确性） | ① active/visible/selection 三问，带行号与上限；② 打开且有未保存修改的文件写进 guard 配置，`edit/write` 命中时弹审批卡并说明"有未保存修改"；③ 卡片与摘要都能看到脏文件数 | ①③（`vscode_editor` 三问 + 摘要脏文件数）已在 C1 交付（`src/pi-bridge-vscode/extension.ts:57-74`、`src/extension/vscode-bridge/capabilities.ts:77-88,133-136,186-208`）；② guard 侧保护已由 T186 落地（target 为脏文件时跳过 allowlist/auto，提案 reason 标注未保存）；①③ 与 ② 均已交付 | ✅ |
+| T117 | C3：`vscode_lsp` 只读导航（definition/references/documentSymbol/workspaceSymbol/hover） | 能力 | ① 只读、失败明确告知"该语言不支持"并建议退回 grep；② 位置列表带 path:line:col + 一行摘要，总量上限；③ 不依赖提案 API | 已由 T187 交付（`capabilities.ts` vscode_lsp + shim 注册） | ✅ |
+| T118 | C4：`vscode_lsp` rename/format 接审批 | 能力（写类） | ① 不直接改盘：生成 proposal（每文件 before/after）→ diff 面板 → Apply 后 `workspace.applyEdit`；② 走同一份 ApprovalLedger，可 git 撤销；③ 拒绝/超时不改盘 | 已由 T188 交付（`capabilities.ts` rename/format 走审批 + ledger，T212 补工作区包含校验） | ✅ |
+| T119 | C5：`vscode_terminal`（默认关、可见终端、不可逆命令硬拒绝） | 能力（执行） | ① 只在 Pi Bridge 自己的可见终端里跑（`createTerminal` + shell integration），不劫持用户终端；② 命中 `bashDenyPatterns` 的不可逆命令直接返回错误（不审批）；③ shell integration 不可用时明确报错；④ 输出尾部有上限 | 已由 T189 交付（`capabilities.ts` vscode_terminal，T210 改用共享 shell 策略硬拒） | ✅ |
 
 ---
 
@@ -612,6 +612,7 @@
 | T242 | P3：webview 残余 P3 族（GoalBar title、AskForm pending/aria、drawer 键盘落盘、方向键焦点、aria-live、copy 卸载、Toasts +N、错误页 i18n/`lang`、addImages 批次、`/` 空态） | bug（UI/a11y） | 逐条修或分项登记理由 | 已修：GoalBar `title` 拼接 objective + reason；CodeBlock/Guide copy await 后检查 aliveRef 不再对已卸载组件 setState/建 timer；`addImages` 不再递增 gen 作废旧批次（仅发送时作废），addPill 前按实时 store 重算剩余名额；剩余项拆至 T244 跟踪；全量 vitest 870 passed | 🟨 部分完成（T244） |
 | T243 | 跟踪项（T63 ③）：会话删除时清理 `workspaceState` 的 `piBridge.goal:<file>` | 硬化 | 决策 A：不新增删除入口，发现会话文件不存在时顺手清理 | 新增 `core/goal-store.ts`（`goalKey`/`pruneMissingGoalKeys`），host `initialize` 清理已删会话残留 goal 键、`loadGoal` 发现会话文件不存在时删键并返回 null；`test/goal-store.test.ts` 2 用例；全量 vitest 872 passed | ✅ |
 | T244 | 跟踪项（T242 剩余）：AskForm pending 数/aria-labelledby、drawer 键盘高度落盘、选项按钮上方向键失效、对话框 assertive 播报、Toasts +N/键盘关闭、错误页 i18n 与 `lang`、`/` 补全空结果提示 | bug（UI/a11y） | 按用户决策：错误页 A（宿主注入 lang + i18n）、Toasts B+A（+N 不展开 + 可聚焦关闭按钮）、抽屉 B（松开按键/失焦落盘）、`/` B（无结果不弹层不提示，改文档）；其余 a11y 按 §4.6 契约实现 | 新增 i18n `toast.more`/`dialog.announce`/`error.title`/`error.retry`；`main.tsx` 错误页按 html lang 走 i18n；`sidebar.ts` 按 locale 写 `<html lang>`；Toasts 超出显示 `+N` + 可聚焦关闭按钮；DialogLayer AskForm 传 pending/`aria-labelledby`、assertive 播报、选项按钮上方向键可用、抽屉手柄 `onKeyUp`/`onBlur` 落盘；`docs/status-surfaces.md #18` 与 `docs/ui-and-state.md §4.2/§4.6` 同步；`test/webview.test.tsx` 更新 toast 断言；全量 vitest 873 passed | ✅ |
+| T245 | 发版收口：0.0.19 正式版（版本号/CHANGELOG/合并/`v0.0.19` tag/`release/v0.0.19`/推送；Marketplace 发布由 Actions 手动触发） | 发布收口 | ① package/lock/CHANGELOG 版本一致；② 四道门 + bench + package + check:package 全绿；③ `develop` 合并、`main` 合并并 tag `v0.0.19`、`release/v0.0.19` 同提交并推送；④ M11 改为 Actions 发 `0.0.19` 正式版 | 版本 0.0.19（package/lock 一致，CHANGELOG 定稿）；回归：typecheck / lint / test（873 passed, 12 skipped）/ build / bench（与基线对比通过）/ `npm run package`（`pi-bridge-0.0.19.vsix`，20 文件 282.26KB）/ check:package（18 文件白名单通过）/ `smoke:vscode`（16 条命令，activate 61ms）；合并与 tag/`release/v0.0.19` 同提交推送；Marketplace 发布待 Actions 选 `main`/`v0.0.19` 跑 `publish.yml`（`pre_release=false`，M11） | ✅ |
 
 ---
 
@@ -623,7 +624,7 @@
 | M2 | 无代码项 | — |
 | M3 | 无代码项（`editApproval` 卡片联动 / 并排 diff / auto 撤销 / 信任黄条均已落地） | `roadmap.md §M3` |
 | M4 | 无代码项 | — |
-| M5 | 代码项 0（T01–T07 全部完成）；剩人工 M02 与外部 M03 | `roadmap.md §M5 收口计划` |
+| M5 | 代码项 0（T01–T07 全部完成）；剩人工 M02 / M11 与外部 M03 | `roadmap.md §M5 收口计划` |
 
 ## 2.1 后续专项（未排期，等排期后拆子任务）
 
@@ -869,4 +870,6 @@
 | 2026-12-08 | T242 部分完成（T244）：GoalBar title、copy 卸载后异步保护、addImages 批次不作废 |
 | 2026-12-08 | T243 完成（决策 A）：不新增删除入口，会话文件不存在时顺手清理残留 goal 键 |
 | 2026-12-08 | T244 完成：错误页 i18n/lang、Toasts +N/键盘关闭、抽屉键盘高度落盘、`/` 空结果不弹层、对话框 a11y |
+| 2026-12-08 | 登记 T245：0.0.19 正式版发布收口（用户选择正式版） |
+| 2026-12-08 | T245 完成：0.0.19 正式版回归全绿（873 passed / bench / vsix 20 文件 282.26KB / check:package / smoke 61ms）；版本/CHANGELOG/roadmap/M11 同步，合并 develop → main 并打 `v0.0.19` tag 与 `release/v0.0.19`，推送；Marketplace 发布待 Actions 手动运行 `publish.yml` |
 | 2026-12-08 | T228/T230 收尾补记 TODO 证据（代码已在之前提交交付并过 review） |
