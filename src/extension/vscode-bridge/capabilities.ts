@@ -18,13 +18,38 @@ import { countProblemEntries, collectProblemEntries, normalizeProblemQuery } fro
 import { displayDocumentPath, isFileDocument, isFileEditor, isWorkspaceEntry } from "../copilot/workspace-uri";
 import type { HostCapabilities } from "../core/host-call";
 import {
+  decideShellCommand,
   DEFAULT_BASH_DENY_PATTERNS,
-  matchDangerousCommand,
+  DEFAULT_PROTECTED_GLOBS,
+  resolveInsideCwd,
 } from "../../pi-guard/guard-core";
+import { homedir } from "node:os";
+import { realpath } from "node:fs/promises";
+import { isAbsolute, relative, sep } from "node:path";
 import { VSCODE_CONTEXT_CLOSE, VSCODE_CONTEXT_OPEN } from "../../shared/host-call";
+
+/** 校验 true 路径仍在工作区内（软链逃逸防护，T211 复审）；区分不存在与越界。 */
+async function checkRealCwd(root: string, target: string): Promise<"ok" | "missing" | "outside"> {
+  let realTarget: string;
+  try {
+    realTarget = await realpath(target);
+  } catch {
+    return "missing";
+  }
+  try {
+    const realRoot = await realpath(root);
+    const rel = relative(realRoot, realTarget);
+    return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) ? "ok" : "outside";
+  } catch {
+    return "outside";
+  }
+}
 
 /** 摘要里最多列几个脏文件（再多只报数量）。 */
 const SUMMARY_DIRTY_LIMIT = 5;
+
+/** 终端能力没有审批通道：受保护 glob 只保留敏感路径，放行日常 `rm -rf node_modules`（T210）。 */
+const TERMINAL_PROTECTED_GLOBS = DEFAULT_PROTECTED_GLOBS.filter((glob) => !glob.includes("node_modules"));
 
 /**
  * 宿主桥里**只读**的能力：guard 在 `otherApproval=confirm` 下不该拦它们（D30）。
@@ -187,10 +212,17 @@ export function selectCapabilities(
 export interface VscodeCapabilityDeps {
   approveWrite?(files: Array<{ path: string; before: string; after: string }>, title: string): Promise<boolean>;
   onApplied?(files: Array<{ path: string }>): void;
+  /** 注册清理回调（目前用于扩展停用时关闭自建终端，T211）。 */
+  registerDisposable?(dispose: () => void): void;
 }
 
 export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostCapabilities {
   let ownTerminal: vscode.Terminal | null = null;
+  // 扩展停用时释放自建终端，避免残留“Pi Bridge”终端（T211 复审）。
+  deps.registerDisposable?.(() => {
+    ownTerminal?.dispose();
+    ownTerminal = null;
+  });
 
   /** 把 TextEdit[] 应用到字符串（用行起始偏移）得到 after 文本（T188）。 */
   const applyEditsToString = (before: string, edits: readonly vscode.TextEdit[]): string => {
@@ -210,10 +242,24 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
     }
     return out;
   };
-  /** WorkspaceEdit → 每文件 before/after，交宿主审批（T188）。 */
-  const filesOfEdit = async (edit: vscode.WorkspaceEdit): Promise<Array<{ path: string; before: string; after: string }>> => {
+  /**
+   * WorkspaceEdit → 每文件 before/after，交宿主审批（T188）；任何文件越界/非普通文件都拒绝（T212）。
+   * 注意边界：`WorkspaceEdit.entries()` 只包含文本编辑；create/rename/delete 文件操作不在其中，
+   * 不在本校验覆盖范围（LSP rename/format 当前返回的 edit 均为文本编辑）。
+   */
+  const filesOfEdit = async (
+    edit: vscode.WorkspaceEdit,
+  ): Promise<Array<{ path: string; before: string; after: string }> | { error: string }> => {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!root) return { error: "vscode_lsp: edit requires a workspace folder" };
     const files: Array<{ path: string; before: string; after: string }> = [];
     for (const [uri, edits] of edit.entries()) {
+      if (uri.scheme !== "file" || !resolveInsideCwd(root, uri.fsPath)) {
+        return { error: "vscode_lsp: edit targets a file outside the workspace" };
+      }
+      const real = await checkRealCwd(root, uri.fsPath);
+      if (real === "missing") return { error: "vscode_lsp: edit target does not exist on disk" };
+      if (real !== "ok") return { error: "vscode_lsp: edit targets a file outside the workspace" };
       const document = await vscode.workspace.openTextDocument(uri);
       const before = document.getText();
       files.push({
@@ -225,11 +271,17 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
     return files;
   };
 
-  /** 参数里的 path → Uri（相对工作区）；缺省取活动编辑器。 */
-  const targetUri = (path: unknown): vscode.Uri | null => {
-    if (typeof path === "string" && path.trim()) {
+  /** 参数里的 path → Uri（相对工作区，必须落在工作区内）；缺省取活动编辑器（T212）。 */
+  const targetUri = (path: unknown): vscode.Uri | { error: string } | null => {
+    if (path !== undefined) {
+      if (typeof path !== "string" || !path.trim()) {
+        return { error: "vscode_lsp: `path` must be a non-empty string" };
+      }
       const root = vscode.workspace.workspaceFolders?.[0]?.uri;
-      return root ? vscode.Uri.joinPath(root, path.trim()) : vscode.Uri.file(path.trim());
+      if (!root) return { error: "vscode_lsp: `path` requires a workspace folder" };
+      const resolved = resolveInsideCwd(root.fsPath, path.trim());
+      if (!resolved) return { error: `vscode_lsp: path is outside the workspace: ${path.trim()}` };
+      return vscode.Uri.file(resolved.abs);
     }
     const activeEditor = vscode.window.activeTextEditor;
     return activeEditor && isFileEditor(activeEditor) ? activeEditor.document.uri : null;
@@ -294,8 +346,6 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
     /** LSP 导航 + 写类（T187/T188）：导航只读；rename/format 先询问再 applyEdit。 */
     "vscode_lsp": async (params) => {
       const action = typeof params.action === "string" ? params.action : "";
-      const uri = targetUri(params.path);
-      const pos = positionOf(params);
       const unsupported = (label: string): { text: string } => ({
         text: `vscode_lsp: ${label} is unavailable for this file (language server missing or provider not registered); fall back to grep/read.`,
       });
@@ -308,6 +358,10 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
         });
         return { text: lines.length > 0 ? lines.join("\n") : "No symbols found." };
       }
+      const target = targetUri(params.path);
+      if (target && "error" in target) return { text: target.error };
+      const uri = target;
+      const pos = positionOf(params);
       if (!uri) return { text: "vscode_lsp: no active file editor; pass `path`." };
       try {
         if (action === "definition") {
@@ -373,6 +427,7 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
           );
           if (!edit) return unsupported("rename");
           const files = await filesOfEdit(edit);
+          if ("error" in files) return { text: files.error };
           if (!deps.approveWrite) {
             return { text: "vscode_lsp: rename needs approval, but diff approval is unavailable; use edit instead." };
           }
@@ -395,6 +450,7 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
           const edit = new vscode.WorkspaceEdit();
           for (const item of edits) edit.replace(uri, item.range, item.newText);
           const files = await filesOfEdit(edit);
+          if ("error" in files) return { text: files.error };
           if (!deps.approveWrite) {
             return { text: "vscode_lsp: format needs approval, but diff approval is unavailable; use edit instead." };
           }
@@ -416,15 +472,44 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
     "vscode_terminal": async (params) => {
       const command = typeof params.command === "string" ? params.command.trim() : "";
       if (!command) return { text: "vscode_terminal: `command` is required." };
-      if (matchDangerousCommand(command, DEFAULT_BASH_DENY_PATTERNS)) {
-        return { text: `vscode_terminal: rejected irreversible/dangerous command: ${command}` };
+      // 终端能力没有审批通道：用与 guard/`!` 同一套完整 shell 策略，非 allow 一律硬拒（T210）。
+      // 无工作区时回退到 homedir；cwd 参数必须落在工作区内（含软链真实路径校验，T211）。
+      const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      let terminalCwd = workspaceRoot ?? homedir();
+      if (params.cwd !== undefined) {
+        if (typeof params.cwd !== "string") return { text: "vscode_terminal: `cwd` must be a string." };
+        if (!params.cwd.trim()) return { text: "vscode_terminal: `cwd` must be a non-empty string." };
+        if (!workspaceRoot) return { text: "vscode_terminal: `cwd` requires a workspace folder." };
+        const resolved = resolveInsideCwd(workspaceRoot, params.cwd.trim());
+        if (!resolved) return { text: `vscode_terminal: cwd is outside the workspace: ${params.cwd}` };
+        const real = await checkRealCwd(workspaceRoot, resolved.abs);
+        if (real === "missing") return { text: `vscode_terminal: cwd does not exist: ${params.cwd}` };
+        if (real === "outside") {
+          return { text: `vscode_terminal: cwd is outside the workspace: ${params.cwd}` };
+        }
+        terminalCwd = resolved.abs;
+      }
+      const decision = decideShellCommand(command, {
+        bashApproval: "deny-dangerous",
+        bashDenyPatterns: DEFAULT_BASH_DENY_PATTERNS,
+        allowUnsafe: false,
+        locale: "en",
+        protectedGlobs: TERMINAL_PROTECTED_GLOBS,
+        cwd: terminalCwd,
+        homeDir: homedir(),
+      });
+      if (decision.kind !== "allow") {
+        const rule = decision.kind === "dangerous" ? decision.rule : decision.kind;
+        return { text: `vscode_terminal: rejected irreversible/dangerous command (${rule}): ${command}` };
       }
       const waitMs =
         typeof params.waitMs === "number" && Number.isFinite(params.waitMs)
           ? Math.min(120_000, Math.max(1_000, Math.floor(params.waitMs)))
           : 15_000;
+      // 复用单一终端（cwd 变化不重建：新终端 shell integration 尚未就绪会必失败），
+      // 需要子目录时在命令前加 `cd -- '<path>' &&`（路径已做工作区包含校验，T211）。
       if (!ownTerminal || ownTerminal.exitStatus !== undefined) {
-        ownTerminal = vscode.window.createTerminal({ name: "Pi Bridge" });
+        ownTerminal = vscode.window.createTerminal({ name: "Pi Bridge", cwd: workspaceRoot ?? homedir() });
       }
       ownTerminal.show(true);
       const integration = ownTerminal.shellIntegration;
@@ -434,7 +519,9 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
           text: "vscode_terminal: shell integration unavailable; cannot capture exit code/output. Ask the user to run it or enable terminal shell integration.",
         };
       }
-      const execution = integration.executeCommand(command);
+      // 每次都显式回到目标 cwd：终端是单一复用的，上一条命令的 `cd` 会改变后续调用的工作目录。
+      const cdPrefix = `cd -- '${terminalCwd.replaceAll("'", "'\\''")}' && `;
+      const execution = integration.executeCommand(`${cdPrefix}${command}`);
       let tail = "";
       const stream = execution.read();
       const reader = (async () => {
@@ -443,10 +530,19 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
           if (tail.length > 8_000) tail = tail.slice(-8_000);
         }
       })();
-      const timedOut = await Promise.race([
-        reader.then(() => false),
-        new Promise<boolean>((resolve) => setTimeout(() => resolve(true), waitMs)),
-      ]);
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const timeoutPromise = new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(true), waitMs);
+      });
+      let timedOut = false;
+      try {
+        timedOut = await Promise.race([reader.then(() => false), timeoutPromise]);
+      } finally {
+        // reader 先完成或抛错时都要清掉定时器（否则残留最长 120s，T231）。
+        if (timer !== null) clearTimeout(timer);
+      }
+      // 超时后后台 reader 需自己吃掉异常，避免未处理拒绝。
+      void reader.catch(() => undefined);
       const code = timedOut ? "(timeout)" : String((execution as { exitCode?: number }).exitCode ?? "unknown");
       return { text: `exit=${code}\n${tail.trimEnd()}` };
     },

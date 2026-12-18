@@ -63,12 +63,16 @@ export function renderSettingsPanelHtml(options: SettingsPanelHtmlOptions): stri
       (group) => `<section class="group">
         <h2>${escapeHtml(group.title)}</h2>
         ${group.fields
-          .map(
-            (field) => `<div class="row">
+          .map((field) => {
+            const hint =
+              !field.readOnly && field.hint
+                ? `<p class="fieldHint">${escapeHtml(field.hint)}</p>`
+                : "";
+            return `<div class="row">
               <span class="label" title="${escapeHtml(field.key)}">${escapeHtml(field.key)}</span>
-              <div class="control">${renderControl(field, locale)}</div>
-            </div>`,
-          )
+              <div class="control-wrap">${hint}<div class="control">${renderControl(field, locale)}</div></div>
+            </div>`;
+          })
           .join("")}
       </section>`,
     )
@@ -87,6 +91,8 @@ export function renderSettingsPanelHtml(options: SettingsPanelHtmlOptions): stri
   .row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
   .label { flex: 0 0 170px; font-size: 11px; font-family: var(--vscode-editor-font-family); overflow: hidden; text-overflow: ellipsis; }
   .control { flex: 1 1 auto; min-width: 0; display: flex; gap: 6px; align-items: center; }
+  .control-wrap { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .fieldHint { margin: 0; font-size: 11px; color: var(--vscode-descriptionForeground); }
   .control input[type=text], .control input[type=number], .control select, .control textarea { flex: 1 1 auto; min-width: 0; padding: 3px 6px; border-radius: 3px; border: 1px solid var(--vscode-input-border, transparent); background: var(--vscode-input-background); color: var(--vscode-input-foreground); font-size: 12px; font-family: var(--vscode-editor-font-family); }
   .control textarea { resize: vertical; }
   button { padding: 3px 10px; border: none; border-radius: 2px; cursor: pointer; font-size: 11px; user-select: none; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }

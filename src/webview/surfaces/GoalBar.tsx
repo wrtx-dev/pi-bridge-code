@@ -30,7 +30,7 @@ export function GoalBar(): ReactNode {
     <div
       className={cx(styles.goalBar, toneClass(goal.status))}
       role="status"
-      title={goal.reason ?? goal.objective}
+      title={goal.reason ? `${goal.objective}\n${goal.reason}` : goal.objective}
     >
       <span className={styles.goalTag}>{t("goal.label")}</span>
       <span className={styles.goalCondition}>{goal.objective}</span>

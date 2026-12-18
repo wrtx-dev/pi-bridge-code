@@ -65,6 +65,14 @@ export function clampTools(tools: readonly string[] | undefined): readonly Reado
   return kept.length > 0 ? (kept as ReadonlyTool[]) : READONLY_SUBAGENT_TOOLS;
 }
 
+/** 只取自有属性，避免 constructor/__proto__ 命中 Object.prototype（T223）。 */
+function own<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+/** 保留字键：不往普通对象上写，避免 __proto__ 写穿（T223）。 */
+const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
 /**
  * 解析角色：未知 id 回退到默认角色（不报错，避免一个手误让任务跑不起来）。
  *
@@ -76,8 +84,8 @@ export function resolveAgentRole(
   overrides: Record<string, AgentRoleOverride> = {},
 ): AgentRole {
   const key = (id ?? "").trim().toLowerCase() || DEFAULT_AGENT_ROLE;
-  const base = BUILTIN_AGENT_ROLES[key];
-  const override = overrides[key];
+  const base = own(BUILTIN_AGENT_ROLES, key);
+  const override = own(overrides, key);
   if (!base) {
     // 自定义角色：允许只给 instructions 就用，标题回退成 id。
     if (override?.instructions) {
@@ -88,7 +96,7 @@ export function resolveAgentRole(
         tools: clampTools(override.tools),
       };
     }
-    return BUILTIN_AGENT_ROLES[DEFAULT_AGENT_ROLE] as AgentRole;
+    return own(BUILTIN_AGENT_ROLES, DEFAULT_AGENT_ROLE) as AgentRole;
   }
   return {
     id: key,
@@ -120,7 +128,11 @@ export function parseAgentRoleOverrides(raw: unknown): Record<string, AgentRoleO
     if (Array.isArray(record.tools)) {
       override.tools = record.tools.filter((tool): tool is string => typeof tool === "string");
     }
-    if (Object.keys(override).length > 0) result[key] = override;
+    if (Object.keys(override).length > 0) {
+      const normalized = key.trim().toLowerCase();
+      if (!normalized || RESERVED_KEYS.has(normalized)) continue;
+      result[normalized] = override;
+    }
   }
   return result;
 }

@@ -13,8 +13,10 @@ export function Guide(): ReactNode {
   const t = useT();
   const [copied, setCopied] = useState<"idle" | "ok" | "failed">("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const aliveRef = useRef(true);
   useEffect(() => {
     return () => {
+      aliveRef.current = false;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
     };
   }, []);
@@ -36,8 +38,10 @@ export function Guide(): ReactNode {
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(guide.installCommand);
+      if (!aliveRef.current) return;
       setCopied("ok");
     } catch {
+      if (!aliveRef.current) return;
       setCopied("failed");
     }
     if (timerRef.current !== null) clearTimeout(timerRef.current);

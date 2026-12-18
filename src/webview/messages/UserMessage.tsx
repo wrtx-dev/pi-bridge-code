@@ -19,14 +19,16 @@ import styles from "../styles/app.module.css";
 function GoalMessage({ node }: { node: Extract<MessageNode, { kind: "user" }> }): ReactNode {
   const t = useT();
   const body = node.text.startsWith(GOAL_MARKER) ? node.text.slice(GOAL_MARKER.length) : node.text;
-  const firstLine = body.trim().split(/\r?\n/, 1)[0] ?? "";
+  const lines = body.split(/\r?\n/);
+  const firstLine = lines[0] ?? "";
   const kickoff = firstLine.startsWith("A goal is now active");
-  const resume = firstLine.startsWith("Continue working toward the active goal");
+  // 续跑提示词固定结构：第 0 行 Continue…，第 2 行 `Round: N/M`（避开 objective 里的同名行，T204）。
+  const round = /^Round: (\d+)\/(\d+)$/.exec(lines[2] ?? "");
   const label = kickoff
     ? t("goal.foldedKickoff")
-    : resume
-      ? t("goal.folded")
-      : t("goal.folded");
+    : round
+      ? t("goal.folded", { rounds: round[1] ?? "" })
+      : t("goal.foldedContinue");
   return (
     <details className={styles.goalMessage} title={new Date(node.ts).toLocaleString()}>
       <summary>{label}</summary>

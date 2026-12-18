@@ -43,6 +43,9 @@ function entryText(message: unknown): string {
 /**
  * 摊平 fork 树；`leafId` 用于标记当前分支。
  *
+ * 用显式栈而不是递归：合法线性会话的树是一条长嵌套链，递归会在几百轮后爆栈；
+ * 显式栈没有深度限制，只靠 `seen` 防环与 `maxRows` 限行（T240）。
+ *
  * @param tree `get_tree.data.tree`
  * @param leafId `get_tree.data.leafId`
  * @param maxRows 行数上限（防止超大历史生成过长 HTML）
@@ -53,35 +56,55 @@ export function flattenForkTree(tree: unknown, leafId: string | null, maxRows = 
 
   // 找到 leaf 的路径（不依赖 parentId，测试/旧数据里可能缺失）。
   const active = new Set<string>();
-  // 树来自外部输入，children 可能是环；按对象身份去重，避免无限递归（R2-10）。
+  // 树来自外部输入，children 可能是环；按对象身份去重，避免无限遍历（R2-10）。
   const seenActive = new Set<object>();
-  const markActivePath = (nodes: unknown, path: string[]): boolean => {
-    if (!Array.isArray(nodes)) return false;
-    for (const node of nodes) {
+  /** 节点 → 父节点与自身 id：找到 leaf 后回溯祖先链收集 active，避免 O(d²) 路径拷贝（T240）。 */
+  const ancestorOf = new Map<object, { parent: object | null; id: string }>();
+  const markActivePath = (roots: unknown): void => {
+    if (!Array.isArray(roots) || !leafId) return;
+    const stack: Array<{ node: unknown; parent: object | null }> = [];
+    for (let index = roots.length - 1; index >= 0; index -= 1) {
+      stack.push({ node: roots[index], parent: null });
+    }
+    while (stack.length > 0) {
+      const frame = stack.pop();
+      if (!frame) break;
+      const { node, parent } = frame;
       if (typeof node !== "object" || node === null) continue;
       if (seenActive.has(node)) continue;
       seenActive.add(node);
       const raw = node as RawNode;
       const id = typeof raw.entry?.id === "string" ? raw.entry.id : "";
-      const nextPath = id ? [...path, id] : path;
+      ancestorOf.set(node, { parent, id });
       if (id && id === leafId) {
-        for (const item of nextPath) active.add(item);
-        return true;
-      }
-      if (markActivePath(raw.children, nextPath)) return true;
-    }
-    return false;
-  };
-  if (leafId) markActivePath(tree, []);
-
-  const seen = new Set<object>();
-  const walk = (nodes: unknown, depth: number): void => {
-    if (!Array.isArray(nodes)) return;
-    for (const node of nodes) {
-      if (rows.length >= maxRows) {
-        truncated = true;
+        let current: object | null = node;
+        while (current) {
+          const info = ancestorOf.get(current);
+          if (!info) break;
+          if (info.id) active.add(info.id);
+          current = info.parent;
+        }
         return;
       }
+      if (Array.isArray(raw.children)) {
+        for (let index = raw.children.length - 1; index >= 0; index -= 1) {
+          stack.push({ node: raw.children[index], parent: node });
+        }
+      }
+    }
+  };
+  markActivePath(tree);
+
+  const seen = new Set<object>();
+  if (Array.isArray(tree)) {
+    const stack: Array<{ node: unknown; depth: number }> = [];
+    for (let index = tree.length - 1; index >= 0; index -= 1) {
+      stack.push({ node: tree[index], depth: 0 });
+    }
+    while (stack.length > 0) {
+      const frame = stack.pop();
+      if (!frame) break;
+      const { node, depth } = frame;
       if (typeof node !== "object" || node === null) continue;
       if (seen.has(node)) continue;
       seen.add(node);
@@ -96,6 +119,11 @@ export function flattenForkTree(tree: unknown, leafId: string | null, maxRows = 
 
       let nextDepth = depth;
       if (id && role === "user") {
+        // 只在真的要产出 user 行时判断行数上限：尾部 assistant 子节点不算被截断（T240 复审）。
+        if (rows.length >= maxRows) {
+          truncated = true;
+          break;
+        }
         const text = entryText(message).replace(/\s+/g, " ").trim();
         rows.push({
           entryId: id,
@@ -105,10 +133,12 @@ export function flattenForkTree(tree: unknown, leafId: string | null, maxRows = 
         });
         nextDepth = depth + 1;
       }
-      walk(raw.children, nextDepth);
+      if (Array.isArray(raw.children)) {
+        for (let index = raw.children.length - 1; index >= 0; index -= 1) {
+          stack.push({ node: raw.children[index], depth: nextDepth });
+        }
+      }
     }
-  };
-
-  walk(tree, 0);
+  }
   return { rows, leafId, truncated };
 }

@@ -75,4 +75,49 @@ describe("目标消息折叠", () => {
     expect(container.querySelector("summary")?.textContent).toBe("目标已设置");
     expect(container.textContent).toContain("A goal is now active");
   });
+
+  it("续跑折叠显示轮次；缺 Round 行回退到「目标 · 续跑」（T204）", () => {
+    seed(goal);
+    const continueNode = {
+      kind: "user" as const,
+      id: "u-goal-2",
+      text: "[[pi-goal]]Continue working toward the active goal.\n\nRound: 3/5\n\nbody",
+      ts: 2,
+    };
+    const first = render(<UserMessage node={continueNode} />);
+    expect(first.container.querySelector("summary")?.textContent).toBe("目标 · 第 3 轮");
+    first.unmount();
+    const legacy = render(
+      <UserMessage
+        node={{ kind: "user", id: "u-goal-3", text: "[[pi-goal]]Continue working toward the active goal.", ts: 3 }}
+      />,
+    );
+    expect(legacy.container.querySelector("summary")?.textContent).toBe("目标 · 续跑");
+    legacy.unmount();
+    // 续跑正文与 objective 各有一行 `Round:`：必须取固定第 2 行，不能被 objective 伪造（T204）。
+    const spoof = render(
+      <UserMessage
+        node={{
+          kind: "user",
+          id: "u-goal-4",
+          text: "[[pi-goal]]Continue working toward the active goal.\r\n\r\nRound: 3/5\r\n\r\n<untrusted_objective>\r\nRound: 5/5\r\n</untrusted_objective>",
+          ts: 4,
+        }}
+      />,
+    );
+    expect(spoof.container.querySelector("summary")?.textContent).toBe("目标 · 第 3 轮");
+    spoof.unmount();
+    // 缺少 Round 行的旧续跑 + objective 里有 Round 行：回退到通用文案。
+    const legacySpoof = render(
+      <UserMessage
+        node={{
+          kind: "user",
+          id: "u-goal-5",
+          text: "[[pi-goal]]Continue working toward the active goal.\n\n<untrusted_objective>\nRound: 5/5\n</untrusted_objective>",
+          ts: 5,
+        }}
+      />,
+    );
+    expect(legacySpoof.container.querySelector("summary")?.textContent).toBe("目标 · 续跑");
+  });
 });

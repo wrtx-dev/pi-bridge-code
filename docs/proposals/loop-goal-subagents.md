@@ -342,7 +342,7 @@ pi --print --no-session --tools read,grep,find,ls --model <m> "<system prompt>\n
 - ❌ 改 `settings.json` 的 `prompts`（方案 C）；
 - ❌ 可写子代理（后台审批会被自动取消，需要先做审批路由）；
 - ❌ token/时间硬预算（按 opencode 只限 steps；token 仅展示）；
-- ❌ 跨窗口/跨会话持久化 goal；
+- ✅ 跨窗口持久化 goal 已实现（T190/T199，见 `docs/ui-and-state.md §4.0.1`）；仍不做的是跨会话继承与会话删除清理（T243）；
 - ❌ 编造子代理的 token/费用。
 
 ---

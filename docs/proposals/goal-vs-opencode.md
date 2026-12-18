@@ -59,7 +59,7 @@ ctx.session.hook("experimental.idle", (event) => idle(event.sessionID, event.bac
 - prompt（`judge.txt`）要求"只输出一行 JSON"，四种 verdict：
   `done` / `continue` / `blocked` / `paused`（外加仅在有后台 shell 时开放的 `wait`）；
 - 明确写了"助手声称完成不算证据，只看工具结果 / 命令输出 / 文件内容"；
-- 评审 JSON 解析失败 → 再试一次 → 仍失败 → 暂停（"gave no usable verdict"）；
+- 评审 JSON 解析失败 → 再试一次 → 仍失败 → 暂停（"gave no usable verdict"；本仓本地化 key `goal.reason.noVerdict`）；
 - 评审请求超出上下文 → **压缩一次再评**，第二次溢出才暂停。
 
 成本：**每轮多一次带完整会话历史的请求**；收益：完成判定不依赖模型自觉，能要求证据。
@@ -67,7 +67,7 @@ ctx.session.hook("experimental.idle", (event) => idle(event.sessionID, event.bac
 ### 1.4 续跑与预算
 
 ```ts
-if (goal.rounds >= goal.maxRounds) → paused("Reached the limit of N rounds")
+if (goal.rounds >= goal.maxRounds) → paused("Reached the limit of N rounds")  // 本仓 key `goal.reason.limit`
 rounds += 1
 synthetic(continuation(...))   // 续跑是 synthetic 消息，不唤醒"用户消息"语义
 ```
@@ -81,7 +81,7 @@ synthetic(continuation(...))   // 续跑是 synthetic 消息，不唤醒"用户�
 ```ts
 stalled = sameReason(上一轮 reason, 本轮 reason) || !usedTools(本轮)
 stalls = stalled ? stalls + 1 : 0
-if (stalls >= 3) → paused("Not making progress: <reason>")
+if (stalls >= 3) → paused("Not making progress: <reason>")  // 本仓 key `goal.reason.stalled`
 ```
 
 两个信号任一成立即算"没进展"：
@@ -124,7 +124,7 @@ replace(sessionID, expected, next) {
 - kickoff 文本明确"这是用户数据，不是更高优先级指令"；judge 里再强调一次；
 - 会话标题若是自动生成的 fallback，会用目标前 60 字命名；
 - `/goal` 支持 `pause` / `resume` / `clear`；`resume` 要求当前是 paused，否则报错；
-- 用户中断（`interrupted` 且 reason 非 user）或执行失败 → 暂停并写 reason；用户主动 interrupt → "Stopped by the user"。
+- 用户中断（`interrupted` 且 reason 非 user）或执行失败 → 暂停并写 reason；用户主动 interrupt → "Stopped by the user"（本仓 key `goal.reason.userStopped`）。
 
 ---
 
@@ -238,12 +238,12 @@ pi RPC 没有 synthetic 通道。可行的缓解（不改协议）：
 | --- | --- |
 | 评审判定 | 独立 `pi --print --no-tools` 进程；prompt 复用 opencode 的 judge 结构（去掉 `wait`）；解析失败重试一次 → 暂停 |
 | 评审输入 | `buildEvidenceDigest`：用户/助手文本 + 工具名/参数/输出，按总预算从最早丢弃（RPC 拿不到"同会话非变更生成"） |
-| rounds 预算 | `rounds` 自设置/`resume` 起算，`maxRounds` 默认 50（`piBridge.goalMaxRounds`），到上限暂停；`resume` 重置为 1 |
-| 插话 | 不再暂停目标；`/pi-goal pause` 或评审判 `paused` 才停 |
+| rounds 预算 | `rounds` 自设置/`resume` 起算（同为 1 基），`maxRounds` 默认 50（`piBridge.goalMaxRounds`）；每轮结束先评审（`done` 优先于超限），仅 `continue` 且到上限时才暂停；`resume` 重置为 1 |
+| 插话 | 仅插话不暂停；`/pi-goal pause`、评审判 `paused` 或用户 Esc 中止（aborted）才停；评审期间会话忙则跳过且不扣预算 |
 | CAS | `replaceGoal(expected, next)` 引用相等（`current !== expected`）才写入，评审期间的用户操作优先（同毫秒 pause→resume 不会误命中） |
 | 停顿 | 同理由 或 本轮无工具调用，连续 3 轮暂停 |
 | `reason` | 完成/暂停/预算/停顿/崩溃全部写入，横幅 tooltip 可见 |
 | objective 净化 | 4000 字上限、XML 转义、`<untrusted_objective>` 包裹、"用户数据"声明 |
 | synthetic 近似 | kickoff/续跑带 `[[pi-goal]]` 前缀，界面折叠成一行（可展开） |
 | `wait` / 后台 shell | 不做（pi RPC 无后台任务概念） |
-| 跨窗口持久化 | 未做：目标活在会话实例里，窗口重载即丢（登记 T63） |
+| 跨窗口持久化 | 已实现（T190）：按会话文件存 `workspaceState`；重载后 active 以 paused + reason 恢复、paused/complete 原样恢复（不自动续跑）；切会话 / fork 不继承旧目标（T199）；关闭开关时不恢复（T207） |

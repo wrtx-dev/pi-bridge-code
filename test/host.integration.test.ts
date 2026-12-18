@@ -226,4 +226,92 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       vscode.__stub.config.clear();
     }
   }, 30_000);
+
+  it("目标通知接线：active 不发通用完成通知，暂停/达成各发一次（T201/T202）", async () => {
+    const { PiBridgeHost } = await import("../src/extension/host");
+    const vscode = await import("./stubs/vscode");
+
+    const temp = await mkdtemp(join(tmpdir(), "pi-bridge-goal-notify-"));
+    dirs.push(temp);
+    // 上一个用例会把 FAKE_PI_PROMPT_LOG 指到已被删除的临时目录，不清掉会让假 pi 写日志报错。
+    const previousPromptLog = process.env.FAKE_PI_PROMPT_LOG;
+    process.env.FAKE_PI_PROMPT_LOG = join(temp, "prompts.log");
+    const verdictFile = join(temp, "verdict.json");
+    await writeFile(verdictFile, JSON.stringify({ verdict: "paused", reason: "test pause" }));
+    const wrapper = join(temp, "fake-pi.sh");
+    await writeFile(
+      wrapper,
+      `#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = "--print" ]; then\n    cat "${verdictFile}" 2>/dev/null || true\n    exit 0\n  fi\ndone\nexec '${process.execPath}' '${FAKE_PI}' "$@"\n`,
+    );
+    await chmod(wrapper, 0o755);
+
+    vscode.__stub.config.clear();
+    vscode.__stub.config.set("executablePath", wrapper);
+    vscode.__stub.config.set("sessionDir", join(temp, "sessions"));
+    vscode.__stub.config.set("goalEnabled", true);
+    vscode.__stub.config.set("notifyOnComplete", "always");
+    vscode.__stub.infoMessages.length = 0;
+
+    const context = {
+      subscriptions: [],
+      extensionUri: vscode.Uri.file(process.cwd()),
+      globalStorageUri: vscode.Uri.file(join(temp, "storage")),
+      extensionMode: vscode.ExtensionMode.Production,
+    } as unknown as ExtensionContext;
+    const host = new PiBridgeHost(context);
+    const posted: HostToWebview[] = [];
+    let receive: ((message: unknown) => void) | null = null;
+    const send = (message: unknown): void => {
+      if (!receive) throw new Error("webview 尚未绑定");
+      receive(message);
+    };
+    const disposable = { dispose: () => undefined };
+    const view = {
+      badge: undefined as unknown,
+      webview: {
+        options: {},
+        html: "",
+        cspSource: "vscode-webview://host-test",
+        asWebviewUri: (uri: { toString(): string }) => uri,
+        postMessage: async (message: HostToWebview) => {
+          posted.push(message);
+          return true;
+        },
+        onDidReceiveMessage: (callback: (message: unknown) => void) => {
+          receive = callback;
+          return disposable;
+        },
+      },
+      onDidChangeVisibility: () => disposable,
+      onDidDispose: () => disposable,
+    };
+    try {
+      host.initialize();
+      const provider = vscode.__stub.webviewProviders.get("piBridge.chat") as {
+        resolveWebviewView: (view: unknown) => Promise<void>;
+      };
+      await provider.resolveWebviewView(view);
+      send({ kind: "webview/ready" });
+      await waitFor(() => posted.some((m) => m.kind === "state" && m.state.connection === "ready"));
+      // 等握手后的能力/命令探测完成（commandsProbed 为真）后才拦截宿斜杠命令。
+      await waitFor(() => posted.some((m) => m.kind === "state" && m.state.model?.id === "fake-model"));
+
+      send({ kind: "prompt", text: "/pi-goal 通知测试", pills: [], mode: "send" });
+      await waitFor(() => vscode.__stub.infoMessages.some((text) => text.includes("目标已暂停")));
+      expect(vscode.__stub.infoMessages.some((text) => text.includes("test pause"))).toBe(true);
+      expect(vscode.__stub.infoMessages.some((text) => text.includes("pi 已完成"))).toBe(false);
+
+      send({ kind: "prompt", text: "/pi-goal clear", pills: [], mode: "send" });
+      await waitFor(() => posted.some((m) => m.kind === "state" && m.state.goal === null));
+      await writeFile(verdictFile, JSON.stringify({ verdict: "done", reason: "test done" }));
+      send({ kind: "prompt", text: "/pi-goal 第二次目标", pills: [], mode: "send" });
+      await waitFor(() => vscode.__stub.infoMessages.some((text) => text.includes("目标已达成")));
+      expect(vscode.__stub.infoMessages.some((text) => text.includes("pi 已完成"))).toBe(false);
+    } finally {
+      await host.dispose();
+      vscode.__stub.config.clear();
+      if (previousPromptLog === undefined) delete process.env.FAKE_PI_PROMPT_LOG;
+      else process.env.FAKE_PI_PROMPT_LOG = previousPromptLog;
+    }
+  }, 30_000);
 });

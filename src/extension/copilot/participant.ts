@@ -12,7 +12,7 @@ import { MAX_MODEL_TEXT } from "../../shared/agent-roles";
 import type { Locale } from "../../shared/protocol";
 import { buildParticipantPrompt, formatSubagentReport, type ParticipantReference } from "../core/copilot";
 import { selectionEndLine, trimSelectionText } from "../core/editor-actions";
-import { isFileUri, isWorkspaceEntry } from "./workspace-uri";
+import { displayDocumentPath, isFileUri, isWorkspaceEntry } from "./workspace-uri";
 
 /** 参与者的 chat id；`contributes.chatParticipants[].id` 必须与此一致。 */
 export const PARTICIPANT_ID = "piBridge.pi";
@@ -64,18 +64,18 @@ async function toReferences(
     const value = reference.value;
     if (value instanceof vscode.Uri) {
       if (!usableReference(value)) {
-        log(`[copilot] 跳过工作区外的引用: ${value.toString()}`);
+        log(`[copilot] 跳过工作区外的引用: ${displayDocumentPath(value, value.fsPath)}`);
         dropped += 1;
         continue;
       }
-      out.push({ kind: "file", path: vscode.workspace.asRelativePath(value, false) });
+      out.push({ kind: "file", path: displayDocumentPath(value, value.fsPath) });
       continue;
     }
     // 选区引用是一个 Location：要把文本真的读出来，pi 才看得到内容。
     if (value && typeof value === "object" && "uri" in value && "range" in value) {
       const location = value as vscode.Location;
       if (!usableReference(location.uri)) {
-        log(`[copilot] 跳过工作区外的选区: ${location.uri.toString()}`);
+        log(`[copilot] 跳过工作区外的选区: ${displayDocumentPath(location.uri, location.uri.fsPath)}`);
         dropped += 1;
         continue;
       }
@@ -89,13 +89,13 @@ async function toReferences(
         );
         // 空白选区（只含空行/0 长度）：带了也没有信息，计入 dropped 让用户知道。
         if (!code.trim()) {
-          log(`[copilot] 跳过空选区: ${location.uri.toString()}`);
+          log(`[copilot] 跳过空选区: ${displayDocumentPath(location.uri, location.uri.fsPath)}`);
           dropped += 1;
           continue;
         }
         out.push({
           kind: "selection",
-          path: vscode.workspace.asRelativePath(location.uri, false),
+          path: displayDocumentPath(location.uri, location.uri.fsPath),
           language: document.languageId,
           startLine: location.range.start.line + 1,
           endLine: endLineOf(location.range),
@@ -103,7 +103,7 @@ async function toReferences(
         });
       } catch (error) {
         // 读不到正文时至少把路径交出去（pi 自己还能读）。
-        out.push({ kind: "file", path: vscode.workspace.asRelativePath(location.uri, false) });
+        out.push({ kind: "file", path: displayDocumentPath(location.uri, location.uri.fsPath) });
         void error;
       }
       continue;

@@ -560,7 +560,7 @@ function onToolStart(
     if (index !== undefined) draft.messages[index] = { ...existing, status: "running" };
     return commit(draft);
   }
-  draft.seq += 1;
+  const seq = (draft.seq += 1);
   setNode(draft, id, {
     kind: "tool",
     id,
@@ -568,7 +568,7 @@ function onToolStart(
     toolName: event.toolName,
     args: argsOf(event.args),
     status: "running",
-    ts: state.seq,
+    ts: seq,
   });
   return commit(draft);
 }
@@ -622,7 +622,7 @@ function onToolEnd(
   // guard 拒绝时可能没有 tool_execution_start（工具未执行），这里补一张终态卡片，
   // 否则用户只看到助手文本，不知道"被拒绝"发生在哪一步。
   if (index === undefined) {
-    draft.seq += 1;
+    const seq = (draft.seq += 1);
     setNode(draft, id, {
       kind: "tool",
       id,
@@ -636,7 +636,7 @@ function onToolEnd(
       ...(truncated.truncated ? { outputTruncated: true } : {}),
       ...(trace ? { trace } : {}),
       ...(agentError ? { agentError } : {}),
-      ts: state.seq,
+      ts: seq,
     });
     return commit(draft);
   }

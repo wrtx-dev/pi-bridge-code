@@ -127,16 +127,17 @@ export default function piBridgeAsk(pi: AskApi): void {
   // 系统提示里明确偏好；工具描述之外再给一条 guideline（模型更容易遵守）。
   pi.on?.("before_agent_start", (event) => {
     register();
+    // 文件工具纪律与本扩展是否让位无关：先推，再判 ask_questions 是否归本扩展（T230）。
+    const guidelines = event.systemPromptOptions?.promptGuidelines;
+    const fileToolRule =
+      "Use read/edit/write to inspect or change file contents; never use bash (cat, sed, rg, python heredocs, redirection) for file reads or edits.";
+    if (Array.isArray(guidelines) && !guidelines.includes(fileToolRule)) guidelines.push(fileToolRule);
     if (!registered) return;
     // 工具不在工具表里（--tools 过滤 / 注册失败）时不能教模型调用它。
     const all = pi.getAllTools?.();
     if (all && !all.some((tool) => tool.name === TOOL_NAME)) return;
-    const guidelines = event.systemPromptOptions?.promptGuidelines;
     const text =
       "When you need to ask the user a question, prefer the ask_questions tool (Pi Bridge form) over ask_user_question or plain text.";
     if (Array.isArray(guidelines) && !guidelines.includes(text)) guidelines.push(text);
-    const fileToolRule =
-      "Use read/edit/write to inspect or change file contents; never use bash (cat, sed, rg, python heredocs, redirection) for file reads or edits.";
-    if (Array.isArray(guidelines) && !guidelines.includes(fileToolRule)) guidelines.push(fileToolRule);
   });
 }

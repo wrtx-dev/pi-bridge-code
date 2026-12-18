@@ -174,6 +174,8 @@ export class RpcClient {
   private readonly decoder: RecordDecoder;
   private nextRequestId = 1;
   private closed = false;
+  /** dispose 是否已执行过清理：与 closed（通道关闭）分开，保证清理只跑一次（T227）。 */
+  private disposed = false;
 
   constructor(channel: RpcChannel, options: RpcClientOptions = {}) {
     this.channel = channel;
@@ -272,7 +274,7 @@ export class RpcClient {
 
     let writeResult: Promise<void>;
     try {
-      writeResult = this.channel.write(encodeRecord({ id, type: command, ...params }));
+      writeResult = this.channel.write(encodeRecord({ ...params, id, type: command }));
     } catch (error) {
       writeResult = Promise.reject(error);
     }
@@ -301,7 +303,7 @@ export class RpcClient {
   respondUi(id: string, response: DialogResponse): void {
     if (this.closed) return;
     void this.channel
-      .write(encodeRecord({ type: "extension_ui_response", id, ...response }))
+      .write(encodeRecord({ ...response, id, type: "extension_ui_response" }))
       .catch((error: unknown) => this.internalError(new TransportError(`回包失败: ${String(error)}`)));
   }
 
@@ -312,7 +314,9 @@ export class RpcClient {
 
   /** 关闭客户端：拒绝所有挂起命令并停止分发。可重入。 */
   dispose(reason = "client disposed"): void {
-    if (this.closed) return;
+    // 通道先关闭时 `closed` 已置 true；清理（disposers/decoder）仍需执行一次（T227）。
+    if (this.disposed) return;
+    this.disposed = true;
     this.closed = true;
     this.failAll(new TransportError(reason));
     for (const dispose of this.disposers) dispose();
@@ -330,7 +334,9 @@ export class RpcClient {
     return this.request<{ messages?: unknown }>("get_messages").then((data) => {
       // 形状不对时抛错，不要退化成空数组：调用方（历史重放）会把空数组当成“这条分支真的没消息”，
       // 从而清空消息树；系统提示词面板也会把“拿不到”误报成“还没有 system 消息”。
-      if (!Array.isArray(data?.messages)) throw new Error("get_messages returned no messages array");
+      if (!Array.isArray(data?.messages)) {
+        throw new ProtocolError("get_messages returned no messages array");
+      }
       return data.messages as PiMessage[];
     });
   }

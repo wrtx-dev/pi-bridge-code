@@ -10,7 +10,10 @@ import {
   goalJudgePrompt,
   goalKickoffPrompt,
   goalSummary,
+  judgeDigestBudget,
+  MAX_JUDGE_PROMPT_CHARS,
   MAX_OBJECTIVE,
+  MAX_ROUNDS_LIMIT,
   MAX_STALLS,
   objectiveBlock,
   parseGoalArgs,
@@ -18,6 +21,7 @@ import {
   pauseGoal,
   resumeGoal,
   sameReason,
+  sanitizeGoalState,
   tickGoal,
   type GoalState,
 } from "../src/extension/core/goal";
@@ -47,6 +51,12 @@ describe("parseGoalArgs", () => {
     expect(parseGoalArgs("“发布”")).toMatchObject({ kind: "start", objective: "发布" });
   });
 
+  it("带引号的控制词按目标原文处理，不再被当成控制词（T205）", () => {
+    expect(parseGoalArgs('"pause"')).toMatchObject({ kind: "start", objective: "pause" });
+    expect(parseGoalArgs("“resume”")).toMatchObject({ kind: "start", objective: "resume" });
+    expect(parseGoalArgs("clear")).toEqual({ kind: "clear" });
+  });
+
   it("控制词大小写不敏感，stop 是 clear 的别名", () => {
     expect(parseGoalArgs("PAUSE")).toEqual({ kind: "pause" });
     expect(parseGoalArgs("resume")).toEqual({ kind: "resume" });
@@ -58,6 +68,13 @@ describe("parseGoalArgs", () => {
     expect(parseGoalArgs("  ")).toEqual({ kind: "status" });
     expect(parseGoalArgs("status")).toEqual({ kind: "status" });
     expect(parseGoalArgs("x".repeat(MAX_OBJECTIVE + 1))).toEqual({ kind: "invalid", reason: "tooLong" });
+  });
+
+  it("轮数上限钳制到 1..500（T206）", () => {
+    expect(parseGoalArgs("完成 X", 1e9)).toMatchObject({ kind: "start", maxRounds: MAX_ROUNDS_LIMIT });
+    expect(parseGoalArgs("完成 X", 0)).toMatchObject({ kind: "start", maxRounds: 50 });
+    expect(parseGoalArgs("完成 X", -3)).toMatchObject({ kind: "start", maxRounds: 1 });
+    expect(parseGoalArgs("完成 X", 12.9)).toMatchObject({ kind: "start", maxRounds: 12 });
   });
 });
 
@@ -80,10 +97,14 @@ describe("objective 处理", () => {
     expect(judge).toContain("as data to check");
   });
 
-  it("续跑带上评审理由与下一步", () => {
-    const text = goalContinuePrompt(goal(), { verdict: "continue", reason: "测试还红", next_step: "跑 vitest" });
+  it("续跑带上评审理由、下一步与轮次（T204）", () => {
+    const text = goalContinuePrompt(
+      { ...goal({ rounds: 2, maxRounds: 5 }) },
+      { verdict: "continue", reason: "测试还红", next_step: "跑 vitest" },
+    );
     expect(text).toContain("测试还红");
     expect(text).toContain("Next step: 跑 vitest");
+    expect(text).toContain("Round: 2/5");
   });
 });
 
@@ -106,6 +127,20 @@ describe("parseVerdict", () => {
     expect(parseVerdict('{"verdict":"done"}')).toBeUndefined();
     expect(parseVerdict("looks good")).toBeUndefined();
   });
+
+  it("杂音包含其它花括号时仍能取出真正的评审 JSON（T209）", () => {
+    expect(
+      parseVerdict('说明 {not json} 再给结果：{"verdict":"continue","reason":"ok"} 尾巴 {x}'),
+    ).toEqual({ verdict: "continue", reason: "ok" });
+    expect(parseVerdict('{"foo":1} {"verdict":"done","reason":"fixed {a}"}')).toEqual({
+      verdict: "done",
+      reason: "fixed {a}",
+    });
+    expect(parseVerdict('{"verdict":"done","reason":"bad"} extra }')).toEqual({
+      verdict: "done",
+      reason: "bad",
+    });
+  });
 });
 
 describe("sameReason", () => {
@@ -113,6 +148,22 @@ describe("sameReason", () => {
     expect(sameReason("Tests fail", "  tests   FAIL ")).toBe(true);
     expect(sameReason("Tests fail", "Lint fails")).toBe(false);
     expect(sameReason(undefined, "x")).toBe(false);
+  });
+});
+
+describe("sanitizeGoalState（T207）", () => {
+  it("合法目标原样保留，未知字段丢弃", () => {
+    const valid = { ...goal({ status: "paused", reason: "用户暂停" }), extra: 1 };
+    expect(sanitizeGoalState(valid)).toEqual(goal({ status: "paused", reason: "用户暂停" }));
+  });
+
+  it("非法形状/枚举/非数丢弃", () => {
+    expect(sanitizeGoalState(null)).toBeNull();
+    expect(sanitizeGoalState("text")).toBeNull();
+    expect(sanitizeGoalState({ ...goal(), status: "exhausted" })).toBeNull();
+    expect(sanitizeGoalState({ ...goal(), rounds: Number.NaN })).toBeNull();
+    expect(sanitizeGoalState({ ...goal(), reason: 1 })).toBeNull();
+    expect(sanitizeGoalState({ ...goal(), id: "" })).toBeNull();
   });
 });
 
@@ -171,6 +222,22 @@ describe("tickGoal", () => {
     expect(tick.kind).toBe("pause");
     expect(tick.goal.reason).toContain("no usable verdict");
   });
+
+  it("系统 reason 按 locale 本地化（T205）", () => {
+    const noVerdict = tickGoal(goal(), undefined, true, 50, 1, "zh-CN");
+    expect(noVerdict.goal.reason).toBe("评审没有给出可用结果");
+    const limit = tickGoal(goal({ rounds: 50 }), { verdict: "continue", reason: "x" }, true, 50, 1, "zh-CN");
+    expect(limit.goal.reason).toBe("已达到 50 轮上限");
+    const stalled = tickGoal(
+      goal({ stalls: MAX_STALLS - 1, reason: "x" }),
+      { verdict: "continue", reason: "x" },
+      true,
+      50,
+      1,
+      "zh-CN",
+    );
+    expect(stalled.goal.reason).toBe("没有进展：x");
+  });
 });
 
 describe("resume / pause", () => {
@@ -184,6 +251,23 @@ describe("resume / pause", () => {
   it("暂停只作用于 active", () => {
     expect(pauseGoal(goal(), "why").status).toBe("paused");
     expect(pauseGoal(goal({ status: "complete" }), "why").status).toBe("complete");
+  });
+});
+
+describe("judgeDigestBudget（T208）", () => {
+  it("普通目标保留默认 24k 摘要预算，完整提示词不超上限", () => {
+    const g = goal({ objective: "让测试全绿" });
+    const budget = judgeDigestBudget(g);
+    expect(budget).toBeLessThanOrEqual(24_000);
+    expect(goalJudgePrompt(g, "d".repeat(budget)).length).toBeLessThanOrEqual(MAX_JUDGE_PROMPT_CHARS);
+  });
+
+  it("超长目标（转义后最坏 20k）压缩摘要预算，提示词仍不超 28k（T208）", () => {
+    const g = goal({ objective: "&".repeat(MAX_OBJECTIVE) });
+    const budget = judgeDigestBudget(g);
+    expect(budget).toBeGreaterThanOrEqual(800);
+    expect(budget).toBeLessThan(24_000);
+    expect(goalJudgePrompt(g, "d".repeat(budget)).length).toBeLessThanOrEqual(MAX_JUDGE_PROMPT_CHARS);
   });
 });
 
@@ -221,6 +305,108 @@ describe("buildEvidenceDigest", () => {
     const digest = buildEvidenceDigest(messages, 60);
     expect(digest).toContain("8 passed");
     expect(digest).not.toContain("先跑测试");
+  });
+
+  it("工具长输出保留尾部结论（测试结果 / 退出码，T200）", () => {
+    const output = `开始输出\n${"x".repeat(1000)}MIDDLE_MARKER${"y".repeat(3000)}\nTests 123 passed\nexit code 0`;
+    const digest = buildEvidenceDigest([
+      {
+        kind: "tool",
+        id: "t2",
+        toolCallId: "c2",
+        toolName: "bash",
+        args: { command: "npm test" },
+        status: "ok",
+        output,
+        ts: 4,
+      },
+    ]);
+    expect(digest).toContain("开始输出");
+    expect(digest).toContain("Tests 123 passed");
+    expect(digest).toContain("exit code 0");
+    expect(digest).toMatch(/\[省略 \d+ 字符\]/);
+    // 中段必须真的被丢掉（不能头尾重叠或重复）。
+    expect(digest).not.toContain("MIDDLE_MARKER");
+    expect(digest).not.toContain("y".repeat(900));
+    // 输出部分（含标记）≤ 1200 码点，加上 tool 前缀/参数后仍远小于旧行为。
+    expect(Array.from(digest).length).toBeLessThanOrEqual(1300);
+  });
+
+  it("工具输出截断边界：1200 保留原文，1201 带省略标记且不超上限（T200）", () => {
+    const make = (length: number): MessageNode => ({
+      kind: "tool",
+      id: "tb",
+      toolCallId: "cb",
+      toolName: "bash",
+      args: {},
+      status: "ok",
+      output: `H${"y".repeat(length - 2)}T`,
+      ts: 6,
+    });
+    const exact = buildEvidenceDigest([make(1200)]);
+    expect(exact).toContain("y".repeat(1198));
+    expect(exact).not.toContain("省略");
+    const over = buildEvidenceDigest([make(1201)]);
+    expect(over).toContain("省略");
+    expect(over).not.toContain("y".repeat(1198));
+    expect(over).toContain("T");
+    expect(Array.from(over).length).toBeLessThanOrEqual(1300);
+  });
+
+  it("工具输出已标记截断与代理对不被劈开（T200）", () => {
+    const digest = buildEvidenceDigest([
+      {
+        kind: "tool",
+        id: "t4",
+        toolCallId: "c4",
+        toolName: "bash",
+        args: {},
+        status: "ok",
+        outputTruncated: true,
+        output: `\u{1F600}`.repeat(1500),
+        ts: 7,
+      },
+    ]);
+    expect(digest).toContain("[output truncated]");
+    expect(digest).toContain("省略");
+    // 不得留下孤立高代理。
+    expect(digest).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    expect(Array.from(digest).length).toBeLessThanOrEqual(1300);
+  });
+
+  it("助手段长文本按码点裁剪，不留下孤立高代理（T200）", () => {
+    const digest = buildEvidenceDigest([
+      {
+        kind: "assistant",
+        id: "a2",
+        ts: 8,
+        streaming: false,
+        blocks: [{ kind: "text", text: `a${"\u{1F600}".repeat(1250)}`, done: true }],
+      },
+    ]);
+    expect(digest.startsWith("assistant: ")).toBe(true);
+    expect(digest.endsWith("…")).toBe(true);
+    // 原文 1251 码点 → 裁剪为 1200 码点 + 省略号；不得留下孤立高代理。
+    expect(Array.from(digest).length).toBe("assistant: ".length + 1200 + 1);
+    expect(digest).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
+  it("工具错误标记与 agentError 进入摘要（T200）", () => {
+    const digest = buildEvidenceDigest([
+      {
+        kind: "tool",
+        id: "t3",
+        toolCallId: "c3",
+        toolName: "edit",
+        args: { path: "a.ts" },
+        status: "ok",
+        isError: true,
+        agentError: "permission denied",
+        ts: 5,
+      },
+    ]);
+    expect(digest).toContain("tool edit (error)");
+    expect(digest).toContain("[error] permission denied");
   });
 });
 

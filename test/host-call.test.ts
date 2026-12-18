@@ -113,6 +113,16 @@ describe("runHostCall", () => {
     });
   });
 
+  it("原型链属性不算已注册能力（T223）", async () => {
+    const log = vi.fn();
+    const capabilities = { demo: async () => ({ text: "ok" }) };
+    for (const tool of ["constructor", "toString", "__proto__"]) {
+      const reply = await runHostCall({ v: 1, tool, params: {} }, capabilities, { log });
+      expect(reply.ok).toBe(false);
+      if (!reply.ok) expect(reply.error).toContain("unknown VS Code capability");
+    }
+  });
+
   it("超时回包（不无限等宿主）", async () => {
     vi.useFakeTimers();
     const capabilities = {

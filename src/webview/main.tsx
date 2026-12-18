@@ -5,6 +5,7 @@
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { t } from "../shared/i18n";
 import "./styles/base.css";
 
 /** 渲染异常降级（T181）：白屏比错误页更难排查。 */
@@ -17,12 +18,14 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: string |
 
   override render(): ReactNode {
     if (this.state.error !== null) {
+      // 宿主在 HTML 上注入当前 locale 的 lang；错误页文案与 lang 保持一致（T244）。
+      const locale = document.documentElement.lang.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
       return (
         <div style={{ padding: 16, fontFamily: "var(--vscode-font-family)" }}>
-          <h3>Pi Bridge 渲染出错</h3>
+          <h3>{t(locale, "error.title")}</h3>
           <pre style={{ whiteSpace: "pre-wrap" }}>{this.state.error}</pre>
           <button type="button" onClick={() => this.setState({ error: null })}>
-            重试
+            {t(locale, "error.retry")}
           </button>
         </div>
       );

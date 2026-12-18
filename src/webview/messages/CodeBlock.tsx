@@ -10,10 +10,13 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }): React
   const t = useT();
   const [copied, setCopied] = useState<"idle" | "ok" | "failed">("idle");
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 组件是否仍挂载：await 剪贴板后再决定是否 setState/建定时器（T242）。 */
+  const aliveRef = useRef(true);
 
-  // 卸载时清定时器，避免对已卸载组件 setState（T183）。
+  // 卸载时清定时器并标记，避免异步返回后对已卸载组件 setState（T183/T242）。
   useEffect(() => {
     return () => {
+      aliveRef.current = false;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
     };
   }, []);
@@ -28,9 +31,9 @@ export function CodeBlock({ code, lang }: { code: string; lang: string }): React
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(code);
-      flash("ok");
+      if (aliveRef.current) flash("ok");
     } catch {
-      flash("failed");
+      if (aliveRef.current) flash("failed");
     }
   };
 

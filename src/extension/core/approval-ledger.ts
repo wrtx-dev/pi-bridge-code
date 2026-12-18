@@ -70,6 +70,7 @@ export class ApprovalLedger {
     return this.applied.size + this.created.size;
   }
 
+  /** 是否有可撤销的文件变更（已应用或新建）。 */
   get hasChanges(): boolean {
     return this.count > 0;
   }

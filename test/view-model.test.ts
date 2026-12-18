@@ -57,6 +57,39 @@ describe("SessionViewModel 工具审批状态", () => {
     expect(stateChanges).toBe(2);
   });
 
+  it("message_start 清重试条与工具阶段变化也会置 stateChanged（T214）", () => {
+    const vm = new SessionViewModel("zh-CN");
+    const states: boolean[] = [];
+    vm.onChange((change) => states.push(change.stateChanged));
+    vm.applyEvent({ type: "agent_start" });
+    vm.applyEvent({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 1000, errorMessage: "529" });
+    expect(vm.getState().retry).not.toBeNull();
+    vm.applyEvent({ type: "message_start", message: { role: "assistant", content: "" } } as never);
+    expect(vm.getState().retry).toBeNull();
+    expect(states.at(-1)).toBe(true);
+    vm.applyEvent({
+      type: "tool_execution_start",
+      toolCallId: "tc-1",
+      toolName: "bash",
+      args: { command: "ls" },
+    });
+    expect(vm.getState().phase).toEqual({ kind: "tool", tool: "bash" });
+    expect(states.at(-1)).toBe(true);
+    // 重复的 tool_execution_end：phase 仍是 thinking，不得额外报 stateChanged。
+    const end = {
+      type: "tool_execution_end" as const,
+      toolCallId: "tc-1",
+      toolName: "bash",
+      text: "ok",
+      isError: false,
+    };
+    vm.applyEvent(end);
+    expect(vm.getState().phase).toEqual({ kind: "thinking" });
+    const changesAfterFirstEnd = states.filter(Boolean).length;
+    vm.applyEvent(end);
+    expect(states.filter(Boolean).length).toBe(changesAfterFirstEnd);
+  });
+
   it("超过消息窗口时发提示并用 reset 补丁同步", () => {
     const vm = new SessionViewModel("zh-CN");
     const kinds: string[] = [];
@@ -108,6 +141,14 @@ describe("一次性通知", () => {
 
     expect(vm.getState().notices).toHaveLength(1);
     expect(vm.getState().notices[0]).toMatchObject({ level: "warn", transient: true });
+  });
+
+  it("超过 20 条封顶后 notice id 仍唯一（T225）", () => {
+    const vm = new SessionViewModel("zh-CN");
+    for (let index = 0; index < 30; index += 1) vm.addNotice("info", `提示 ${index}`);
+    const ids = vm.getState().notices.map((notice) => notice.id);
+    expect(ids).toHaveLength(20);
+    expect(new Set(ids).size).toBe(20);
   });
 });
 

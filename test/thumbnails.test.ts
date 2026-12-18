@@ -31,6 +31,8 @@ describe("缩略图路径与类型", () => {
     expect(resolveThumbnailPath(CWD, "../secret.png")).toBeNull();
     expect(resolveThumbnailPath(CWD, "/etc/passwd.png")).toBeNull();
     expect(resolveThumbnailPath(CWD, "notes.md")).toBeNull();
+    // `..foo.png` 是合法文件名，不算越界（T238）。
+    expect(resolveThumbnailPath(CWD, "..foo.png")).toBe(resolve(CWD, "..foo.png"));
   });
 });
 
@@ -61,5 +63,18 @@ describe("读取缩略图", () => {
     expect(await loadThumbnail("img/a.png", ports(error))).toBeNull();
     expect(await loadThumbnail("notes.md", ports(10))).toBeNull();
     expect(await loadThumbnail("../x.png", ports(10))).toBeNull();
+  });
+
+  it("工作区内软链指向工作区外：realpath 校验拒绝（T238）", async () => {
+    const linked = {
+      ...ports(1024),
+      realpath: async (path: string) => (path === CWD ? CWD : resolve("/etc/secret.png")),
+    };
+    expect(await loadThumbnail("img/a.png", linked)).toBeNull();
+    const inside = {
+      ...ports(1024),
+      realpath: async (path: string) => (path === CWD ? CWD : resolve(CWD, "img/a.png")),
+    };
+    expect((await loadThumbnail("img/a.png", inside))?.mime).toBe("image/png");
   });
 });

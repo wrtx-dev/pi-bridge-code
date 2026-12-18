@@ -17,6 +17,7 @@ import {
 } from "react";
 import type { CompletionItem, MessageNode, PromptMode, ThinkingLevel } from "../../shared/protocol";
 import { blocksIdleCommand } from "../../shared/host-commands";
+import { GOAL_MARKER } from "../../shared/constants";
 import { isAllowedImageMime } from "../../shared/image";
 import { postToHost } from "../bridge";
 import { isImeComposing } from "../ime";
@@ -60,12 +61,14 @@ export function detectTrigger(value: string, caret: number): Trigger | null {
 /**
  * 从消息树提取用户输入历史（D24）：去空白、连续去重、最多 MAX_HISTORY 条。
  *
- * 导出给单测；Composer 只订阅它的 JSON 键，流式 delta 更新助手消息时不会重渲染输入区（T156）。
+ * 导出给单测；Composer 只在 store 的 `historyVersion` 变化时重新派生（T221）。
  */
 export function historyFromMessages(messages: readonly MessageNode[]): string[] {
   const texts: string[] = [];
   for (const node of messages) {
     if (node.kind !== "user") continue;
+    // 目标脚手架（kickoff/续跑）不是用户输入：不混进 ↑↓ 历史（T219）。
+    if (node.text.trim().startsWith(GOAL_MARKER)) continue;
     const text = node.text.trim();
     if (!text) continue;
     // 连续重复（用户连按两次"继续"）只留一条，和 shell 历史一致。
@@ -73,11 +76,6 @@ export function historyFromMessages(messages: readonly MessageNode[]): string[] 
     texts.push(text);
   }
   return texts.slice(-MAX_HISTORY);
-}
-
-/** Composer 订阅的选择器输出（原始字符串）：助手节点的变化不改变它，从而不触发重渲染（T156）。 */
-export function composerHistoryKey(messages: readonly MessageNode[]): string {
-  return JSON.stringify(historyFromMessages(messages));
 }
 
 /** 人读的文件大小。 */
@@ -111,6 +109,8 @@ export function Composer(): ReactNode {
       : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
   );
   const pendingRequestRef = useRef<string | null>(null);
+  /** 本地最近一次的输入框内容：用于区分外部写入（宿主 append/text/扩展）与用户输入（T220）。 */
+  const localValueRef = useRef(value);
   /** 图片读取的代数：发送/清空/卸载后旧的 FileReader 结果必须丢弃。 */
   const imageGenRef = useRef(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -123,9 +123,12 @@ export function Composer(): ReactNode {
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   /** 进入历史浏览前的草稿，翻回最新一条之后再按 ↓ 要还原它。 */
   const draftRef = useRef("");
-  // 只订阅用户历史的键：流式 delta 只改助手节点，键不变就不会重渲染本组件（T156）。
-  const historyKey = useAppStore((store) => composerHistoryKey(store.messages));
-  const history = useMemo(() => JSON.parse(historyKey) as string[], [historyKey]);
+  // 只订阅用户历史版本：流式 delta 不改它，不重渲染也不重扫全量消息（T156/T221）。
+  const historyVersion = useAppStore((store) => store.historyVersion);
+  const history = useMemo(() => {
+    void historyVersion; // 版本号触发重算（T221）
+    return historyFromMessages(useAppStore.getState().messages);
+  }, [historyVersion]);
 
   // 换会话（消息整份替换）时退出历史浏览，避免下标指向另一段会话。
   const sessionId = useAppStore((store) => store.state.identity.sessionId);
@@ -186,11 +189,30 @@ export function Composer(): ReactNode {
     setItems([]);
   }, []);
 
+  // 外部改输入框（Add to Pi Bridge / 扩展写入）：旧的 trigger 范围/候选已失效，直接清补全（T220）。
+  useEffect(() => {
+    if (value === localValueRef.current) return;
+    localValueRef.current = value;
+    // 外部写入覆盖输入框：草稿基准也同步，避免退出历史时回到旧草稿（T220）。
+    draftRef.current = value;
+    closeCompletion();
+    setHistoryIndex(null);
+  }, [value, closeCompletion]);
+
+  /** 本地改输入框：先记下值，避免被误判为外部写入（T220）。 */
+  const setLocalValue = useCallback(
+    (next: string): void => {
+      localValueRef.current = next;
+      setValue(next);
+    },
+    [setValue],
+  );
+
   /** 清空输入框并收起补全（Esc 空闲时用，T155）。 */
   const clearInput = useCallback((): void => {
     closeCompletion();
-    setValue("");
-  }, [closeCompletion, setValue]);
+    setLocalValue("");
+  }, [closeCompletion, setLocalValue]);
 
   /** 发送（或运行中 steer / followUp）；空消息直接忽略。 */
   const send = useCallback(
@@ -201,14 +223,14 @@ export function Composer(): ReactNode {
       // 发送后，还在读的图片不能落进下一次输入。
       imageGenRef.current += 1;
       postToHost({ kind: "prompt", text, pills, mode });
-      setValue("");
+      setLocalValue("");
       clearPills();
       closeCompletion();
       setImageError(null);
       setHistoryIndex(null);
       draftRef.current = "";
     },
-    [clearPills, closeCompletion, pills, setValue, state.connection, value],
+    [clearPills, closeCompletion, pills, setLocalValue, state.connection, value],
   );
 
   /** 把选中的候选项插入输入框，并把光标放到插入内容之后。 */
@@ -217,7 +239,7 @@ export function Composer(): ReactNode {
       if (!trigger) return;
       const inserted = trigger.kind === "file" ? `@${item.insertText}` : item.insertText;
       const next = value.slice(0, trigger.start) + inserted + value.slice(trigger.end);
-      setValue(next);
+      setLocalValue(next);
       const caret = trigger.start + inserted.length;
       closeCompletion();
       requestAnimationFrame(() => {
@@ -227,13 +249,13 @@ export function Composer(): ReactNode {
         element.setSelectionRange(caret, caret);
       });
     },
-    [closeCompletion, setValue, trigger, value],
+    [closeCompletion, setLocalValue, trigger, value],
   );
 
   const onChange = (next: string, caret: number): void => {
     // 一旦动手改文本就不再是"在看历史"，但保留已填的文本。
     if (historyIndex !== null) setHistoryIndex(null);
-    setValue(next);
+    setLocalValue(next);
     const detected = detectTrigger(next, caret);
     setTrigger(detected);
     setSelected(0);
@@ -269,7 +291,7 @@ export function Composer(): ReactNode {
       const next = index === null ? draftRef.current : history[index];
       if (next === undefined) return;
       setHistoryIndex(index);
-      setValue(next);
+      setLocalValue(next);
       // 历史文本里的 `@` / `/` 不该沿用上一轮补全候选。
       closeCompletion();
       requestAnimationFrame(() => {
@@ -279,7 +301,7 @@ export function Composer(): ReactNode {
         element.setSelectionRange(element.value.length, element.value.length);
       });
     },
-    [closeCompletion, history, setValue],
+    [closeCompletion, history, setLocalValue],
   );
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -389,7 +411,8 @@ export function Composer(): ReactNode {
       setImageError(t("composer.imageUnsupported", { name: unsupported[0]?.name || "image" }));
     }
     if (images.length === 0) return;
-    const gen = ++imageGenRef.current;
+    // 不递增 imageGenRef：连续两次粘贴/拖入不得作废前一批读取（发送时作废旧批次，T242）。
+    const gen = imageGenRef.current;
 
     const max = state.settings.maxPromptImages;
     // 用实时 store 计数：连续两次粘贴时渲染闭包里的 pills 是旧的（T182）。
@@ -425,6 +448,15 @@ export function Composer(): ReactNode {
         continue;
       }
       if (gen !== imageGenRef.current) return;
+      // 并发批次在 await 期间可能已各自加过图：addPill 前按实时 store 重算剩余名额（T242）。
+      remaining = Math.max(
+        0,
+        max - useAppStore.getState().pills.filter((pill) => pill.kind === "image").length,
+      );
+      if (remaining <= 0) {
+        if (gen === imageGenRef.current) setImageError(t("composer.imageLimit", { count: max }));
+        break;
+      }
       const comma = dataUrl.indexOf(",");
       if (comma < 0) continue;
       addPill({

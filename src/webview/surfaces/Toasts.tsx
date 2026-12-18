@@ -15,9 +15,12 @@ const AUTO_DISMISS_MS = 8000;
 const MAX_DISMISSED = 100;
 
 export function Toasts(): ReactNode {
+  const t = useT();
   const notices = useAppStore((store) => store.state.notices);
   const [dismissed, setDismissed] = useState<string[]>([]);
-  const visible = notices.filter((notice) => !dismissed.includes(notice.id)).slice(-MAX_VISIBLE);
+  const active = notices.filter((notice) => !dismissed.includes(notice.id));
+  const visible = active.slice(-MAX_VISIBLE);
+  const overflow = active.length - visible.length;
 
   // useCallback：否则父组件每次渲染都换 onDismiss，Toast 的 8s 计时器会被反复重置。
   const dismiss = useCallback((id: string): void => {
@@ -26,11 +29,15 @@ export function Toasts(): ReactNode {
 
   if (visible.length === 0) return null;
 
+  // 每条 toast 自带 role=status/alert；外层不再加 aria-live，避免 alert 被降级为 polite（T244 复审）。
   return (
-    <div className={styles.toastLayer} aria-live="polite">
+    <div className={styles.toastLayer}>
       {visible.map((notice) => (
         <Toast key={notice.id} notice={notice} onDismiss={dismiss} />
       ))}
+      {overflow > 0 ? (
+        <span className={styles.toastOverflow}>{t("toast.more", { count: overflow })}</span>
+      ) : null}
     </div>
   );
 }
@@ -52,7 +59,18 @@ function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: (id: string) 
       onClick={() => onDismiss(notice.id)}
       title={t("toast.dismiss")}
     >
-      {notice.text}
+      <span>{notice.text}</span>
+      <button
+        type="button"
+        className={styles.toastClose}
+        aria-label={t("toast.dismiss")}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDismiss(notice.id);
+        }}
+      >
+        ×
+      </button>
     </div>
   );
 }

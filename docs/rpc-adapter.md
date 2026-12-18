@@ -245,8 +245,10 @@ guard 的配置通过环境变量传入（pi 进程继承 env）：`PI_BRIDGE_GU
 `locale`（拒因文案语言，zh-CN/en）。`readOnlyTools` 由宿主按**当前能力表**派生并随配置下发（当前为
 `vscode_diagnostics` / `vscode_editor`）：只读工具在 `otherApproval=confirm` 下也不进审批链——
 它们不写盘，进审批只会“多写一份提案 + 等 120s 超时”，与 D30 的只读口径相反。
-不用无条件前缀放行：`vscode_terminal`（执行类）以及将来的 `vscode_lsp` rename/format（写类）
-必须留在审批/硬拒绝路径上，所以白名单只能显式下发。
+不用无条件前缀放行：`vscode_terminal`（执行类）以及 `vscode_lsp` rename/format（写类）
+必须留在审批/硬拒绝路径上，所以白名单只能显式下发。`vscode_lsp` 的 `path` 与 `WorkspaceEdit.entries()`
+在审批前校验必须落在工作区内（含 realpath，T212）；`WorkspaceEdit` 的 create/rename/delete 文件操作不在
+`entries()` 中，不在该校验覆盖范围（当前 rename/format 仅返回文本编辑）。
 guard 由宿主以 `-e <extensionPath>/dist/pi-guard.js` 显式加载，
 不受 `--no-extensions` 影响。guard 在 `timeoutMs`（默认 120s）内没收到回包就 `block`，
 reason 为“用户未响应”，避免客户端崩溃时把 pi 挂死。
