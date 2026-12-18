@@ -61,6 +61,8 @@ export class SessionViewModel {
   private runStartedAt: number | null = null;
   private phase: RunPhase | null = null;
   private readonly listeners = new Set<Listener>();
+  /** notice id 的单调计数：notices 封顶 20 条后 length 不再增长，用时间戳+length 会同毫秒撞 id（T225）。 */
+  private noticeSeq = 0;
 
   constructor(locale: Locale) {
     this.chat = createInitialChatState(locale);
@@ -372,7 +374,7 @@ export class SessionViewModel {
    */
   addNotice(level: Notice["level"], text: string, options: { transient?: boolean } = {}): void {
     const notice: Notice = {
-      id: `notice-${Date.now()}-${this.chat.notices.length}`,
+      id: `notice-${++this.noticeSeq}`,
       level,
       text,
       ts: Date.now(),

@@ -142,6 +142,14 @@ describe("一次性通知", () => {
     expect(vm.getState().notices).toHaveLength(1);
     expect(vm.getState().notices[0]).toMatchObject({ level: "warn", transient: true });
   });
+
+  it("超过 20 条封顶后 notice id 仍唯一（T225）", () => {
+    const vm = new SessionViewModel("zh-CN");
+    for (let index = 0; index < 30; index += 1) vm.addNotice("info", `提示 ${index}`);
+    const ids = vm.getState().notices.map((notice) => notice.id);
+    expect(ids).toHaveLength(20);
+    expect(new Set(ids).size).toBe(20);
+  });
 });
 
 describe("运行阶段（T30）", () => {
