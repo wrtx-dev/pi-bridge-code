@@ -411,7 +411,8 @@ export function Composer(): ReactNode {
       setImageError(t("composer.imageUnsupported", { name: unsupported[0]?.name || "image" }));
     }
     if (images.length === 0) return;
-    const gen = ++imageGenRef.current;
+    // 不递增 imageGenRef：连续两次粘贴/拖入不得作废前一批读取（发送时作废旧批次，T242）。
+    const gen = imageGenRef.current;
 
     const max = state.settings.maxPromptImages;
     // 用实时 store 计数：连续两次粘贴时渲染闭包里的 pills 是旧的（T182）。
@@ -447,6 +448,15 @@ export function Composer(): ReactNode {
         continue;
       }
       if (gen !== imageGenRef.current) return;
+      // 并发批次在 await 期间可能已各自加过图：addPill 前按实时 store 重算剩余名额（T242）。
+      remaining = Math.max(
+        0,
+        max - useAppStore.getState().pills.filter((pill) => pill.kind === "image").length,
+      );
+      if (remaining <= 0) {
+        if (gen === imageGenRef.current) setImageError(t("composer.imageLimit", { count: max }));
+        break;
+      }
       const comma = dataUrl.indexOf(",");
       if (comma < 0) continue;
       addPill({

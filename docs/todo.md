@@ -609,8 +609,9 @@
 | T239 | P3：subagent `timeoutMs=0` 时只 exit 不 close 挂死 | bug（资源） | exit 后宽限结算/销毁流；补用例 | 与 T215 同提交解决：`subagent.ts` 的 `EXIT_CLOSE_GRACE_MS=1000` 在 exit 后启动宽限定时器，`close` 不到也按退出结算；`test/subagent.test.ts` `__orphan__` 用例（timeoutMs=0、孙进程继承 stdio）断言 5s 内以 error 结算 | ✅ |
 | T240 | P3：`session-tree` 递归无深度上限 | bug（健壮性） | 改成显式栈迭代（无栈溢出）+ 行数上限/截断标记；补用例 | `session-tree.ts` `walk` 改显式栈迭代、`markActivePath` 改显式栈+父指针回溯（不限制合法长链、O(n)）；行数检查仅在产出 user 行时判（尾部 assistant 不误标）；`test/session-tree.test.ts` 新增 5000 层链不爆栈、150 轮线性完整保留/active 标记、恰好 limit 不误标用例；全量 vitest 869 passed | ✅ |
 | T241 | P3：后台提案 120s 兜底定时器激活后不撤销 | bug（交互） | 激活时清除/改期；补用例 | `dialog-bridge.ts` 队列项记 `backgroundTimer`，新增 `onSessionActivated()` 撤销后台提案 120s 兜底（wire timeout 保留）；`session.ts` 暴露 `onSessionActivated` 并由 `host.ts` onActivate 调用；`test/dialog-bridge.test.ts` 新增激活后 200s 不超时用例；全量 vitest 870 passed | ✅ |
-| T242 | P3：webview 残余 P3 族（GoalBar title、AskForm pending/aria、drawer 键盘落盘、方向键焦点、aria-live、copy 卸载、Toasts +N、错误页 i18n/`lang`、addImages 批次、`/` 空态） | bug（UI/a11y） | 逐条修或分项登记理由 | 待修 | ⬜ |
+| T242 | P3：webview 残余 P3 族（GoalBar title、AskForm pending/aria、drawer 键盘落盘、方向键焦点、aria-live、copy 卸载、Toasts +N、错误页 i18n/`lang`、addImages 批次、`/` 空态） | bug（UI/a11y） | 逐条修或分项登记理由 | 已修：GoalBar `title` 拼接 objective + reason；CodeBlock/Guide copy await 后检查 aliveRef 不再对已卸载组件 setState/建 timer；`addImages` 不再递增 gen 作废旧批次（仅发送时作废），addPill 前按实时 store 重算剩余名额；剩余项拆至 T244 跟踪；全量 vitest 870 passed | 🟨 部分完成（T244） |
 | T243 | 跟踪项（T63 ③）：会话删除时清理 `workspaceState` 的 `piBridge.goal:<file>` | 硬化 | 提供删除入口或会话列表清理时同步删除目标键；先确认是否存在会话删除入口 | 待修（无删除入口，需先确认入口） | ⬜ |
+| T244 | 跟踪项（T242 剩余）：AskForm pending 数/aria-labelledby、drawer 键盘高度落盘、选项按钮上方向键失效、对话框 assertive 播报、Toasts +N/键盘关闭、错误页 i18n 与 `lang`、`/` 补全空结果提示 | bug（UI/a11y） | 逐条修（需补齐原型/文案契约后再改） | 待修 | ⬜ |
 
 ---
 
@@ -865,3 +866,4 @@
 | 2026-12-08 | T238 完成：缩略图边界按段判断并校验 realpath，放行 `..foo.png` |
 | 2026-12-08 | T240 完成：`session-tree` 改显式栈迭代与父指针回溯，合法长链不截断且不爆栈 |
 | 2026-12-08 | T241 完成：会话回到前台时撤销后台提案 120s 兜底定时器 |
+| 2026-12-08 | T242 部分完成（T244）：GoalBar title、copy 卸载后异步保护、addImages 批次不作废 |
