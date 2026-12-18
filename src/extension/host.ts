@@ -37,6 +37,7 @@ import { cleanUntracked, isGitRepo, isTracked, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs } from "./core/launch-args";
 import { DEFAULT_MAX_ROUNDS } from "./core/goal";
+import { goalKey, pruneMissingGoalKeys } from "./core/goal-store";
 import { shouldNotify, shouldNotifyComplete } from "./core/notify";
 import { pruneProposalSpool } from "./core/spool";
 import { writeFileAtomic } from "./core/atomic-write";
@@ -385,6 +386,13 @@ export class PiBridgeHost implements vscode.Disposable {
       .catch((error: unknown) => {
         this.outputs.log(`[spool] 清理失败: ${error instanceof Error ? error.message : String(error)}`);
       });
+    // 会话文件已被外部删除时顺手清理残留的目标持久化键（T243）。
+    try {
+      const removed = pruneMissingGoalKeys(this.context.workspaceState, (file) => existsSync(file));
+      if (removed.length > 0) this.outputs.log(`[goal] 清理 ${removed.length} 个已删会话的目标键`);
+    } catch {
+      // workspaceState 不可用不影响启动。
+    }
     void this.start();
   }
 
@@ -2576,7 +2584,13 @@ export class PiBridgeHost implements vscode.Disposable {
       loadGoal: (file) => {
         if (!file) return null;
         try {
-          return this.context.workspaceState?.get<GoalState>(`piBridge.goal:${file}`) ?? null;
+          if (!existsSync(file)) {
+            // 会话文件已删：顺手清掉残留的目标键（T243）。
+            const pending = this.context.workspaceState?.update(goalKey(file), undefined);
+            void Promise.resolve(pending).then(undefined, () => undefined);
+            return null;
+          }
+          return this.context.workspaceState?.get<GoalState>(goalKey(file)) ?? null;
         } catch {
           return null;
         }
@@ -2585,7 +2599,7 @@ export class PiBridgeHost implements vscode.Disposable {
         // 只用会话传下来的目标所属文件（T199）：切换会话时 VM 身份可能已更新，现取会写错 key。
         if (!file) return;
         try {
-          const pending = this.context.workspaceState?.update(`piBridge.goal:${file}`, goal ?? undefined);
+          const pending = this.context.workspaceState?.update(goalKey(file), goal ?? undefined);
           void pending?.then(undefined, () => undefined);
         } catch {
           // 持久化失败不影响当前会话。
