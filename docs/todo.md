@@ -596,7 +596,7 @@
 | T226 | P3：R7 函数级注释缺失/错位/重复 | 规范（R7） | 补齐注释并移正 | `session-pool.ts`（active/size/add/get/all/delete/clearIdle）与 `session.ts`（isRunning/dialogPorts/doTeardown/clearRestartTimer、notify/onComposerText）补齐函数/字段注释；`subagent.ts` clearTimers、`approval-ledger.ts` hasChanges 补注释；`session-view-model.ts` setTrusted 注释移正；删除 `session.ts`/`dialog-bridge.ts` 重复注释；全量 vitest 857 passed | ✅ |
 | T227 | P3：`client.dispose` 早退跳过清理；`encodeRecord` 可覆盖 id/type；`getMessages` 抛裸 Error | bug（协议层） | 三处修好并补用例 | `client.ts`：新增 `disposed` 标志使 dispose 在通道先关后仍执行 disposers/decoder.reset；请求/回包 payload 展开在 id/type 之前；`getMessages` 抛 `ProtocolError`；`test/rpc-client.test.ts` 新增 3 用例（params 不能覆盖 id/type、形状异常 ProtocolError、通道先关后 dispose 仍清理）；`npx vitest run test/rpc-client.test.ts` 20 passed | ✅ |
 | T228 | P3：`supervisor.stop()` 进程已退出时跳过清进程组 | bug（资源） | 同分支清进程组；补用例 | 待修 | ⬜ |
-| T229 | P3：guard allowlists 并发覆盖；受保护 glob 用词法路径（软链绕过） | bug（安全） | 入口即建 Set；realpath 匹配受保护；补用例 | 待修 | ⬜ |
+| T229 | P3：guard allowlists 并发覆盖；受保护 glob 用词法路径（软链绕过） | bug（安全） | 入口即建 Set；realpath 匹配受保护；补用例 | `pi-guard/extension.ts` 入口即 get-or-create 同一 Set（超 32 会话淘汰最旧）；`guard-core.ts` 受保护 glob 检查后按 `realPathWithSuffix`（目标不存在时向上找已存在祖先 realpath 再拼后缀）再匹配一次；`extension.ts` 超 32 会话淘汰时优先淘汰空条目（不挤掉已有放行记录的会话）；`test/guard-extension.test.ts` 新增软链文件/软链目录新建文件硬拦、并发 Apply all 共享 allowlist、40 个 Reject 会话不挤掉非空条目用例；`npx vitest run test/guard-extension.test.ts` 5 passed | ✅ |
 | T230 | P3：pi-bridge-ask 让位时吞掉 `fileToolRule` | bug（提示词） | 规则先 push；补用例 | 待修 | ⬜ |
 | T231 | P3：`vscode_terminal` 等待定时器不清、超时后流仍消费 | bug（资源） | finally clearTimeout；超时处理；补证据 | 待修 | ⬜ |
 | T232 | P3：`/export` stat 非 ENOENT 失败仍继续覆盖写盘 | bug（正确性） | 失败即 return；补用例 | 待修 | ⬜ |
@@ -856,3 +856,5 @@
 | 2026-12-08 | T225 完成：notice id 改单调计数避免封顶后碰撞 |
 | 2026-12-08 | T226 完成：补齐/移正 R7 函数级注释并删除重复注释 |
 | 2026-12-08 | T227 完成：RPC client dispose 清理、payload 不覆盖 id/type、getMessages 抛 ProtocolError |
+| 2026-12-08 | T228 完成：supervisor.stop 在 pi 已退出时仍清理剩余进程组 |
+| 2026-12-08 | T229 完成：guard 并发 allowlist 共享 Set；受保护路径按真实路径二次匹配 |

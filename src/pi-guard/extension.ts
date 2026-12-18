@@ -99,7 +99,32 @@ export default function piBridgeGuard(pi: GuardExtensionApi): void {
     const config = await loadConfig();
     const spoolRoot = config.spoolDir || join(tmpdir(), "pi-bridge-guard-spool");
     const sessionId = resolveSessionId(ctx);
-    const allowlist = allowlists.get(sessionId) ?? new Set<string>();
+    // 入口即取同一个 Set：并发 tool_call 各自 new Set 会互相覆盖 Apply all（T229）。
+    let allowlist = allowlists.get(sessionId);
+    if (!allowlist) {
+      allowlist = new Set<string>();
+      allowlists.set(sessionId, allowlist);
+      while (allowlists.size > MAX_SESSION_ALLOWLISTS) {
+        // 优先淘汰空条目（从未 Apply all），不挤掉真正持有放行记录的会话（T229 复审）。
+        let victim: string | undefined;
+        for (const [sid, set] of allowlists) {
+          if (sid !== sessionId && set.size === 0) {
+            victim = sid;
+            break;
+          }
+        }
+        if (victim === undefined) {
+          for (const sid of allowlists.keys()) {
+            if (sid !== sessionId) {
+              victim = sid;
+              break;
+            }
+          }
+        }
+        if (victim === undefined) break;
+        allowlists.delete(victim);
+      }
+    }
     const host: GuardHost = {
       cwd: typeof ctx.cwd === "string" && ctx.cwd.length > 0 ? ctx.cwd : process.cwd(),
       sessionId,
