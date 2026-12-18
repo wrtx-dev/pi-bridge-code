@@ -54,4 +54,24 @@ describe("applyOps rev", () => {
     expect(useAppStore.getState().applyOps([], 1)).toBe(true);
     expect(useAppStore.getState().transcriptRev).toBe(2);
   });
+
+  it("负下标与非整数下标也拒绝应用（T218）", () => {
+    expect(useAppStore.getState().applyOps([{ kind: "upsert", index: -1, node: user("x") }], 1)).toBe(false);
+    expect(useAppStore.getState().applyOps([{ kind: "upsert", index: 1.5, node: user("x") }], 1)).toBe(false);
+    expect(useAppStore.getState().applyOps([{ kind: "upsert", index: Number.NaN, node: user("x") }], 1)).toBe(false);
+    expect(useAppStore.getState().messages).toHaveLength(0);
+  });
+
+  it("非空迟到包与同 rev 重复包直接丢弃，不触发 resync（T218）", () => {
+    expect(useAppStore.getState().applyOps([upsert(0, user("a"))], 1)).toBe(true);
+    expect(useAppStore.getState().applyOps([upsert(1, user("b"))], 2)).toBe(true);
+    // 迟到的 rev 1 增量：丢弃且不改消息树/rev
+    expect(useAppStore.getState().applyOps([upsert(1, user("stale"))], 1)).toBe(true);
+    expect(useAppStore.getState().messages.map((m) => m.id)).toEqual(["a", "b"]);
+    expect(useAppStore.getState().transcriptRev).toBe(2);
+    // 同 rev 重复包（含 reset）也直接忽略
+    expect(useAppStore.getState().applyOps([{ kind: "reset", nodes: [user("dup")] }], 2)).toBe(true);
+    expect(useAppStore.getState().messages.map((m) => m.id)).toEqual(["a", "b"]);
+    expect(useAppStore.getState().transcriptRev).toBe(2);
+  });
 });

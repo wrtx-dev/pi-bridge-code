@@ -67,19 +67,19 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   applyOps: (ops, rev) => {
     const prevRev = get().transcriptRev;
-    // 迟到旧包（rev 落后）：直接丢弃，不能把 transcriptRev 倒退（T158）。
-    const stale = rev < prevRev;
+    // 旧报文/测试可能不带 rev：跳过顺序校验（仍应用补丁）；带 rev 时严格校验。
+    const validRev = typeof rev === "number" && Number.isFinite(rev);
+    // 迟到旧包或同 rev 重复包：无论空/非空/是否 reset，一律直接丢弃（T158/T218），
+    // 不能返回 false 触发 App 的整份 resync。
+    if (validRev && (rev < prevRev || rev === prevRev)) return true;
     if (ops.length === 0) {
-      if (stale || rev === prevRev) return true;
+      if (!validRev) return true;
       if (rev !== prevRev + 1) return false;
       set({ transcriptRev: rev });
       return true;
     }
     const reset = ops.some((op) => op.kind === "reset");
-    if (reset) {
-      // reset 是权威快照，但仍要单调：旧快照不能覆盖较新消息树。
-      if (stale) return true;
-    } else if (rev !== prevRev + 1) {
+    if (!reset && validRev && rev !== prevRev + 1) {
       return false; // 增量补丁必须严格 +1
     }
 
@@ -91,7 +91,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         changed = true;
         continue;
       }
-      if (op.index > messages.length) return false; // 越界：宁可重发，不静默丢
+      if (!Number.isInteger(op.index) || op.index < 0 || op.index > messages.length) {
+        return false; // 非整数/越界/负下标：宁可重发，不静默丢
+      }
       if (op.index === messages.length) messages = [...messages, op.node];
       else {
         const next = [...messages];
@@ -101,8 +103,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
       changed = true;
     }
 
-    if (changed) set({ messages, revision: get().revision + 1, transcriptRev: rev });
-    else set({ transcriptRev: rev });
+    const nextRev = validRev ? rev : prevRev;
+    if (changed) set({ messages, revision: get().revision + 1, transcriptRev: nextRev });
+    else set({ transcriptRev: nextRev });
     return true;
   },
 
