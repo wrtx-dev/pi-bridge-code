@@ -127,6 +127,20 @@ describe("parseVerdict", () => {
     expect(parseVerdict('{"verdict":"done"}')).toBeUndefined();
     expect(parseVerdict("looks good")).toBeUndefined();
   });
+
+  it("杂音包含其它花括号时仍能取出真正的评审 JSON（T209）", () => {
+    expect(
+      parseVerdict('说明 {not json} 再给结果：{"verdict":"continue","reason":"ok"} 尾巴 {x}'),
+    ).toEqual({ verdict: "continue", reason: "ok" });
+    expect(parseVerdict('{"foo":1} {"verdict":"done","reason":"fixed {a}"}')).toEqual({
+      verdict: "done",
+      reason: "fixed {a}",
+    });
+    expect(parseVerdict('{"verdict":"done","reason":"bad"} extra }')).toEqual({
+      verdict: "done",
+      reason: "bad",
+    });
+  });
 });
 
 describe("sameReason", () => {

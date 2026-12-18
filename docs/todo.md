@@ -576,7 +576,7 @@
 | T206 | `/pi-goal` P3：`goalMaxRounds` 无上界钳制且与设置面板/文档不一致 | bug（边界） | 读取统一钳制到 1..500；面板或文档口径一致 | `src/extension/core/goal.ts` 新增 `MAX_ROUNDS_LIMIT=500`，`parseGoalArgs` 钳制到 1..500（0/NaN→默认 50）；`docs/settings-mapping.md` 标注钳制范围与 0/非数回退 50、仅 `settings.json` 可配，并按实际面板重写面板项/仅 JSON 项清单；`host.ts` 移除不可达的写入钳制条目（统一由 `goal.ts` 负责）；`package.nls*.json` 描述补钳制/回退口径；`test/goal.test.ts` 新增钳制用例（用常量）；全量 vitest 832 passed | ✅ |
 | T207 | `/pi-goal` P3：持久化 update reject 未接、`loadGoal` 未校验、恢复不看开关、残留样式 | bug（健壮性） | 异步失败兜住；形状校验；`goalEnabled` 判定；删 `.goalExhausted` | `goal.ts` 新增 `sanitizeGoalState` 校验持久化形状；`session.ts` `restorePersistedGoal` 先判 `isGoalEnabled` 再经 `sanitizeGoalState` 窄化；host `onGoalChanged` 已吞异步 reject；删除 `app.module.css` 的 `.goalExhausted`；`test/goal.test.ts` 新增 2 条 sanitize 用例、`test/goal-session.test.ts` 新增「goalEnabled 关闭或存档形状非法时不恢复」；契约 `ui-and-state`/`goal-vs-opencode` 改为「关闭时不恢复」；全量 vitest 835 passed | ✅ |
 | T208 | `/pi-goal` P3：评审提示词走 argv，Windows 可能超 32k 上限 | bug（平台） | 按总长度预算自适应收缩 digest；补用例 | `goal.ts` 新增 `MAX_JUDGE_PROMPT_CHARS=28000`、`DEFAULT_DIGEST_CHARS=24000`、`judgeDigestBudget(goal)`（摘要预算 = 上限 − 提示词骨架，至少 800）；`session.ts` 用 `judgeDigestBudget(goal)` 调 `buildEvidenceDigest`；`test/goal.test.ts` 新增 2 条预算用例（普通 24k 上限；20k 转义目标压缩预算且总长 ≤ 28k）；`npx vitest run test/goal.test.ts test/goal-session.test.ts` 57 passed；全量 vitest 837 passed | ✅ |
-| T209 | `/pi-goal` P3：`parseVerdict` 首尾花括号贪婪切片在杂音含花括号时失败 | bug（解析） | 平衡括号候选解析；补用例 | 待修 | ⬜ |
+| T209 | `/pi-goal` P3：`parseVerdict` 首尾花括号贪婪切片在杂音含花括号时失败 | bug（解析） | 平衡括号候选解析；补用例 | `goal.ts` 新增 `matchBrace`（字符串内括号/转义不计）与 `toVerdict`，`parseVerdict` 逐个平衡括号候选尝试解析；`test/goal.test.ts` 新增 3 组杂音含花括号/嵌套字符串花括号用例；`npx vitest run test/goal.test.ts` 35 passed；全量 vitest 838 passed | ✅ |
 | T210 | P1：`vscode_terminal` 不可逆命令硬拒只认 `/` 绝对路径（`rm -rf ~/..` 放行） | bug（安全） | 复用共享危险命令策略；补 `~`/`..`/`cd / && rm -rf *` 用例 | 待修 | ⬜ |
 | T211 | P2：`vscode_terminal` 忽略 schema 声明的 `cwd` | bug（契约） | 按工作区包含校验处理 cwd（或删参数并同步描述）；补用例 | 待修 | ⬜ |
 | T212 | P2：`vscode_lsp` 的 `targetUri` / applyEdit entries 无工作区包含校验 | bug（安全） | 越界拒绝；补用例 | 待修 | ⬜ |
@@ -837,3 +837,4 @@
 | 2026-12-08 | T206 完成：`goalMaxRounds` 钳制到 1..500，文档注明仅 settings.json 配置 |
 | 2026-12-08 | T207 完成：持久化目标形状校验、`goalEnabled` 关闭不恢复、删 `.goalExhausted` |
 | 2026-12-08 | T208 完成：评审摘要预算按提示词总长上限自适应，避免 Windows argv 超限 |
+| 2026-12-08 | T209 完成：`parseVerdict` 改平衡花括号候选解析（字符串感知） |

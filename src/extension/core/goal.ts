@@ -196,17 +196,31 @@ export function goalJudgePrompt(goal: GoalState, digest: string): string {
   ].join("\n");
 }
 
-/** 从任意文本里抠出评审 JSON（评审偶尔会包代码块或加一句话）。 */
-export function parseVerdict(text: string): Verdict | undefined {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start === -1 || end < start) return undefined;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.slice(start, end + 1));
-  } catch {
-    return undefined;
+/** 从 `start`（`{`）开始找匹配的 `}`，忽略字符串内的括号与转义；找不到返回 -1。 */
+function matchBrace(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
   }
+  return -1;
+}
+
+/** 校验并窄化一个已解析的评审 JSON；形状非法返回 undefined。 */
+function toVerdict(parsed: unknown): Verdict | undefined {
   if (typeof parsed !== "object" || parsed === null) return undefined;
   const record = parsed as Record<string, unknown>;
   const verdict = record.verdict;
@@ -214,6 +228,28 @@ export function parseVerdict(text: string): Verdict | undefined {
   if (typeof record.reason !== "string" || record.reason.trim() === "") return undefined;
   const next = typeof record.next_step === "string" && record.next_step.trim() !== "" ? record.next_step : undefined;
   return { verdict, reason: record.reason.trim(), ...(next ? { next_step: next } : {}) };
+}
+
+/**
+ * 从任意文本里抠出评审 JSON（评审偶尔会包代码块、加一句话或附带其它花括号）。
+ *
+ * 逐个尝试平衡花括号候选片段（字符串内括号不计），避免首尾花括号贪婪切片因杂音
+ * 含 `{}` 就整体解析失败（T209）。
+ */
+export function parseVerdict(text: string): Verdict | undefined {
+  for (let start = text.indexOf("{"); start !== -1; start = text.indexOf("{", start + 1)) {
+    const end = matchBrace(text, start);
+    if (end === -1) continue;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text.slice(start, end + 1));
+    } catch {
+      continue;
+    }
+    const verdict = toVerdict(parsed);
+    if (verdict) return verdict;
+  }
+  return undefined;
 }
 
 /** 评审理由是否与上一轮相同（忽略大小写与空白）。 */
