@@ -157,6 +157,26 @@ describe("renderSettingsPanelHtml", () => {
     expect(html).not.toContain("<script>alert(1)");
     expect(html).toContain("&lt;script&gt;");
   });
+
+  it("可写字段渲染 hint 并转义（T217）", () => {
+    const html = renderSettingsPanelHtml({
+      ...base,
+      groups: [
+        {
+          title: "g",
+          fields: [
+            { key: "goalEnabled", layer: "L2", kind: "boolean", value: false, hint: "需重启 <pi>" },
+            { key: "allowUnsafe", layer: "C", kind: "boolean", value: false },
+          ],
+        },
+      ],
+    });
+    expect(html).toContain('class="fieldHint"');
+    expect(html).toContain("需重启 &lt;pi&gt;");
+    // 无 hint 的字段不产生空 hint 节点。
+    expect((html.match(/<p class="fieldHint">需重启/g) ?? []).length).toBe(1);
+    expect(html).not.toContain('<p class="fieldHint"></p>');
+  });
 });
 
 describe("未注册配置的写入错误", () => {
