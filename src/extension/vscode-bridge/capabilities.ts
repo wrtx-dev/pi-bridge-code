@@ -242,10 +242,24 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
     }
     return out;
   };
-  /** WorkspaceEdit → 每文件 before/after，交宿主审批（T188）。 */
-  const filesOfEdit = async (edit: vscode.WorkspaceEdit): Promise<Array<{ path: string; before: string; after: string }>> => {
+  /**
+   * WorkspaceEdit → 每文件 before/after，交宿主审批（T188）；任何文件越界/非普通文件都拒绝（T212）。
+   * 注意边界：`WorkspaceEdit.entries()` 只包含文本编辑；create/rename/delete 文件操作不在其中，
+   * 不在本校验覆盖范围（LSP rename/format 当前返回的 edit 均为文本编辑）。
+   */
+  const filesOfEdit = async (
+    edit: vscode.WorkspaceEdit,
+  ): Promise<Array<{ path: string; before: string; after: string }> | { error: string }> => {
+    const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!root) return { error: "vscode_lsp: edit requires a workspace folder" };
     const files: Array<{ path: string; before: string; after: string }> = [];
     for (const [uri, edits] of edit.entries()) {
+      if (uri.scheme !== "file" || !resolveInsideCwd(root, uri.fsPath)) {
+        return { error: "vscode_lsp: edit targets a file outside the workspace" };
+      }
+      const real = await checkRealCwd(root, uri.fsPath);
+      if (real === "missing") return { error: "vscode_lsp: edit target does not exist on disk" };
+      if (real !== "ok") return { error: "vscode_lsp: edit targets a file outside the workspace" };
       const document = await vscode.workspace.openTextDocument(uri);
       const before = document.getText();
       files.push({
@@ -257,11 +271,17 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
     return files;
   };
 
-  /** 参数里的 path → Uri（相对工作区）；缺省取活动编辑器。 */
-  const targetUri = (path: unknown): vscode.Uri | null => {
-    if (typeof path === "string" && path.trim()) {
+  /** 参数里的 path → Uri（相对工作区，必须落在工作区内）；缺省取活动编辑器（T212）。 */
+  const targetUri = (path: unknown): vscode.Uri | { error: string } | null => {
+    if (path !== undefined) {
+      if (typeof path !== "string" || !path.trim()) {
+        return { error: "vscode_lsp: `path` must be a non-empty string" };
+      }
       const root = vscode.workspace.workspaceFolders?.[0]?.uri;
-      return root ? vscode.Uri.joinPath(root, path.trim()) : vscode.Uri.file(path.trim());
+      if (!root) return { error: "vscode_lsp: `path` requires a workspace folder" };
+      const resolved = resolveInsideCwd(root.fsPath, path.trim());
+      if (!resolved) return { error: `vscode_lsp: path is outside the workspace: ${path.trim()}` };
+      return vscode.Uri.file(resolved.abs);
     }
     const activeEditor = vscode.window.activeTextEditor;
     return activeEditor && isFileEditor(activeEditor) ? activeEditor.document.uri : null;
@@ -326,8 +346,6 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
     /** LSP 导航 + 写类（T187/T188）：导航只读；rename/format 先询问再 applyEdit。 */
     "vscode_lsp": async (params) => {
       const action = typeof params.action === "string" ? params.action : "";
-      const uri = targetUri(params.path);
-      const pos = positionOf(params);
       const unsupported = (label: string): { text: string } => ({
         text: `vscode_lsp: ${label} is unavailable for this file (language server missing or provider not registered); fall back to grep/read.`,
       });
@@ -340,6 +358,10 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
         });
         return { text: lines.length > 0 ? lines.join("\n") : "No symbols found." };
       }
+      const target = targetUri(params.path);
+      if (target && "error" in target) return { text: target.error };
+      const uri = target;
+      const pos = positionOf(params);
       if (!uri) return { text: "vscode_lsp: no active file editor; pass `path`." };
       try {
         if (action === "definition") {
@@ -405,6 +427,7 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
           );
           if (!edit) return unsupported("rename");
           const files = await filesOfEdit(edit);
+          if ("error" in files) return { text: files.error };
           if (!deps.approveWrite) {
             return { text: "vscode_lsp: rename needs approval, but diff approval is unavailable; use edit instead." };
           }
@@ -427,6 +450,7 @@ export function createVscodeCapabilities(deps: VscodeCapabilityDeps = {}): HostC
           const edit = new vscode.WorkspaceEdit();
           for (const item of edits) edit.replace(uri, item.range, item.newText);
           const files = await filesOfEdit(edit);
+          if ("error" in files) return { text: files.error };
           if (!deps.approveWrite) {
             return { text: "vscode_lsp: format needs approval, but diff approval is unavailable; use edit instead." };
           }

@@ -366,4 +366,46 @@ describe("vscode_editor", () => {
       vscode.__stub.terminalIntegration = false;
     }
   });
+
+  it("vscode_lsp 拒绝工作区外 path，workspaceSymbol 不受 path 影响（T212）", async () => {
+    const outside = await capabilities["vscode_lsp"]!({ action: "documentSymbol", path: "../outside.ts" });
+    expect(outside.text).toContain("path is outside the workspace");
+    const ws = await capabilities["vscode_lsp"]!({ action: "workspaceSymbol", path: "../outside.ts", query: "x" });
+    expect(ws.text).not.toContain("outside the workspace");
+    const inside = await capabilities["vscode_lsp"]!({ action: "documentSymbol", path: "src/a.ts" });
+    expect(inside.text).not.toContain("outside the workspace");
+    const badPath = await capabilities["vscode_lsp"]!({ action: "documentSymbol", path: 42 });
+    expect(badPath.text).toContain("`path` must be a non-empty string");
+    const emptyPath = await capabilities["vscode_lsp"]!({ action: "documentSymbol", path: "   " });
+    expect(emptyPath.text).toContain("`path` must be a non-empty string");
+    // 无工作区时 path 明确报错；有活动编辑器时 edit 也明确报无工作区。
+    const workspace = vscode.workspace as unknown as { workspaceFolders: unknown };
+    const previous = workspace.workspaceFolders;
+    const previousEditor = vscode.__stub.activeTextEditor;
+    const fakeEdit = { entries: () => [[vscode.Uri.file("/outside/secret.ts"), []]] };
+    vscode.__stub.commands.set("vscode.executeDocumentRenameProvider", () => fakeEdit);
+    try {
+      workspace.workspaceFolders = undefined;
+      const noWorkspace = await capabilities["vscode_lsp"]!({ action: "documentSymbol", path: "src/a.ts" });
+      expect(noWorkspace.text).toContain("requires a workspace folder");
+      vscode.__stub.activeTextEditor = editorWith(["const a = 1;"]);
+      const noWorkspaceEdit = await capabilities["vscode_lsp"]!({ action: "rename", newName: "b" });
+      expect(noWorkspaceEdit.text).toContain("edit requires a workspace folder");
+    } finally {
+      workspace.workspaceFolders = previous;
+      vscode.__stub.activeTextEditor = previousEditor;
+    }
+    // WorkspaceEdit 的 entry 落到工作区外：拒绝且不泄露绝对路径。
+    try {
+      const escaped = await capabilities["vscode_lsp"]!({
+        action: "rename",
+        path: "src/a.ts",
+        newName: "b",
+      });
+      expect(escaped.text).toContain("edit targets a file outside the workspace");
+      expect(escaped.text).not.toContain("/outside/secret.ts");
+    } finally {
+      vscode.__stub.commands.delete("vscode.executeDocumentRenameProvider");
+    }
+  });
 });

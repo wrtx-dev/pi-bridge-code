@@ -81,6 +81,13 @@ function disposable(): { dispose(): void } {
 }
 
 /** 编辑器入口（D25）需要的最小桩；测试里没有真实编辑器，activeTextEditor 为 undefined。 */
+export class Position {
+  constructor(
+    readonly line: number,
+    readonly character: number,
+  ) {}
+}
+
 export class Range {
   constructor(
     readonly startLine: number,
