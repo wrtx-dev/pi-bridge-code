@@ -118,4 +118,56 @@ describe("宿主子代理卡片（T215）", () => {
     expect(cardOnDispose?.kind === "tool" ? cardOnDispose.output : "").toBe("（已取消）");
     host.dispose();
   });
+
+  it("并发 /pi-agent 只允许一个子代理（T216）", async () => {
+    const vscode = await import("./stubs/vscode");
+    const { PiBridgeHost } = await import("../src/extension/host");
+    vscode.__stub.config.clear();
+    vscode.__stub.config.set("subagentEnabled", true);
+    vscode.__stub.config.set("executablePath", process.execPath);
+    const context = {
+      subscriptions: [],
+      extensionUri: vscode.Uri.file(process.cwd()),
+      globalStorageUri: vscode.Uri.file(`${process.cwd()}/.tmp-subagent-card2`),
+      extensionMode: vscode.ExtensionMode.Production,
+    } as unknown as ExtensionContext;
+    const host = new PiBridgeHost(context);
+    const nodes: MessageNode[] = [];
+    const flashes: string[] = [];
+    const fakeVm = {
+      upsertLocalNode: (node: MessageNode) => nodes.push(node),
+      flash: (_level: string, text: string) => flashes.push(text),
+      getState: () => ({
+        identity: { sessionFile: null },
+        locale: "zh-CN",
+        model: { provider: "fake", id: "fake" },
+        settings: { notifyOnComplete: "unfocused" },
+      }),
+    } as unknown as SessionViewModel;
+    (host as unknown as { fallbackVm: SessionViewModel }).fallbackVm = fakeVm;
+    const internals = host as unknown as {
+      runAgentCommand(rest: string): Promise<void>;
+      subagents: Map<SessionViewModel, unknown>;
+    };
+    const waitFor = async (predicate: () => boolean, timeoutMs = 3_000): Promise<void> => {
+      const started = Date.now();
+      while (Date.now() - started < timeoutMs) {
+        if (predicate()) return;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      throw new Error("wait timeout");
+    };
+    try {
+      await Promise.all([internals.runAgentCommand("任务 A"), internals.runAgentCommand("任务 B")]);
+      const ids = new Set(nodes.filter((n) => n.kind === "tool").map((n) => n.id));
+      expect(ids.size).toBe(1);
+      expect(internals.subagents.size).toBe(1);
+      expect(flashes.filter((text) => text.includes("已有子代理")).length).toBe(1);
+      // 等假子进程结算释放后再 dispose（不留定时器/进程噪声）。
+      await waitFor(() => internals.subagents.size === 0);
+    } finally {
+      await Promise.resolve(host.dispose());
+      vscode.__stub.config.clear();
+    }
+  });
 });

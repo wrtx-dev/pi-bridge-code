@@ -436,6 +436,7 @@ export const MESSAGES = {
     "zh-CN": "已有子代理在跑：先取消或等它结束",
   },
   "agent.none": { en: "No subagent is running", "zh-CN": "当前没有在跑的子代理" },
+  "agent.switched": { en: "Session changed; subagent not started", "zh-CN": "会话已切换，未启动子代理" },
   "agent.noPi": { en: "pi executable not found", "zh-CN": "未找到 pi 可执行文件" },
   "agent.done": { en: "Subagent finished: {task}", "zh-CN": "子代理已完成：{task}" },
   "agent.cancelled": { en: "Subagent cancelled", "zh-CN": "子代理已取消" },

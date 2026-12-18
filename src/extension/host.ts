@@ -601,9 +601,10 @@ export class PiBridgeHost implements vscode.Disposable {
       this.vm.flash("warn", t(locale, "agent.usage"));
       return;
     }
-    // 单飞按会话算：别的会话在跑不影响这里，但同一会话只允许一个。
-    if (this.subagents.has(this.vm)) {
-      this.vm.flash("warn", t(locale, "agent.busy"));
+    // 单飞按会话算：别的会话在跑不影响这里，但同一会话只允许一个（T216）。
+    const ownerVm = this.vm;
+    if (this.subagents.has(ownerVm)) {
+      ownerVm.flash("warn", t(locale, "agent.busy"));
       return;
     }
 
@@ -613,9 +614,19 @@ export class PiBridgeHost implements vscode.Disposable {
       this.report("error", t(locale, "agent.noPi"));
       return;
     }
+    // 离开过活跃会话（切换/替换/回收）：不为已不在前台的会话启动子代理（T216）。
+    if (ownerVm !== this.vm) {
+      ownerVm.flash("info", t(locale, "agent.switched"));
+      return;
+    }
+    // await 之后再复查一次：两次并发调用可能同时通过上面的检查（T216）。
+    if (this.subagents.has(ownerVm)) {
+      ownerVm.flash("warn", t(locale, "agent.busy"));
+      return;
+    }
 
     const role = resolveAgentRole(parsed.roleId, this.agentRoleOverrides());
-    const model = this.vm.getState().model;
+    const model = ownerVm.getState().model;
     const id = `pi-agent-${++this.subagentSeq}`;
     const node: Extract<MessageNode, { kind: "tool" }> = {
       kind: "tool",
@@ -626,13 +637,12 @@ export class PiBridgeHost implements vscode.Disposable {
       status: "running",
       ts: Date.now(),
     };
-    this.vm.upsertLocalNode(node);
+    ownerVm.upsertLocalNode(node);
 
     const timeoutMs = vscode.workspace
       .getConfiguration("piBridge")
       .get<number>("subagentTimeoutMs", SUBAGENT_TIMEOUT_MS);
     // 过程更新必须写到发起它的会话：用户切走后不能把卡片写进别的会话。
-    const ownerVm = this.vm;
     let live = node;
     let run: SubagentRun | null = null;
     run = new SubagentRun(

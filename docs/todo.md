@@ -583,7 +583,7 @@
 | T213 | P2：guard 配置解析失败静默回退 defaults（spoolDir 丢失 → 写入全 block） | bug（正确性） | 无效配置回退 inline 快照；补用例 | `src/pi-guard/extension.ts`：`parseValidConfig` 将 `spoolDir` 为空视为无效，`loadConfig` 读文件无效/坏 JSON 时回退 `PI_BRIDGE_GUARD_CONFIG` 内联快照，最后才回退 defaults；`test/guard-extension.test.ts` 新增「配置文件为空对象或坏 JSON 时回退内联快照」；`npx vitest run test/guard-extension.test.ts` 3 passed | ✅ |
 | T214 | P2：`message_start` 清重试条但 `stateChanged=false`（phase 同源） | bug（状态同步） | 非消息状态变化都置 `stateChanged`；补用例 | `session-view-model.ts` `applyEvent` 快照 `chat` 引用与 `phaseKey(phase)`，`stateChanged = changedByEvent(event) || chat 变化 || phase 键变化`；`test/view-model.test.ts` 新增「message_start 清重试条与工具阶段变化也会置 stateChanged」并断言重复 tool_execution_end 不多报；`npx vitest run test/view-model.test.ts` 17 passed | ✅ |
 | T215 | P2：切会话/停用后子代理卡片永久卡运行中 | bug（状态） | 取消后仍写终结卡片；补用例 | `src/extension/host.ts`：onDeactivate / pool dispose / onSessionReplaced 三处改为只 `run.cancel()` 不先 `subagents.delete`，由 `finishSubagent` 写终态卡片后再释放；`src/extension/core/subagent.ts` 新增 `EXIT_CLOSE_GRACE_MS` 宽限定时器（exit 后 close 被孙进程拖住也在 1s 后结算，同时解决 T239）；`test/subagent-card-host.test.ts` 覆盖三条取消分支并断言终态卡片写出；`test/subagent.test.ts` 新增 `__orphan__` 用例（timeoutMs=0 不悬挂）；`npx vitest run test/subagent.test.ts test/subagent-card-host.test.ts` 15 passed | ✅ |
-| T216 | P2：`/pi-agent` 单飞检查在 await 前，可并发双进程 | bug（竞态） | await 后复查/占位；补用例 | 待修 | ⬜ |
+| T216 | P2：`/pi-agent` 单飞检查在 await 前，可并发双进程 | bug（竞态） | await 后复查/占位；补用例 | `src/extension/host.ts`：`runAgentCommand` 先捕获 `ownerVm`，await 后校验仍在活跃会话（否则 flash `agent.switched`）并复查 `subagents.has` 再建卡片/进程，卡片与模型取 `ownerVm`；`test/subagent-card-host.test.ts` 新增并发双调用只产生 1 个子代理卡片、1 条 busy 提示、等待结算后释放用例；`npx vitest run test/subagent-card-host.test.ts` 2 passed | ✅ |
 | T217 | P2：设置面板可写字段 `hint` 从不渲染 | bug（UI） | 渲染 hint；补断言 | 待修 | ⬜ |
 | T218 | P2：store stale/重复 rev 补丁触发 resync | bug（状态） | 统一丢弃 stale/重复补丁；补用例 | 待修 | ⬜ |
 | T219 | P2：Composer 输入历史含 `[[pi-goal]]` 脚手架 | bug（交互） | 过滤脚手架；补用例 | 待修 | ⬜ |
@@ -844,3 +844,4 @@
 | 2026-12-08 | T213 完成：guard 配置无效/缺 spoolDir 时回退内联快照而非静默默认值 |
 | 2026-12-08 | T214 完成：VM `applyEvent` 的 chat/phase 变化均置 `stateChanged`（修 message_start 清重试条不刷新） |
 | 2026-12-08 | T215 完成：子代理取消后仍由 finishSubagent 写终态卡片，不再永久卡运行中 |
+| 2026-12-08 | T216 完成：`/pi-agent` 单飞在 resolvePiExecutable await 后复查，避免并发双进程 |
