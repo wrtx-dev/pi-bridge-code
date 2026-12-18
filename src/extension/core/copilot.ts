@@ -244,7 +244,9 @@ export function buildParticipantPrompt(prompt: string, references: readonly Part
       const path = reference.path.trim();
       if (!path || seen.has(path)) continue;
       seen.add(path);
-      const mention = `@${path}`;
+      // `[external] …` / `[untitled] …` 不是 pi 能展开的路径，不能加 `@`（T237）。
+      const marked = path.startsWith("[untitled] ") || path.startsWith("[external] ");
+      const mention = marked ? path : `@${path}`;
       parts.push(mention);
       used += mention.length;
       continue;
@@ -260,7 +262,8 @@ export function buildParticipantPrompt(prompt: string, references: readonly Part
     const block = `${fence}${reference.language || "text"} path=${reference.path} ${lines}\n${clipped}\n${fence}`;
     // 单段有上限（20k），多段还要守总预算：超出就只留引用，避免把整轮上下文吃掉。
     if (used + block.length > MAX_MODEL_TEXT) {
-      parts.push(`@${reference.path} (selection ${lines} omitted: prompt budget reached)`);
+      const marked = reference.path.startsWith("[untitled] ") || reference.path.startsWith("[external] ");
+      parts.push(`${marked ? reference.path : `@${reference.path}`} (selection ${lines} omitted: prompt budget reached)`);
       continue;
     }
     parts.push(block);

@@ -48,23 +48,44 @@ export function choosePresentation(
 export function DialogLayer(): ReactNode {
   const dialogs = useAppStore((store) => store.state.dialogs);
   const layout = useAppStore((store) => store.state.settings.extensionUiLayout);
+  const t = useT();
   const head = dialogs[0];
+  const headId = head?.id;
+  const [announcement, setAnnouncement] = useState("");
+  // 新请求出现时用 assertive 区域播报一次，不抢焦点（ui-and-state §4.6，T244）。
+  useEffect(() => {
+    if (!headId) return;
+    setAnnouncement("");
+    const timer = setTimeout(() => setAnnouncement(t("dialog.announce")), 0);
+    return () => clearTimeout(timer);
+  }, [headId, t]);
   if (!head) return null;
-  if (head.method === "askForm") return <AskForm key={head.id} request={head} />;
   const pending = dialogs.length - 1;
-  // key 用请求 id：切到下一个请求时本地输入状态必须清空，避免串台。
-  return choosePresentation(head, layout) === "drawer" && head.method === "select" ? (
-    <SelectDrawer key={head.id} request={head} pending={pending} />
-  ) : (
-    <DialogCard key={head.id} request={head} pending={pending} />
+  const content =
+    head.method === "askForm" ? (
+      <AskForm key={head.id} request={head} pending={pending} />
+    ) : choosePresentation(head, layout) === "drawer" && head.method === "select" ? (
+      <SelectDrawer key={head.id} request={head} pending={pending} />
+    ) : (
+      <DialogCard key={head.id} request={head} pending={pending} />
+    );
+  return (
+    <>
+      <div className={styles.srOnly} aria-live="assertive" aria-atomic="true">
+        {announcement}
+      </div>
+      {content}
+    </>
   );
 }
 
 /** Pi Bridge 问卷：一次展示多题，选项 + 可选自由输入。 */
 function AskForm({
   request,
+  pending,
 }: {
   request: Extract<DialogRequest, { method: "askForm" }>;
+  pending: number;
 }): ReactNode {
   const t = useT();
   const [answers, setAnswers] = useState<AskFormAnswers>({});
@@ -174,6 +195,7 @@ function AskForm({
       className={styles.dialogCard}
       role="dialog"
       aria-modal="false"
+      aria-labelledby={`ask-title-${request.id}`}
       onKeyDown={(event) => {
         // 输入法合成中的 Esc 属于候选上屏，不能当取消。
         if (isImeComposing(event)) return;
@@ -183,7 +205,8 @@ function AskForm({
       }}
     >
       <div className={styles.dialogHeader}>
-        <span>{t("dialog.askForm.heading")}</span>
+        <span id={`ask-title-${request.id}`}>{t("dialog.askForm.heading")}</span>
+        {pending > 0 ? <span>{t("dialog.pending", { count: pending })}</span> : null}
         {wizard ? (
           <span>
             {summary ? t("dialog.askForm.summary") : t("dialog.askForm.step", { current: step + 1, total })}
@@ -263,22 +286,33 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
 
   const onCardKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (isImeComposing(event)) return;
-    // Esc 在整个卡片内都生效；方向键/Enter 只在卡片自身获得焦点时生效，
-    // 否则按 Enter 激活"取消"按钮时会被卡片抢先选中某个选项。
+    // Esc 在整个卡片内都生效；方向键允许在选项按钮上直接切换（T244），
+    // Enter 仍交给选项按钮原生 click，避免重复回包。
     if (event.key === "Escape") {
       event.preventDefault();
       cancel();
       return;
     }
-    if (event.target !== event.currentTarget) return;
+    const onOption = (event.target as HTMLElement).closest?.("[data-dialog-option]") !== null;
+    if (event.target !== event.currentTarget && !onOption) return;
     if (request.method !== "select" || request.options.length === 0) return;
+    /** 更新选中项；焦点在选项按钮上时同步 DOM 焦点（roving focus，T244）。 */
+    const move = (delta: number): void => {
+      const count = request.options.length;
+      const next = (selected + delta + count) % count;
+      setSelected(next);
+      if (onOption) {
+        event.currentTarget.querySelector<HTMLElement>(`[data-dialog-option="${next}"]`)?.focus();
+      }
+    };
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setSelected((value) => (value + 1) % request.options.length);
+      move(1);
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setSelected((value) => (value - 1 + request.options.length) % request.options.length);
+      move(-1);
     } else if (event.key === "Enter") {
+      if (onOption) return;
       event.preventDefault();
       const option = request.options[selected];
       if (option !== undefined) respond({ value: option });
@@ -423,6 +457,7 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
             <button
               key={`${option}-${index}`}
               type="button"
+              data-dialog-option={index}
               className={`${styles.dialogOption} ${index === selected ? styles.selected : ""}`}
               onClick={() => respond({ value: option })}
               onMouseEnter={() => setSelected(index)}
@@ -562,6 +597,14 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
   };
   const cancel = (): void => postToHost({ kind: "dialog/dismiss", id: request.id });
 
+  const commitHeight = (): void => {
+    const next = Math.round(heightRef.current);
+    if (next !== lastPostedRef.current) {
+      lastPostedRef.current = next;
+      postToHost({ kind: "dialog/drawer-height", height: next });
+    }
+  };
+
   // 拖拽期间监听 window：指针移出手柄区域后仍能继续调整。
   useEffect(() => {
     const onMove = (event: PointerEvent): void => {
@@ -573,12 +616,8 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
     const onUp = (): void => {
       if (!dragRef.current) return;
       dragRef.current = null;
-      // 拖拽结束后落盘一次（T180）；键盘调整也在下方 onKeyDown 里落盘。
-      const next = Math.round(heightRef.current);
-      if (next !== lastPostedRef.current) {
-        lastPostedRef.current = next;
-        postToHost({ kind: "dialog/drawer-height", height: next });
-      }
+      // 拖拽结束后落盘一次（T180）。
+      commitHeight();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -595,19 +634,31 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
       cancel();
       return;
     }
-    // 焦点在选项按钮上时，Enter 由原生 click 处理；抽屉不能再抢一次（R2-11）。
-    if (event.target !== event.currentTarget) return;
+    // 焦点在选项按钮上时，Enter 由原生 click 处理；抽屉不能再抢一次（R2-11）；
+    // 方向键在选项按钮上仍可直接切换选中项（T244）。
+    const onOption = (event.target as HTMLElement).closest?.("[data-dialog-option]") !== null;
+    if (event.target !== event.currentTarget && !onOption) return;
+    if (request.options.length === 0) return;
+    const move = (delta: number): void => {
+      const count = request.options.length;
+      const next = (selected + delta + count) % count;
+      setSelected(next);
+      if (onOption) {
+        event.currentTarget.querySelector<HTMLElement>(`[data-dialog-option="${next}"]`)?.focus();
+      }
+    };
     if (event.key === "ArrowDown") {
       event.preventDefault();
-      setSelected((value) => (value + 1) % request.options.length);
+      move(1);
       return;
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
-      setSelected((value) => (value - 1 + request.options.length) % request.options.length);
+      move(-1);
       return;
     }
     if (event.key === "Enter") {
+      if (onOption) return;
       event.preventDefault();
       const option = request.options[selected];
       if (option !== undefined) respond({ value: option });
@@ -644,6 +695,9 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
             setHeight((value) => Math.max(30, value - (event.shiftKey ? 32 : 8)));
           }
         }}
+        // 键盘调整在松开按键或失焦时落盘（决策 B，T244）。
+        onKeyUp={commitHeight}
+        onBlur={commitHeight}
       />
 
       <div className={styles.drawerHeader}>
@@ -659,6 +713,7 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
             key={`${option}-${index}`}
             type="button"
             role="option"
+            data-dialog-option={index}
             aria-selected={index === selected}
             className={cx(styles.drawerOption, index === selected ? styles.selected : "")}
             onMouseEnter={() => setSelected(index)}

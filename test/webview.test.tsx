@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
-import { composerHistoryKey, detectTrigger, historyFromMessages } from "../src/webview/surfaces/Composer";
+import { detectTrigger, historyFromMessages } from "../src/webview/surfaces/Composer";
 import { choosePresentation } from "../src/webview/surfaces/DialogLayer";
 import { postMessage } from "./setup-webview";
 
@@ -850,7 +850,9 @@ describe("webview App", () => {
     );
 
     // toast 有（role=status），但 transcript 里不能出现同名行。
-    expect(screen.getByRole("status").textContent).toBe("已切换会话");
+    expect(screen.getByRole("status").textContent).toContain("已切换会话");
+    // 可聚焦关闭按钮（T244 决策：键盘可关闭）
+    expect(screen.getByRole("button", { name: "关闭" })).toBeTruthy();
     expect(screen.getAllByText("已切换会话")).toHaveLength(1);
 
     // 无消息时还要能回到空态：transient 通知不得把 EmptyState 挤掉。
@@ -1560,6 +1562,8 @@ describe("webview App", () => {
       { id: "a1", kind: "assistant" as const, blocks: [], streaming: false, ts: 0 },
       node("u3", "   "),
       node("u4", "第二条"),
+      node("g1", "[[pi-goal]]A goal is now active for this session."),
+      node("g2", "[[pi-goal]]Continue working toward the active goal.\n\nRound: 2/50"),
     ];
     expect(historyFromMessages(messages)).toEqual(["你好", "第二条"]);
     const many = Array.from({ length: 130 }, (_, index) => node(`m${index}`, `msg-${index}`));
@@ -1567,13 +1571,63 @@ describe("webview App", () => {
     expect(history).toHaveLength(100);
     expect(history[0]).toBe("msg-30");
     expect(history[99]).toBe("msg-129");
-    // 助手节点的流式变化不改变订阅键（Composer 因此不重渲染）；新增 user 节点才变
-    const withAssistant = [
-      ...many,
-      { id: "a1", kind: "assistant" as const, blocks: [{ kind: "text" as const, text: "stream", done: false }], streaming: true, ts: 0 },
-    ];
-    expect(composerHistoryKey(withAssistant)).toBe(composerHistoryKey(many));
-    expect(composerHistoryKey([...many, node("u-new", "新消息")])).not.toBe(composerHistoryKey(many));
+  });
+
+  it("宿主消息形状校验：畸形消息被丢弃不影响后续渲染（T222）", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "transcript", ops: [{ kind: "reset", nodes: "bad" }], rev: 2 },
+        }),
+      );
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "transcript", ops: [{ kind: "upsert", index: 1.5, node: null }], rev: 3 },
+        }),
+      );
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "state", state: {} } }));
+      window.dispatchEvent(
+        new MessageEvent("message", { data: { kind: "composer/pill", pill: { id: "x", kind: "selection" } } }),
+      );
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "completion/result", requestId: "r", items: [{ label: "missing insert" }] },
+        }),
+      );
+      // 过浅校验会放行但渲染会崩的节点（assistant 缺 blocks / tool 缺 args）也必须被丢弃。
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "reset",
+                nodes: [
+                  { kind: "assistant", id: "bad-a", ts: 1 },
+                  { kind: "tool", id: "bad-t", toolCallId: "c", toolName: "bash", status: "ok", ts: 2 },
+                  { kind: "assistant", id: "bad-a2", blocks: [{ kind: "text" }], streaming: false, ts: 3 },
+                ],
+              },
+            ],
+            rev: 4,
+          },
+        }),
+      );
+    });
+    expect(useAppStore.getState().messages).toHaveLength(0);
+    expect(useAppStore.getState().pills).toHaveLength(0);
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [{ kind: "reset", nodes: [{ kind: "user", id: "u1", text: "正常消息", ts: 1 }] }],
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("正常消息")).toBeTruthy();
   });
 
   it("输入并发送时只发意图，不自造消息", async () => {
@@ -1761,6 +1815,74 @@ describe("webview App", () => {
     const item = within(listbox).getByRole("option");
     fireEvent.mouseDown(item);
     await waitFor(() => expect(textarea.value).toBe("/compact "));
+  });
+
+  it("外部写入输入框时清掉旧的补全范围与候选（T220）", async () => {
+    await mountWith(
+      readyState({ commands: [{ name: "compact", description: "压缩上下文", source: "local" }] }),
+    );
+    const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "/" } });
+    await waitFor(() => {
+      expect(
+        postMessage.mock.calls.some(([message]) => (message as { kind?: string }).kind === "completion/request"),
+      ).toBe(true);
+    });
+    const request = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; requestId?: string })
+      .find((message) => message.kind === "completion/request");
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: request?.requestId ?? "",
+            items: [{ label: "/compact", detail: "压缩上下文", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    // 本地继续输入不得被误判为外部写入：防抖与查询仍工作。
+    fireEvent.change(textarea, { target: { value: "/c" } });
+    await waitFor(() => {
+      expect(
+        postMessage.mock.calls.some(([message]) => {
+          const msg = message as { kind?: string; query?: string };
+          return msg.kind === "completion/request" && msg.query === "c";
+        }),
+      ).toBe(true);
+    });
+    const secondRequest = postMessage.mock.calls
+      .map(([message]) => message as { kind: string; requestId?: string; query?: string })
+      .filter((message) => message.kind === "completion/request")
+      .at(-1);
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "completion/result",
+            requestId: secondRequest?.requestId ?? "",
+            items: [{ label: "/compact", detail: "压缩上下文", insertText: "/compact " }],
+          },
+        }),
+      );
+    });
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    // 模拟 Add to Pi Bridge 外部追加文本：补全必须收起，不能再插入 /compact。
+    await act(async () => {
+      window.dispatchEvent(new MessageEvent("message", { data: { kind: "composer/append", text: "外部文本" } }));
+    });
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(textarea.value).toContain("外部文本");
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    await waitFor(() => {
+      const prompts = postMessage.mock.calls
+        .map(([message]) => message as { kind: string; text?: string })
+        .filter((message) => message.kind === "prompt");
+      expect(prompts.at(-1)?.text).toContain("外部文本");
+      expect(prompts.at(-1)?.text).not.toContain("/compact");
+    });
   });
 
   it("补全回包按 requestId 校验：查询已变时旧结果不会插入新查询（T155）", async () => {

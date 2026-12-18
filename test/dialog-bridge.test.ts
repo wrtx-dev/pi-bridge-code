@@ -196,6 +196,26 @@ describe("DialogBridge", () => {
     bridge.dispose();
   });
 
+  it("后台提案 120s 兜底定时器在会话激活后撤销（T241）", () => {
+    let active = false;
+    const { bridge, sent, fake } = setup({ isActive: () => active });
+    bridge.handleRequest(
+      request({
+        id: "ui-bg2",
+        method: "select",
+        title: "pi-bridge:proposal:tc-bg2",
+        options: ["Apply", "Reject"],
+      }),
+    );
+    expect(bridge.pendingCount).toBe(1);
+    active = true;
+    bridge.onSessionActivated();
+    fake.advance(200_000);
+    expect(sent).toEqual([]);
+    expect(bridge.pendingCount).toBe(1);
+    bridge.dispose();
+  });
+
   it("confirm 入队 → 等待用户 → 回包后出队", () => {
     const { vm, bridge, sent } = setup();
 

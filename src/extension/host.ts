@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, readFile, stat } from "node:fs/promises";
+import { copyFile, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import { promisify } from "node:util";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import * as vscode from "vscode";
@@ -37,6 +37,8 @@ import { cleanUntracked, isGitRepo, isTracked, restoreFiles } from "./core/git";
 import { filterCommandCandidates } from "./core/completions";
 import { buildPiArgs } from "./core/launch-args";
 import { DEFAULT_MAX_ROUNDS } from "./core/goal";
+import { goalKey, pruneMissingGoalKeys } from "./core/goal-store";
+import { shouldNotify, shouldNotifyComplete } from "./core/notify";
 import { pruneProposalSpool } from "./core/spool";
 import { writeFileAtomic } from "./core/atomic-write";
 import { readSessionFileHeader } from "./core/session-file";
@@ -220,8 +222,8 @@ export class PiBridgeHost implements vscode.Disposable {
         entry.session.cancelDialogs();
         // 后台会话不能继续自动推进目标/跑子代理；否则切走后仍在花 token。
         entry.session.suspendBackground();
+        // 只取消、不先删条目：让 finishSubagent 把「已取消」写回卡片后再释放（T215）。
         this.subagents.get(entry.vm)?.run.cancel();
-        this.subagents.delete(entry.vm);
         // 面板属于某个会话的提案/对话框：切走就关，避免 Apply 落到新会话。
         this.editorPanel.close();
         this.diffPanel.close();
@@ -238,18 +240,22 @@ export class PiBridgeHost implements vscode.Disposable {
         entry.vm.setGit({ isRepo: entry.vm.getState().git.isRepo, revertableFiles: entry.ledger.count });
         this.provider.setViewModel(entry.vm);
         this.statusBar.update(entry.vm.getState());
+        // 后台提案的 120s 兜底定时器在回到前台后撤销（T241）。
+        entry.session.onSessionActivated();
         this.diagnostics("session:activate", { key: entry.key });
       },
       onNoActive: () => {
         this.bindActiveVm(this.fallbackVm);
         this.provider.setViewModel(this.fallbackVm);
+        // 回退空态时状态栏也要回到 fallback 数据，不能残留上一会话（T236）。
+        this.statusBar.update(this.fallbackVm.getState());
       },
       log: (line) => this.outputs.log(line),
       dispose: async (entry, reason) => {
         // 会话被回收（空闲超时/关闭）时，它名下的子代理也停掉。
         const running = this.subagents.get(entry.vm);
+        // 只取消、不先删：run 结算时 finishSubagent 会把卡片写成终态并删除（T215）。
         running?.run.cancel();
-        this.subagents.delete(entry.vm);
         this.diagnostics("session:dispose", { key: entry.key, reason });
         await entry.session.dispose();
         // session 关停后再移除账本：期间到达的迟到事件仍能找到自己的账本。
@@ -380,6 +386,13 @@ export class PiBridgeHost implements vscode.Disposable {
       .catch((error: unknown) => {
         this.outputs.log(`[spool] 清理失败: ${error instanceof Error ? error.message : String(error)}`);
       });
+    // 会话文件已被外部删除时顺手清理残留的目标持久化键（T243）。
+    try {
+      const removed = pruneMissingGoalKeys(this.context.workspaceState, (file) => existsSync(file));
+      if (removed.length > 0) this.outputs.log(`[goal] 清理 ${removed.length} 个已删会话的目标键`);
+    } catch {
+      // workspaceState 不可用不影响启动。
+    }
     void this.start();
   }
 
@@ -600,9 +613,10 @@ export class PiBridgeHost implements vscode.Disposable {
       this.vm.flash("warn", t(locale, "agent.usage"));
       return;
     }
-    // 单飞按会话算：别的会话在跑不影响这里，但同一会话只允许一个。
-    if (this.subagents.has(this.vm)) {
-      this.vm.flash("warn", t(locale, "agent.busy"));
+    // 单飞按会话算：别的会话在跑不影响这里，但同一会话只允许一个（T216）。
+    const ownerVm = this.vm;
+    if (this.subagents.has(ownerVm)) {
+      ownerVm.flash("warn", t(locale, "agent.busy"));
       return;
     }
 
@@ -612,9 +626,19 @@ export class PiBridgeHost implements vscode.Disposable {
       this.report("error", t(locale, "agent.noPi"));
       return;
     }
+    // 离开过活跃会话（切换/替换/回收）：不为已不在前台的会话启动子代理（T216）。
+    if (ownerVm !== this.vm) {
+      ownerVm.flash("info", t(locale, "agent.switched"));
+      return;
+    }
+    // await 之后再复查一次：两次并发调用可能同时通过上面的检查（T216）。
+    if (this.subagents.has(ownerVm)) {
+      ownerVm.flash("warn", t(locale, "agent.busy"));
+      return;
+    }
 
     const role = resolveAgentRole(parsed.roleId, this.agentRoleOverrides());
-    const model = this.vm.getState().model;
+    const model = ownerVm.getState().model;
     const id = `pi-agent-${++this.subagentSeq}`;
     const node: Extract<MessageNode, { kind: "tool" }> = {
       kind: "tool",
@@ -625,13 +649,12 @@ export class PiBridgeHost implements vscode.Disposable {
       status: "running",
       ts: Date.now(),
     };
-    this.vm.upsertLocalNode(node);
+    ownerVm.upsertLocalNode(node);
 
     const timeoutMs = vscode.workspace
       .getConfiguration("piBridge")
       .get<number>("subagentTimeoutMs", SUBAGENT_TIMEOUT_MS);
     // 过程更新必须写到发起它的会话：用户切走后不能把卡片写进别的会话。
-    const ownerVm = this.vm;
     let live = node;
     let run: SubagentRun | null = null;
     run = new SubagentRun(
@@ -700,6 +723,7 @@ export class PiBridgeHost implements vscode.Disposable {
         if (!ledger) return;
         for (const file of files) void ledger.recordAuto(file.path, true);
       },
+      registerDisposable: (dispose) => this.context.subscriptions.push({ dispose }),
     });
     const settings = vscode.workspace.getConfiguration("piBridge");
     return selectCapabilities(this.capabilities, {
@@ -1043,22 +1067,30 @@ export class PiBridgeHost implements vscode.Disposable {
     this.settingsPanel.show(this.settingsGroups());
   }
 
-  /** 按设置发送完成通知（never / 失焦时 / 总是）。 */
+  /** 按设置发送完成通知（never / 失焦时 / 总是）；目标进行中不发（T201）。 */
   private notifyComplete(vm: SessionViewModel): void {
-    const policy = vm.getState().settings.notifyOnComplete;
-    if (policy === "never") return;
-    if (policy === "unfocused" && vscode.window.state.focused) return;
     const state = vm.getState();
+    if (!shouldNotifyComplete(state.settings.notifyOnComplete, vscode.window.state.focused, state.goal?.status === "active")) {
+      return;
+    }
     const name = state.identity.name ?? t(state.locale, "header.session.untitled");
     void vscode.window.showInformationMessage(t(state.locale, "notify.complete", { name }));
   }
 
+  /** 目标暂停时按完成通知策略弹系统通知（自动暂停：评审 blocked/paused、无进展、预算、崩溃，T202）。 */
+  private notifyGoalPaused(vm: SessionViewModel, goal: GoalState): void {
+    const state = vm.getState();
+    if (!shouldNotify(state.settings.notifyOnComplete, vscode.window.state.focused)) return;
+    const name = state.identity.name ?? t(state.locale, "header.session.untitled");
+    void vscode.window.showInformationMessage(
+      t(state.locale, "notify.goalPaused", { name, reason: goal.reason ?? "" }),
+    );
+  }
+
   /** 目标达成时按完成通知策略弹系统通知（与 agent_settled 同一份开关）。 */
   private notifyGoal(vm: SessionViewModel): void {
-    const policy = vm.getState().settings.notifyOnComplete;
-    if (policy === "never") return;
-    if (policy === "unfocused" && vscode.window.state.focused) return;
     const state = vm.getState();
+    if (!shouldNotify(state.settings.notifyOnComplete, vscode.window.state.focused)) return;
     const name = state.identity.name ?? t(state.locale, "header.session.untitled");
     void vscode.window.showInformationMessage(t(state.locale, "notify.goalDone", { name }));
   }
@@ -1193,7 +1225,6 @@ export class PiBridgeHost implements vscode.Disposable {
         idleTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
         maxIdleProcesses: [0, 10],
         drawerHeight: [30, 80],
-        goalMaxRounds: [1, 500],
         dialogTimeoutMs: [0, Number.MAX_SAFE_INTEGER],
       };
       const limits = range[key];
@@ -1315,7 +1346,11 @@ export class PiBridgeHost implements vscode.Disposable {
 
   /** 打开历史面板：当前会话信息 + 可 fork 的用户消息。 */
   private async openHistoryPanel(): Promise<void> {
+    // await 期间切换/替换会话时丢弃结果，避免旧会话的 entryId 交给新会话 fork（T234）。
+    const session = this.session;
+    const sessionId = this.vm.getState().identity.sessionId;
     const data = await this.historyData();
+    if (this.session !== session || this.vm.getState().identity.sessionId !== sessionId) return;
     if (!data) {
       this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.disabled.crashed"));
       return;
@@ -1537,8 +1572,8 @@ export class PiBridgeHost implements vscode.Disposable {
     // 这里也要关，否则面板还是旧会话的上下文，“复制”会拿错东西。
     this.systemPromptPanel.close();
     const running = this.subagents.get(vm);
+    // 只取消、不先删：run 结算时 finishSubagent 会把取消态写回卡片（T215）。
     running?.run.cancel();
-    this.subagents.delete(vm);
     this.ledgerFor(vm)?.reset();
   }
 
@@ -1741,9 +1776,12 @@ export class PiBridgeHost implements vscode.Disposable {
             if (overwrite !== t(locale, "command.export.overwriteRun")) return;
           }
         } catch (error) {
-          // 只有"目标不存在"可以继续；其它 fs 错误（权限/只读）必须报出来。
+          // 只有"目标不存在"可以继续；其它 fs 错误（权限/只读）必须报出来并中止（T232）。
           const code = (error as NodeJS.ErrnoException).code;
-          if (code !== "ENOENT") this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
+          if (code !== "ENOENT") {
+            this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
+            return;
+          }
         }
         if (target.toLowerCase().endsWith(".jsonl")) {
           if (!identity.sessionFile) {
@@ -1955,6 +1993,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const loaded = await loadThumbnail(path, {
       cwd,
       readFile,
+      realpath: (target) => realpath(target),
       stat: async (target) => {
         const info = await stat(target);
         return { size: info.size };
@@ -2540,20 +2579,28 @@ export class PiBridgeHost implements vscode.Disposable {
       isGoalEnabled: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("goalEnabled", false),
       runReview: (prompt, signal) => this.runGoalReview(vm, prompt, signal),
       onGoalFinished: () => this.notifyGoal(vm),
+      onGoalPaused: (goal) => this.notifyGoalPaused(vm, goal),
       // 目标跨窗口持久化（T190）：按会话文件存 workspaceState；重载后以 paused 恢复。
       loadGoal: (file) => {
         if (!file) return null;
         try {
-          return this.context.workspaceState?.get<GoalState>(`piBridge.goal:${file}`) ?? null;
+          if (!existsSync(file)) {
+            // 会话文件已删：顺手清掉残留的目标键（T243）。
+            const pending = this.context.workspaceState?.update(goalKey(file), undefined);
+            void Promise.resolve(pending).then(undefined, () => undefined);
+            return null;
+          }
+          return this.context.workspaceState?.get<GoalState>(goalKey(file)) ?? null;
         } catch {
           return null;
         }
       },
-      onGoalChanged: (goal) => {
-        const file = vm.getState().identity.sessionFile;
+      onGoalChanged: (goal, file) => {
+        // 只用会话传下来的目标所属文件（T199）：切换会话时 VM 身份可能已更新，现取会写错 key。
         if (!file) return;
         try {
-          void this.context.workspaceState?.update(`piBridge.goal:${file}`, goal ?? undefined);
+          const pending = this.context.workspaceState?.update(goalKey(file), goal ?? undefined);
+          void pending?.then(undefined, () => undefined);
         } catch {
           // 持久化失败不影响当前会话。
         }
@@ -2694,7 +2741,10 @@ export class PiBridgeHost implements vscode.Disposable {
       event.affectsConfiguration("piBridge.sessionPersistence") ||
       event.affectsConfiguration("piBridge.goalEnabled") ||
       event.affectsConfiguration("piBridge.subagentEnabled") ||
-      event.affectsConfiguration("piBridge.subagentTimeoutMs")
+      event.affectsConfiguration("piBridge.subagentTimeoutMs") ||
+      event.affectsConfiguration("piBridge.vscodeToolsEnabled") ||
+      event.affectsConfiguration("piBridge.terminalToolEnabled") ||
+      event.affectsConfiguration("piBridge.subagentRoles")
     ) {
       // 这些项进入 argv/env（模型、--agent-dir、-e shim 开关）。按契约不静默重启，
       // 只提示；`restartPi` 现在会重新组装参数，所以点"重启"是真的生效。

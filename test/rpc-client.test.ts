@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CommandRejected, TimeoutError, TransportError } from "../src/extension/rpc/errors";
 import { RpcClient, type RpcChannel } from "../src/extension/rpc/client";
+import { ProtocolError } from "../src/extension/rpc/framing";
 import type { ClockPort } from "../src/extension/ports/clock";
 
 /** 内存通道：把写出的行记下来，把测试喂入的记录按 LF 分发给客户端。 */
@@ -367,5 +368,58 @@ describe("RpcClient", () => {
 
     await expect(client.getState()).rejects.toBeInstanceOf(TransportError);
     expect(client.pendingCount).toBe(0);
+  });
+
+  it("params 不能覆盖命令的 id/type（T227）", async () => {
+    const { channel, writes, feed } = createMemoryChannel();
+    const client = new RpcClient(channel, { clock: createFakeClock().clock });
+    const promise = client.request("get_state", { id: "hacked", type: "hacked" });
+    const sent = JSON.parse(writes.at(-1) ?? "{}") as { id: string; type: string };
+    expect(sent.id).not.toBe("hacked");
+    expect(sent.type).toBe("get_state");
+    feed({ id: sent.id, type: "response", command: "get_state", success: true, data: {} });
+    await expect(promise).resolves.toEqual({});
+  });
+
+  it("getMessages 形状异常抛 ProtocolError（T227）", async () => {
+    const mem = createMemoryChannel();
+    const client = new RpcClient(mem.channel, { clock: createFakeClock().clock });
+    const promise = client.getMessages();
+    const cmd = JSON.parse(mem.writes.at(-1) ?? "{}") as { id: string };
+    mem.feed({ id: cmd.id, type: "response", command: "get_messages", success: true, data: {} });
+    await expect(promise).rejects.toBeInstanceOf(ProtocolError);
+  });
+
+  it("通道先关闭后 dispose 仍执行清理（T227）", () => {
+    const offData = vi.fn();
+    const offClose = vi.fn();
+    const closeHandlers: Array<(reason: string) => void> = [];
+    const dataListeners: Array<(chunk: string) => void> = [];
+    const channel: RpcChannel = {
+      write: async () => undefined,
+      onData: (listener) => {
+        dataListeners.push(listener);
+        return offData;
+      },
+      onClose: (listener) => {
+        closeHandlers.push(listener);
+        return offClose;
+      },
+    };
+    const internalErrors: unknown[] = [];
+    const client = new RpcClient(channel, {
+      clock: createFakeClock().clock,
+      onInternalError: (error) => internalErrors.push(error),
+    });
+    for (const handler of closeHandlers) handler("exit");
+    // 半行缓冲：没有 dispose 的 decoder.reset 时会与后续记录拼成坏 JSON。
+    for (const listener of dataListeners) listener('{"partial":');
+    client.dispose();
+    for (const listener of dataListeners) {
+      listener('{"id":"n1","type":"event","event":{"type":"unknown"}}\n');
+    }
+    expect(offData).toHaveBeenCalled();
+    expect(offClose).toHaveBeenCalled();
+    expect(internalErrors).toEqual([]);
   });
 });

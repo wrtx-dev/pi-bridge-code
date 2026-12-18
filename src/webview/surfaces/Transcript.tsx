@@ -58,19 +58,8 @@ const MessageRow = memo(function MessageRow({
 
 export function Transcript(): ReactNode {
   const messages = useAppStore((store) => store.messages);
-  // 只在工具卡集合变化时换 Set 引用；避免每个 delta 让所有 AssistantMessage 重渲染（T184）。
-  const toolIdsCacheRef = useRef<{ key: string; set: Set<string> }>({ key: "", set: new Set() });
-  let toolIdsKey = "";
-  for (const node of messages) {
-    if (node.kind === "tool") toolIdsKey += `${node.toolCallId}\u0000`;
-  }
-  if (toolIdsKey !== toolIdsCacheRef.current.key) {
-    toolIdsCacheRef.current = {
-      key: toolIdsKey,
-      set: new Set(toolIdsKey.split("\u0000").filter(Boolean)),
-    };
-  }
-  const toolCallIds = toolIdsCacheRef.current.set;
+  // 工具卡集合由 store 维护：只在工具节点变化时换 Set 引用，不再每次 delta 扫描全量消息（T184/T221）。
+  const toolCallIds = useAppStore((store) => store.toolCallIds);
   const t = useT();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const atBottomRef = useRef(true);

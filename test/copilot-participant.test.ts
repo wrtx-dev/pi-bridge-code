@@ -171,6 +171,24 @@ describe("registerPiParticipant", () => {
     expect(stream.chunks.join("")).toContain("Ignored 1 attached reference");
   });
 
+  it("无工作区文件夹时不把绝对路径发给模型（T237）", async () => {
+    const run = vi.fn(async (prompt: string) => ({ status: "ok", text: prompt }));
+    registerPiParticipant(deps({ runReadOnly: run }));
+    const workspace = vscode.workspace as unknown as { workspaceFolders: unknown };
+    const previous = workspace.workspaceFolders;
+    try {
+      workspace.workspaceFolders = undefined;
+      const stream = await ask("explain", [{ value: vscode.Uri.file("/elsewhere/c.ts") }], makeStream());
+      const prompt = (run.mock.calls[0] as unknown[])[0] as string;
+      expect(prompt).not.toContain("/elsewhere/c.ts");
+      expect(prompt).toContain("[external] c.ts");
+      expect(prompt).not.toContain("@[external]");
+      expect(stream.chunks.length).toBeGreaterThan(0);
+    } finally {
+      workspace.workspaceFolders = previous;
+    }
+  });
+
   it("空白选区引用被计入 dropped（用户要知道没带上）", async () => {
     const run = vi.fn(async (prompt: string) => ({ status: "ok", text: prompt }));
     registerPiParticipant(deps({ runReadOnly: run }));

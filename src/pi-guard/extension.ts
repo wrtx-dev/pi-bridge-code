@@ -75,23 +75,56 @@ export default function piBridgeGuard(pi: GuardExtensionApi): void {
   const inlineConfig = process.env.PI_BRIDGE_GUARD_CONFIG;
   const configFile = process.env.PI_BRIDGE_GUARD_CONFIG_FILE;
 
+  /** 解析配置；`spoolDir` 为空视为无效（文件被写坏/截短），交给调用方回退另来源（T213）。 */
+  const parseValidConfig = (raw: string | undefined): GuardConfig | null => {
+    const config = parseGuardConfig(raw);
+    return config.spoolDir ? config : null;
+  };
+
   /** 每次 tool_call 重新读配置：客户端改审批策略不需要重启 pi（C 层立即生效）。 */
   const loadConfig = async (): Promise<GuardConfig> => {
     if (configFile) {
       try {
-        return parseGuardConfig(await readFile(configFile, "utf8"));
+        const fromFile = parseValidConfig(await readFile(configFile, "utf8"));
+        if (fromFile) return fromFile;
       } catch {
-        // 文件缺失或损坏时退回启动时的内联配置。
+        // 文件缺失或不可读时退回启动时的内联配置。
       }
     }
-    return parseGuardConfig(inlineConfig);
+    // 文件内容无效/缺字段时也回退 inline 快照（不能静默用 defaults 的 spoolDir 丢失提案）。
+    return parseValidConfig(inlineConfig) ?? parseGuardConfig(inlineConfig);
   };
 
   pi.on("tool_call", async (event, ctx) => {
     const config = await loadConfig();
     const spoolRoot = config.spoolDir || join(tmpdir(), "pi-bridge-guard-spool");
     const sessionId = resolveSessionId(ctx);
-    const allowlist = allowlists.get(sessionId) ?? new Set<string>();
+    // 入口即取同一个 Set：并发 tool_call 各自 new Set 会互相覆盖 Apply all（T229）。
+    let allowlist = allowlists.get(sessionId);
+    if (!allowlist) {
+      allowlist = new Set<string>();
+      allowlists.set(sessionId, allowlist);
+      while (allowlists.size > MAX_SESSION_ALLOWLISTS) {
+        // 优先淘汰空条目（从未 Apply all），不挤掉真正持有放行记录的会话（T229 复审）。
+        let victim: string | undefined;
+        for (const [sid, set] of allowlists) {
+          if (sid !== sessionId && set.size === 0) {
+            victim = sid;
+            break;
+          }
+        }
+        if (victim === undefined) {
+          for (const sid of allowlists.keys()) {
+            if (sid !== sessionId) {
+              victim = sid;
+              break;
+            }
+          }
+        }
+        if (victim === undefined) break;
+        allowlists.delete(victim);
+      }
+    }
     const host: GuardHost = {
       cwd: typeof ctx.cwd === "string" && ctx.cwd.length > 0 ? ctx.cwd : process.cwd(),
       sessionId,

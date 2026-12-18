@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.0.19 — 2026-12-08
+
+正式版：承接 0.0.18（含 0.0.17 全部改动）与 0.0.18 全量评审修复（`docs/review-0.0.18.md` T196–T244）。
+
+### `/pi-goal` 循环可靠性（T196–T209）
+
+- 预算改为**每轮先评审、done 优先于超限**；`start`/`resume` 同以 `rounds=1` 起算，最后一轮必被评审。
+- 评审后会话仍在运行时不抢发续跑、不扣预算；`aborted` 按用户中止暂停；评审期间用户插话丢弃陈旧结果且不重复评审。
+- 切会话/fork 前暂停旧目标、切换后静默清旧目标再恢复新会话目标（`goalOwnerFile` 避免竞态写错 key）；取消/失败恢复 active 并重新推进。
+- 证据摘要保留工具输出**头尾**（保住测试结论/退出码），按码点截断，带 `isError`/`agentError`/`[output truncated]`。
+- 目标 active 时抑制通用“pi 已完成”通知；接通 `onGoalPaused` 系统通知（含崩溃/续跑失败自动暂停）。
+- 系统 reason 全部走 i18n；折叠标签显示真实轮次；`goalMaxRounds` 钳制 1–500；持久化目标形状校验、开关关闭不恢复、过期键清理（决策：不新增删除入口）。
+- 评审提示词按总长预算自适应收缩 digest（避免 Windows argv 超限）；`parseVerdict` 支持杂音含花括号。
+
+### 安全与稳定性（T210–T241）
+
+- `vscode_terminal` 改用共享 shell 策略硬拒不可逆/危险命令（覆盖 `~`/`$HOME`/`..`/`cd / && rm -rf *`）；支持并校验工作区内 `cwd`（含软链真实路径）。
+- `vscode_lsp` 的 `path` 与 `WorkspaceEdit.entries()` 校验工作区包含性（含 realpath）；guard 配置无效时回退内联快照；并发 allowlist 共享 Set、受保护路径按真实路径二次匹配。
+- 子代理取消后仍写终态卡片、`exit` 后 `close` 迟到按宽限结算（也覆盖 `timeoutMs=0`）；`/pi-agent` 并发单飞复查；缩略图 realpath 校验与 `..foo.png` 边界修正。
+- RPC client dispose 清理、payload 不覆盖 `id/type`、`getMessages` 抛 `ProtocolError`；`supervisor.stop` 在 pi 已退出时仍清进程组；guard allowlist 并发与软链保护；`/export` stat 非 ENOENT 失败中止；后台提案 120s 兜底定时器回到前台撤销。
+- 原型链查表族（host-call / vscode shim / agent-roles）改自有属性并过滤保留字键；`session-tree` 显式栈迭代与 O(n) 回溯；VM 状态同步（message_start 清重试条、phase 变化）与 notice id 单调。
+
+### Webview 与交互（T217–T244）
+
+- store 丢弃迟到/重复 rev 补丁并校验下标；宿主消息按 kind 深度校验（节点/block/op/pill/state）。
+- Composer 输入历史过滤 `[[pi-goal]]` 脚手架、外部写入清补全范围并同步草稿、`addImages` 不旧批次作废且实时重算名额；仅发送时作废旧批。
+- 性能：历史与 `toolCallIds` 按版本派生，不再每 patch 全量扫描。
+- 设置面板渲染并转义可写字段 hint；AskForm pending/`aria-labelledby`、对话框 assertive 播报、选项按钮 roving focus 方向键、抽屉键盘高度松键/失焦落盘；Toasts 超出显示 `+N`（不展开）+ 可聚焦关闭按钮；错误页按宿主注入的 `html lang` 走 i18n；`@pi` 引用路径统一 `displayDocumentPath` 且 `[external]` 不加 `@`。
+
 ## 0.0.18 — 2026-12-07
 
 预发布更新：0.0.17 已作为 pre-release 发布，本版承接 0.0.17 全部改动（见下一条），版本递增用于下一次预发布发布（`pre-release/v0.0.18`）。

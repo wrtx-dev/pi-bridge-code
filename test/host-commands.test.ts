@@ -200,7 +200,7 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
     }
   }, 30_000);
 
-  it("切换会话会暂停 goal", async () => {
+  it("切换会话会暂停旧 goal 且不带到新会话", async () => {
     const vm = new SessionViewModel("zh-CN");
     const session = new PiSession({
       vm,
@@ -224,7 +224,8 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
       await session.runLocalCommand("/pi-goal 切换测试");
       expect(vm.getState().goal?.status).toBe("active");
       expect(await session.switchSession("/tmp/fake-session.jsonl")).toBe(true);
-      expect(vm.getState().goal?.status).toBe("paused");
+      // 旧目标在切会话前已暂停并写回旧文件；新会话没有持久化目标，不得继续挂着旧目标（T199）。
+      expect(vm.getState().goal).toBeNull();
     } finally {
       await session.dispose();
     }

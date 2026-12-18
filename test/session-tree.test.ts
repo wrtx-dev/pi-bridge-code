@@ -51,8 +51,38 @@ describe("flattenForkTree", () => {
     expect(result.truncated).toBe(true);
   });
 
+  it("恰好达到行数上限且尾部只有 assistant 子节点时不误标 truncated（T240）", () => {
+    const tree = [
+      node("u1", "user", "a", [node("a1", "assistant", "答")]),
+      node("u2", "user", "b", [node("a2", "assistant", "答")]),
+    ];
+    const result = flattenForkTree(tree, null, 2);
+    expect(result.rows).toHaveLength(2);
+    expect(result.truncated).toBe(false);
+  });
+
   it("容忍非法结构", () => {
     expect(flattenForkTree(null, null).rows).toEqual([]);
     expect(flattenForkTree([{ entry: {}, children: [null, 1] }], null).rows).toEqual([]);
+  });
+
+  it("异常深层树不爆栈，合法长线性会话不被截断（T240）", () => {
+    let deep: unknown = node("a-leaf", "assistant", "leaf");
+    for (let index = 0; index < 5000; index += 1) {
+      deep = node(`a-${index}`, "assistant", "x", [deep]);
+    }
+    expect(() => flattenForkTree([deep], "a-leaf")).not.toThrow();
+    // 合法线性会话：150 轮 user/assistant 嵌套链全部保留，leaf 路径标记正确。
+    let linear: unknown = node("u-150", "user", "第 150 轮");
+    for (let index = 150; index >= 1; index -= 1) {
+      linear = node(`u-${index}`, "user", `第 ${index} 轮`, [
+        node(`a-${index}`, "assistant", "答", index === 150 ? [] : [linear]),
+      ]);
+    }
+    const result = flattenForkTree([linear], "u-150");
+    expect(result.truncated).toBe(false);
+    expect(result.rows).toHaveLength(150);
+    expect(result.rows.at(-1)?.entryId).toBe("u-150");
+    expect(result.rows.every((row) => row.onActivePath)).toBe(true);
   });
 });

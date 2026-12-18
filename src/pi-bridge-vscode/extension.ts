@@ -263,10 +263,14 @@ export async function callHost(
  */
 export default function piBridgeVscode(pi: ShimApi, env: NodeJS.ProcessEnv = process.env): void {
   const requested = parseToolNames(env[TOOLS_ENV]);
-  const names = requested.map((name) => CAPABILITY_ALIASES[name] ?? name);
+  // 只认自有属性：环境变量里的 constructor/__proto__ 不能命中 Object.prototype（T223）。
+  const aliasOf = (name: string): string =>
+    Object.prototype.hasOwnProperty.call(CAPABILITY_ALIASES, name) ? (CAPABILITY_ALIASES[name] ?? name) : name;
+  const hasTool = (name: string): boolean => Object.prototype.hasOwnProperty.call(TOOLS, name);
+  const names = requested.map(aliasOf);
   // 去重后只保留"宿主要求 + 本 shim 已实现"的交集：批次没到的能力不会假装存在。
-  const available = [...new Set(names)].filter((name) => TOOLS[name]);
-  const skipped = [...new Set(requested.filter((name) => !TOOLS[CAPABILITY_ALIASES[name] ?? name]))];
+  const available = [...new Set(names)].filter(hasTool);
+  const skipped = [...new Set(requested.filter((name) => !hasTool(aliasOf(name))))];
   // 一行启动日志：用户在 Output「Pi Bridge (pi)」里能确认 shim 真的加载了、注册了哪些工具。
   // stderr 只给人看，不进协议（rpc-adapter §11 铁律 10 的同类）。
   console.warn(

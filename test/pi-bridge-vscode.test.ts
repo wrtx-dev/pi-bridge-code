@@ -104,6 +104,12 @@ describe("pi-bridge-vscode shim", () => {
     expect([...tools.keys()].sort()).toEqual(["vscode_diagnostics", "vscode_editor", "vscode_lsp"]);
   });
 
+  it("constructor/__proto__ 不能借原型链注册成工具（T223）", () => {
+    const { api, tools } = makeApi();
+    shim(api as never, { [TOOLS_ENV]: "constructor,__proto__,diagnostics" } as NodeJS.ProcessEnv);
+    expect([...tools.keys()]).toEqual(["vscode_diagnostics"]);
+  });
+
   it("开关全关（没有工具）时不注册任何东西", () => {
     const { api, tools } = makeApi();
     shim(api as never, {} as NodeJS.ProcessEnv);

@@ -27,6 +27,15 @@ describe("resolveAgentRole", () => {
     expect(resolveAgentRole("nope").id).toBe("explore");
   });
 
+  it("constructor/__proto__ 不走原型链（T223）", () => {
+    expect(resolveAgentRole("constructor").id).toBe("explore");
+    expect(resolveAgentRole("constructor").title).toBe("Explorer");
+    expect(resolveAgentRole("__proto__").id).toBe("explore");
+    const overrides = parseAgentRoleOverrides({ __proto__: { title: "X" }, constructor: { title: "Y" } });
+    expect(Object.keys(overrides)).toEqual([]);
+    expect(({} as Record<string, unknown>).title).toBeUndefined();
+  });
+
   it("覆盖只改给出的字段", () => {
     const role = resolveAgentRole("review", { review: { title: "审稿人" } });
     expect(role.title).toBe("审稿人");

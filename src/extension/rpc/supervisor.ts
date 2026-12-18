@@ -208,6 +208,13 @@ export class PiSupervisor {
     if (!child) return;
     this.stopping = true;
     if (child.exitCode !== null || child.signalCode !== null) {
+      // pi 自己已退出，但派生的工具子进程仍在同一进程组里：同样要清组（T228）。
+      this.killRemainingGroup(child.pid);
+      try {
+        child.stdin.destroy();
+      } catch {
+        // 已关闭的 stdin 不需要处理。
+      }
       this.child = null;
       return;
     }

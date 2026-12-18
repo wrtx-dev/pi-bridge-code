@@ -61,6 +61,16 @@ export const __stub = {
   statusBarItems: [] as Array<{ text: string; tooltip?: string; command?: string; show(): void; dispose(): void }>,
   outputChannels: [] as Array<{ name: string; lines: string[]; disposed: boolean }>,
   config: new Map<string, unknown>(),
+  /** `showInformationMessage` 记录的消息（通知接线用例）。 */
+  infoMessages: [] as string[],
+  /** `createTerminal` 创建的终端参数记录（T210/T211）。 */
+  terminals: [] as Array<{ name: string; cwd: string }>,
+  /** 已 dispose 的终端数。 */
+  terminalDisposals: 0,
+  /** 是否给终端提供可用的 shell integration（T211 测试）。 */
+  terminalIntegration: false,
+  /** `executeCommand` 收到的命令（含 cd 前缀）。 */
+  terminalCommands: [] as string[],
   /** `showOpenDialog` 的返回值：`undefined` = 用户取消。 */
   openDialogResult: undefined as unknown,
 };
@@ -71,6 +81,13 @@ function disposable(): { dispose(): void } {
 }
 
 /** 编辑器入口（D25）需要的最小桩；测试里没有真实编辑器，activeTextEditor 为 undefined。 */
+export class Position {
+  constructor(
+    readonly line: number,
+    readonly character: number,
+  ) {}
+}
+
 export class Range {
   constructor(
     readonly startLine: number,
@@ -207,7 +224,34 @@ export const window = {
     __stub.webviewProviders.set(id, provider);
     return disposable();
   },
-  showInformationMessage: async () => undefined,
+  state: { focused: false },
+  /** 集成终端桩（`vscode_terminal`）：默认无 shell integration，记录创建参数。 */
+  createTerminal(options?: { name?: string; cwd?: string }) {
+    const terminal = {
+      show: () => undefined,
+      dispose: () => {
+        __stub.terminalDisposals += 1;
+      },
+      exitStatus: undefined as unknown,
+      shellIntegration: __stub.terminalIntegration
+        ? {
+            executeCommand: (command: string) => {
+              __stub.terminalCommands.push(command);
+              return {
+                exitCode: 0,
+                read: () => ({ [Symbol.asyncIterator]: async function* () {} }),
+              };
+            },
+          }
+        : undefined,
+    };
+    __stub.terminals.push({ name: options?.name ?? "", cwd: options?.cwd ?? "" });
+    return terminal;
+  },
+  showInformationMessage: async (message: string) => {
+    __stub.infoMessages.push(message);
+    return undefined;
+  },
   showWarningMessage: async () => undefined,
   showErrorMessage: async () => undefined,
   /** 文件选择器（📎 附件入口）：测试通过 `__stub.openDialogResult` 注入返回值。 */

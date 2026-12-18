@@ -6,7 +6,7 @@
  * - 写入默认"先审后写"：先把真实基线写进提案，再阻塞等用户决策
  * - 任何内部异常都返回 block（fail-safe），绝不静默放行
  */
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import { t } from "../shared/i18n";
 import { PROPOSAL_TITLE_PREFIX, type Locale } from "../shared/protocol";
@@ -263,6 +263,24 @@ async function realPathInsideCwd(host: GuardHost, absTarget: string): Promise<bo
     probe = parent;
   }
   return false;
+}
+
+/**
+ * 解析目标路径的真实路径：目标尚不存在时向上找最深已存在祖先做 realpath，再拼回后缀（T229）。
+ */
+async function realPathWithSuffix(host: GuardHost, absTarget: string): Promise<string | null> {
+  if (!host.realpath) return null;
+  let probe = absTarget;
+  const suffix: string[] = [];
+  for (let depth = 0; depth < 32; depth += 1) {
+    const real = await host.realpath(probe);
+    if (real) return suffix.length > 0 ? join(real, ...suffix.reverse()) : real;
+    const parent = dirname(probe);
+    if (parent === probe) break;
+    suffix.push(basename(probe));
+    probe = parent;
+  }
+  return null;
 }
 
 /** 极简 glob：支持 `**`、`*`、`?`，路径分隔符统一成 `/`。 */
@@ -1033,6 +1051,20 @@ async function decide(
   const protectedGlob = matchProtected(inside.rel, config.protectedGlobs);
   if (protectedGlob) {
     return { block: true, reason: t(config.locale, "guard.block.protected", { rule: protectedGlob }) };
+  }
+  // 工作区内软链指向受保护文件/目录：按真实路径（目标不存在时拼回后缀）再匹配一次（T229）。
+  if (host.realpath) {
+    const realTarget = await realPathWithSuffix(host, inside.abs);
+    if (realTarget) {
+      const realCwd = (await host.realpath(host.cwd)) ?? resolve(host.cwd);
+      const realRel = relative(realCwd, realTarget);
+      if (realRel && realRel !== ".." && !realRel.startsWith(`..${sep}`) && !isAbsolute(realRel)) {
+        const realProtected = matchProtected(realRel.split(sep).join("/"), config.protectedGlobs);
+        if (realProtected) {
+          return { block: true, reason: t(config.locale, "guard.block.protected", { rule: realProtected }) };
+        }
+      }
+    }
   }
 
   // 脏缓冲区保护（T186）：命中未保存文件时不走 allowlist/auto 静默写入，必须弹审批卡并说明。
