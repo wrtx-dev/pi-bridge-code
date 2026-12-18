@@ -1255,6 +1255,11 @@ export class PiSession {
     this.dialogs?.cancelAll(false, { hostCalls: false });
   }
 
+  /** 会话回到前台：撤销后台提案的 120s 兜底定时器（T241）。 */
+  onSessionActivated(): void {
+    this.dialogs?.onSessionActivated();
+  }
+
   /** 释放：清定时器 → 拒绝挂起命令 → 优雅关停子进程。可重入。 */
   async dispose(): Promise<void> {
     if (this.disposed) return;

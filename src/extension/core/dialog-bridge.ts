@@ -82,6 +82,8 @@ interface QueuedDialog {
   wire: ExtensionUiRequestRecord;
   request: DialogRequest;
   timer: unknown | null;
+  /** 当前 timer 是否只是后台提案的 120s 兜底（会话回到前台后要撤销，T241）。 */
+  backgroundTimer: boolean;
 }
 
 export class DialogBridge {
@@ -275,6 +277,16 @@ export class DialogBridge {
     return this.queue.length;
   }
 
+  /** 会话回到前台：撤销后台提案的 120s 兜底定时器（wire timeout 仍保留，T241）。 */
+  onSessionActivated(): void {
+    for (const item of this.queue) {
+      if (!item.backgroundTimer || item.timer === null) continue;
+      this.ports.clock.clearTimeout(item.timer);
+      item.timer = null;
+      item.backgroundTimer = false;
+    }
+  }
+
   /** 释放：通道已关闭，不再回包；只清理定时器、队列与在飞的宿主调用。 */
   dispose(): void {
     this.disposed = true;
@@ -296,7 +308,7 @@ export class DialogBridge {
       return;
     }
 
-    const item: QueuedDialog = { wire, request, timer: null };
+    const item: QueuedDialog = { wire, request, timer: null, backgroundTimer: false };
     const timeout = resolveTimeout(wire, this.ports.dialogTimeoutMs);
     if (timeout !== null) {
       // 在 pi 侧超时前 500ms 主动取消，避免两边同时动作（§5.4）。
@@ -317,6 +329,7 @@ export class DialogBridge {
         this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"), { transient: true });
         this.respond(wire.id, { cancelled: true });
       }, 120_000);
+      item.backgroundTimer = true;
     }
 
     this.queue.push(item);

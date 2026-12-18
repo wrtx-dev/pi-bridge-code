@@ -239,6 +239,8 @@ export class PiBridgeHost implements vscode.Disposable {
         entry.vm.setGit({ isRepo: entry.vm.getState().git.isRepo, revertableFiles: entry.ledger.count });
         this.provider.setViewModel(entry.vm);
         this.statusBar.update(entry.vm.getState());
+        // 后台提案的 120s 兜底定时器在回到前台后撤销（T241）。
+        entry.session.onSessionActivated();
         this.diagnostics("session:activate", { key: entry.key });
       },
       onNoActive: () => {
