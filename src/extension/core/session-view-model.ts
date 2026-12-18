@@ -43,6 +43,11 @@ export interface VmChange {
 
 type Listener = (change: VmChange) => void;
 
+/** 运行子阶段的稳定键：用于判断 phase 是否真的变化（引用比较会因重复 end 事件误报，T214）。 */
+function phaseKey(phase: RunPhase | null): string {
+  return phase === null ? "" : JSON.stringify(phase);
+}
+
 /** 内部运行态：`waiting-user` 由对话框队列派生，不单独存。 */
 type AgentState = "idle" | "running" | "aborted";
 
@@ -92,6 +97,10 @@ export class SessionViewModel {
   /** 应用一条归一化事件。 */
   applyEvent(event: PiEvent): void {
     const before = this.transcript.messages;
+    // 非消息树状态（重试条 / 运行子阶段 / 对话等）变化也要置 stateChanged（T214）；
+    // 失败例子：message_start 清了 retry 但 changedByEvent 不含它，webview 会一直挂着重试条。
+    const chatBefore = this.chat;
+    const phaseBefore = phaseKey(this.phase);
 
     // 重试条什么时候该消失（T42）：重试一旦真的跑起来或本轮结束就立刻清掉，
     // 不能只等 `auto_retry_end`——不同上游发事件的时机并不一致，条子会挂着不走。
@@ -168,8 +177,10 @@ export class SessionViewModel {
     }
 
     const ops = diffMessages(before, this.transcript.messages);
-    if (ops.length > 0 || this.changedByEvent(event)) {
-      this.emit({ ops, stateChanged: this.changedByEvent(event) });
+    const stateChanged =
+      this.changedByEvent(event) || this.chat !== chatBefore || phaseKey(this.phase) !== phaseBefore;
+    if (ops.length > 0 || stateChanged) {
+      this.emit({ ops, stateChanged });
     }
   }
 
