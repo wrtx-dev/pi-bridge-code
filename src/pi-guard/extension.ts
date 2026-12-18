@@ -75,16 +75,24 @@ export default function piBridgeGuard(pi: GuardExtensionApi): void {
   const inlineConfig = process.env.PI_BRIDGE_GUARD_CONFIG;
   const configFile = process.env.PI_BRIDGE_GUARD_CONFIG_FILE;
 
+  /** 解析配置；`spoolDir` 为空视为无效（文件被写坏/截短），交给调用方回退另来源（T213）。 */
+  const parseValidConfig = (raw: string | undefined): GuardConfig | null => {
+    const config = parseGuardConfig(raw);
+    return config.spoolDir ? config : null;
+  };
+
   /** 每次 tool_call 重新读配置：客户端改审批策略不需要重启 pi（C 层立即生效）。 */
   const loadConfig = async (): Promise<GuardConfig> => {
     if (configFile) {
       try {
-        return parseGuardConfig(await readFile(configFile, "utf8"));
+        const fromFile = parseValidConfig(await readFile(configFile, "utf8"));
+        if (fromFile) return fromFile;
       } catch {
-        // 文件缺失或损坏时退回启动时的内联配置。
+        // 文件缺失或不可读时退回启动时的内联配置。
       }
     }
-    return parseGuardConfig(inlineConfig);
+    // 文件内容无效/缺字段时也回退 inline 快照（不能静默用 defaults 的 spoolDir 丢失提案）。
+    return parseValidConfig(inlineConfig) ?? parseGuardConfig(inlineConfig);
   };
 
   pi.on("tool_call", async (event, ctx) => {

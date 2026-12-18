@@ -122,4 +122,41 @@ describe("guard 扩展：Apply all allowlist 按会话隔离（T140）", () => {
     await expect(call("tc-u3", ctxB)).resolves.toBeUndefined();
     expect(asks).toHaveLength(2);
   });
+
+  it("配置文件为空对象或坏 JSON 时回退内联快照（T213）", async () => {
+    // 内联快照是 auto：如果错误地回退到 defaults（preview）就会弹审批。
+    process.env.PI_BRIDGE_GUARD_CONFIG = JSON.stringify({ spoolDir, editApproval: "auto" });
+    const configFile = join(root, "guard-config.json");
+    process.env.PI_BRIDGE_GUARD_CONFIG_FILE = configFile;
+    await writeFile(configFile, "{}", "utf8");
+    let handler: Handler | null = null;
+    piBridgeGuard({
+      on: (_event, value) => {
+        handler = value as unknown as Handler;
+      },
+    });
+    const asks: string[] = [];
+    const ctx = {
+      cwd: root,
+      ui: {
+        select: async (title: string) => {
+          asks.push(title);
+          return "Reject";
+        },
+      },
+    };
+    const call = (id: string) =>
+      handler!(
+        { toolName: "edit", toolCallId: id, input: { path: "src/a.ts", edits: [{ oldText: "a", newText: "b" }] } },
+        ctx,
+      );
+    await expect(call("tc-v1")).resolves.toBeUndefined();
+    await writeFile(configFile, "{broken", "utf8");
+    await expect(call("tc-v2")).resolves.toBeUndefined();
+    expect(asks).toHaveLength(0);
+    // 有效配置文件优先于 inline（改为 preview 应弹审批）。
+    await writeFile(configFile, JSON.stringify({ spoolDir, editApproval: "preview" }), "utf8");
+    await expect(call("tc-v3")).resolves.toMatchObject({ block: true });
+    expect(asks).toHaveLength(1);
+  });
 });

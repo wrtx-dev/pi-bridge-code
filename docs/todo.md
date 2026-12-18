@@ -580,7 +580,7 @@
 | T210 | P1：`vscode_terminal` 不可逆命令硬拒只认 `/` 绝对路径（`rm -rf ~/..` 放行） | bug（安全） | 复用共享危险命令策略；补 `~`/`..`/`cd / && rm -rf *` 用例 | `capabilities.ts` 的 `vscode_terminal` 改用 `decideShellCommand`（deny-dangerous + 去掉 node_modules 的受保护 glob + homedir + 工作区 cwd 回退 homedir，同步传给 createTerminal），非 allow 一律硬拒；`test/stubs/vscode.ts` 补 createTerminal 桩；`test/vscode-bridge.test.ts` 新增拒绝 7 类命令 + 普通命令/日常 rm 放行 + 无工作区兜底用例；`npx vitest run test/vscode-bridge.test.ts` 22 passed | ✅ |
 | T211 | P2：`vscode_terminal` 忽略 schema 声明的 `cwd` | bug（契约） | 按工作区包含校验处理 cwd（或删参数并同步描述）；补用例 | `capabilities.ts`：解析 `params.cwd`（非字符串/空串/无工作区报错，`resolveInsideCwd` + realpath 软链校验越界拒绝），策略用目标 cwd，单一终端复用（每次都显式 `cd -- '<path>' &&` 前缀执行，避免上一条命令的 cd 残留），`checkRealCwd` 区分不存在与越界，新增 `registerDisposable` 在扩展释放时 dispose 终端（host 接入 subscriptions）；`test/stubs/vscode.ts` 记录 terminals/disposals；`test/vscode-bridge.test.ts` 覆盖工作区内 cwd/越界/不存在/空串/非字符串/软链逃逸/终端释放，并在桩提供 shell integration 时断言每次调用带目标 cwd 的 cd 前缀与终端复用；`npx vitest run test/vscode-bridge.test.ts` 23 passed | ✅ |
 | T212 | P2：`vscode_lsp` 的 `targetUri` / applyEdit entries 无工作区包含校验 | bug（安全） | 越界拒绝；补用例 | `capabilities.ts`：`targetUri` 对 `path` 类型/工作区/包含校验（非字符串报错、workspaceSymbol 不受 path 影响），`filesOfEdit` 逐个 entry 校验 file scheme + `resolveInsideCwd` + realpath 且错误不泄露绝对路径（返回 error 结果而非抛错）；注释与 `docs/rpc-adapter.md §4.2` 说明 entries 不含文件操作的边界；`test/stubs/vscode.ts` 补 Position 桩；`test/vscode-bridge.test.ts` 覆盖越界/无工作区/非字符串/workspaceSymbol/越界 WorkspaceEdit 用例；`npx vitest run test/vscode-bridge.test.ts` 24 passed | ✅ |
-| T213 | P2：guard 配置解析失败静默回退 defaults（spoolDir 丢失 → 写入全 block） | bug（正确性） | 无效配置回退 inline 快照；补用例 | 待修 | ⬜ |
+| T213 | P2：guard 配置解析失败静默回退 defaults（spoolDir 丢失 → 写入全 block） | bug（正确性） | 无效配置回退 inline 快照；补用例 | `src/pi-guard/extension.ts`：`parseValidConfig` 将 `spoolDir` 为空视为无效，`loadConfig` 读文件无效/坏 JSON 时回退 `PI_BRIDGE_GUARD_CONFIG` 内联快照，最后才回退 defaults；`test/guard-extension.test.ts` 新增「配置文件为空对象或坏 JSON 时回退内联快照」；`npx vitest run test/guard-extension.test.ts` 3 passed | ✅ |
 | T214 | P2：`message_start` 清重试条但 `stateChanged=false`（phase 同源） | bug（状态同步） | 非消息状态变化都置 `stateChanged`；补用例 | 待修 | ⬜ |
 | T215 | P2：切会话/停用后子代理卡片永久卡运行中 | bug（状态） | 取消后仍写终结卡片；补用例 | 待修 | ⬜ |
 | T216 | P2：`/pi-agent` 单飞检查在 await 前，可并发双进程 | bug（竞态） | await 后复查/占位；补用例 | 待修 | ⬜ |
@@ -841,3 +841,4 @@
 | 2026-12-08 | T210 完成：`vscode_terminal` 改用共享 shell 策略硬拒不可逆/危险命令（含 ~/..） |
 | 2026-12-08 | T211 完成：`vscode_terminal` 支持并校验工作区内 `cwd`（越界/非法拒绝、变 cwd 重建终端） |
 | 2026-12-08 | T212 完成：`vscode_lsp` 的 path 与 WorkspaceEdit entries 校验工作区包含性 |
+| 2026-12-08 | T213 完成：guard 配置无效/缺 spoolDir 时回退内联快照而非静默默认值 |
