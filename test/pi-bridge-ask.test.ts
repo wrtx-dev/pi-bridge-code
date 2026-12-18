@@ -87,4 +87,25 @@ describe("pi-bridge-ask 扩展", () => {
     sessionStarts[0]?.();
     expect(registerCalls).toEqual(["ask_questions"]);
   });
+
+  it("让位给外部 ask_questions 时仍注入文件工具纪律（T230）", () => {
+    const handlers: Array<(event: { systemPromptOptions?: { promptGuidelines?: string[] } }) => void> = [];
+    const sessionStarts: Array<() => void> = [];
+    const api = {
+      registerTool: () => undefined,
+      getAllTools: () => [
+        { name: "ask_questions", sourceInfo: { path: "/extensions/other-provider.js" } },
+      ],
+      on: (event: string, value: unknown) => {
+        if (event === "session_start") sessionStarts.push(value as () => void);
+        else handlers.push(value as (typeof handlers)[number]);
+      },
+    };
+    askExtension(api as unknown as Parameters<typeof askExtension>[0]);
+    sessionStarts[0]?.();
+    const guidelines: string[] = [];
+    handlers[0]?.({ systemPromptOptions: { promptGuidelines: guidelines } });
+    expect(guidelines.some((line) => line.includes("inspect or change file contents"))).toBe(true);
+    expect(guidelines.some((line) => line.includes("ask_questions"))).toBe(false);
+  });
 });
