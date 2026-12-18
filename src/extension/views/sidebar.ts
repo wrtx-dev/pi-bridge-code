@@ -80,6 +80,8 @@ export class SidebarViewProvider implements vscode.WebviewViewProvider, vscode.D
     }
     this.pendingPosts = [];
     this.stateDirty = true;
+    // 新 VM 的待处理对话框数可能不同：切 VM 时同步 badge（T236）。
+    this.updateViewMeta();
     this.postSnapshot();
   }
 

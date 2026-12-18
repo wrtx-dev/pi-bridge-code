@@ -599,11 +599,11 @@
 | T229 | P3：guard allowlists 并发覆盖；受保护 glob 用词法路径（软链绕过） | bug（安全） | 入口即建 Set；realpath 匹配受保护；补用例 | `pi-guard/extension.ts` 入口即 get-or-create 同一 Set（超 32 会话淘汰最旧）；`guard-core.ts` 受保护 glob 检查后按 `realPathWithSuffix`（目标不存在时向上找已存在祖先 realpath 再拼后缀）再匹配一次；`extension.ts` 超 32 会话淘汰时优先淘汰空条目（不挤掉已有放行记录的会话）；`test/guard-extension.test.ts` 新增软链文件/软链目录新建文件硬拦、并发 Apply all 共享 allowlist、40 个 Reject 会话不挤掉非空条目用例；`npx vitest run test/guard-extension.test.ts` 5 passed | ✅ |
 | T230 | P3：pi-bridge-ask 让位时吞掉 `fileToolRule` | bug（提示词） | 规则先 push；补用例 | 待修 | ⬜ |
 | T231 | P3：`vscode_terminal` 等待定时器不清、超时后流仍消费 | bug（资源） | finally clearTimeout；超时处理；补证据 | `capabilities.ts`：`Promise.race` 定时器存句柄并在 reader 先完成时 clearTimeout；超时后 `void reader.catch(() => undefined)` 吞后台读错误；全量 vitest 864 passed | ✅ |
-| T232 | P3：`/export` stat 非 ENOENT 失败仍继续覆盖写盘 | bug（正确性） | 失败即 return；补用例 | 待修 | ⬜ |
-| T233 | P3：重启提示清单缺 `vscodeToolsEnabled`/`terminalToolEnabled`/`subagentRoles` | bug（契约） | 补进清单；补证据 | 待修 | ⬜ |
-| T234 | P3：`openHistoryPanel` await 后缺会话守卫 | bug（竞态） | 复用 epoch/身份守卫；补用例 | 待修 | ⬜ |
-| T235 | P3：设置面板 `postMessage` 未吞 reject | bug（资源） | 接 rejection；补证据 | 待修 | ⬜ |
-| T236 | P3：回退空态时状态栏/badge 残留 | bug（状态） | `onNoActive`/`setViewModel` 同步刷新；补证据 | 待修 | ⬜ |
+| T232 | P3：`/export` stat 非 ENOENT 失败仍继续覆盖写盘 | bug（正确性） | 失败即 return；补用例 | `host.ts` export stat catch：非 ENOENT 报错后 `return` 中止，不再跳过覆盖确认写盘（ENOENT 继续） | ✅ |
+| T233 | P3：重启提示清单缺 `vscodeToolsEnabled`/`terminalToolEnabled`/`subagentRoles` | bug（契约） | 补进清单；补证据 | `host.ts` onConfigurationChanged 重启提示清单加入 vscodeToolsEnabled / terminalToolEnabled / subagentRoles，与 buildSessionLaunch 读取项一致 | ✅ |
+| T234 | P3：`openHistoryPanel` await 后缺会话守卫 | bug（竞态） | 复用 epoch/身份守卫；补用例 | `host.ts` openHistoryPanel 在 await 前快照 session/sessionId，await 后不一致则丢弃结果 | ✅ |
+| T235 | P3：设置面板 `postMessage` 未吞 reject | bug（资源） | 接 rejection；补证据 | `views/settings-panel.ts` syncValues 的 postMessage 接 `.then(undefined, () => undefined)` 吞拒绝 | ✅ |
+| T236 | P3：回退空态时状态栏/badge 残留 | bug（状态） | `onNoActive`/`setViewModel` 同步刷新；补证据 | `sidebar.ts` setViewModel 调 `updateViewMeta()` 同步 badge；`host.ts` onNoActive 调 `statusBar.update(fallbackVm.getState())` | ✅ |
 | T237 | P3：`@pi` 无工作区时绝对路径进 prompt | bug（隐私） | 统一 `displayDocumentPath`；补用例 | 待修 | ⬜ |
 | T238 | P3：缩略图路径边界只做词法判断 | bug（安全） | realpath + 按段判断；补用例 | 待修 | ⬜ |
 | T239 | P3：subagent `timeoutMs=0` 时只 exit 不 close 挂死 | bug（资源） | exit 后宽限结算/销毁流；补用例 | 与 T215 同提交解决：`subagent.ts` 的 `EXIT_CLOSE_GRACE_MS=1000` 在 exit 后启动宽限定时器，`close` 不到也按退出结算；`test/subagent.test.ts` `__orphan__` 用例（timeoutMs=0、孙进程继承 stdio）断言 5s 内以 error 结算 | ✅ |
@@ -860,3 +860,4 @@
 | 2026-12-08 | T229 完成：guard 并发 allowlist 共享 Set；受保护路径按真实路径二次匹配 |
 | 2026-12-08 | T230 完成：让位外部 ask_questions 时仍注入文件工具纪律 |
 | 2026-12-08 | T231 完成：终端等待定时器完成即清，超时后后台 reader 吞错 |
+| 2026-12-08 | T232/T233/T234/T235/T236 完成：export stat 失败中止、重启提示清单补全、历史面板会话守卫、设置面板 postMessage 吞拒绝、空态状态栏/badge 同步 |

@@ -244,6 +244,8 @@ export class PiBridgeHost implements vscode.Disposable {
       onNoActive: () => {
         this.bindActiveVm(this.fallbackVm);
         this.provider.setViewModel(this.fallbackVm);
+        // 回退空态时状态栏也要回到 fallback 数据，不能残留上一会话（T236）。
+        this.statusBar.update(this.fallbackVm.getState());
       },
       log: (line) => this.outputs.log(line),
       dispose: async (entry, reason) => {
