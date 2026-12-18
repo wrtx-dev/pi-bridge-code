@@ -590,7 +590,7 @@
 | T220 | P2：外部改 `composerText` 不重置补全 trigger | bug（交互） | 外部更新清补全态；补用例 | `Composer.tsx` 新增 `localValueRef`/`setLocalValue`，effect 发现值非本地写入时 `closeCompletion()` 并退出历史浏览；所有本地改值改走 `setLocalValue`；`test/webview.test.tsx` 新增「外部写入输入框时清掉旧的补全范围与候选（T220）」（含本地继续输入仍可补全、外部追加后 Enter 只发文本）；`npx vitest run test/webview.test.tsx` 97 passed | ✅ |
 | T221 | P2：Composer 历史键/Transcript toolIds 每 patch 全量扫描 | 性能 | 版本化/缓存派生；补基准或断言 | `store.ts` applyOps 仅在用户节点/工具节点变化时递增 `historyVersion` / 重建 `toolCallIds`（reset 同样处理）；`Composer.tsx` 改订阅 `historyVersion` + useMemo 派生历史；`Transcript.tsx` 直读 `store.toolCallIds`；`test/transcript-store.test.ts` 新增版本/引用稳定性用例；全量 vitest 851 passed | ✅ |
 | T222 | P2：`isHostMessage` 校验过浅 | bug（健壮性） | 按 kind 校验必需字段/ops 形状；补用例 | `bridge.ts` 新增 `isNode`（按 kind 校验渲染必需字段及 ts、assistant streaming、blocks 逐项校验 text/toolcall）/`isTranscriptOp`/`isPill`/`isChatState`：state 校验关键字段、transcript 校验 op 形状（reset nodes 全合法、upsert 整数 index+节点、rev 有限）、pill/completion/thumbnail 字段校验；`test/webview.test.tsx` 新增畸形消息（含缺 blocks/args 的节点）丢弃且后续正常渲染用例；全量 vitest 852 passed | ✅ |
-| T223 | P3：原型链查表族（host-call / pi-bridge-vscode / agent-roles） | bug（边界） | `Object.hasOwn`/Map；`__proto__` 过滤；补用例 | 待修 | ⬜ |
+| T223 | P3：原型链查表族（host-call / pi-bridge-vscode / agent-roles） | bug（边界） | `Object.hasOwn`/Map；`__proto__` 过滤；补用例 | `host-call.ts` 能力表/known 表改 `hasOwnProperty`；`pi-bridge-vscode/extension.ts` 别名/工具表改自有属性；`agent-roles.ts` 新增 `own()` 与保留字键过滤（`__proto__/constructor/prototype`）；三个测试文件各补 constructor/__proto__ 用例；`npx vitest run test/agent-roles.test.ts test/host-call.test.ts test/pi-bridge-vscode.test.ts` 44 passed | ✅ |
 | T224 | P3：transcript 工具节点 `ts` 差一 | bug（数据） | 用自增后的 seq；补断言 | 待修 | ⬜ |
 | T225 | P3：`addNotice` id 封顶后撞 | bug（数据） | 单调计数器；补用例 | 待修 | ⬜ |
 | T226 | P3：R7 函数级注释缺失/错位/重复 | 规范（R7） | 补齐注释并移正 | 待修 | ⬜ |
@@ -851,3 +851,4 @@
 | 2026-12-08 | T220 完成：外部写入输入框时清掉旧补全范围与候选 |
 | 2026-12-08 | T221 完成：store 版本化派生历史与 toolCallIds，Composer/Transcript 不再每 patch 全量扫描 |
 | 2026-12-08 | T222 完成：webview 宿主消息按 kind 深度校验（节点/op/pill/state 关键字段） |
+| 2026-12-08 | T223 完成：能力表/工具表/角色表改自有属性查找，过滤 `__proto__` 保留字键 |

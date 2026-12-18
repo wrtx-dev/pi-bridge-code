@@ -67,10 +67,16 @@ export async function runHostCall(
   capabilities: HostCapabilities,
   options: HostCallOptions,
 ): Promise<HostCallReply> {
-  const capability = capabilities[request.tool];
+  // 原型链查找会让 constructor/__proto__ 命中 Object.prototype（T223）：只认自有属性。
+  const capability = Object.prototype.hasOwnProperty.call(capabilities, request.tool)
+    ? capabilities[request.tool]
+    : undefined;
   if (!capability) {
     // 先看全量表：能查到就说明是开关的事，不是“宿主没实现这个能力”。
-    const known = options.knownCapabilities?.[request.tool];
+    const known =
+      options.knownCapabilities && Object.prototype.hasOwnProperty.call(options.knownCapabilities, request.tool)
+        ? options.knownCapabilities[request.tool]
+        : undefined;
     if (known) {
       options.log(`[host-call] ${request.tool} disabled by settings`);
       return disabledReply(request.tool);
