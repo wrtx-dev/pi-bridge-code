@@ -1334,7 +1334,11 @@ export class PiBridgeHost implements vscode.Disposable {
 
   /** 打开历史面板：当前会话信息 + 可 fork 的用户消息。 */
   private async openHistoryPanel(): Promise<void> {
+    // await 期间切换/替换会话时丢弃结果，避免旧会话的 entryId 交给新会话 fork（T234）。
+    const session = this.session;
+    const sessionId = this.vm.getState().identity.sessionId;
     const data = await this.historyData();
+    if (this.session !== session || this.vm.getState().identity.sessionId !== sessionId) return;
     if (!data) {
       this.vm.addNotice("warn", t(this.vm.getState().locale, "composer.disabled.crashed"));
       return;
