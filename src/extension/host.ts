@@ -1760,9 +1760,12 @@ export class PiBridgeHost implements vscode.Disposable {
             if (overwrite !== t(locale, "command.export.overwriteRun")) return;
           }
         } catch (error) {
-          // 只有"目标不存在"可以继续；其它 fs 错误（权限/只读）必须报出来。
+          // 只有"目标不存在"可以继续；其它 fs 错误（权限/只读）必须报出来并中止（T232）。
           const code = (error as NodeJS.ErrnoException).code;
-          if (code !== "ENOENT") this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
+          if (code !== "ENOENT") {
+            this.report("error", `export: ${error instanceof Error ? error.message : String(error)}`);
+            return;
+          }
         }
         if (target.toLowerCase().endsWith(".jsonl")) {
           if (!identity.sessionFile) {
