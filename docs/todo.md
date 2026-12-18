@@ -594,7 +594,7 @@
 | T224 | P3：transcript 工具节点 `ts` 差一 | bug（数据） | 用自增后的 seq；补断言 | `transcript.ts` `onToolStart` 与无 start 的 `onToolEnd` 均用 `const seq = (draft.seq += 1)` 写 `ts`；`test/transcript.test.ts` 新增工具节点 ts 用例（start=1、无 start end=2）；`npx vitest run test/transcript.test.ts` 49 passed | ✅ |
 | T225 | P3：`addNotice` id 封顶后撞 | bug（数据） | 单调计数器；补用例 | `session-view-model.ts` 新增 `noticeSeq`，notice id 改 `notice-${++noticeSeq}`；`test/view-model.test.ts` 新增 30 条封顶后 id 唯一用例；全量 vitest 857 passed | ✅ |
 | T226 | P3：R7 函数级注释缺失/错位/重复 | 规范（R7） | 补齐注释并移正 | `session-pool.ts`（active/size/add/get/all/delete/clearIdle）与 `session.ts`（isRunning/dialogPorts/doTeardown/clearRestartTimer、notify/onComposerText）补齐函数/字段注释；`subagent.ts` clearTimers、`approval-ledger.ts` hasChanges 补注释；`session-view-model.ts` setTrusted 注释移正；删除 `session.ts`/`dialog-bridge.ts` 重复注释；全量 vitest 857 passed | ✅ |
-| T227 | P3：`client.dispose` 早退跳过清理；`encodeRecord` 可覆盖 id/type；`getMessages` 抛裸 Error | bug（协议层） | 三处修好并补用例 | 待修 | ⬜ |
+| T227 | P3：`client.dispose` 早退跳过清理；`encodeRecord` 可覆盖 id/type；`getMessages` 抛裸 Error | bug（协议层） | 三处修好并补用例 | `client.ts`：新增 `disposed` 标志使 dispose 在通道先关后仍执行 disposers/decoder.reset；请求/回包 payload 展开在 id/type 之前；`getMessages` 抛 `ProtocolError`；`test/rpc-client.test.ts` 新增 3 用例（params 不能覆盖 id/type、形状异常 ProtocolError、通道先关后 dispose 仍清理）；`npx vitest run test/rpc-client.test.ts` 20 passed | ✅ |
 | T228 | P3：`supervisor.stop()` 进程已退出时跳过清进程组 | bug（资源） | 同分支清进程组；补用例 | 待修 | ⬜ |
 | T229 | P3：guard allowlists 并发覆盖；受保护 glob 用词法路径（软链绕过） | bug（安全） | 入口即建 Set；realpath 匹配受保护；补用例 | 待修 | ⬜ |
 | T230 | P3：pi-bridge-ask 让位时吞掉 `fileToolRule` | bug（提示词） | 规则先 push；补用例 | 待修 | ⬜ |
@@ -855,3 +855,4 @@
 | 2026-12-08 | T224 完成：transcript 工具节点 ts 使用自增后的序号 |
 | 2026-12-08 | T225 完成：notice id 改单调计数避免封顶后碰撞 |
 | 2026-12-08 | T226 完成：补齐/移正 R7 函数级注释并删除重复注释 |
+| 2026-12-08 | T227 完成：RPC client dispose 清理、payload 不覆盖 id/type、getMessages 抛 ProtocolError |
