@@ -293,9 +293,9 @@ export interface ProcessInfo {
   rssBytes?: number | null;
 }
 
-/** pi 未安装 / 握手失败时的引导页数据。 */
+/** pi 未安装 / 握手失败 / 启动失败 / 无工作区时的引导页数据。 */
 export interface GuideInfo {
-  reason: "pi-missing" | "handshake-failed" | "no-workspace";
+  reason: "pi-missing" | "handshake-failed" | "startup-failed" | "no-workspace";
   detail?: string;
   installCommand: string;
 }
@@ -381,8 +381,9 @@ export interface ChatState {
 /** 宿主 → webview。`state` 很小（不含 transcript），可以整份同步。 */
 export type HostToWebview =
   | { kind: "state"; state: ChatState }
-  /** `rev` 单调递增：webview 发现跳号/越界会要求重发 reset（避免静默丢一条）。 */
-  | { kind: "transcript"; ops: TranscriptOp[]; rev: number }
+  /** `rev` 单调递增：webview 发现跳号/越界会要求重发 reset（避免静默丢一条）。
+   * 缺省仅用于同一进程内旧夹具/无 rev 测试，生产宿主总会带上。 */
+  | { kind: "transcript"; ops: TranscriptOp[]; rev?: number }
   | { kind: "composer/text"; text: string }
   /** 宿主把文本追加到输入框（编辑器「Add to Pi Bridge」，D25）。 */
   | { kind: "composer/append"; text: string }

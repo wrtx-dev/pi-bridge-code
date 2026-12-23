@@ -32,7 +32,7 @@ interface AppStore {
   historyVersion: number;
   setState: (state: ChatState) => void;
   /** @returns false 表示补丁跳号/越界，调用方应请求全量重发。 */
-  applyOps: (ops: TranscriptOp[], rev: number) => boolean;
+  applyOps: (ops: TranscriptOp[], rev?: number) => boolean;
   setComposerText: (text: string) => void;
   addPill: (pill: ComposerPill) => void;
   removePill: (id: string) => void;

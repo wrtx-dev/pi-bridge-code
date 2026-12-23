@@ -5,8 +5,8 @@
  * `<sessionDir>/<encoded-cwd>/<timestamp>_<id>.jsonl`）。这里只读元信息，
  * 不修改 pi 的会话文件。
  */
-import { open, readdir, stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { open, readdir, realpath, stat } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { isVscodeContextOnly, stripVscodeContext } from "./transcript";
 
@@ -51,6 +51,32 @@ export async function readHead(file: string, size: number): Promise<string> {
     return size > MAX_PARSE_BYTES ? new StringDecoder("utf8").write(slice) : slice.toString("utf8");
   } finally {
     await handle.close();
+  }
+}
+
+/** 只读会话文件首行（session 头）以快速判断 cwd；避免过滤时把全部大文件都读进内存。 */
+async function readFirstLine(file: string, size: number): Promise<string> {
+  const length = Math.min(size, 8192);
+  const handle = await open(file, "r");
+  try {
+    const buffer = Buffer.allocUnsafe(length);
+    const { bytesRead } = await handle.read(buffer, 0, length, 0);
+    const slice = buffer.subarray(0, bytesRead);
+    const newline = slice.indexOf(0x0a);
+    return (newline >= 0 ? slice.subarray(0, newline) : slice).toString("utf8");
+  } finally {
+    await handle.close();
+  }
+}
+
+/** 从 session 头行提取 cwd；不是合法 session 记录或没有 cwd 时返回 null。 */
+function headerCwd(line: string): string | null {
+  try {
+    const record = JSON.parse(line) as Record<string, unknown> | null;
+    if (!record || record.type !== "session" || typeof record.cwd !== "string") return null;
+    return record.cwd;
+  } catch {
+    return null;
   }
 }
 
@@ -138,13 +164,60 @@ export function parseSessionFile(content: string, complete = true): ParsedSessio
   return { id, cwd, name, model, messages, tokens: complete ? tokens : null, firstUserMessage };
 }
 
-/** 列出最近会话；按 mtime 倒序，最多 `limit` 条。 */
+/** 词法归一化 cwd（尾斜杠、`..`、Windows 大小写）。 */
+function lexicalCwd(value: string): string {
+  const normalized = resolve(value);
+  return process.platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+
+/** 真实路径归一化；路径不存在或无权访问时回退词法归一化。 */
+async function canonicalCwd(value: string): Promise<string> {
+  try {
+    return lexicalCwd(await realpath(value));
+  } catch {
+    return lexicalCwd(value);
+  }
+}
+
+/**
+ * 判断会话头 cwd 是否匹配目标（词法或真实路径任一相等）。
+ *
+ * 工作区路径可能含符号链接（如 macOS `/tmp` -> `/private/tmp`），pi 写入的 cwd 可能是另一形状；
+ * 仅在词法不等时才对候选做 realpath，并按词法值缓存，避免重复系统调用。
+ */
+async function cwdMatches(
+  raw: string,
+  wantedLex: string,
+  wantedReal: string,
+  cache: Map<string, string>,
+): Promise<boolean> {
+  const lex = lexicalCwd(raw);
+  if (lex === wantedLex) return true;
+  let real = cache.get(lex);
+  if (real === undefined) {
+    real = await canonicalCwd(raw);
+    cache.set(lex, real);
+  }
+  return real === wantedReal;
+}
+
+/**
+ * 列出最近会话；按 mtime 倒序，最多 `limit` 条。
+ *
+ * `cwd` 过滤必须在截断之前执行：先取全局 top-N 再筛选，其它目录的新会话
+ * 会把当前目录的历史挤出结果集（T247）。
+ */
 export async function listSessions(options: {
   root: string;
   currentFile?: string | null;
+  cwd?: string;
   limit?: number;
 }): Promise<SessionSummary[]> {
   const limit = options.limit ?? 30;
+  const wantedRaw = options.cwd?.trim() ?? "";
+  const wantedLex = wantedRaw ? lexicalCwd(wantedRaw) : null;
+  const wantedReal = wantedRaw ? await canonicalCwd(wantedRaw) : null;
+  const realpathCache = new Map<string, string>();
   const files: Array<{ file: string; modifiedAt: number; size: number }> = [];
 
   let dirs: string[];
@@ -176,7 +249,16 @@ export async function listSessions(options: {
 
   files.sort((a, b) => b.modifiedAt - a.modifiedAt);
   const summaries: SessionSummary[] = [];
-  for (const candidate of files.slice(0, limit)) {
+  for (const candidate of files) {
+    if (summaries.length >= limit) break;
+    if (wantedLex && wantedReal) {
+      try {
+        const cwd = headerCwd(await readFirstLine(candidate.file, candidate.size));
+        if (cwd && !(await cwdMatches(cwd, wantedLex, wantedReal, realpathCache))) continue;
+      } catch {
+        // 头部读取失败交由下面的 readHead 统一跳过。
+      }
+    }
     let content = "";
     try {
       content = await readHead(candidate.file, candidate.size);
@@ -184,6 +266,13 @@ export async function listSessions(options: {
       continue;
     }
     const parsed = parseSessionFile(content, candidate.size <= MAX_PARSE_BYTES);
+    // 指定 cwd 时必须确实匹配：无 cwd / 损坏头部不算当前目录，
+    // 否则它们会占满 limit 把真实历史挤掉（T247/T250）。
+    if (wantedLex && wantedReal) {
+      if (!parsed.cwd || !(await cwdMatches(parsed.cwd, wantedLex, wantedReal, realpathCache))) {
+        continue;
+      }
+    }
     summaries.push({
       file: candidate.file,
       id: parsed.id || basename(candidate.file),

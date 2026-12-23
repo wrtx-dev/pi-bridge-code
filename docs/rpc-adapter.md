@@ -628,6 +628,7 @@ UI 必须区分的四个状态：`running`（可中止）、`waiting-user`（审
 | 中止 | `agent_settled.aborted` | 消息块标记“已中止” | — |
 | 扩展错误 | `extension_error` | 黄条 | 不阻断 |
 | pi 缺失/版本不符 | spawn ENOENT / 握手超时 | 引导页 | 提供安装命令与重试 |
+| 启动阶段异常 | 配置/guard 写入/探测抛错（握手前） | 引导页（启动失败） | 完整错误进输出通道，页面不展示原始堆栈；可重试 |
 
 **超时表**：读命令 10s；写命令（`set_*`、`compact`、`fork`…）30s；`prompt` 不设超时（由事件流判断）；`abort` 60s（pi 会等空闲）。
 

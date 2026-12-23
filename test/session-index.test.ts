@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -209,5 +209,71 @@ describe("listSessions", () => {
 
   it("目录不存在时返回空数组", async () => {
     await expect(listSessions({ root: "/definitely/not/here" })).resolves.toEqual([]);
+  });
+
+  it("cwd 过滤在 limit 之前：其它目录的新会话不会挤掉当前目录（T247）", async () => {
+    const root = await tempRoot();
+    const currentDir = join(root, "--work-repo--");
+    const otherDir = join(root, "--work-other--");
+    await mkdir(currentDir, { recursive: true });
+    await mkdir(otherDir, { recursive: true });
+
+    const current = join(currentDir, "current.jsonl");
+    await writeFile(current, sessionFile("current", "/work/repo", 10));
+    const past = new Date(Date.now() - 60_000);
+    await utimes(current, past, past);
+
+    // 其它目录 5 个更新的会话：全局 top-2 里没有当前目录，但过滤后必须能取到。
+    for (let index = 0; index < 5; index += 1) {
+      const file = join(otherDir, `other-${index}.jsonl`);
+      await writeFile(file, sessionFile(`other-${index}`, "/work/other", 10));
+      const newer = new Date(Date.now() + 1_000 + index);
+      await utimes(file, newer, newer);
+    }
+
+    const sessions = await listSessions({ root, cwd: " /work/repo/ ", limit: 2 });
+    expect(sessions.map((session) => session.id)).toEqual(["current"]);
+  });
+
+  it("cwd 过滤时无 cwd / 损坏头部的较新会话不占 limit（T250）", async () => {
+    const root = await tempRoot();
+    const currentDir = join(root, "--work-repo--");
+    const junkDir = join(root, "--junk--");
+    await mkdir(currentDir, { recursive: true });
+    await mkdir(junkDir, { recursive: true });
+
+    const current = join(currentDir, "current.jsonl");
+    await writeFile(current, sessionFile("current", "/work/repo", 10));
+    const past = new Date(Date.now() - 60_000);
+    await utimes(current, past, past);
+
+    const newer = new Date(Date.now() + 5_000);
+    const junkFiles: Array<[string, string]> = [
+      ["no-cwd.jsonl", JSON.stringify({ type: "session", version: 3, id: "no-cwd" }) + "\n"],
+      ["corrupt.jsonl", "{not json\n"],
+      ["non-session.jsonl", JSON.stringify({ type: "message", message: { role: "user", content: "x" } }) + "\n"],
+    ];
+    for (const [name, content] of junkFiles) {
+      const file = join(junkDir, name);
+      await writeFile(file, content);
+      await utimes(file, newer, newer);
+    }
+
+    const sessions = await listSessions({ root, cwd: "/work/repo", limit: 2 });
+    expect(sessions.map((session) => session.id)).toEqual(["current"]);
+  });
+
+  it("cwd 符号链接与真实路径归一化为同一目录（T247）", async () => {
+    if (process.platform === "win32") return;
+    const root = await tempRoot();
+    const realDir = await tempRoot();
+    const link = join(root, "linked-cwd");
+    await symlink(realDir, link, "dir");
+    const encoded = join(root, "--encoded--");
+    await mkdir(encoded, { recursive: true });
+    await writeFile(join(encoded, "linked.jsonl"), sessionFile("linked", realDir, 10));
+
+    const sessions = await listSessions({ root, cwd: link, limit: 5 });
+    expect(sessions.map((session) => session.id)).toEqual(["linked"]);
   });
 });

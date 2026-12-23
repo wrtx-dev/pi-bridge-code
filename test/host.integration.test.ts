@@ -4,7 +4,7 @@
  * 覆盖 activate 之后的首个会话：启动 → 握手 → webview ready → prompt → 工具卡片 → 空闲。
  * 不启动真实 VS Code，但走的是宿主真实的 SidebarViewProvider/VM/PiSession 路径。
  */
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,6 +104,11 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       send({ kind: "webview/ready" });
 
       await waitFor(() => posted.some((message) => message.kind === "state" && message.state.connection === "ready"));
+      // 启动成功后 fallbackVm 不再停留在 starting（T250）。
+      expect(
+        (host as unknown as { fallbackVm: { getState(): { connection: string } } }).fallbackVm
+          .getState().connection,
+      ).toBe("ready");
       send({ kind: "prompt", text: "列出当前目录的文件", pills: [], mode: "send" });
 
       await waitFor(() => [...nodes.values()].some((node) => node.kind === "tool" && node.toolName === "bash"));
@@ -312,6 +317,181 @@ describe.skipIf(process.platform === "win32")("宿主链路（假 pi 集成）",
       vscode.__stub.config.clear();
       if (previousPromptLog === undefined) delete process.env.FAKE_PI_PROMPT_LOG;
       else process.env.FAKE_PI_PROMPT_LOG = previousPromptLog;
+    }
+  }, 30_000);
+
+  it("握手未完成（starting）时就能读到当前目录历史（T247/T250）", async () => {
+    const { PiBridgeHost } = await import("../src/extension/host");
+    const vscode = await import("./stubs/vscode");
+    const temp = await mkdtemp(join(tmpdir(), "pi-bridge-starting-history-"));
+    dirs.push(temp);
+    const sessionsRoot = join(temp, "sessions");
+    const sessionDir = join(sessionsRoot, "--work--");
+    await mkdir(sessionDir, { recursive: true });
+    await writeFile(
+      join(sessionDir, "history.jsonl"),
+      `${JSON.stringify({ type: "session", version: 3, id: "history", cwd: process.cwd() })}\n${JSON.stringify({
+        type: "message",
+        message: { role: "user", content: "历史问题", timestamp: 1 },
+      })}\n`,
+    );
+    const wrapper = join(temp, "slow-pi.sh");
+    await writeFile(wrapper, `#!/bin/sh\nsleep 0.4\nexec '${process.execPath}' '${FAKE_PI}' "$@"\n`);
+    await chmod(wrapper, 0o755);
+    vscode.__stub.config.clear();
+    vscode.__stub.config.set("executablePath", wrapper);
+    vscode.__stub.config.set("sessionDir", sessionsRoot);
+    const context = {
+      subscriptions: [],
+      extensionUri: vscode.Uri.file(process.cwd()),
+      globalStorageUri: vscode.Uri.file(join(temp, "storage")),
+      extensionMode: vscode.ExtensionMode.Production,
+    } as unknown as ExtensionContext;
+    const host = new PiBridgeHost(context);
+    const posted: HostToWebview[] = [];
+    let receive: ((message: unknown) => void) | null = null;
+    const send = (message: unknown): void => {
+      if (!receive) throw new Error("webview 尚未绑定");
+      receive(message);
+    };
+    const disposable = { dispose: () => undefined };
+    const view = {
+      badge: undefined as unknown,
+      webview: {
+        options: {},
+        html: "",
+        cspSource: "vscode-webview://host-test",
+        asWebviewUri: (uri: { toString(): string }) => uri,
+        postMessage: async (message: HostToWebview) => {
+          posted.push(message);
+          return true;
+        },
+        onDidReceiveMessage: (callback: (message: unknown) => void) => {
+          receive = callback;
+          return disposable;
+        },
+      },
+      onDidChangeVisibility: () => disposable,
+      onDidDispose: () => disposable,
+    };
+    try {
+      host.initialize();
+      const provider = vscode.__stub.webviewProviders.get("piBridge.chat") as {
+        resolveWebviewView: (view: unknown) => Promise<void>;
+      };
+      await provider.resolveWebviewView(view);
+      send({ kind: "webview/ready" });
+      await waitFor(() =>
+        posted.some(
+          (message) =>
+            message.kind === "state" &&
+            message.state.connection === "starting" &&
+            message.state.recentSessions.some((session) => session.label === "历史问题"),
+        ),
+      );
+    } finally {
+      await host.dispose();
+      vscode.__stub.config.clear();
+    }
+  }, 30_000);
+
+  it("启动失败时把失败状态与引导回写可见 VM，且启动中就能读到当前目录历史（T247）", async () => {
+    const { PiBridgeHost } = await import("../src/extension/host");
+    const vscode = await import("./stubs/vscode");
+
+    const temp = await mkdtemp(join(tmpdir(), "pi-bridge-start-fail-"));
+    dirs.push(temp);
+    const sessionsRoot = join(temp, "sessions");
+    const sessionDir = join(sessionsRoot, "--work--");
+    await mkdir(sessionDir, { recursive: true });
+    const sessionPath = join(sessionDir, "history.jsonl");
+    await writeFile(
+      sessionPath,
+      `${JSON.stringify({ type: "session", version: 3, id: "history", cwd: process.cwd() })}\n${JSON.stringify({
+        type: "message",
+        message: { role: "user", content: "历史问题", timestamp: 1 },
+      })}\n`,
+    );
+
+    const wrapper = join(temp, "fail-pi.sh");
+    await writeFile(wrapper, "#!/bin/sh\nexit 1\n");
+    await chmod(wrapper, 0o755);
+
+    vscode.__stub.config.clear();
+    vscode.__stub.config.set("executablePath", wrapper);
+    vscode.__stub.config.set("sessionDir", sessionsRoot);
+
+    const context = {
+      subscriptions: [],
+      extensionUri: vscode.Uri.file(process.cwd()),
+      globalStorageUri: vscode.Uri.file(join(temp, "storage")),
+      extensionMode: vscode.ExtensionMode.Production,
+    } as unknown as ExtensionContext;
+    const host = new PiBridgeHost(context);
+    const posted: HostToWebview[] = [];
+    let receive: ((message: unknown) => void) | null = null;
+    const send = (message: unknown): void => {
+      if (!receive) throw new Error("webview 尚未绑定");
+      receive(message);
+    };
+    const disposable = { dispose: () => undefined };
+    const view = {
+      badge: undefined as unknown,
+      webview: {
+        options: {},
+        html: "",
+        cspSource: "vscode-webview://host-test",
+        asWebviewUri: (uri: { toString(): string }) => uri,
+        postMessage: async (message: HostToWebview) => {
+          posted.push(message);
+          return true;
+        },
+        onDidReceiveMessage: (callback: (message: unknown) => void) => {
+          receive = callback;
+          return disposable;
+        },
+      },
+      onDidChangeVisibility: () => disposable,
+      onDidDispose: () => disposable,
+    };
+
+    try {
+      host.initialize();
+      const provider = vscode.__stub.webviewProviders.get("piBridge.chat") as {
+        resolveWebviewView: (view: unknown) => Promise<void>;
+      };
+      await provider.resolveWebviewView(view);
+      send({ kind: "webview/ready" });
+
+      await waitFor(() =>
+        posted.some(
+          (message) =>
+            message.kind === "state" &&
+            message.state.connection === "crashed" &&
+            message.state.guide !== null &&
+            message.state.recentSessions.some((session) => session.label === "历史问题"),
+        ),
+      );
+
+      // 启动失败时点击最近会话：不能弹「已切换会话」，应弹切换失败。
+      send({ kind: "session/open", file: sessionPath });
+      await waitFor(() =>
+        posted.some(
+          (message) =>
+            message.kind === "state" &&
+            message.state.notices.some((notice) => notice.text === "切换会话失败"),
+        ),
+      );
+      expect(
+        posted.some(
+          (message) =>
+            message.kind === "state" &&
+            message.state.notices.some((notice) => notice.text === "已切换会话"),
+        ),
+      ).toBe(false);
+    } finally {
+      await host.dispose();
+      vscode.__stub.config.clear();
     }
   }, 30_000);
 });
