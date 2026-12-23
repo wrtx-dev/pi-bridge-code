@@ -497,7 +497,7 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 | --- | --- |
 | 消息正文 | 用户消息、助手 Markdown（标题/列表/引用/链接） |
 | 代码与输出 | 围栏代码块、行内代码、工具输出、原始参数、diff 行 |
-| 可复制信息 | 错误块、系统提示、提案文件路径、状态抽屉的值（sessionId/pid/tokens）、引导页安装命令 |
+| 可复制信息 | 错误块、系统提示、提案文件路径、状态抽屉的值（sessionId/pid/tokens）、引导页安装命令（仅 pi 未安装时展示） |
 | 对话框正文 | `dialogMessage` 与 `input`/`editor` 的输入框 |
 
 **不可选中（`user-select: none`）**：一选中就显脏、且复制出去没意义的 chrome。
@@ -549,7 +549,10 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 
 | 场景 | 呈现 |
 | --- | --- |
-| pi 未安装 | 引导页：检测结果、安装命令（`npm i -g @earendil-works/pi-coding-agent` 或官方方式）、[重新检测]、[打开设置] |
+| pi 未安装 | 引导页：检测结果、安装命令（`npm i -g @earendil-works/pi-coding-agent` 或官方方式）、[重新检测]、[打开设置]、[显示日志] |
+| 握手失败 | 引导页（pi 没有响应）：展示握手错误详情，提供 [重新检测]、[打开设置]、[显示日志] |
+| pi 启动异常 | 引导页（启动失败）：不展示原始错误（详情看输出面板），提供 [重新检测]、[打开设置]、[显示日志] |
+| 无工作区 | 引导页（请先打开一个文件夹）：不展示安装命令，提供 [重新检测]、[打开设置]、[显示日志] |
 | 未认证 / 无可用模型 | 提示“先在终端运行 `pi auth login`”，提供复制按钮 |
 | 新会话空态 | 标题「开始新对话」+ **当前工作目录的最近会话列表**（名称/模型/时间，点击直接打开）+「＋ 新建会话」按钮 + 输入提示；不再只给三条建议 |
 | 工作区未信任 | 顶部黄条 + 只读模式说明 + [信任并继续] |
@@ -565,15 +568,6 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 | --- | --- |
 | `chat-main.*.svg` | 头部 / 消息流 / 工具卡片 / 审批入口 / 队列 / 输入区 / `@`·`/` 补全 |
 | `extension-ui.*.svg` | 交互层三形态（内联卡 / 抽屉 / 面板入口）、widget 行、toast、状态 chips |
-| `diff-review.*.svg` | 多文件审批 / 并排 diff / 行内评论 / 全部应用与驳回 |
-| `history-fork.*.svg` | 会话列表 / fork 树 / 统计 / 导出与压缩 |
-| `settings.*.svg` | 三层设置映射 / 审批策略 / 资源与语言 |
-
-图例（编号含义）见 `docs/prototypes/README.md`。
-
-| 原型 | 覆盖内容 |
-| --- | --- |
-| `chat-main.*.svg` | 头部 / 消息流 / 工具卡片 / 审批入口 / 队列 / 输入区 / `@`·`/` 补全 |
 | `diff-review.*.svg` | 多文件审批 / 并排 diff / 行内评论 / 全部应用与驳回 |
 | `history-fork.*.svg` | 会话列表 / fork 树 / 统计 / 导出与压缩 |
 | `settings.*.svg` | 三层设置映射 / 审批策略 / 资源与语言 |

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.0.20 — 2026-12-23
+
+正式版：修复侧边栏偶发不显示的两条链路（T247/T248/T250）。
+
+### 修复
+
+- **历史会话不显示/似未连上 pi（T247/T250）**：
+  - 空态最近会话按当前目录先过滤再截断（其它目录的新会话不再挤掉当前目录历史）；`cwd` 做词法 + realpath 双重归一化（符号链接、尾斜杠、Windows 大小写）。
+  - 会话目录解析与传给 pi 的参数同源：`sessionDir` 配置 > `PI_CODING_AGENT_SESSION_DIR` > `<agentDir>/settings.json:sessionDir` > `<agentDir>/sessions`；`agentDir` 回退 `PI_CODING_AGENT_DIR` → `~/.pi/agent`；支持 `~` 展开与相对路径按工作区根解析。
+  - 启动中即预取当前目录历史到可见 VM；启动失败/异常回写 `startup-failed` 引导（原始错误只进日志，页面不展示），不再卡在 `starting`。
+  - `createSession` 返回 boolean；失败不再污染已有活跃会话、不再误弹「已切换会话」；`newSession`/`restart` 失败有明确提示；指定 `cwd` 时损坏/无 cwd 会话不占 limit。
+- **对话新消息不显示但 pi 正常工作（T248/T250）**：
+  - webview 消息校验不再因 `divider`/`error` 没有 `ts` 丢弃整条 transcript；改为逐 op/node 清洗与完整字段校验（节点/块/trace/pill/ChatState），单条坏节点只丢该节点、rev 继续推进，避免 resync 死循环。
+  - 流式 `contentIndex` 跳号时补齐稠密 blocks；可选字段与 trace 参数安全截断；收尾丢弃空的 text / 非 redacted thinking 占位，其余块统一标 `done`。
+  - 补齐 T247/T248/T250 回归与集成测试（cwd/符号链接/损坏会话、启动失败与活跃 VM、流式内容、稀疏 blocks、Guide `startup-failed` 等）。
+
+### 工程
+
+- 正式版发布支持从 `release/v<X.Y.Z>` 触发 `publish.yml`（T246）：要求 tag 存在、为 HEAD 祖先且已合入 `main`。
+
 ## 0.0.19 — 2026-12-08
 
 正式版：承接 0.0.18（含 0.0.17 全部改动）与 0.0.18 全量评审修复（`docs/review-0.0.18.md` T196–T244）。

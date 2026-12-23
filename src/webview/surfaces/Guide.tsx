@@ -1,5 +1,5 @@
 /**
- * 引导页：pi 未安装 / 握手失败 / 没有工作区（ui-and-state.md §7 空态）。
+ * 引导页：pi 未安装 / 握手失败 / 启动失败 / 没有工作区（ui-and-state.md §7 空态）。
  * 只提供可操作的动作，不出现红色异常栈。
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -27,13 +27,17 @@ export function Guide(): ReactNode {
       ? t("guide.missing.title")
       : guide.reason === "no-workspace"
         ? t("guide.noWorkspace.title")
-        : t("guide.handshake.title");
+        : guide.reason === "startup-failed"
+          ? t("guide.startup.title")
+          : t("guide.handshake.title");
   const body =
     guide.reason === "pi-missing"
       ? t("guide.missing.body")
       : guide.reason === "no-workspace"
         ? t("guide.noWorkspace.body")
-        : t("guide.handshake.body");
+        : guide.reason === "startup-failed"
+          ? t("guide.startup.body")
+          : t("guide.handshake.body");
 
   const copy = async (): Promise<void> => {
     try {
@@ -53,7 +57,7 @@ export function Guide(): ReactNode {
       <div className={styles.guideTitle}>{title}</div>
       <div className={styles.guideBody}>{body}</div>
 
-      {guide.reason !== "no-workspace" ? (
+      {guide.reason === "pi-missing" ? (
         <>
           <div className={styles.guideBody}>{t("guide.install")}</div>
           <div className={styles.installRow}>
@@ -65,7 +69,9 @@ export function Guide(): ReactNode {
         </>
       ) : null}
 
-      {guide.detail ? <pre className={styles.guideDetail}>{guide.detail}</pre> : null}
+      {guide.reason !== "startup-failed" && guide.detail ? (
+        <pre className={styles.guideDetail}>{guide.detail}</pre>
+      ) : null}
 
       <div className={styles.guideActions}>
         <button

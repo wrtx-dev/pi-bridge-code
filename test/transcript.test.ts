@@ -555,6 +555,27 @@ describe("transcript reducer（边界）", () => {
     expect(state.messages.some((node) => node.kind === "divider" && node.variant === "aborted")).toBe(true);
   });
 
+  it("agent_settled 收尾时清理空文本占位并标 done（T250）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 8 },
+    });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_start", contentIndex: 1 },
+    });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_delta", contentIndex: 1, delta: "内容" },
+    });
+    state = reduceTranscript(state, { type: "agent_settled", aborted: true });
+    const assistant = state.messages.find((node) => node.kind === "assistant");
+    if (assistant?.kind !== "assistant") throw new Error("expected assistant");
+    expect(assistant.blocks).toHaveLength(1);
+    expect(assistant.blocks[0]).toMatchObject({ kind: "text", done: true });
+  });
+
   it("非 aborted 的 agent_settled 也会把流式节点收尾", () => {
     let state = createTranscriptState();
     state = reduceTranscript(state, {
@@ -619,6 +640,57 @@ describe("transcript reducer（边界）", () => {
     expect(tool.agentError).toBe("pi exited with code 1");
     expect(tool.trace?.map((step) => step.kind)).toEqual(["text", "tool"]);
     expect(tool.trace?.at(1)).toMatchObject({ tool: "grep", status: "ok" });
+  });
+
+  it("message_update 的 contentIndex 跳号不会留下稀疏 blocks 洞（T250）", () => {
+    let state = reduceTranscript(createTranscriptState(), {
+      type: "message_start",
+      message: { role: "assistant", content: [], timestamp: 1 },
+    });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_start", contentIndex: 0 },
+    });
+    state = reduceTranscript(state, {
+      type: "message_update",
+      update: { type: "text_delta", contentIndex: 2, delta: "后面的" },
+    });
+    const node = state.messages[0];
+    if (node?.kind !== "assistant") throw new Error("expected assistant");
+    expect(node.blocks).toHaveLength(3);
+    expect(node.blocks.every((block) => block !== undefined && block !== null)).toBe(true);
+    expect(structuredClone(node.blocks).every((block) => block !== undefined && block !== null)).toBe(true);
+    expect(node.blocks[2]).toMatchObject({ kind: "text", text: "后面的" });
+  });
+
+  it("tool_execution_update 的 details.trace 与 end 同套窄化（T250）", () => {
+    let state = createTranscriptState();
+    state = reduceTranscript(state, {
+      type: "tool_execution_start",
+      toolCallId: "call-up",
+      toolName: "pi_subagent",
+      args: { task: "x" },
+    });
+    state = reduceTranscript(state, {
+      type: "tool_execution_update",
+      toolCallId: "call-up",
+      toolName: "pi_subagent",
+      text: "",
+      details: {
+        trace: [
+          { kind: "text", text: "步骤" },
+          { kind: "tool", id: 1 },
+          { kind: "tool", id: "bad", tool: "grep", args: [], status: "ok" },
+          { kind: "tool", id: "ok", tool: "grep", args: { pattern: "x" }, status: "ok", output: "hit", durationMs: Infinity },
+        ],
+      },
+    });
+    const tool = state.messages[0];
+    if (tool?.kind !== "tool") throw new Error("expected tool");
+    expect(tool.trace).toEqual([
+      { kind: "text", text: "步骤" },
+      { kind: "tool", id: "ok", tool: "grep", args: { pattern: "x" }, status: "ok", output: "hit" },
+    ]);
   });
 
   it("非法 details.trace 不会写进卡片", () => {

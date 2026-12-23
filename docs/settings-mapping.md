@@ -40,7 +40,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | --- | --- | --- | --- |
 | `piBridge.executablePath` | `string` / `""` | spawn 路径 | 留空 → 依次探测 `PI_BIN` 环境变量、`PATH` 中的 `pi`、`~/.pi/agent/bin/pi`；全部失败显示引导页 |
 | `piBridge.extraArgs` | `string[]` / `[]` | 追加到 argv | 逃生舱，例如 `["--no-mcp"]`；面板里标注“高级” |
-| `piBridge.agentDir` | `string` / `""` | `--agent-dir` | 隔离 profile 用 |
+| `piBridge.agentDir` | `string` / `""` | `--agent-dir` | 隔离 profile 用；空则依次回退 `PI_CODING_AGENT_DIR`、`~/.pi/agent`；`~` 展开到主目录，相对路径按工作区根解析 |
 | `piBridge.maxIdleProcesses` | `number` / `2` | supervisor | 后台会话进程上限（LRU） |
 | `piBridge.idleTimeoutMs` | `number` / `600000` | supervisor | 空闲进程回收阈值 |
 | `piBridge.sessionPersistence` | `boolean` / `true` | `false` → `--no-session` | 关闭后不落盘，面板顶部显示“临时会话” |
@@ -64,7 +64,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 
 | 键 | 类型 / 默认 | 映射 |
 | --- | --- | --- |
-| `piBridge.sessionDir` | `string` / `""` | `--session-dir`（空则用 pi 的 `sessionDir` 设置；历史面板按同一目录扫描） |
+| `piBridge.sessionDir` | `string` / `""` | `--session-dir`（空则依次用 `PI_CODING_AGENT_SESSION_DIR`、`<agentDir>/settings.json` 的 `sessionDir`，否则 `<agentDir>/sessions`；`agentDir` 自身回退 `PI_CODING_AGENT_DIR` → `~/.pi/agent`，所以默认结果是 `~/.pi/agent/sessions`；相对路径按工作区根解析，历史面板按同一目录扫描） |
 
 ---
 

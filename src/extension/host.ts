@@ -580,10 +580,6 @@ export class PiBridgeHost implements vscode.Disposable {
     }
   }
 
-  /**
-   * 发送消息：先执行本地斜杠命令，其余走 prompt / steer / follow_up。
-   * 选区与图片在这里组装成最终载荷（webview 不接触协议）。
-   */
   /** 实验性 `/pi-agent` 是否启用（默认关）。 */
   private isAgentEnabled(): boolean {
     return vscode.workspace.getConfiguration("piBridge").get<boolean>("subagentEnabled", false);
@@ -914,6 +910,10 @@ export class PiBridgeHost implements vscode.Disposable {
     void this.session?.prompt(node.output);
   }
 
+  /**
+   * 发送消息：先执行本地斜杠命令，其余走 prompt / steer / follow_up。
+   * 选区与图片在这里组装成最终载荷（webview 不接触协议）。
+   */
   private async applyPrompt(text: string, pills: readonly ComposerPill[], mode: PromptMode): Promise<void> {
     const session = this.session;
     if (!session) {
@@ -1298,9 +1298,7 @@ export class PiBridgeHost implements vscode.Disposable {
       return;
     }
 
-    const agentDir = this.readConfig().agentDir;
-    const base = agentDir.trim() || join(homedir(), ".pi", "agent");
-    const file = join(base, "settings.json");
+    const file = join(this.agentRoot(), "settings.json");
     try {
       const document = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
       await vscode.window.showTextDocument(document, { preview: true });
@@ -1441,7 +1439,7 @@ export class PiBridgeHost implements vscode.Disposable {
     const forks = await session.fetchForkMessages();
     const tree = await session.fetchForkTree();
     const sessions = await listSessions({
-      root: this.sessionRoot(),
+      root: await this.sessionRoot(),
       currentFile: state.identity.sessionFile,
       limit: 30,
     });
@@ -1471,12 +1469,45 @@ export class PiBridgeHost implements vscode.Disposable {
     };
   }
 
-  /** pi 的 session 目录：配置 > 环境变量 > `~/.pi/agent/sessions`。 */
-  private sessionRoot(): string {
-    const configured = this.readConfig().sessionDir.trim();
+  /** pi 的 agent 目录：`agentDir` 配置 > `PI_CODING_AGENT_DIR` > `~/.pi/agent`（支持 `~` 展开）。 */
+  private agentRoot(): string {
+    const configured = this.readConfig().agentDir;
+    const fromEnv = process.env.PI_CODING_AGENT_DIR?.trim();
+    const expandedEnv = fromEnv ? this.resolvedPath(fromEnv) : "";
+    return configured || expandedEnv || join(homedir(), ".pi", "agent");
+  }
+
+  /** 读 pi `settings.json` 里的 `sessionDir`（相对路径按工作区根解析）；读不到返回空串。 */
+  private async readPiSessionDir(agentDir: string): Promise<string> {
+    try {
+      const raw = await readFile(join(agentDir, "settings.json"), "utf8");
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== "object" || parsed === null) return "";
+      const value = (parsed as Record<string, unknown>).sessionDir;
+      if (typeof value !== "string") return "";
+      return this.resolvedPath(value);
+    } catch {
+      return "";
+    }
+  }
+
+  /**
+   * pi 的 session 目录：`sessionDir` 配置 > `PI_CODING_AGENT_SESSION_DIR` > pi settings.json
+   * > `agentDir/sessions`。
+   *
+   * 启动参数会传 `--agent-dir`/`--session-dir`（或继承同名环境变量），pi 会话落在对应目录；
+   * 只扫默认目录会在自定义 agentDir 或 pi 侧设了 sessionDir 时把历史全部读丢（T247）。
+   */
+  private async sessionRoot(): Promise<string> {
+    const configured = this.readConfig().sessionDir;
     if (configured) return configured;
     const fromEnv = process.env.PI_CODING_AGENT_SESSION_DIR?.trim();
-    return fromEnv || join(homedir(), ".pi", "agent", "sessions");
+    const expandedEnv = fromEnv ? this.resolvedPath(fromEnv) : "";
+    if (expandedEnv) return expandedEnv;
+    const agentDir = this.agentRoot();
+    const fromPi = await this.readPiSessionDir(agentDir);
+    if (fromPi) return fromPi;
+    return join(agentDir, "sessions");
   }
 
   /** 切换会话：复用池里的进程；没有则新进程 + `--session`（D1）。运行中拒绝（T191）。 */
@@ -1498,8 +1529,10 @@ export class PiBridgeHost implements vscode.Disposable {
       .find((entry) => entry.key === file || entry.vm.getState().identity.sessionFile === file);
     if (existing) {
       this.pool.activate(existing);
-    } else {
-      await this.createSession(file);
+    } else if (!(await this.createSessionSafe(file))) {
+      // 切换失败不能提示已切换（pi 缺失/握手失败/无工作区都返回 false）。
+      this.vm.flash("error", t(this.vm.getState().locale, "history.switchFailed"));
+      return;
     }
     // 一次性确认：只弹 toast（8s 自动消失），不往消息流里写永久行。
     this.vm.flash("info", t(this.vm.getState().locale, "history.switched"));
@@ -1605,6 +1638,20 @@ export class PiBridgeHost implements vscode.Disposable {
     if (value === "~") return homedir();
     if (value.startsWith("~/") || value.startsWith("~\\")) return join(homedir(), value.slice(2));
     return value;
+  }
+
+  /**
+   * 配置/环境变量路径归一：去引号、展开 `~`，相对路径按工作区根解析。
+   *
+   * 扫描历史与传给 pi 的参数必须用同一份绝对路径（pi 子进程的 cwd 是工作区根），
+   * 否则相对路径下 pi 写入 A、侧边栏扫 B（T247）。
+   */
+  private resolvedPath(raw: string): string {
+    const expanded = this.userPath(raw);
+    if (!expanded) return "";
+    if (isAbsolute(expanded)) return expanded;
+    const base = this.workspaceCwd ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? process.cwd();
+    return resolve(base, expanded);
   }
 
   /**
@@ -1882,7 +1929,6 @@ export class PiBridgeHost implements vscode.Disposable {
     }
   }
 
-  /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
   /** DiffPanel 决定路由：LSP 写类审批（T188）走临时回调，其余仍进对话框回包。 */
   private onDiffDecision(id: string, response: DialogResponse): void {
     const pending = this.pendingLspApprovals.get(id);
@@ -1924,6 +1970,7 @@ export class PiBridgeHost implements vscode.Disposable {
     });
   }
 
+  /** 统一的审批回包入口：Apply / Apply all 时记住文件，供 git 撤销。 */
   private respondDialog(id: string, response: DialogResponse): void {
     const dialog = this.vm.getState().dialogs.find((item) => item.id === id);
 
@@ -1950,7 +1997,7 @@ export class PiBridgeHost implements vscode.Disposable {
     this.session?.respondDialog(id, response);
   }
 
-    /**
+  /**
    * 审批结束后回看 diff（F01）：按 toolCallId 读 spool，用只读面板打开。
    *
    * 提案在 spool 里只保留 24 小时，过期就给明确提示，而不是打开一个空白面板。
@@ -2401,14 +2448,33 @@ export class PiBridgeHost implements vscode.Disposable {
   /** 初始激活/重新检测：只在没有活跃会话时新建。 */
   private async ensureSession(): Promise<void> {
     if (this.active) return;
-    await this.createSession();
+    await this.createSessionSafe();
   }
 
   /**
-   * 创建一个会话进程并激活；旧会话保留为后台，由 LRU 在超出上限或空闲超时回收。
+   * 启动/切换会话的异常收口，返回是否未抛错。
    *
-   * @param sessionFile 要恢复的会话文件；省略则新建会话
+   * 调用方可能是 `void` 包的命令/回调，抛出去会变 unhandledRejection 且 UI 停在 starting（T247）。
    */
+  private async createSessionSafe(sessionFile?: string): Promise<boolean> {
+    try {
+      return await this.createSession(sessionFile);
+    } catch (error) {
+      this.reportStartFailure(error);
+      return false;
+    }
+  }
+
+  /** 启动异常收口：完整错误（含栈）进输出通道；无活跃会话时把可见 VM 置为「启动失败」引导（T247）。 */
+  private reportStartFailure(error: unknown): void {
+    const message = error instanceof Error ? error.stack ?? error.message : String(error);
+    this.outputs.log(`[session] 启动失败: ${message}`);
+    if (!this.active && !this.disposed) {
+      this.fallbackVm.setConnection("crashed");
+      this.fallbackVm.setGuide({ reason: "startup-failed", installCommand: INSTALL_COMMAND });
+    }
+  }
+
   /**
    * 组装一次 spawn 的 argv/env（每次 start/restart 都调用）。
    *
@@ -2496,17 +2562,32 @@ export class PiBridgeHost implements vscode.Disposable {
     return { args, extraEnv, executable };
   }
 
-  private async createSession(sessionFile?: string): Promise<void> {
+  /**
+   * 创建一个会话进程并激活；旧会话保留为后台，由 LRU 在超出上限或空闲超时回收。
+   *
+   * @param sessionFile 要恢复的会话文件；省略则新建会话
+   */
+  private async createSession(sessionFile?: string): Promise<boolean> {
     this.diagnostics("session:create", { sessionFile: sessionFile ?? null });
     const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     if (!cwd) {
       this.diagnostics("session:no-workspace");
-      this.vm.setConnection("missing");
-      this.vm.setGuide({ reason: "no-workspace", installCommand: INSTALL_COMMAND });
-      return;
+      // 有活跃会话时不能把它的 connection/guide 改掉（失败只影响本次新建）。
+      if (!this.active) {
+        this.fallbackVm.setConnection("missing");
+        this.fallbackVm.setGuide({ reason: "no-workspace", installCommand: INSTALL_COMMAND });
+      }
+      return false;
     }
 
     this.workspaceCwd = cwd;
+    // 无活跃会话时界面绑定的是 fallbackVm：启动/握手可能耗时甚至失败，
+    // 先写入 starting 状态与当前目录历史，避免“像没连上 pi”时既无引导也无历史（T247）。
+    if (!this.active) {
+      this.fallbackVm.setConnection("starting");
+      this.fallbackVm.setGuide(null);
+      void this.refreshRecentSessions(this.fallbackVm, cwd);
+    }
     this.vm.setTrusted(vscode.workspace.isTrusted);
     // 每个会话一套独立的 VM：必须在 detectGit/创建 session 之前建好，否则状态写到旧 VM。
     const vm = new SessionViewModel(this.currentLocale());
@@ -2522,11 +2603,13 @@ export class PiBridgeHost implements vscode.Disposable {
     if (!probe) {
       this.diagnostics("session:pi-not-found");
       this.outputs.log("[pi] 未找到可执行文件（config → PI_BIN → PATH → ~/.pi/agent/bin/pi）");
-      this.vm.setConnection("missing");
-      this.vm.setGuide({ reason: "pi-missing", installCommand: INSTALL_COMMAND });
-      return;
+      if (!this.active) {
+        this.fallbackVm.setConnection("missing");
+        this.fallbackVm.setGuide({ reason: "pi-missing", installCommand: INSTALL_COMMAND });
+      }
+      return false;
     }
-    if (this.disposed) return;
+    if (this.disposed) return false;
 
     this.diagnostics("session:pi-found", { source: probe.source });
     this.outputs.log(`[pi] executable=${probe.path} (${probe.source})`);
@@ -2628,13 +2711,27 @@ export class PiBridgeHost implements vscode.Disposable {
     };
     this.pool.add(entry);
 
-    const ok = await session.start();
+    let ok = false;
+    try {
+      ok = await session.start();
+    } catch (error) {
+      // start() 意外 reject（理论上内部已收口）：先按身份回收池子与子进程，再交给上层收口（T247）。
+      this.pool.remove(entry);
+      await session.dispose();
+      throw error;
+    }
     this.diagnostics("session:start-result", { ok, key: entry.key });
     if (!ok) {
+      // 失败状态落在临时 VM 上；没有活跃会话时把它回写 fallbackVm，
+      // 否则侧边栏永远停在初始 starting、无引导，用户只能重载窗口（T247）。
+      if (!this.active && !this.disposed) {
+        this.fallbackVm.setConnection(vm.getState().connection);
+        this.fallbackVm.setGuide(vm.getState().guide);
+      }
       // 按身份移除：此时 entry.key 可能已与别的会话共享。
       this.pool.remove(entry);
       await session.dispose();
-      return;
+      return false;
     }
 
     const file = vm.getState().identity.sessionFile;
@@ -2645,47 +2742,72 @@ export class PiBridgeHost implements vscode.Disposable {
         this.diagnostics("session:duplicate", { key: file });
         await this.pool.disposeEntry(entry, "duplicate-session");
         this.pool.activate(existing);
+        this.fallbackVm.setGuide(null);
+        this.fallbackVm.setConnection("ready");
         this.vm.flash("warn", t(this.vm.getState().locale, "session.alreadyRunning"));
-        return;
+        return true;
       }
     }
     this.pool.activate(entry);
+    // 切换成功后 fallback 回到可用的空态，避免之后 onNoActive 时卡在 starting（T247）。
+    this.fallbackVm.setGuide(null);
+    this.fallbackVm.setConnection("ready");
     void this.refreshRecentSessions(vm, cwd);
+    return true;
   }
 
-  /** 空态展示当前目录的最近会话（最多 5 条）。 */
+  /**
+   * 空态展示当前目录的最近会话（最多 5 条）。
+   *
+   * cwd 过滤交给 listSessions 在截断前完成：先取全局 top-N 再筛选，
+   * 其它目录的新会话会把当前目录历史挤掉（T247）。
+   */
   private async refreshRecentSessions(vm: SessionViewModel, cwd: string): Promise<void> {
-    const sessions = await listSessions({
-      root: this.sessionRoot(),
-      currentFile: vm.getState().identity.sessionFile,
-      limit: 20,
-    });
-    vm.setRecentSessions(
-      sessions
-        .filter((item) => !item.cwd || item.cwd === cwd)
-        .slice(0, 5)
-        .map((item) => ({
+    try {
+      const sessions = await listSessions({
+        root: await this.sessionRoot(),
+        currentFile: vm.getState().identity.sessionFile,
+        cwd,
+        limit: 5,
+      });
+      vm.setRecentSessions(
+        sessions.map((item) => ({
           file: item.file,
           label: item.name || item.firstUserMessage || (item.cwd ? basename(item.cwd) : item.id),
-          meta: `${item.model || "—"} · ${formatRelativeTime(item.modifiedAt, this.vm.getState().locale)}`,
+          meta: `${item.model || "—"} · ${formatRelativeTime(item.modifiedAt, vm.getState().locale)}`,
         })),
-    );
+      );
+    } catch (error) {
+      this.outputs.log(
+        `[sessions] 最近会话读取失败: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /** 新建会话 = 新进程 + 新 VM；旧会话保留为后台，由 LRU 管理（D1）。 */
   private async newSession(): Promise<void> {
-    await this.createSession();
+    if (!(await this.createSessionSafe())) {
+      this.vm.flash("error", t(this.vm.getState().locale, "session.startFailed"));
+    }
   }
 
   /** 手动重启：优先原地重启当前进程；失败则关闭后用同一会话文件重建。 */
   private async restart(): Promise<void> {
     const active = this.active;
     if (active) {
-      await active.session.restart();
+      try {
+        await active.session.restart();
+      } catch (error) {
+        this.outputs.log(
+          `[restart] 失败: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       if (active.session.isRunning) return;
       const file = active.vm.getState().identity.sessionFile ?? undefined;
       await this.pool.disposeEntry(active, "restart-failed");
-      await this.createSession(file);
+      if (!(await this.createSessionSafe(file))) {
+        this.vm.flash("error", t(this.vm.getState().locale, "session.startFailed"));
+      }
       return;
     }
     await this.start();
@@ -2766,12 +2888,16 @@ export class PiBridgeHost implements vscode.Disposable {
     return readClientSettings(this.configReader());
   }
 
-  /** 读取并归一化扩展配置。 */
+  /** 读取并归一化扩展配置：路径类设置统一展开 `~`/去引号，相对路径按工作区根解析，保证扫描与传参同源。 */
   private readConfig(): ReturnType<typeof readLaunchConfig> {
-    return readLaunchConfig(this.configReader());
+    const config = readLaunchConfig(this.configReader());
+    return {
+      ...config,
+      agentDir: this.resolvedPath(config.agentDir),
+      sessionDir: this.resolvedPath(config.sessionDir),
+    };
   }
 
-  /** 扩展 `notify` 的宿主落点：VS Code 通知（流内消息由 DialogBridge 追加）。 */
   /**
    * 重要事件上报（T52）：写 OutputChannel + VS Code 系统通知。
    *
@@ -2783,6 +2909,7 @@ export class PiBridgeHost implements vscode.Disposable {
     this.notify(level, text);
   }
 
+  /** 扩展 `notify` 的宿主落点：VS Code 通知（流内消息由 DialogBridge 追加）。 */
   private notify(level: "info" | "warn" | "error", text: string): void {
     if (level === "error") void vscode.window.showErrorMessage(text);
     else if (level === "warn") void vscode.window.showWarningMessage(text);

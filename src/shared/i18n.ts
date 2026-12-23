@@ -130,6 +130,11 @@ export const MESSAGES = {
     en: "The process started but the RPC handshake failed. Check the log for the exact error, then retry.",
     "zh-CN": "进程启动了，但 RPC 握手失败。看日志里的具体错误，然后重试。",
   },
+  "guide.startup.title": { en: "could not start pi", "zh-CN": "启动 pi 失败" },
+  "guide.startup.body": {
+    en: "An error occurred before the RPC handshake completed. Open the log for details, then retry.",
+    "zh-CN": "RPC 握手前发生异常，详情见输出面板，然后重试。",
+  },
   "guide.noWorkspace.title": { en: "Open a folder first", "zh-CN": "请先打开一个文件夹" },
   "guide.noWorkspace.body": {
     en: "Pi Bridge runs pi with the workspace root as its working directory, so it needs a single local folder.",
@@ -664,6 +669,8 @@ export const MESSAGES = {
   "history.current": { en: "current", "zh-CN": "当前" },
   "history.open": { en: "Open", "zh-CN": "打开" },
   "history.switched": { en: "Switched session", "zh-CN": "已切换会话" },
+  "history.switchFailed": { en: "Could not switch session", "zh-CN": "切换会话失败" },
+  "session.startFailed": { en: "Could not start pi", "zh-CN": "启动 pi 失败" },
   "history.noForks": { en: "No user messages yet", "zh-CN": "还没有可 fork 的用户消息" },
   "history.actions": { en: "Session actions", "zh-CN": "会话操作" },
   "history.clone": { en: "Clone branch", "zh-CN": "克隆当前分支" },

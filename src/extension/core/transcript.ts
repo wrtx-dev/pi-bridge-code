@@ -481,6 +481,9 @@ function onMessageUpdate(state: TranscriptState, event: Extract<PiEvent, { type:
   const rawAt = "contentIndex" in update ? update.contentIndex : 0;
   if (!Number.isSafeInteger(rawAt) || rawAt < 0 || rawAt >= MAX_STREAM_CONTENT_BLOCKS) return state;
   const at = rawAt;
+  // contentIndex 跳号时先补齐空文本占位，保证 blocks 永远是稠密数组：
+  // 稀疏数组经结构化克隆可能变成显式 undefined/null，webview 校验会拒收整个节点（T250）。
+  while (blocks.length < at) blocks.push({ kind: "text", text: "", done: false });
 
   switch (update.type) {
     case "text_start":
@@ -585,9 +588,12 @@ function onToolUpdate(
   if (!node || node.kind !== "tool") return state;
   // 结束事件之后迟到的 update 不能把终态卡片改回 running。
   if (node.status !== "running") return state;
-  const trace = Array.isArray(event.details?.trace)
-    ? (event.details.trace as AgentTraceStep[])
-    : undefined;
+  // details 属于不可信输入：与 onToolEnd 走同一套 trace 窄化与体积上限（T250）。
+  const details = event.details;
+  const trace =
+    details?.trace !== undefined && sizeOf(details) <= MAX_DETAILS_CHARS
+      ? parseAgentTrace(details.trace)
+      : undefined;
   if (event.text.length === 0 && !trace) return state;
 
   const truncated = truncateText(event.text, MAX_TOOL_OUTPUT_CHARS);
@@ -617,7 +623,10 @@ function onToolEnd(
   const agentError =
     typeof details?.error === "string" ? truncateText(details.error, MAX_AGENT_ERROR_CHARS).text : undefined;
   // 体积过大时只丢过程（trace 可能很大）；error 小且重要，仍然保留。
-  const trace = details && sizeOf(details) <= MAX_DETAILS_CHARS ? parseAgentTrace(details.trace) : undefined;
+  const trace =
+    details?.trace !== undefined && sizeOf(details) <= MAX_DETAILS_CHARS
+      ? parseAgentTrace(details.trace)
+      : undefined;
 
   // guard 拒绝时可能没有 tool_execution_start（工具未执行），这里补一张终态卡片，
   // 否则用户只看到助手文本，不知道"被拒绝"发生在哪一步。
@@ -628,7 +637,7 @@ function onToolEnd(
       id,
       toolCallId: event.toolCallId,
       toolName: event.toolName,
-      args: event.args ?? {},
+      args: argsOf(event.args),
       status: event.isError ? "error" : "ok",
       output: truncated.text,
       isError: event.isError,
@@ -657,12 +666,25 @@ function onToolEnd(
   return commit(draft);
 }
 
-/** 参数的字符串值截断（嵌套深了不管，只防单值爆炸）。 */
+/**
+ * 裁剪 trace 步骤参数：键数封顶、字符串截断，嵌套值序列化后同样截断，
+ * 避免不可信 details 把任意深/大的结构带进卡片（T250）。
+ */
 function clipArgs(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null) return {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return {};
   const result: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    result[key] = typeof item === "string" ? truncateText(item, 300).text : item;
+  for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 50)) {
+    if (typeof item === "string") {
+      result[key] = truncateText(item, 300).text;
+      continue;
+    }
+    try {
+      const serialized = JSON.stringify(item);
+      if (serialized === undefined) continue;
+      result[key] = serialized.length > 300 ? `${serialized.slice(0, 300)}…` : (JSON.parse(serialized) as unknown);
+    } catch {
+      // 不可序列化的值直接丢弃，不让单键弄坏整份 trace。
+    }
   }
   return result;
 }
@@ -679,6 +701,7 @@ function parseAgentTrace(value: unknown): AgentTraceStep[] | undefined {
       continue;
     }
     if (item.kind !== "tool" || typeof item.id !== "string" || typeof item.tool !== "string") continue;
+    if (typeof item.args !== "object" || item.args === null || Array.isArray(item.args)) continue;
     if (item.status !== "running" && item.status !== "ok" && item.status !== "error") continue;
     steps.push({
       kind: "tool",
@@ -689,7 +712,9 @@ function parseAgentTrace(value: unknown): AgentTraceStep[] | undefined {
       ...(typeof item.output === "string"
         ? { output: truncateText(item.output, MAX_TRACE_TEXT_CHARS).text }
         : {}),
-      ...(typeof item.durationMs === "number" ? { durationMs: item.durationMs } : {}),
+      ...(typeof item.durationMs === "number" && Number.isFinite(item.durationMs)
+        ? { durationMs: item.durationMs }
+        : {}),
     });
   }
   return steps.length > 0 ? steps : undefined;
@@ -768,10 +793,6 @@ function onExtensionError(
 }
 
 /**
- * `agent_settled`：清活动消息。被中止时补一条分隔条，并让仍在流式的消息收尾，
- * 避免 UI 永远显示"运行中"（铁律 6：用 agent_settled 判断空闲）。
- */
-/**
  * 收尾仍标记 running 的“transcript 自有”工具卡片（end 事件可能丢失）。
  *
  * 只处理 `tool-*`：`pi-agent-*` / `bash-*` 是宿主自己的卡片，可能跨 turn 运行，
@@ -797,6 +818,23 @@ export function settleTranscript(state: TranscriptState): TranscriptState {
   return changed ? commit(draft) : state;
 }
 
+/**
+ * 收尾时清理流式占位：空的 text/thinking（redacted 除外）一律丢弃，其余块统一标 done
+ * （跳号补齐或 start/end 空内容都会留下空占位，T250）。
+ */
+function settleBlocks(blocks: readonly Block[]): Block[] {
+  return blocks
+    .filter(
+      (block) =>
+        !(
+          (block.kind === "text" || (block.kind === "thinking" && !block.redacted)) &&
+          block.text.length === 0
+        ),
+    )
+    .map((block) => (block.done ? block : { ...block, done: true }));
+}
+
+/** `agent_settled`：清活动消息；被中止时补分隔条，并让仍在流式的消息收尾（铁律 6）。 */
 function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptState {
   const settled = settleTranscript(state);
   const activeId = settled.activeAssistantId;
@@ -805,12 +843,22 @@ function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptSta
     const draft = draftOf(settled);
     const index = draft.indexes.get(activeId);
     const node = index === undefined ? undefined : draft.messages[index];
-    // message_end 可能缺失/迟到：settle 时也要收尾，否则节点永远 streaming。
-    if (index !== undefined && node && node.kind === "assistant" && node.streaming) {
-      draft.messages[index] = { ...node, streaming: false };
+    let changed = false;
+    // message_end 可能缺失/迟到：settle 时也要收尾；即使已 non-streaming，也清理可能残留的空占位。
+    if (index !== undefined && node && node.kind === "assistant") {
+      const blocks = settleBlocks(node.blocks);
+      const blocksChanged =
+        blocks.length !== node.blocks.length || blocks.some((block, at) => block !== node.blocks[at]);
+      if (node.streaming || blocksChanged) {
+        draft.messages[index] = { ...node, streaming: false, blocks };
+        changed = true;
+      }
     }
-    draft.activeAssistantId = null;
-    return commit(draft);
+    if (draft.activeAssistantId !== null) {
+      draft.activeAssistantId = null;
+      changed = true;
+    }
+    return changed ? commit(draft) : settled;
   }
 
   const draft = draftOf(settled);
@@ -818,7 +866,12 @@ function onAgentSettled(state: TranscriptState, aborted: boolean): TranscriptSta
     const index = draft.indexes.get(activeId);
     const node = index === undefined ? undefined : draft.messages[index];
     if (index !== undefined && node && node.kind === "assistant") {
-      draft.messages[index] = { ...node, streaming: false, stopReason: node.stopReason ?? "aborted" };
+      draft.messages[index] = {
+        ...node,
+        streaming: false,
+        blocks: settleBlocks(node.blocks),
+        stopReason: node.stopReason ?? "aborted",
+      };
     }
     draft.activeAssistantId = null;
   }

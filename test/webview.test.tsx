@@ -69,8 +69,21 @@ function readyState(overrides: Partial<ChatState> = {}): ChatState {
 afterEach(() => {
   cleanup();
   postMessage.mockClear();
-  // zustand store 是模块级的，测试之间要清掉输入框残留。
-  useAppStore.setState({ composerText: "", pills: [], completion: null, statusOpen: false });
+  // zustand store 是模块级的，测试之间要清掉输入框与 transcript 残留（T250）。
+  useAppStore.setState({
+    composerText: "",
+    pills: [],
+    completion: null,
+    statusOpen: false,
+    messages: [],
+    transcriptRev: 0,
+    revision: 0,
+    historyVersion: 0,
+    toolCallIds: new Set<string>(),
+    pendingHostText: null,
+    composerSource: null,
+    thumbnails: {},
+  });
 });
 
 describe("detectTrigger", () => {
@@ -1630,6 +1643,331 @@ describe("webview App", () => {
     expect(await screen.findByText("正常消息")).toBeTruthy();
   });
 
+  it("divider/error 节点没有 ts 也能通过校验并持续渲染后续消息（T248）", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "reset",
+                nodes: [
+                  { kind: "user", id: "u1", text: "第一问", ts: 1 },
+                  { kind: "divider", id: "c1", variant: "compaction", detail: "auto" },
+                  { kind: "error", id: "e1", text: "extension boom" },
+                ],
+              },
+            ],
+            rev: 1,
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("第一问")).toBeTruthy();
+    expect(useAppStore.getState().messages.map((node) => node.kind)).toEqual(["user", "divider", "error"]);
+
+    // 含无 ts 节点的包不能被整条丢弃：rev 必须继续递增，后续用户/助手消息照常显示。
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [{ kind: "upsert", index: 3, node: { kind: "user", id: "u2", text: "第二问", ts: 2 } }],
+            rev: 2,
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("第二问")).toBeTruthy();
+    expect(postMessage).not.toHaveBeenCalledWith({ kind: "webview/resync" });
+  });
+
+  it("divider 各变体与 upsert 无 ts 节点都能通过（T248/T250）", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "reset",
+                nodes: [
+                  { kind: "user", id: "u1", text: "消息一", ts: 1 },
+                  { kind: "divider", id: "d1", variant: "branch" },
+                  { kind: "divider", id: "d2", variant: "trimmed", detail: "12" },
+                  { kind: "divider", id: "d3", variant: "aborted" },
+                ],
+              },
+            ],
+            rev: 1,
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("消息一")).toBeTruthy();
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              { kind: "upsert", index: 4, node: { kind: "divider", id: "d4", variant: "compaction", detail: "auto" } },
+              { kind: "upsert", index: 5, node: { kind: "error", id: "e1", text: "extension boom" } },
+            ],
+            rev: 2,
+          },
+        }),
+      );
+    });
+    expect(useAppStore.getState().messages.map((node) => node.kind)).toEqual([
+      "user",
+      "divider",
+      "divider",
+      "divider",
+      "divider",
+      "error",
+    ]);
+    expect(postMessage).not.toHaveBeenCalledWith({ kind: "webview/resync" });
+  });
+
+  it("单条非法节点不连坐同包合法节点，未知节点不会冻结消息流（T250）", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "reset",
+                nodes: [
+                  { kind: "user", id: "u1", text: "保留的合法消息", ts: 1 },
+                  { kind: "unknown", id: "x1" },
+                  { kind: "divider", id: "bad-div", variant: "bogus" },
+                ],
+              },
+            ],
+            rev: 1,
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("保留的合法消息")).toBeTruthy();
+    expect(useAppStore.getState().messages).toHaveLength(1);
+    expect(useAppStore.getState().transcriptRev).toBe(1);
+
+    // upsert 坏节点：该 op 丢弃但 rev 仍前进，后续合法消息照常到达。
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "upsert",
+                index: 1,
+                node: { kind: "tool", id: "bad", ts: 1, toolCallId: "c", toolName: "bash", status: "ok", args: [] },
+              },
+            ],
+            rev: 2,
+          },
+        }),
+      );
+    });
+    expect(useAppStore.getState().transcriptRev).toBe(2);
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "upsert",
+                index: 1,
+                node: { kind: "assistant", id: "a1", ts: 2, streaming: false, blocks: [{ kind: "text", text: "后续回复", done: true }] },
+              },
+            ],
+            rev: 3,
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("后续回复")).toBeTruthy();
+    expect(useAppStore.getState().transcriptRev).toBe(3);
+    expect(postMessage).not.toHaveBeenCalledWith({ kind: "webview/resync" });
+  });
+
+  it("稀疏 blocks 与畸形可选字段被安全清洗，不丢整条消息（T250）", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "reset",
+                nodes: [
+                  {
+                    kind: "assistant",
+                    id: "a-sparse",
+                    ts: 1,
+                    streaming: false,
+                    blocks: [
+                      { kind: "text", text: "前段", done: true },
+                      undefined,
+                      null,
+                      { kind: "text", text: "后段", done: true },
+                    ],
+                    usage: { input: "bad" },
+                  },
+                  {
+                    kind: "tool",
+                    id: "t-opt",
+                    ts: 2,
+                    toolCallId: "tc",
+                    toolName: "pi_subagent",
+                    args: { task: "x" },
+                    status: "ok",
+                    output: 123,
+                    trace: [
+                      { kind: "tool", id: "step1", tool: "grep", args: {}, status: "running" },
+                      { kind: "bogus" },
+                    ],
+                    durationMs: "bad",
+                    approval: "bogus",
+                  },
+                ],
+              },
+            ],
+            rev: 1,
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("前段")).toBeTruthy();
+    expect(await screen.findByText("后段")).toBeTruthy();
+    const messages = useAppStore.getState().messages;
+    expect(messages).toHaveLength(2);
+    const assistant = messages[0];
+    if (assistant?.kind !== "assistant") throw new Error("expected assistant");
+    expect(assistant.blocks).toHaveLength(2);
+    expect(assistant.usage).toBeUndefined();
+    const tool = messages[1];
+    if (tool?.kind !== "tool") throw new Error("expected tool");
+    expect(tool.output).toBeUndefined();
+    expect(tool.trace).toHaveLength(1);
+    expect(tool.durationMs).toBeUndefined();
+    expect(tool.approval).toBeUndefined();
+  });
+
+  it("resync 快照含 divider/error 无 ts 节点也能接受（T248/T250）", async () => {
+    await mountWith(readyState());
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [{ kind: "reset", nodes: [{ kind: "user", id: "u1", text: "一", ts: 1 }] }],
+            rev: 1,
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("一")).toBeTruthy();
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [{ kind: "upsert", index: 1, node: { kind: "user", id: "u2", text: "跳号", ts: 2 } }],
+            rev: 5,
+          },
+        }),
+      );
+    });
+    expect(postMessage).toHaveBeenCalledWith({ kind: "webview/resync" });
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "transcript",
+            ops: [
+              {
+                kind: "reset",
+                nodes: [
+                  { kind: "divider", id: "d1", variant: "compaction", detail: "auto" },
+                  { kind: "user", id: "u3", text: "快照恢复", ts: 3 },
+                  { kind: "error", id: "e1", text: "extension boom" },
+                ],
+              },
+            ],
+            rev: 6,
+          },
+        }),
+      );
+    });
+    expect(await screen.findByText("快照恢复")).toBeTruthy();
+    expect(useAppStore.getState().messages.map((node) => node.kind)).toEqual([
+      "divider",
+      "user",
+      "error",
+    ]);
+  });
+
+  it("isPill 与 ChatState 嵌套字段校验拦截畸形消息（T250）", async () => {
+    const base = readyState();
+    await mountWith(base);
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { kind: "composer/pill", pill: { id: "p", kind: "selection", path: "a", label: "b" } },
+        }),
+      );
+    });
+    expect(useAppStore.getState().pills).toHaveLength(0);
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "state",
+            state: {
+              ...base,
+              connection: "crashed",
+              settings: { ...base.settings, approval: { write: "preview" } },
+            },
+          },
+        }),
+      );
+    });
+    expect(useAppStore.getState().state.connection).toBe("ready");
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "composer/pill",
+            pill: {
+              id: "sel-ok",
+              kind: "selection",
+              path: "src/a.ts",
+              startLine: 1,
+              endLine: 2,
+              language: "ts",
+              code: "const a = 1;",
+              label: "src/a.ts:1-2",
+            },
+          },
+        }),
+      );
+    });
+    expect(useAppStore.getState().pills).toHaveLength(1);
+  });
+
   it("输入并发送时只发意图，不自造消息", async () => {
     await mountWith(readyState());
     const textarea = screen.getByRole("textbox", { name: "给 pi 发消息…" }) as HTMLTextAreaElement;
@@ -2058,5 +2396,24 @@ describe("webview App", () => {
     expect(screen.getByText("未找到 pi")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "重新检测" }));
     expect(postMessage).toHaveBeenCalledWith({ kind: "action", action: "detect" });
+  });
+
+  it("启动失败引导不展示原始错误与安装命令（T250）", async () => {
+    await mountWith(
+      readyState({
+        connection: "crashed",
+        guide: {
+          reason: "startup-failed",
+          detail: "boom secret",
+          installCommand: "npm i -g @earendil-works/pi-coding-agent",
+        },
+      }),
+    );
+    expect(screen.getByText("启动 pi 失败")).toBeTruthy();
+    expect(screen.queryByText("boom secret")).toBeNull();
+    expect(screen.queryByText("npm i -g @earendil-works/pi-coding-agent")).toBeNull();
+    expect(screen.getByRole("button", { name: "重新检测" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "打开设置" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "显示日志" })).toBeTruthy();
   });
 });
