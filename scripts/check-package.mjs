@@ -22,6 +22,7 @@ const forbidden = [
   /^node_modules\//,
   /^dist-bench\//,
   /^assets\/README\.md$/,
+  /^assets\/icon-256\.png$/i,
   /^assets\/icon-512\.png$/,
   /^assets\/icon\.svg$/,
   /\.map$/,
@@ -30,7 +31,7 @@ for (const file of files) {
   if (forbidden.some((pattern) => pattern.test(file))) problems.push(file);
 }
 
-// 运行所需的最小集合：manifest、两份 nls 文案、两个入口、webview 产物、图标。
+// 运行所需的最小集合：manifest、两份 nls 文案、扩展入口与注入扩展（extension / guard / agent / ask / vscode）、webview 产物、图标。
 const hasWebviewJs = files.some((file) => /^dist\/webview\/assets\/index-.*\.js$/.test(file));
 if (!hasWebviewJs) problems.push("缺少 dist/webview/assets/index-*.js");
 
@@ -44,6 +45,8 @@ for (const required of [
   "dist/pi-bridge-ask.js",
   "dist/pi-bridge-vscode.js",
   "dist/webview/index.html",
+  "assets/icon-128.png",
+  "assets/icon-activity.svg",
   "README.md",
   "LICENSE",
   "CHANGELOG.md",

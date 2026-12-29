@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
 import { detectTrigger, historyFromMessages } from "../src/webview/surfaces/Composer";
-import { choosePresentation } from "../src/webview/surfaces/DialogLayer";
+import { choosePresentation, isLongTitle } from "../src/webview/surfaces/DialogLayer";
 import { postMessage } from "./setup-webview";
 
 /** 渲染 App 并注入状态/消息；返回宿主消息分发函数。 */
@@ -120,6 +120,40 @@ describe("choosePresentation（rpc-adapter §5.2）", () => {
     expect(choosePresentation({ id: "1", method: "select", title: "t", options: ["1", "2", "3", "4", "5", "6"] })).toBe(
       "drawer",
     );
+    // 选项长度按码点判定：12 个 emoji 的 UTF-16 长度是 24，但字符数只有 12
+    expect(choosePresentation({ id: "1", method: "select", title: "t", options: ["😀".repeat(12), "b"] })).toBe(
+      "inline",
+    );
+    expect(choosePresentation({ id: "1", method: "select", title: "t", options: ["😀".repeat(23)] })).toBe(
+      "inline",
+    );
+    expect(choosePresentation({ id: "1", method: "select", title: "t", options: ["😀".repeat(24)] })).toBe(
+      "drawer",
+    );
+  });
+
+  it("长标题判定覆盖多行与单行超长", () => {
+    expect(isLongTitle("短标题")).toBe(false);
+    expect(isLongTitle("一\n二\n三")).toBe(false);
+    expect(isLongTitle("一\n二\n三\n四")).toBe(true);
+    expect(isLongTitle("x".repeat(161))).toBe(true);
+    expect(isLongTitle("x".repeat(160))).toBe(false);
+    // 码点计数：160 个 emoji 不会被 UTF-16 双单元误判为超长
+    expect(isLongTitle("😀".repeat(160))).toBe(false);
+    expect(isLongTitle("😀".repeat(161))).toBe(true);
+  });
+
+  it("长标题 select 自动升格抽屉（D32）", () => {
+    const longTitle = ["确认目标草案", "细节一", "细节二", "细节三"].join("\n");
+    expect(
+      choosePresentation({ id: "1", method: "select", title: longTitle, options: ["确认", "取消"] }),
+    ).toBe("drawer");
+    expect(
+      choosePresentation(
+        { id: "1", method: "select", title: longTitle, options: ["确认", "取消"] },
+        "inline",
+      ),
+    ).toBe("inline");
   });
 });
 
@@ -165,13 +199,121 @@ describe("webview App", () => {
       "Type your answer:",
     ].join("\n");
     await mountWith(readyState({ dialogs: [{ id: "ui-long", method: "input", title: longTitle }] }));
-    expect(screen.getByText("展开完整问题与选项")).toBeTruthy();
+    expect(screen.getByText("展开完整内容")).toBeTruthy();
     expect(screen.getByText("[界面形态] 界面主形态选哪种？")).toBeTruthy();
     // 输入框仍然存在且可输入。
     const input = document.querySelector("input") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "自定义" } });
     fireEvent.keyDown(input, { key: "Enter" });
     expect(postMessage).toHaveBeenCalledWith({ kind: "dialog/respond", id: "ui-long", response: { value: "自定义" } });
+  });
+
+  it("长标题 select 强制内联时折叠标题，选项在卡体内仍可点击（D32）", async () => {
+    const longTitle = [
+      "Confirm Goal Draft Budget: none",
+      "",
+      "● Goal draft ready for confirmation.",
+      "——— Draft Details ———",
+      "Mode: Normal goal | Auto-continue: yes",
+      "1. 调整一下贴焊元件",
+      "2. 排针排母做成单列",
+    ].join("\n");
+    const initial = readyState({
+      dialogs: [
+        { id: "ui-long-select", method: "select", title: longTitle, options: ["Confirm", "Edit", "Cancel"] },
+      ],
+    });
+    await mountWith({ ...initial, settings: { ...initial.settings, extensionUiLayout: "inline" } });
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Confirm Goal Draft Budget: none")).toBeTruthy();
+    expect(within(dialog).getByText("展开完整内容")).toBeTruthy();
+    const details = dialog.querySelector("details");
+    expect(details).not.toBeNull();
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('[class*="dialogTitleBody"]')?.textContent).toBe(longTitle);
+    // aria-labelledby 只指向首行摘要，不把「展开完整内容」拼进可访问名称。
+    const labelled = document.getElementById("dialog-title-ui-long-select");
+    expect(labelled?.textContent).toBe("Confirm Goal Draft Budget: none");
+    expect(labelled?.textContent).not.toContain("展开完整内容");
+    const body = dialog.querySelector('[class*="dialogBody"]');
+    expect(body).not.toBeNull();
+    const option = within(dialog).getByRole("button", { name: "Confirm" });
+    expect(body?.contains(option)).toBe(true);
+    fireEvent.click(option);
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "ui-long-select",
+      response: { value: "Confirm" },
+    });
+  });
+
+  it("单行超长标题首行预览最多 160 个码点且不拆开代理对（D32）", async () => {
+    const huge = "😀".repeat(200);
+    const initial = readyState({
+      dialogs: [{ id: "ui-long-line", method: "input", title: huge }],
+    });
+    await mountWith(initial);
+    const lead = document.querySelector('[class*="dialogTitleLead"]');
+    const chars = Array.from(lead?.textContent ?? "");
+    expect(chars).toHaveLength(160);
+    expect(chars[159]).toBe("…");
+    expect(chars.slice(0, 159).every((char) => char === "😀")).toBe(true);
+  });
+
+  it("askForm 长问题折叠标题且选项仍可提交（D32）", async () => {
+    const longQuestion = ["请选择部署策略", "1. 蓝绿", "2. 滚动", "3. 重建"].join("\n");
+    await mountWith(
+      readyState({
+        dialogs: [
+          {
+            id: "d-ask-long",
+            method: "askForm",
+            title: "长问题",
+            questions: [
+              {
+                id: "q1",
+                question: longQuestion,
+                options: [{ label: "蓝绿" }, { label: "滚动" }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(screen.getByText("展开完整内容")).toBeTruthy();
+    const details = document.querySelector("details");
+    expect(details?.open).toBe(false);
+    expect(details?.querySelector('[class*="dialogTitleBody"]')?.textContent).toBe(longQuestion);
+    fireEvent.click(screen.getByRole("radio", { name: /蓝绿/ }));
+    fireEvent.click(screen.getByRole("button", { name: "提交" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "d-ask-long",
+      response: { value: JSON.stringify({ q1: "蓝绿" }) },
+    });
+  });
+
+  it("长标题 select 默认走抽屉：头部折叠标题且选项可见（D32）", async () => {
+    const longTitle = ["选择发布环境", "第一段说明", "第二段说明", "第三段说明"].join("\n");
+    await mountWith(
+      readyState({
+        dialogs: [
+          { id: "ui-drawer-long", method: "select", title: longTitle, options: ["dev", "staging", "prod"] },
+        ],
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("选择发布环境")).toBeTruthy();
+    expect(within(dialog).getByText("展开完整内容")).toBeTruthy();
+    expect(within(dialog).getByText("1 / 3")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("option", { name: "staging" }));
+    expect(postMessage).toHaveBeenCalledWith({
+      kind: "dialog/respond",
+      id: "ui-drawer-long",
+      response: { value: "staging" },
+    });
   });
 
   it("input 卡片 Esc 只回一次 dismiss", async () => {

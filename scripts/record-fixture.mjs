@@ -3,8 +3,8 @@
  *
  * 用法：node scripts/record-fixture.mjs "<prompt>" [输出文件]
  *
- * 两步：先录原始记录到内存，再用 `sanitize` 抹掉家目录、用户名与 session id，
- * 只把净化后的 JSONL 写进仓库（AGENTS R5：受版本控制的文件不得含个人信息）。
+ * 两步：先录原始记录到内存，再用 `sanitize` 做路径段级净化（`/Users`、`/home`、`C:\Users`、`C:/Users`）
+ * 与 session id / UUID 替换；裸用户名、邮箱等不在自动改写范围，写入仓库前需人工复核（AGENTS R5）。
  */
 import { spawn } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -37,12 +37,20 @@ child.stdout.on("data", (chunk) => {
 child.stderr.setEncoding("utf8");
 child.stderr.on("data", (chunk) => process.stderr.write(`[pi] ${chunk}`));
 
-/** 递归净化：路径、用户名、会话标识，以及体积巨大的 system/agent_end 快照。 */
+/** 递归净化：家目录路径段、会话标识与 UUID，以及体积巨大的 system/agent_end 快照。 */
 function sanitize(value) {
   if (typeof value === "string") {
+    // 只做路径段级净化，不在全文里 replace 用户名（短用户名会误伤 fixture 内容，R5）。
     return value
-      .replace(/\/Users\/[^/\s"']+/g, "/home/dev")
-      .replace(/m0nk3y/g, "dev")
+      .replace(
+        /(?<![A-Za-z0-9._-])(?:([A-Za-z]):[\\/][Uu][Ss][Ee][Rr][Ss][\\/][^\\/\s"']+|\/Users\/[^/\s"']+)/g,
+        (match, drive) => {
+          if (!drive) return "/home/dev";
+          const sep = match.includes("\\") ? "\\" : "/";
+          return `${drive.toUpperCase()}:${sep}Users${sep}dev`;
+        },
+      )
+      .replace(/(?<![A-Za-z0-9._-])\/home\/[^/\s"']+/g, "/home/dev")
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "session-fixture");
   }
   if (Array.isArray(value)) return value.map(sanitize);

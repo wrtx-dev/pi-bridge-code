@@ -2,10 +2,11 @@
  * 扩展交互层：内联卡 / 抽屉（D13、docs/rpc-adapter.md §5.2）。
  *
  * 形态由客户端按信息量决定，不由扩展指定：
- * - `select` 选项 ≤5 且每项 <24 字符 → 内联卡
- * - 其余 `select`（长列表 / 长文案）→ 底部抽屉，可拖拽高度
+ * - `select` 选项 ≤5 且每项 <24 字符且标题不超长 → 内联卡
+ * - 其余 `select`（长列表 / 长文案 / 长标题）→ 底部抽屉，可拖拽高度
  * - `confirm` / `input` / `editor` → 内联卡（editor 的编辑器面板在后续迭代升级）
  *
+ * 长内容一律有界：标题超长折叠、卡片/抽屉内部滚动（D32，ui-and-state §4.6）。
  * 任何时刻只有队首可见；`role="dialog"` + `aria-modal="false"`，不抢焦点。
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -20,6 +21,20 @@ import { cx } from "../styles/classnames";
 import styles from "../styles/app.module.css";
 
 type SelectDialog = Extract<DialogRequest, { method: "select" }>;
+
+/** 标题超过这些阈值后折叠，避免扩展把整段草案铺满视口（D32）。 */
+const TITLE_COLLAPSE_LINES = 3;
+const TITLE_COLLAPSE_CHARS = 160;
+
+/**
+ * 判断扩展标题是否需要折叠。
+ *
+ * `select` 形态选择与 `DialogTitle` 共用同一判断，避免「判为长标题但没折叠」的漂移。
+ */
+export function isLongTitle(title: string): boolean {
+  // 按码点计数，与首行预览截断一致（emoji/生僻字不会因 UTF-16 双单元被误判）。
+  return title.split("\n").length > TITLE_COLLAPSE_LINES || Array.from(title).length > TITLE_COLLAPSE_CHARS;
+}
 
 /** 审批选项的展示文案；发送时永远使用 guard 给的原始字符串。 */
 function optionLabel(option: string, t: TFn): string {
@@ -41,8 +56,45 @@ export function choosePresentation(
   if (request.method !== "select") return "inline";
   if (layout === "inline") return "inline";
   if (layout === "drawer") return "drawer";
+  if (isLongTitle(request.title)) return "drawer";
   if (request.options.length > 5) return "drawer";
-  return request.options.some((option) => option.length >= 24) ? "drawer" : "inline";
+  return request.options.some((option) => Array.from(option).length >= 24) ? "drawer" : "inline";
+}
+
+/**
+ * 渲染扩展请求标题：保留原始换行；过长时只显示首个非空行，其余折叠进可滚动的 `<details>`。
+ *
+ * 扩展会把整段问题 / 草案 / 选项 / preview 塞进 title（T96 / T252），直接铺开会把选项与输入框
+ * 顶出视口；折叠后首行仍作为可读摘要，完整内容与卡片/抽屉的滚动区配合使用。
+ */
+function DialogTitle({ id, title }: { id?: string; title: string }): ReactNode {
+  const t = useT();
+  if (!isLongTitle(title)) {
+    return (
+      <div className={styles.dialogTitle} id={id}>
+        {title}
+      </div>
+    );
+  }
+  const rawFirst = title.split("\n").find((line) => line.trim().length > 0) ?? title;
+  // 单行巨型标题（没有换行）不能把整段再塞进首行预览；按码点截断（代理对不拆开），
+  // 留一个位置给省略号，保证预览不超过 160 个码点。
+  const rawFirstChars = Array.from(rawFirst);
+  const firstLine =
+    rawFirstChars.length > TITLE_COLLAPSE_CHARS
+      ? `${rawFirstChars.slice(0, TITLE_COLLAPSE_CHARS - 1).join("")}…`
+      : rawFirst;
+  return (
+    <div className={styles.dialogTitle}>
+      <div className={styles.dialogTitleLead} id={id}>
+        {firstLine}
+      </div>
+      <details className={styles.dialogTitleMore}>
+        <summary>{t("dialog.title.showFull")}</summary>
+        <div className={styles.dialogTitleBody}>{title}</div>
+      </details>
+    </div>
+  );
 }
 
 export function DialogLayer(): ReactNode {
@@ -61,10 +113,11 @@ export function DialogLayer(): ReactNode {
   }, [headId, t]);
   if (!head) return null;
   const pending = dialogs.length - 1;
+  const presentation = head.method === "select" ? choosePresentation(head, layout) : "inline";
   const content =
     head.method === "askForm" ? (
       <AskForm key={head.id} request={head} pending={pending} />
-    ) : choosePresentation(head, layout) === "drawer" && head.method === "select" ? (
+    ) : presentation === "drawer" && head.method === "select" ? (
       <SelectDrawer key={head.id} request={head} pending={pending} />
     ) : (
       <DialogCard key={head.id} request={head} pending={pending} />
@@ -74,7 +127,7 @@ export function DialogLayer(): ReactNode {
       <div className={styles.srOnly} aria-live="assertive" aria-atomic="true">
         {announcement}
       </div>
-      {content}
+      {presentation === "drawer" ? content : <div className={styles.dialogSlot}>{content}</div>}
     </>
   );
 }
@@ -138,7 +191,7 @@ function AskForm({
     return (
       <div key={question.id} className={styles.dialogQuestion}>
         {question.header ? <div className={styles.dialogHeader}>{question.header}</div> : null}
-        <div className={styles.dialogTitle}>{question.question}</div>
+        <DialogTitle id={`ask-q-${request.id}-${question.id}`} title={question.question} />
         {question.options.length > 0 ? (
           <div className={styles.dialogCheckboxes} role="group" aria-label={question.question}>
             {question.options.map((option) => {
@@ -214,29 +267,31 @@ function AskForm({
         ) : null}
       </div>
 
-      {summary ? (
-        <div className={styles.dialogQuestion}>
-          {questions.map((question) => {
-            const value = valueOf(question.id);
-            return (
-              <div key={question.id} className={styles.dialogMessage}>
-                <div className={styles.dialogTitle}>{question.question}</div>
-                <div>
-                  {value === undefined
-                    ? t("dialog.askForm.unanswered")
-                    : Array.isArray(value)
-                      ? value.join(" · ")
-                      : value}
+      <div className={styles.dialogBody}>
+        {summary ? (
+          <div className={styles.dialogQuestion}>
+            {questions.map((question) => {
+              const value = valueOf(question.id);
+              return (
+                <div key={question.id} className={styles.dialogMessage}>
+                  <DialogTitle title={question.question} />
+                  <div>
+                    {value === undefined
+                      ? t("dialog.askForm.unanswered")
+                      : Array.isArray(value)
+                        ? value.join(" · ")
+                        : value}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-      ) : wizard ? (
-        current ? renderQuestion(current) : null
-      ) : (
-        questions.map((question) => renderQuestion(question))
-      )}
+              );
+            })}
+          </div>
+        ) : wizard ? (
+          current ? renderQuestion(current) : null
+        ) : (
+          questions.map((question) => renderQuestion(question))
+        )}
+      </div>
 
       <div className={styles.dialogRow}>
         <button type="button" className={styles.button} onClick={cancel}>
@@ -333,23 +388,15 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
         {pending > 0 ? <span>{t("dialog.pending", { count: pending })}</span> : null}
       </div>
 
-      <div className={styles.dialogTitle} id={`dialog-title-${request.id}`}>
-        {request.method === "select" && request.proposal ? (
-          `${t("approval.title")} · ${request.proposal.toolName}`
-        ) : request.method === "input" && request.title.split("\n").length > 3 ? (
-          // 扩展会把整段问题 + 选项 + preview 塞进 input 的 title（ask_user_question
-          // 的"自定义答案"）。整段铺开会把输入框顶出视口，这里只留首行，其余折叠。
-          <>
-            <div>{request.title.split("\n")[0]}</div>
-            <details className={styles.dialogTitleMore}>
-              <summary>{t("dialog.title.showFull")}</summary>
-              <div className={styles.dialogTitleBody}>{request.title}</div>
-            </details>
-          </>
-        ) : (
-          request.title
-        )}
-      </div>
+      <div className={styles.dialogBody}>
+        <DialogTitle
+          id={`dialog-title-${request.id}`}
+          title={
+            request.method === "select" && request.proposal
+              ? `${t("approval.title")} · ${request.proposal.toolName}`
+              : request.title
+          }
+        />
 
       {request.method === "select" && request.proposal ? (
         <div className={styles.dialogMessage}>
@@ -500,6 +547,7 @@ function DialogCard({ request, pending }: { request: DialogRequest; pending: num
       {request.method === "editor" ? <div className={styles.dialogMessage}>{t("dialog.editor.hint")}</div> : null}
 
       {emptyConfirm ? <div className={styles.dialogMessage}>{t("dialog.input.emptyConfirm")}</div> : null}
+      </div>
 
       <div className={styles.dialogRow}>
         <button type="button" className={styles.button} onClick={cancel}>
@@ -701,9 +749,7 @@ function SelectDrawer({ request, pending }: { request: SelectDialog; pending: nu
       />
 
       <div className={styles.drawerHeader}>
-        <span className={styles.dialogTitle} id={`drawer-title-${request.id}`}>
-          {request.title}
-        </span>
+        <DialogTitle id={`drawer-title-${request.id}`} title={request.title} />
         {pending > 0 ? <span>{t("dialog.pending", { count: pending })}</span> : null}
       </div>
 

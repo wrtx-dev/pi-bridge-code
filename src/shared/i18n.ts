@@ -168,8 +168,8 @@ export const MESSAGES = {
   "dialog.askForm.summary": { en: "Review answers", "zh-CN": "确认答案" },
   "dialog.askForm.unanswered": { en: "Not answered", "zh-CN": "未回答" },
   "dialog.title.showFull": {
-    en: "Show full question and options",
-    "zh-CN": "展开完整问题与选项",
+    en: "Show full text",
+    "zh-CN": "展开完整内容",
   },
   "dialog.input.emptyConfirm": { en: "Send empty text?", "zh-CN": "确认提交空文本？" },
   "dialog.editor.submit": { en: "Submit", "zh-CN": "提交" },

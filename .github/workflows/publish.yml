@@ -51,7 +51,7 @@ jobs:
             if ! git merge-base --is-ancestor "refs/tags/v$version" origin/main; then
               echo "stable tag v$version must be merged into main"; exit 1
             fi
-            if ! git diff --quiet "refs/tags/v$version" HEAD -- src package.json package-lock.json; then
+            if ! git diff --quiet "refs/tags/v$version" HEAD -- src assets scripts vite.config.ts vitest.config.ts 'tsconfig*.json' eslint.config.mjs package.json package-lock.json 'package.nls*.json' .vscodeignore 'README*.md' CHANGELOG.md LICENSE; then
               echo "stable source differs from tag v$version; publish from tag or bump version"; exit 1
             fi
           fi
@@ -81,7 +81,7 @@ jobs:
 
       - run: npm run check:package
 
-      # 发布前真实 VS Code 冒烟：视图容器注册、6 条命令、activate() 路径。
+      # 发布前真实 VS Code 冒烟：视图容器注册、全部贡献命令（当前 16 条）、activate() 路径。
       # 无显示器的 runner 需要 xvfb 与 Electron 运行库；失败则不发布。
       - name: Install xvfb and Electron runtime libs
         if: ${{ inputs.run_smoke }}
@@ -114,8 +114,8 @@ jobs:
           echo "path=$path" >> "$GITHUB_OUTPUT"
           echo "publishing $path ($entries entries)"
           unzip -l "$path" | tail -3
-          if [ "$entries" -gt 40 ]; then
-            echo "vsix 有 $entries 个条目，超过上限 40（发布被拒）"
+          if [ "$entries" -gt 42 ]; then
+            echo "vsix 有 $entries 个条目，超过上限 42（check:package 文件上限 40 + vsix 元数据 2 条）"
             exit 1
           fi
 

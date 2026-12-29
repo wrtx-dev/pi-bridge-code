@@ -4,7 +4,7 @@
 
 ## 1. 远端
 
-远端地址由本地 `.git/config` 管理（`git remote -v` 可见），**不写入任何受版本控制的文件**，也不写入 `AGENTS.md`。这是与"不暴露机器/个人信息"同一条卫生规则（§8）。
+远端地址由本地 `.git/config` 管理（`git remote -v` 可见），**不写入任何受版本控制的文件**（公开产品仓库的 `repository` / `homepage` / `bugs` 发布元数据与公开上游链接见 §8 例外），也不写入 `AGENTS.md`。这是与"不暴露机器/个人信息"同一条卫生规则（§8）。
 
 获取仓库后如缺远端，按团队内部渠道获取地址后自行 `git remote add origin <url>`。
 
@@ -103,7 +103,7 @@ git push origin v0.0.1       # tag 单独推，GitHub 不会跟随分支自动�
 - 预发布**不打 tag、不建 `release/*`**；它只存在于 `pre-release/v<X.Y.Z>` 分支与 Marketplace 的 pre-release 通道。
 - 一个预发布版本对应一个分支；预发布期内要发补丁，先升版本号并新建对应的 `pre-release/v<新版本>`，不要在同一分支重复发同一版本。
 - 稳定版号取所有预发布结束后**下一个未使用号**，并在 `main` 上把版本升到该号、更新 CHANGELOG 后再打 tag（例如 `pre-release/v0.0.16`，期间补丁 `pre-release/v0.0.17`，稳定版为 `v0.0.18`）；稳定版发布后删除所有对应预发布分支（本地 + 远端）。
-- 稳定版发布时从 `main` 打 tag，并创建 `release/v<X.Y.Z>`，两者指向同一提交；预发布分支随后本地/远端删除。后续 patch 的 tag 只打在 `main`，`release` 分支跟进同一提交。正式版 `publish.yml` 可从 `main`、`release/v<X.Y.Z>` 或 tag `v<X.Y.Z>` 触发（要求 tag 是当前提交的祖先且已合入 `main`；并断言 `src`/`package*.json` 相对 tag 无差异，所以 `release/v` 在 tag 之后只允许流程/文档修复） 。
+- 稳定版发布时从 `main` 打 tag，并创建 `release/v<X.Y.Z>`，两者指向同一提交；预发布分支随后本地/远端删除。后续 patch 的 tag 只打在 `main`，`release` 分支跟进同一提交。正式版 `publish.yml` 可从 `main`、`release/v<X.Y.Z>` 或 tag `v<X.Y.Z>` 触发（要求 tag 是当前提交的祖先且已合入 `main`；并断言 `src`/`assets`/`scripts`/构建配置（`vite.config.ts`、`vitest.config.ts`、`tsconfig*.json`、`eslint.config.mjs`）/`.vscodeignore`/`package.json`/`package-lock.json`/`package.nls*.json`/`README*.md`/`CHANGELOG.md`/`LICENSE` 相对 tag 无差异，所以 `release/v` 在 tag 之后只允许打包内容之外的流程/文档（如 `docs/`）修复） 。
 - hotfix 流程：`release/v<X.Y.Z>` → `hotfix/x` → 合回 `release` → `develop` → `main`，`main` 打新 patch tag。
 
 ## 7. 发布到 VS Code Marketplace
@@ -135,7 +135,7 @@ npm run check:package
 
 - 预发布（Pre-release）用于给早期用户试新功能：在 GitHub Actions 选择 `pre-release/v<X.Y.Z>` 分支并执行 `pre_release=true`，版本号取 `<X.Y.Z>`（不带 semver 预发布后缀），界面上标注 Pre-release；不再直接从 `develop` 发。
 - 发布前人工检查：稳定版确认 Marketplace 上 `<package.version>` 尚不存在、该版本没有作为 pre-release 发布过（tag 必须已建且是当前分支的祖先）；pre-release 确认分支是 `pre-release/v<package.version>`。
-- `publish.yml` 自动断言：pre-release 的 ref 必须是 `pre-release/v<version>`；stable 的 ref 必须是 `main`、`release/v<version>` 或 tag `v<version>`，且 tag `v<version>` 已建、是 HEAD 的祖先、已合入 `main`，并且 `src`/`package.json`/`package-lock.json` 相对 tag 无差异（不能在 tag 后夹带源码改动）；不会检查 Marketplace 是否已发布过该版本，这部分必须人工确认。
+- `publish.yml` 自动断言：pre-release 的 ref 必须是 `pre-release/v<version>`；stable 的 ref 必须是 `main`、`release/v<version>` 或 tag `v<version>`，且 tag `v<version>` 已建、是 HEAD 的祖先、已合入 `main`，并且 `src`/`assets`/`scripts`/构建配置（`vite.config.ts`、`vitest.config.ts`、`tsconfig*.json`、`eslint.config.mjs`）/`.vscodeignore`/`package.json`/`package-lock.json`/`package.nls*.json`/`README*.md`/`CHANGELOG.md`/`LICENSE` 相对 tag 无差异（不能在 tag 后夹带源码/包内文档改动）；不会检查 Marketplace 是否已发布过该版本，这部分必须人工确认。
 - 首次上架前用 `npx vsce ls` 检查打包内容，确认没有 `node_modules` 冗余、日志、`.env`、fixture 大文件。
 - 发布后立刻检查：市场页图标/README 渲染、安装后激活无报错、首次打开引导页正常。
 
@@ -173,16 +173,18 @@ npm run check:package
 
 ## 8. 信息卫生
 
-> 例外：扩展的**公开产品仓库地址**（`package.json` 的 `repository` / `homepage` / `bugs`）是发布所需元数据，可以入库；
+> 例外：**公开仓库链接**（`package.json` 的 `repository` / `homepage` / `bugs`、`README*.md` / `CHANGELOG.md` 指向公开产品仓库或公开上游/参考项目仓库及其 issue / clone / advisory 的链接，以及规则文档自身说明发布配置时引用的仓库标识）是发布所需元数据，可以入库；
 > 个人账号、私人邮箱、主机名、家目录绝对路径、访问令牌仍然一律禁止。
 
-- 受版本控制的文件里**不得**出现：开发者账号、邮箱、主机名、家目录绝对路径、远端仓库地址、PAT。
+- 受版本控制的文件里**不得**出现：开发者账号、邮箱、主机名、家目录绝对路径、远端仓库地址（上述公开仓库链接除外）、PAT。
 - Git 身份只存在于仓库本地 `.git/config`（`git config user.name` / `user.email`）。
 - 示例路径统一用占位：`<agent-dir>`、`<workspace>`、`/Users/x/...`、`C:\Users\x\...`。
 - 提交前快速自查：
 
 ```bash
-git diff --cached | grep -nEi "users/[a-z0-9._-]+|@[a-z0-9.-]+\.(com|cn|org)|https://github.com/" || true
+# 扫描全部暂存 diff，再过滤公开仓库/上游链接与规则文本自身的正则示例；其余命中需脱敏
+git diff --cached | grep -nEi 'users[\\/][a-z0-9._-]+|@[a-z0-9.-]+\.(com|cn|org|net|io|dev)|https://github[.]com/' \
+  | grep -vE 'wrtx-dev/pi-bridge-code|earendil-works/pi|cline/cline|github\[\.\]com|users\[' || true
 ```
 
 命中即需脱敏（示例文件、`docs/` 与 `assets/` 都不例外）。
