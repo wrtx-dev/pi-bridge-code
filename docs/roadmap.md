@@ -194,11 +194,11 @@
 > - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
-> 已发布：Marketplace pre-release `0.0.1`、`0.0.4`、`0.0.13`–`0.0.17` 与 stable `0.0.1`、`0.0.21`、`0.0.22`（`khChen.pi-bridge`，`0.0.22` 于 2026-12-29 发布）；
-> 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`、`0.0.19`、`0.0.20`、`0.0.21`、`0.0.22`；`0.0.12` 是未发布的历史流程 tag（T89 已取消该预发布并改走 T105 流程）；`0.0.6` 是 hotfix 演练 tag，未上架。
+> 已发布：Marketplace pre-release `0.0.1`、`0.0.4`、`0.0.13`–`0.0.17` 与 stable `0.0.1`、`0.0.21`、`0.0.22`、`0.0.23`（`khChen.pi-bridge`，`0.0.23` 于 2026-12-30 发布）；
+> 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`、`0.0.19`、`0.0.20`、`0.0.21`、`0.0.22`、`0.0.23`；`0.0.12` 是未发布的历史流程 tag（T89 已取消该预发布并改走 T105 流程）；`0.0.6` 是 hotfix 演练 tag，未上架。
 > `0.0.13`–`0.0.15` 为早期 pre-release（当时尚未采用 `pre-release/v` 分支流程）；`0.0.16`–`0.0.17` 来自 `pre-release/v0.0.16`、`pre-release/v0.0.17` 分支（不打 tag，分支已清理，见 T254）；`0.0.18` 未发出预发布（`pre-release/v0.0.18` 分支已清理，见 T254）。
 > 本批以 **`0.0.23` 正式版** 收口（承接 0.0.22 全部改动 + 系统提示进时间线/自动过期与原生通知自动消失 T257，口径见 `docs/git-workflow.md §6`）。
-> 待做：人工验收项（`docs/todo.md` M01–M04 / M09 / M10 / M12 / M13）；`0.0.22` 已通过 GitHub Actions 发布（run 52525446930）；`0.0.23` 发版准备就绪、待合并/tag/推送后回写（见 `docs/todo.md` T258/M11）；市场页 stable 标记与 README 核对统一在 M11 跟踪；hotfix 演练已完成（`docs/todo.md` T49）。
+> 待做：人工验收项（`docs/todo.md` M01–M04 / M09 / M10 / M12 / M13）；`0.0.23` 已通过 GitHub Actions 发布（run 52635936049）；市场页 stable 标记与 README 核对统一在 M11 跟踪（0.0.21/0.0.22/0.0.23）；hotfix 演练已完成（`docs/todo.md` T49）。
 
 ### M5 收口计划（执行中）
 
@@ -212,7 +212,7 @@
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销；`smoke:vscode` 进 `publish.yml`；Windows job 与 bench 的长期红已修，`main` CI 全绿） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7` 已打 tag（`0.0.3` 未发布即撤回；`0.0.12` 为未发布的历史流程 tag，见 `docs/todo.md` T89）；`0.0.13`–`0.0.17` 已作为 pre-release 发布，`0.0.18` 未发布，`0.0.19` 已建 tag/`release/v0.0.19`，`0.0.20` 正式版已建 tag/`release/v0.0.20`，`0.0.21` 正式版已建 tag/`release/v0.0.21` 并通过 Actions 发布（run 52459240293，市场页核对待人工），`0.0.22` 正式版已建 tag/`release/v0.0.22` 并通过 Actions 发布（run 52525446930，市场页核对待人工，见 `docs/todo.md` T256/M11），`0.0.23` 发版准备就绪、待合并/tag/推送后回写（见 `docs/todo.md` T258/M11）；release 分支齐备；hotfix 演练已完成（`docs/todo.md` T49）） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7` 已打 tag（`0.0.3` 未发布即撤回；`0.0.12` 为未发布的历史流程 tag，见 `docs/todo.md` T89）；`0.0.13`–`0.0.17` 已作为 pre-release 发布，`0.0.18` 未发布，`0.0.19` 已建 tag/`release/v0.0.19`，`0.0.20` 正式版已建 tag/`release/v0.0.20`，`0.0.21` 正式版已建 tag/`release/v0.0.21` 并通过 Actions 发布（run 52459240293，市场页核对待人工），`0.0.22` 正式版已建 tag/`release/v0.0.22` 并通过 Actions 发布（run 52525446930，市场页核对待人工，见 `docs/todo.md` T256/M11），`0.0.23` 正式版已建 tag/`release/v0.0.23` 并通过 Actions 发布（run 52635936049，市场页核对待人工，见 `docs/todo.md` T258/M11）；release 分支齐备；hotfix 演练已完成（`docs/todo.md` T49）） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 
