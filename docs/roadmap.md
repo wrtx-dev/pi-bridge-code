@@ -196,7 +196,7 @@
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
 > 已发布：Marketplace pre-release `0.0.1`、`0.0.4`、`0.0.13`–`0.0.17` 与 stable `0.0.1`、`0.0.21`（`khChen.pi-bridge`，`0.0.21` 于 2026-12-29 发布）；
 > 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`、`0.0.19`、`0.0.20`、`0.0.21`；`0.0.12` 是未发布的历史流程 tag（T89 已取消该预发布并改走 T105 流程）；`0.0.6` 是 hotfix 演练 tag，未上架。
-> `0.0.13`–`0.0.15` 为早期 pre-release（当时尚未采用 `pre-release/v` 分支流程）；`0.0.16`–`0.0.17` 来自 `pre-release/v0.0.16`、`pre-release/v0.0.17` 分支（不打 tag，分支仍待清理，见 T254）；`0.0.18` 未发出预发布（`pre-release/v0.0.18` 分支仍在，待清理，见 T254）。
+> `0.0.13`–`0.0.15` 为早期 pre-release（当时尚未采用 `pre-release/v` 分支流程）；`0.0.16`–`0.0.17` 来自 `pre-release/v0.0.16`、`pre-release/v0.0.17` 分支（不打 tag，分支已清理，见 T254）；`0.0.18` 未发出预发布（`pre-release/v0.0.18` 分支已清理，见 T254）。
 > 本批以 **`0.0.21` 正式版** 收口（承接 0.0.20 全部改动 + 扩展 UI 优化 T252 + 打包/CI 修正 T253，口径见 `docs/git-workflow.md §6`）。
 > 待做：人工验收项（`docs/todo.md` M01–M04 / M09 / M10 / M12）；`0.0.21` 已通过 GitHub Actions 发布（run 52459240293），市场页 stable 标记与 README 待人工核对（`docs/todo.md` M11）；hotfix 演练已完成（`docs/todo.md` T49）。
 
