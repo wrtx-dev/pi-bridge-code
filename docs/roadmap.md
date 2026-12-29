@@ -188,8 +188,8 @@
 
 **目标**：可上架。
 
-> 状态：进行中。已完成：`.vscodeignore` + `npm run package`（当前 vsix 19 文件 / 265KB，见 `docs/todo.md` T256 证据；`check:package` 上限 40 文件）、
-> `npm run bench`（framing / 回放 / diff / 体积）、`CHANGELOG.md`（已定稿至 0.0.22）、
+> 状态：进行中。已完成：`.vscodeignore` + `npm run package`（当前 vsix 19 文件 / 266.27KB，见 `docs/todo.md` T258 证据；`check:package` 上限 40 文件）、
+> `npm run bench`（framing / 回放 / diff / 体积）、`CHANGELOG.md`（已定稿至 0.0.23）、
 > package.json 发布元数据（repository/homepage/bugs）。
 > - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
@@ -197,8 +197,8 @@
 > 已发布：Marketplace pre-release `0.0.1`、`0.0.4`、`0.0.13`–`0.0.17` 与 stable `0.0.1`、`0.0.21`、`0.0.22`（`khChen.pi-bridge`，`0.0.22` 于 2026-12-29 发布）；
 > 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`、`0.0.19`、`0.0.20`、`0.0.21`、`0.0.22`；`0.0.12` 是未发布的历史流程 tag（T89 已取消该预发布并改走 T105 流程）；`0.0.6` 是 hotfix 演练 tag，未上架。
 > `0.0.13`–`0.0.15` 为早期 pre-release（当时尚未采用 `pre-release/v` 分支流程）；`0.0.16`–`0.0.17` 来自 `pre-release/v0.0.16`、`pre-release/v0.0.17` 分支（不打 tag，分支已清理，见 T254）；`0.0.18` 未发出预发布（`pre-release/v0.0.18` 分支已清理，见 T254）。
-> 本批以 **`0.0.22` 正式版** 收口（承接 0.0.21 全部改动 + 删除自研 toast T255，口径见 `docs/git-workflow.md §6`）。
-> 待做：人工验收项（`docs/todo.md` M01–M04 / M09 / M10 / M12 / M13）；`0.0.22` 已通过 GitHub Actions 发布（run 52525446930）；市场页 stable 标记与 README 核对统一在 M11 跟踪（0.0.21/0.0.22）；hotfix 演练已完成（`docs/todo.md` T49）。
+> 本批以 **`0.0.23` 正式版** 收口（承接 0.0.22 全部改动 + 系统提示进时间线/自动过期与原生通知自动消失 T257，口径见 `docs/git-workflow.md §6`）。
+> 待做：人工验收项（`docs/todo.md` M01–M04 / M09 / M10 / M12 / M13）；`0.0.22` 已通过 GitHub Actions 发布（run 52525446930）；`0.0.23` 发版准备就绪、待合并/tag/推送后回写（见 `docs/todo.md` T258/M11）；市场页 stable 标记与 README 核对统一在 M11 跟踪；hotfix 演练已完成（`docs/todo.md` T49）。
 
 ### M5 收口计划（执行中）
 
@@ -212,7 +212,7 @@
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销；`smoke:vscode` 进 `publish.yml`；Windows job 与 bench 的长期红已修，`main` CI 全绿） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7` 已打 tag（`0.0.3` 未发布即撤回；`0.0.12` 为未发布的历史流程 tag，见 `docs/todo.md` T89）；`0.0.13`–`0.0.17` 已作为 pre-release 发布，`0.0.18` 未发布，`0.0.19` 已建 tag/`release/v0.0.19`，`0.0.20` 正式版已建 tag/`release/v0.0.20`，`0.0.21` 正式版已建 tag/`release/v0.0.21` 并通过 Actions 发布（run 52459240293，市场页核对待人工），`0.0.22` 正式版已建 tag/`release/v0.0.22` 并通过 Actions 发布（run 52525446930，市场页核对待人工，见 `docs/todo.md` T256/M11）；release 分支齐备；hotfix 演练已完成（`docs/todo.md` T49）） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7` 已打 tag（`0.0.3` 未发布即撤回；`0.0.12` 为未发布的历史流程 tag，见 `docs/todo.md` T89）；`0.0.13`–`0.0.17` 已作为 pre-release 发布，`0.0.18` 未发布，`0.0.19` 已建 tag/`release/v0.0.19`，`0.0.20` 正式版已建 tag/`release/v0.0.20`，`0.0.21` 正式版已建 tag/`release/v0.0.21` 并通过 Actions 发布（run 52459240293，市场页核对待人工），`0.0.22` 正式版已建 tag/`release/v0.0.22` 并通过 Actions 发布（run 52525446930，市场页核对待人工，见 `docs/todo.md` T256/M11），`0.0.23` 发版准备就绪、待合并/tag/推送后回写（见 `docs/todo.md` T258/M11）；release 分支齐备；hotfix 演练已完成（`docs/todo.md` T49）） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 
@@ -236,7 +236,7 @@
 - [ ] 亮/暗主题下所有界面无对比度问题（原型与实机截图各一份）。
 - [ ] D30 C1 真机验收（`docs/todo.md` M10）：旧会话恢复后诊断/编辑器工具可调用；`otherApproval=confirm` 下读诊断/选区不弹审批且 spool 无提案；Output/webview/git diff 焦点下的无编辑器语义；untitled 路径；关开关后的错误文案。
 - [ ] T255/T257 真机确认（`docs/todo.md` M13）：无自研 toast 浮层；系统提示行按创建锚点插入消息流时间线，info/warn 8s 自动过期、error 常驻；扩展 `notify` 的 info/warn 仅状态栏自动消失（约 6s）、error 原生常驻。
-- [x] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）——实测 265KB（0.0.22，`docs/todo.md` T256），`npm run check:package` 强制白名单与 40 文件上限（15MB 上限人工核对）。
+- [x] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）——实测 266.27KB（0.0.23，`docs/todo.md` T258），`npm run check:package` 强制白名单与 40 文件上限（15MB 上限人工核对）。
 - [x] 图标四件套齐备且同源：`assets/icon.svg`（真源）、`icon-128.png`（市场）、`icon-activity.svg`（活动栏）、`icon-256.png`（文档与宣传素材），均由 `scripts/render-icons.sh` 从真源生成（T50）。
 - [x] 首个发布按流程完成：`main` 打 `v0.0.1` tag，同时创建 `release/v0.0.1` 分支，`CHANGELOG.md` 有对应条目，`.vsix` 由该 tag 构建（T07）。
 - [ ] Marketplace 上架成功：市场页图标 / README / LICENSE 渲染正常，干净环境安装后无激活错误（待 `todo.md` M03）；`vsce ls` 产物 ≤ 15MB。
