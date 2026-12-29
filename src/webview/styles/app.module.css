@@ -850,7 +850,16 @@
   word-break: break-word;
 }
 
-/* ---- 扩展交互（内联卡） ---- */
+/* ---- 扩展交互（内联卡） ----
+ * 有界可滚动（D32）：卡片自身不超过 55vh，header/动作行固定，中间 body 独立滚动。
+ * 扩展把巨量文案塞进 title 时，选项与按钮也不会被裁出视口。
+ */
+.dialogSlot {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0 10px 8px;
+}
+
 .dialogCard {
   border: 1px solid var(--vscode-focusBorder);
   border-radius: 6px;
@@ -860,6 +869,24 @@
   flex-direction: column;
   gap: 6px;
   font-size: 12px;
+  flex: 0 0 auto;
+  max-height: 55vh;
+}
+
+.dialogBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-right: 2px;
+}
+
+/* body 自己滚动；子项不得被 flex 压缩（否则选项区作为滚动容器会缩成 0）。 */
+.dialogBody > * {
+  flex: 0 0 auto;
 }
 
 .dialogHeader {
@@ -868,39 +895,63 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 11px;
+  line-height: 1.3;
   color: var(--vscode-descriptionForeground);
+  flex: 0 0 auto;
 }
 
 .dialogTitle {
   font-weight: 600;
   color: var(--vscode-foreground);
   font-size: 12px;
+  line-height: 1.5;
   min-width: 0;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dialogTitleLead {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  max-height: 3em;
+}
+
+.dialogTitleMore {
+  margin-top: 2px;
 }
 
 .dialogTitleMore summary {
   cursor: pointer;
   font-weight: 400;
   font-size: 11px;
+  line-height: 1.4;
   color: var(--vscode-descriptionForeground);
   user-select: none;
 }
 
 .dialogTitleBody {
   margin-top: 4px;
+  padding-left: 8px;
+  border-left: 2px solid var(--vscode-panel-border, transparent);
   max-height: 180px;
   overflow: auto;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-weight: 400;
-  font-family: var(--vscode-editor-font-family, monospace);
-  font-size: 11px;
-  opacity: 0.85;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  opacity: 1;
 }
 
 .dialogMessage {
   white-space: pre-wrap;
   word-break: break-word;
+  line-height: 1.5;
   max-height: 120px;
   overflow: auto;
 }
@@ -973,6 +1024,7 @@
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  line-height: 1.45;
 }
 
 .dialogCheckboxDesc {
@@ -987,6 +1039,8 @@
   border: 1px solid transparent;
   background: transparent;
   color: var(--vscode-foreground);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -1004,6 +1058,9 @@
   gap: 6px;
   justify-content: flex-end;
   align-items: center;
+  flex: 0 0 auto;
+  padding-top: 6px;
+  border-top: 1px solid var(--vscode-panel-border, transparent);
 }
 
 .dialogInput,
@@ -1095,15 +1152,27 @@
 }
 
 .drawerHeader {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 40%;
+  overflow-y: auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   padding: 4px 10px 6px;
   border-bottom: 1px solid var(--vscode-panel-border, transparent);
   font-size: 11px;
   color: var(--vscode-descriptionForeground);
+}
+
+.drawerHeader .dialogTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.drawerHeader > span {
+  flex: 0 0 auto;
 }
 
 .drawerBody {
@@ -1124,6 +1193,8 @@
   background: transparent;
   color: var(--vscode-foreground);
   font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -1877,6 +1948,7 @@
 .systemNotice,
 .errorBlock,
 .dialogMessage,
+.dialogTitleBody,
 .proposalFile,
 .statusValue,
 .guideBody,

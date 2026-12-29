@@ -49,7 +49,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | R2 | **顺序固定**：`AGENTS.md` → `docs/` + 原型 → 代码 → 测试。颠倒顺序的 PR 直接打回 | §7 |
 | R3 | **UI 变更必须同步原型**；原型是**位置契约**，不是像素级复刻目标 | `docs/ui-and-state.md §8` |
 | R4 | **协议铁律 15 条**不得违反（尤其：只按 LF 拆帧、必须回包、`agent_settled` 才算空闲） | `docs/rpc-adapter.md §11` |
-| R5 | **受版本控制的文件里不得出现个人信息**：账号、邮箱、主机名、家目录绝对路径、PAT；**产品公开仓库地址除外**（发布所需的 `repository` / `homepage` / `bugs`） | `docs/git-workflow.md §8` |
+| R5 | **受版本控制的文件里不得出现个人信息**：账号、邮箱、主机名、家目录绝对路径、PAT；**公开仓库链接除外**（发布所需的 `repository` / `homepage` / `bugs`，以及 README / CHANGELOG 中指向公开上游或参考项目的链接与规则文档自身说明发布配置的仓库标识，细则见 `docs/git-workflow.md §8`） | `docs/git-workflow.md §8` |
 | R6 | **提交信息用中文**；一个功能或一次大改完成必须 commit，但不要求每次 commit 都合并 | `docs/git-workflow.md §3–5` |
 | R7 | **注释强制执行**：每个函数有函数级注释，复杂逻辑有行内注释（写"为什么"） | `docs/engineering.md §3` |
 | R8 | **新增运行时依赖先登记**：写在 §5 的依赖白名单里再安装 | `docs/ui-and-state.md §0` |
@@ -113,6 +113,7 @@ pi --mode rpc [--session <path>] [--provider <p>] [--model <m>] [--thinking <lev
 | D29 | **问卷用 `-e` 扩展补齐**：加载 `dist/pi-bridge-ask.js` 注册 `ask_questions`（多问题/选项/多选/自由输入），通过 `ctx.ui.input` 把问题编码进标题，Pi Bridge 识别后渲染表单（1–2 题单页，3 题以上引导式向导，可回退）；工具描述与系统提示要求模型优先用它而不是 `ask_user_question` | RPC 没有多问题表单方法，TUI 的 ask 在侧边栏里形态受限；扩展通道零写入，UI 由客户端掌控 | `docs/rpc-adapter.md §5.9`、`src/shared/ask-form.ts`、`src/pi-bridge-ask/extension.ts` |
 | D23 | **自动批复只作用于"会弹确认"的档**（`editApproval=preview/perTool`、`bashApproval=confirm`），`auto` 档保持"无提案直写"；报文走同一条 `respondDialog` 路径，因此保留提案、`git` 撤销与卡片审计 | 两套"不问就写"会互相覆盖：`auto` 是无提案的快路径，自动批复是"先留证据再放行"；合并会丢掉 diff 与撤销。默认全关，不设次数上限（用户决定）| `docs/rpc-adapter.md §4.5`、`docs/settings-mapping.md §3` |
 | D31 | **系统提示词只读面板**：视图标题栏新增动作（`navigation@4`，标题栏共五个）`piBridge.showSystemPrompt`（`$(file-text)`）在编辑器区打开**当前会话**的系统提示词。数据源是 RPC `get_messages` 返回的**当前上下文**（已按当前分支与压缩边界重建），再按 pi 的语义 replay 所有 system 消息（`content` 追加、`sections` 按名打补丁/`null` 删除、`toolsAdded`/`toolsRemoved` 增删工具），只读、可复制、可刷新；不新增 RPC、不写盘、不注入对话 | RPC 没有 `get_system_prompt`，但系统提示词不是单个字段，而是 system 消息的 replay 结果（pi 自己的 `getCurrentSystemPrompt` 同语义）。读会话文件需要自己重写分支/压缩/补丁逻辑，迟早与 pi 分叉；`get_messages` 已经把“当前上下文”算好了 | `docs/ui-and-state.md §4.13`、`docs/status-surfaces.md #30` |
+| D32 | **扩展交互内容有界可滚动、长文案折叠**：内联卡卡片体最高 55vh，头部与动作行固定、body 内部滚动；抽屉头部限高可滚、选项区独立滚动。标题与正文保留原换行（`pre-wrap`）；标题超过 3 行或 160 字符时折叠为首行 +「展开完整内容」（展开区限高 180px、可滚动、可选中复制）。`select` 标题超长时自动升格为抽屉；强制 `inline` 时仍受上述边界约束 | 扩展常把整段草案/问题/选项塞进 `select`/`input` 的 `title`；整段铺开会让选项、输入框与按钮被 `.app` 裁掉，滚轮也无法滚动卡片；折叠 + 固定动作行让长内容可读且所有交互始终可达 | `docs/ui-and-state.md §4.6`、`docs/rpc-adapter.md §5.2`、`docs/prototypes/extension-ui.*.svg`、`src/webview/surfaces/DialogLayer.tsx` |
 
 ---
 

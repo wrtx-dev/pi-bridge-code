@@ -17,11 +17,12 @@ bench-results.json
 bench-baseline.json
 
 # 根目录截图/临时图片（vsce 只认 .vscodeignore，与 .gitignore 无关）
-/*.png
-/ScreenShot*.png
+*.png
+ScreenShot*.png
 
 # 非运行所需的图标与说明：icon-128 是扩展图标，icon-activity 是活动栏，
-# icon-256 供 README 使用；512 与 SVG 真源不进包
+# 256/512 与 SVG 真源不进包
+assets/icon-256.png
 assets/icon-512.png
 assets/icon.svg
 assets/README.md
@@ -34,6 +35,3 @@ vite.config.ts
 vitest.config.ts
 eslint.config.mjs
 package-lock.json
-
-# 单张误放的根目录截图
-bug.png

@@ -36,29 +36,30 @@
 <text x="28.0" y="215.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#005fb8" font-weight="400">bash</text>
 <text x="60.0" y="215.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10.5" fill="#333333" font-weight="400">npm run review</text>
 <text x="412.0" y="215.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400" text-anchor="end">0.9s</text>
-<rect x="16.0" y="238.0" width="408.0" height="152.0" rx="8" fill="#ffffff" stroke="#005fb8" stroke-width="1.2"/>
+<rect x="16.0" y="238.0" width="408.0" height="168.0" rx="8" fill="#ffffff" stroke="#005fb8" stroke-width="1.2"/>
 <circle cx="32.0" cy="258.0" r="8" fill="#dbeafe"/>
 <text x="32.0" y="261.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="8.5" fill="#005fb8" font-weight="600" text-anchor="middle">扩</text>
 <text x="46.0" y="262.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#111111" font-weight="600">哪些平台需要发布？</text>
 <text x="412.0" y="262.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#8a8a8a" font-weight="400" text-anchor="end">还有 1 个</text>
-<rect x="40.0" y="276.0" width="14.0" height="14.0" rx="3" fill="#005fb8" stroke="#d8d8d8" stroke-width="1"/>
-<path d="M43 283.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="64.0" y="284.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#111111" font-weight="400">macOS</text>
-<text x="150.0" y="284.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">桌面端</text>
-<rect x="40.0" y="300.0" width="14.0" height="14.0" rx="3" fill="#005fb8" stroke="#d8d8d8" stroke-width="1"/>
-<path d="M43 307.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="64.0" y="308.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#111111" font-weight="400">Windows</text>
-<text x="150.0" y="308.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">桌面端</text>
-<rect x="40.0" y="324.0" width="14.0" height="14.0" rx="3" fill="none" stroke="#d8d8d8" stroke-width="1"/>
-<text x="64.0" y="332.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#333333" font-weight="400">Linux</text>
-<text x="150.0" y="332.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">服务器</text>
-<line x1="32.0" y1="342.0" x2="408.0" y2="342.0" stroke="#e6e6e6" stroke-width="1"/>
-<text x="46.0" y="362.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">自定义答案（可选）</text>
-<rect x="46.0" y="370.0" width="52.0" height="18.0" rx="6" fill="#e8e8e8" stroke="#d8d8d8" stroke-width="1"/>
-<text x="72.0" y="382.2" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#333333" font-weight="500" text-anchor="middle">取消</text>
-<rect x="360.0" y="370.0" width="52.0" height="18.0" rx="6" fill="#005fb8"/>
-<text x="386.0" y="382.2" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#ffffff" font-weight="500" text-anchor="middle">提交</text>
-<text x="104.0" y="382.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#8a8a8a" font-weight="400">勾选所有适用项；Esc 取消</text>
+<text x="46.0" y="277.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="8.5" fill="#8a8a8a" font-weight="400">展开完整内容 ›（仅长标题）</text>
+<rect x="40.0" y="292.0" width="14.0" height="14.0" rx="3" fill="#005fb8" stroke="#d8d8d8" stroke-width="1"/>
+<path d="M43 299.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64.0" y="300.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#111111" font-weight="400">macOS</text>
+<text x="150.0" y="300.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">桌面端</text>
+<rect x="40.0" y="316.0" width="14.0" height="14.0" rx="3" fill="#005fb8" stroke="#d8d8d8" stroke-width="1"/>
+<path d="M43 323.5 l3 3 l5.5 -6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64.0" y="324.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#111111" font-weight="400">Windows</text>
+<text x="150.0" y="324.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">桌面端</text>
+<rect x="40.0" y="340.0" width="14.0" height="14.0" rx="3" fill="none" stroke="#d8d8d8" stroke-width="1"/>
+<text x="64.0" y="348.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="10" fill="#333333" font-weight="400">Linux</text>
+<text x="150.0" y="348.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">服务器</text>
+<line x1="32.0" y1="358.0" x2="408.0" y2="358.0" stroke="#e6e6e6" stroke-width="1"/>
+<text x="46.0" y="376.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9.5" fill="#8a8a8a" font-weight="400">自定义答案（可选）</text>
+<rect x="46.0" y="382.0" width="52.0" height="18.0" rx="6" fill="#e8e8e8" stroke="#d8d8d8" stroke-width="1"/>
+<text x="72.0" y="394.2" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#333333" font-weight="500" text-anchor="middle">取消</text>
+<rect x="360.0" y="382.0" width="52.0" height="18.0" rx="6" fill="#005fb8"/>
+<text x="386.0" y="394.2" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#ffffff" font-weight="500" text-anchor="middle">提交</text>
+<text x="104.0" y="394.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="9" fill="#8a8a8a" font-weight="400">勾选所有适用项；Esc 取消</text>
 <g transform="translate(0,110)">
 <rect x="224.0" y="324.0" width="200.0" height="46.0" rx="8" fill="#ffffff" stroke="#9d5d00" stroke-width="1"/>
 <circle cx="240.0" cy="340.0" r="5" fill="#9d5d00"/>
@@ -153,31 +154,35 @@
 <text x="548.0" y="204.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">（模型/thinking 在输入区动作行，D20）</text>
 <circle cx="532.0" cy="225.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
 <text x="532.0" y="228.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">2</text>
-<text x="548.0" y="229.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">内联卡：多选降级用 checkbox 行（勾选后拼回</text>
-<text x="548.0" y="244.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">&quot;1,3&quot;），confirm/input/短 select 共用同一槽位</text>
-<circle cx="532.0" cy="265.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="532.0" y="268.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
-<text x="548.0" y="269.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">抽屉：长列表 select，可拖拽高度（默认</text>
-<text x="548.0" y="284.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">45%），底部固定取消与确认</text>
-<circle cx="532.0" cy="305.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="532.0" y="308.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
-<text x="548.0" y="309.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">待处理计数：同一 FIFO</text>
-<text x="548.0" y="324.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">队列里其余的请求数，卡片与抽屉都要显示</text>
-<circle cx="532.0" cy="345.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="532.0" y="348.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
-<text x="548.0" y="349.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">toast：notify 的浮层，warning/error</text>
-<text x="548.0" y="364.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">不自动消失，同文 10 秒内去重</text>
-<circle cx="532.0" cy="385.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="532.0" y="388.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
-<text x="548.0" y="389.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">widget 行：setWidget 的纯文本区，多个 key</text>
-<text x="548.0" y="404.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">纵向叠加，可带进度条</text>
-<circle cx="532.0" cy="425.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="532.0" y="428.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
-<text x="548.0" y="429.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">编辑器面板：editor / diff / 设置 /</text>
-<text x="548.0" y="444.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">历史都进编辑器区，不挤占侧边栏</text>
-<circle cx="532.0" cy="465.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
-<text x="532.0" y="468.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
-<text x="548.0" y="469.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">抽屉打开时输入区置灰但保留内容，避免切走上下文</text>
+<text x="548.0" y="229.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">内联卡：位于消息流下方固定槽位（常驻可见，不随消息</text>
+<text x="548.0" y="244.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">流滚动）；多选降级用 checkbox 行（勾选后拼回</text>
+<text x="548.0" y="259.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">&quot;1,3&quot;），confirm/input/短 select 共用；标题超 3</text>
+<text x="548.0" y="274.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">行或 160 字符折叠为「展开完整内容」，卡体最高 55vh</text>
+<text x="548.0" y="289.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">内部滚动</text>
+<circle cx="532.0" cy="310.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="532.0" y="313.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">3</text>
+<text x="548.0" y="314.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">抽屉：长列表 select，可拖拽高度（默认</text>
+<text x="548.0" y="329.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">45%），底部固定取消与确认；头部限高可滚且长标题同样</text>
+<text x="548.0" y="344.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">折叠，选项区独立滚动</text>
+<circle cx="532.0" cy="365.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="532.0" y="368.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">4</text>
+<text x="548.0" y="369.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">待处理计数：同一 FIFO</text>
+<text x="548.0" y="384.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">队列里其余的请求数，卡片与抽屉都要显示</text>
+<circle cx="532.0" cy="405.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="532.0" y="408.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
+<text x="548.0" y="409.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">toast：notify 的浮层，warning/error</text>
+<text x="548.0" y="424.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">不自动消失，同文 10 秒内去重</text>
+<circle cx="532.0" cy="445.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="532.0" y="448.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
+<text x="548.0" y="449.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">widget 行：setWidget 的纯文本区，多个 key</text>
+<text x="548.0" y="464.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">纵向叠加，可带进度条</text>
+<circle cx="532.0" cy="485.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="532.0" y="488.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
+<text x="548.0" y="489.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">编辑器面板：editor / diff / 设置 /</text>
+<text x="548.0" y="504.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#616161" font-weight="400">历史都进编辑器区，不挤占侧边栏</text>
+<circle cx="532.0" cy="525.0" r="9.5" fill="#005fb8" stroke="#dcdcdc" stroke-width="2.5"/>
+<text x="532.0" y="528.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
+<text x="548.0" y="529.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#333333" font-weight="400">抽屉打开时输入区置灰但保留内容，避免切走上下文</text>
 <line x1="524.0" y1="988.0" x2="820.0" y2="988.0" stroke="#d8d8d8" stroke-width="1"/>
 <text x="524.0" y="1004.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400">extension-ui.light.svg</text>
 <text x="820.0" y="1004.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#8a8a8a" font-weight="400" text-anchor="end">prototypes/generate.py</text>

@@ -844,24 +844,25 @@ def screen_extension_ui(p, dark):
     e.append(M(60, 215, "npm run review", 10.5, p["fg"]))
     e.append(T(412, 215, "0.9s", 9.5, p["dim"], "end"))
 
-    # ---- 内联卡：多选（checkbox）
-    e.append(R(16, 238, 408, 152, p["card"], p["accent"], rx=8, sw=1.2))
+    # ---- 内联卡：多选（checkbox）+ 长内容折叠提示
+    e.append(R(16, 238, 408, 168, p["card"], p["accent"], rx=8, sw=1.2))
     e.append(C(32, 258, 8, p["accent_soft"]))
     e.append(T(32, 261, "扩", 8.5, p["accent"], "middle", "600"))
     e.append(T(46, 262, "哪些平台需要发布？", 10.5, p["fg_strong"], weight="600"))
     e.append(T(412, 262, "还有 1 个", 9, p["dim"], "end"))
+    e.append(T(46, 277, "展开完整内容 ›（仅长标题）", 8.5, p["dim"]))
 
     multi = [("macOS", "桌面端", True), ("Windows", "桌面端", True), ("Linux", "服务器", False)]
     for i, (label, desc, on) in enumerate(multi):
-        y = 272 + i * 24
+        y = 288 + i * 24
         e += checkbox(40, y + 4, on, p)
         e.append(M(64, y + 12, label, 10, p["fg_strong"] if on else p["fg"]))
         e.append(T(150, y + 12, desc, 9.5, p["dim"]))
-    e.append(L(32, 342, 408, 342, p["hair"]))
-    e.append(T(46, 362, "自定义答案（可选）", 9.5, p["dim"]))
-    e += btn(46, 370, 52, 18, "取消", p, "secondary", 9)
-    e += btn(360, 370, 52, 18, "提交", p, "primary", 9)
-    e.append(T(104, 382, "勾选所有适用项；Esc 取消", 9, p["dim"], "start"))
+    e.append(L(32, 358, 408, 358, p["hair"]))
+    e.append(T(46, 376, "自定义答案（可选）", 9.5, p["dim"]))
+    e += btn(46, 382, 52, 18, "取消", p, "secondary", 9)
+    e += btn(360, 382, 52, 18, "提交", p, "primary", 9)
+    e.append(T(104, 394, "勾选所有适用项；Esc 取消", 9, p["dim"], "start"))
 
     e.append('<g transform="translate(0,110)">')
 
@@ -927,8 +928,8 @@ def screen_extension_ui(p, dark):
             (5, "r", 456), (6, "l", 850), (7, "r", 578), (8, "l", 896)]
     legend = [
         (1, "头部状态 chips：运行态、上下文占用、费用、待批准与待处理计数（模型/thinking 在输入区动作行，D20）"),
-        (2, "内联卡：多选降级用 checkbox 行（勾选后拼回 \"1,3\"），confirm/input/短 select 共用同一槽位"),
-        (3, "抽屉：长列表 select，可拖拽高度（默认 45%），底部固定取消与确认"),
+        (2, "内联卡：位于消息流下方固定槽位（常驻可见，不随消息流滚动）；多选降级用 checkbox 行（勾选后拼回 \"1,3\"），confirm/input/短 select 共用；标题超 3 行或 160 字符折叠为「展开完整内容」，卡体最高 55vh 内部滚动"),
+        (3, "抽屉：长列表 select，可拖拽高度（默认 45%），底部固定取消与确认；头部限高可滚且长标题同样折叠，选项区独立滚动"),
         (4, "待处理计数：同一 FIFO 队列里其余的请求数，卡片与抽屉都要显示"),
         (5, "toast：notify 的浮层，warning/error 不自动消失，同文 10 秒内去重"),
         (6, "widget 行：setWidget 的纯文本区，多个 key 纵向叠加，可带进度条"),
