@@ -22,7 +22,6 @@ import type {
   WidgetState,
 } from "../../shared/protocol";
 import { createInitialChatState } from "../../shared/protocol";
-import { t } from "../../shared/i18n";
 import type { PiEvent } from "../rpc/records";
 import { diffMessages } from "./projector";
 import {
@@ -149,15 +148,8 @@ export class SessionViewModel {
       this.phase = { kind: "thinking" };
     }
 
-    const droppedBefore = this.transcript.dropped;
+    // 裁剪只在流内用唯一 trimmed 分隔条记录累计条数（T99），不额外写系统提示（D33）。
     this.transcript = reduceTranscript(this.transcript, event);
-    // 只认 commit 的裁剪计数：去重/重放也会缩短数组，用长度差会误报"丢弃"。
-    const trimmed = this.transcript.dropped - droppedBefore;
-    if (trimmed > 0) {
-      // 按 200 条一批裁剪，所以这条 toast 不会每来一条消息就弹；流内另有唯一的
-      // trimmed 分隔条记录累计条数（T99），两者分工不同。
-      this.flash("info", t(this.chat.locale, "transcript.trimmed", { count: trimmed }));
-    }
 
     switch (event.type) {
       case "agent_settled":
@@ -368,31 +360,26 @@ export class SessionViewModel {
   }
 
   /**
-   * 追加一条系统通知（流内消息 + toast 共用）。
+   * 追加一条系统提示（渲染在消息流内的系统提示行，保留最近 20 条）。
    *
-   * @param options.transient 一次性确认：只弹 toast，不进消息流（如「已切换会话」）
+   * 不弹浮层 toast（D33）；需要跨窗口可见的重要事件走宿主 `report`/`notify`
+   * （VS Code 原生通知 + OutputChannel，见 `docs/ui-and-state.md §6.3`）。
    */
-  addNotice(level: Notice["level"], text: string, options: { transient?: boolean } = {}): void {
+  addNotice(level: Notice["level"], text: string): void {
     const notice: Notice = {
       id: `notice-${++this.noticeSeq}`,
       level,
       text,
       ts: Date.now(),
-      ...(options.transient ? { transient: true } : {}),
     };
     const notices = [...this.chat.notices, notice].slice(-MAX_NOTICES);
     this.chat = { ...this.chat, notices };
     this.emit({ ops: [], stateChanged: true });
   }
 
-  /**
-   * 一次性反馈：只弹 toast（8s 自动消失），不往消息流里写字。
-   *
-   * 用在"用户刚做的动作、结果在界面自明"的场合（切换会话、撤销、设置保存…）；
-   * 判据见 `docs/ui-and-state.md §6.3`。
-   */
+  /** 一次性反馈也进消息流系统提示（保留方法名以兼容现有调用点，D33）。 */
   flash(level: Notice["level"], text: string): void {
-    this.addNotice(level, text, { transient: true });
+    this.addNotice(level, text);
   }
 
   /**

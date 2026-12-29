@@ -68,20 +68,18 @@ export interface SessionDeps {
   /** 扩展自己的诊断日志。 */
   log: (line: string) => void;
   /**
-   * 重要事件上报：VS Code 通知（系统级弹窗）+ OutputChannel。
-   * 消息流不再承载这类信息（T52）；普通错误仍用 `vm.addNotice`（toast）。
+   * 重要事件上报： VS Code 原生通知 + OutputChannel。
+   * 非阻塞本地反馈走 `vm.addNotice/flash`（消息流系统提示，D33）。
    */
   report: (level: "info" | "warn" | "error", text: string) => void;
   /** pi 的 stderr（独立通道）。 */
   logPi: (chunk: string) => void;
-  /** 宿主通知（VS Code 通知 / toast 分发）。 */
+  /** 扩展 `notify` 落点：VS Code 原生通知（同文 10s 去重在 DialogBridge 做）。 */
   notify: (level: Notice["level"], text: string) => void;
   /** 把文本回填输入框（中止后归还队列文本 / 宿主写入）。 */
   onComposerText: (text: string) => void;
   /** 取客户端对话框超时（getter：C 层设置改完立即生效）。 */
   getDialogTimeoutMs: () => number;
-  /** `notify` 是否额外弹 webview toast（getter，T52）。 */
-  getNotifyToast: () => boolean;
   /** 本地 `/new` 交给宿主重建会话（这里不直接 spawn）。 */
   onLocalNewSession: () => void;
   /** `editor` 请求交给宿主打开编辑器面板。 */
@@ -1284,7 +1282,7 @@ export class PiSession {
       getLocale: this.deps.getLocale,
       sendResponse: (id, response) => this.client?.respondUi(id, response),
       notify: (level, text) => this.deps.notify(level, text),
-      appendNotice: (level, text, options) => this.deps.vm.addNotice(level, text, options),
+      appendNotice: (level, text) => this.deps.vm.addNotice(level, text),
       setComposerText: (text) => this.deps.onComposerText(text),
       openEditor: (request) => this.deps.openEditorDialog?.(request),
       loadProposal: (toolCallId) => this.deps.loadProposal?.(toolCallId) ?? Promise.resolve(null),
@@ -1293,12 +1291,8 @@ export class PiSession {
       isActive: () => this.deps.isActive?.() ?? true,
       hostCall: (request) => this.deps.hostCall?.(request) ?? Promise.resolve({ ok: false, error: "host bridge unavailable" }),
       log: (line) => this.deps.log(line),
-      // getter：C 层设置改完立即生效，不需要重启 pi。
       get dialogTimeoutMs() {
         return deps.getDialogTimeoutMs();
-      },
-      get notifyToast() {
-        return deps.getNotifyToast();
       },
     };
   }

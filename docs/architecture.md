@@ -159,16 +159,9 @@ pi stdout ──► Framing(LF) ──► RpcClient
                                                      Webview Store ──► React
 ```
 
-**关键点**：webview 拿到的是**增量 patch**而不是全量快照。patch 类型定义在 `src/shared/protocol.ts`，例如：
-
-```ts
-type HostToWebview =
-  | { kind: "transcript/patch"; ops: TranscriptOp[]; rev: number }
-  | { kind: "state/sync"; state: ChatState }
-  | { kind: "proposal/offer"; proposal: EditProposal }
-  | { kind: "ui/dialog"; request: DialogRequest }
-  | { kind: "notice"; level: "info" | "warn" | "error"; text: string };
-```
+**关键点**：webview 拿到的是**增量 patch**而不是全量快照；消息联合类型定义在
+`src/shared/protocol.ts` 的 `HostToWebview`（`state` 全量元状态 + `transcript` 增量 ops
++ composer/completion/thumbnail 辅助消息），不在本文复制一份以免文档漂移。
 
 `transcript.ts` 的输出必须是**确定性**的：同样的记录序列 → 同样的消息树。这让“录制真实 pi 输出 → 回放 → 断言 VM”成为可行的测试策略（M1 起就建立这个 fixture 管道）。
 
@@ -254,7 +247,7 @@ export function decodeToken(t: string) { ... }
 | 侧边栏头部 | 会话名 · 上下文占用百分比（模型与 thinking 在输入区动作行，D20） |
 | 底部状态行 | `context 32% · $0.07 · 3.1k tok`（来自 `get_session_stats`，每 2s 或每次 `agent_settled` 刷新） |
 | 完成通知 | `piBridge.notifyOnComplete`（默认仅当 VS Code 失焦时） |
-| 错误 | 红条 + OutputChannel 链接，禁止只用 toast（会丢） |
+| 错误 | 红条 + OutputChannel 链接，禁止只用一次性提示（会丢） |
 
 ## 9. 非功能要求
 
@@ -281,7 +274,7 @@ export function decodeToken(t: string) { ... }
 ```
 视图层        Webview（React 组件） / 宿主侧 Views、Panels、StatusBar
    ↓
-呈现层        Surfaces：header · transcript · composer · queue · drawer · widget · toast
+呈现层        Surfaces：header · transcript · composer · queue · drawer · widget · statusline
    ↓
 注册表层      ToolRendererRegistry · SlashCommandRegistry · ContextProviderRegistry
               SurfaceRegistry · StatusContributor · SettingsSchema
@@ -303,7 +296,7 @@ export function decodeToken(t: string) { ... }
 | `ToolRendererRegistry` | `toolName → 卡片组件` | `read` `edit` `write` `bash` `grep` `find` `ls` `mcp__*` | `UnknownToolCard`（原始 JSON 折叠，永不抛错） |
 | `SlashCommandRegistry` | `命令名 → handler` | `get_commands` 透传 + 本地命令（`/new` `/compact` `/export`…） | 列出但禁用，提示"该命令由 pi 侧处理" |
 | `ContextProviderRegistry` | `trigger(@ / # / pill) → provider` | 文件、选区、图片、诊断 | 静默忽略 |
-| `SurfaceRegistry` | `surfaceId → 渲染器` | header / transcript / composer / queue / drawer / widget / toast | 不渲染并记日志（不阻塞其余界面） |
+| `SurfaceRegistry` | `surfaceId → 渲染器` | header / transcript / composer / queue / drawer / widget / systemNotice | 不渲染并记日志（不阻塞其余界面） |
 | `StatusContributor` | `状态数据 → chips` | 见 `docs/status-surfaces.md` | 值为空时显示 `—` |
 | `SettingsSchema` | `设置键 → 元数据（层/类型/默认值/描述）` | 见 `docs/settings-mapping.md` | 不在面板暴露，只允许 `settings.json` 直改 |
 

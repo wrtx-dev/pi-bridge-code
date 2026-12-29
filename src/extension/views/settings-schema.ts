@@ -118,7 +118,6 @@ function interactionFields(read: ConfigReader, locale: Locale): SettingField[] {
     { key: "maxSelectionLines", layer: "C", kind: "number", value: read.get("maxSelectionLines", 400) },
     { key: "maxPromptImages", layer: "C", kind: "number", value: read.get("maxPromptImages", 4) },
     { key: "dialogTimeoutMs", layer: "C", kind: "number", value: read.get("dialogTimeoutMs", 0) },
-    { key: "extensionUiNotices", layer: "C", kind: "boolean", value: read.get("extensionUiNotices", true) },
   ];
 }
 

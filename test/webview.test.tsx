@@ -4,7 +4,7 @@
  *
  * 重点不是像素，而是：消息补丁能渲染、交互按钮能回意图、引导页可操作。
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
@@ -967,50 +967,31 @@ describe("webview App", () => {
     expect(screen.getAllByText("bash")).toHaveLength(1);
   });
 
-  it("transient toast 8 秒后自动消失；非 transient 保留到手动关闭", async () => {
-    vi.useFakeTimers();
-    try {
-      await mountWith(
-        readyState({
-          notices: [
-            { id: "n-flash", level: "info", text: "已保存", ts: 1, transient: true },
-            { id: "n-perm", level: "warn", text: "需要处理", ts: 2 },
-          ],
-        }),
-      );
-      expect(screen.getByText("已保存")).toBeTruthy();
-      act(() => vi.advanceTimersByTime(8000));
-      expect(screen.queryByText("已保存")).toBeNull();
-      // 非 transient 的通知留给用户看，不被计时器带走。
-      expect(screen.getByText("需要处理")).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("普通通知也不再进消息流（只弹 toast），空态不被通知挤掉", async () => {
-    await mountWith(
-      readyState({ notices: [{ id: "n-perm", level: "info", text: "普通通知", ts: 1 }] }),
-    );
-    // 只有 toast，没有流内行；空会话仍然显示空态
-    expect(screen.getAllByText("普通通知")).toHaveLength(1);
-    expect(screen.getByText("开始新对话")).toBeTruthy();
-  });
-
-  it("transient 通知只弹 toast，不往消息流里留永久行", async () => {
+  it("系统提示直接渲染在消息流内，不再有浮动 toast / 关闭按钮", async () => {
     await mountWith(
       readyState({
-        notices: [{ id: "n-switch", level: "info", text: "已切换会话", ts: 1, transient: true }],
+        notices: [
+          { id: "n-info", level: "info", text: "普通通知", ts: 1 },
+          { id: "n-warn", level: "warn", text: "需要处理", ts: 2 },
+        ],
       }),
+      [{ kind: "user", id: "u1", text: "hi", ts: 1 }],
     );
+    const info = document.querySelector('[data-notice-id="n-info"]');
+    const warn = document.querySelector('[data-notice-id="n-warn"]');
+    expect(info?.textContent).toContain("普通通知");
+    expect(warn?.textContent).toContain("需要处理");
+    expect(warn?.getAttribute("data-notice-level")).toBe("warn");
+    expect(screen.queryByRole("button", { name: "关闭" })).toBeNull();
+    // 最新一条系统提示由 App 的 polite 区域播报（D33）。
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain("需要处理");
+  });
 
-    // toast 有（role=status），但 transcript 里不能出现同名行。
-    expect(screen.getByRole("status").textContent).toContain("已切换会话");
-    // 可聚焦关闭按钮（T244 决策：键盘可关闭）
-    expect(screen.getByRole("button", { name: "关闭" })).toBeTruthy();
-    expect(screen.getAllByText("已切换会话")).toHaveLength(1);
-
-    // 无消息时还要能回到空态：transient 通知不得把 EmptyState 挤掉。
+  it("空会话下系统提示仍在流内展示，并保留空态", async () => {
+    await mountWith(
+      readyState({ notices: [{ id: "n-empty", level: "info", text: "已切换会话", ts: 1 }] }),
+    );
+    expect(document.querySelector('[data-notice-id="n-empty"]')?.textContent).toContain("已切换会话");
     expect(screen.getByText("开始新对话")).toBeTruthy();
   });
 

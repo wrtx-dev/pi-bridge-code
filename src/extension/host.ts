@@ -698,7 +698,7 @@ export class PiBridgeHost implements vscode.Disposable {
       trace: result.trace,
       ...(result.error ? { agentError: result.error } : {}),
     });
-    // 只有发起它的会话在前台时才弹 toast（后台会话的提示会串台）。
+    // 只有发起它的会话在前台时才写系统提示（后台会话的提示会串台）。
     if (ownerVm !== this.vm) return;
     const locale = this.vm.getState().locale;
     if (result.status === "ok") this.vm.flash("info", t(locale, "agent.done", { task: task.slice(0, 40) }));
@@ -1534,7 +1534,7 @@ export class PiBridgeHost implements vscode.Disposable {
       this.vm.flash("error", t(this.vm.getState().locale, "history.switchFailed"));
       return;
     }
-    // 一次性确认：只弹 toast（8s 自动消失），不往消息流里写永久行。
+    // 一次性确认也进消息流系统提示（D33）；不再使用浮层 toast。
     this.vm.flash("info", t(this.vm.getState().locale, "history.switched"));
   }
 
@@ -2635,7 +2635,6 @@ export class PiBridgeHost implements vscode.Disposable {
       notify: (level, text) => this.notify(level, text),
       onComposerText: (text) => this.provider.postWhenReady({ kind: "composer/text", text }),
       getDialogTimeoutMs: () => vscode.workspace.getConfiguration("piBridge").get<number>("dialogTimeoutMs", 0),
-      getNotifyToast: () => vscode.workspace.getConfiguration("piBridge").get<boolean>("extensionUiNotices", true),
       onLocalNewSession: () => void this.newSession(),
       openEditorDialog: (request) => this.editorPanel.open(request),
       extraEnv,
@@ -2899,17 +2898,15 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /**
-   * 重要事件上报（T52）：写 OutputChannel + VS Code 系统通知。
-   *
-   * 消息流只放"跟对话有关的内容"，进程崩溃、协议失步、撤销/审批失败这类
-   * 需要用户注意的信息走这里，而不是在流里堆一行永远不消失的字。
+   * 重要事件上报（T52）：VS Code 原生通知 + OutputChannel。
+   * 非阻塞本地反馈走 `vm.addNotice/flash`（消息流系统提示，D33）。
    */
   private report(level: "info" | "warn" | "error", text: string): void {
     this.outputs.log(`[${level}] ${text}`);
     this.notify(level, text);
   }
 
-  /** 扩展 `notify` 的宿主落点：VS Code 通知（流内消息由 DialogBridge 追加）。 */
+  /** 宿主通知：VS Code 原生消息通知（info/warn/error，D33）。 */
   private notify(level: "info" | "warn" | "error", text: string): void {
     if (level === "error") void vscode.window.showErrorMessage(text);
     else if (level === "warn") void vscode.window.showWarningMessage(text);

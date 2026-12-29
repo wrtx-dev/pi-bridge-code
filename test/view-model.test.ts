@@ -104,9 +104,8 @@ describe("SessionViewModel 工具审批状态", () => {
     const visible = vm.getMessages().filter((node) => !(node.kind === "divider" && node.variant === "trimmed"));
     expect(visible.length).toBeLessThanOrEqual(2000);
     expect(vm.getMessages().filter((node) => node.kind === "divider" && node.variant === "trimmed")).toHaveLength(1);
-    // 裁剪提示弹 toast（transient）；流内另有唯一 trimmed 标记（T99）。
-    const trimmedNotice = vm.getState().notices.find((notice) => notice.text.includes("丢弃"));
-    expect(trimmedNotice?.transient).toBe(true);
+    // 裁剪不再额外生成系统提示（流内只有唯一 trimmed 分隔条，T99/T255）。
+    expect(vm.getState().notices).toEqual([]);
     expect(kinds).toContain("reset");
   });
 
@@ -124,23 +123,27 @@ describe("SessionViewModel 工具审批状态", () => {
   });
 });
 
-describe("一次性通知", () => {
-  it("transient 标记会落到 state，普通通知不带这个字段", () => {
+describe("系统提示（消息流）", () => {
+  it("addNotice 写入 notices，不再区分 transient", () => {
     const vm = new SessionViewModel("zh-CN");
-    vm.addNotice("info", "已切换会话", { transient: true });
+    vm.addNotice("info", "已切换会话");
     vm.addNotice("info", "已保存");
 
     const [switched, saved] = vm.getState().notices;
-    expect(switched).toMatchObject({ text: "已切换会话", transient: true });
-    expect(saved?.transient).toBeUndefined();
+    expect(switched).toMatchObject({ text: "已切换会话", level: "info" });
+    expect(saved).toMatchObject({ text: "已保存", level: "info" });
+    expect("transient" in (switched ?? {})).toBe(false);
   });
 
-  it("flash() 就是 transient 的简写，不写进流内记录", () => {
+  it("flash() 与 addNotice 等价，均留在消息流系统提示中", () => {
     const vm = new SessionViewModel("zh-CN");
     vm.flash("warn", "设置已更新，重启 pi 后生效");
 
     expect(vm.getState().notices).toHaveLength(1);
-    expect(vm.getState().notices[0]).toMatchObject({ level: "warn", transient: true });
+    expect(vm.getState().notices[0]).toMatchObject({
+      level: "warn",
+      text: "设置已更新，重启 pi 后生效",
+    });
   });
 
   it("超过 20 条封顶后 notice id 仍唯一（T225）", () => {

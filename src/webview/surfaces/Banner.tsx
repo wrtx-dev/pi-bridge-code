@@ -1,6 +1,6 @@
 /**
  * 横幅：只在进程崩溃时出现（未安装走引导页）。
- * 错误必须可操作：重启 + 看日志，而不是一条消失即忘的 toast（architecture.md §8）。
+ * 错误必须可操作：重启 + 看日志，而不是一条消失即忘的临时提示（architecture.md §8）。
  */
 import type { ReactNode } from "react";
 import { postToHost } from "../bridge";

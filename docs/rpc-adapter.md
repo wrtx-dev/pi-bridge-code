@@ -402,7 +402,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | `confirm` | 内联卡（标题 + 正文；长标题按 D32 折叠，正文限高滚动） |
 | `input` | 内联卡（单行，带 placeholder 与字符计数）；标题超长按 D32 折叠；识别为多选降级时升级成 checkbox 表单（§5.9） |
 | `editor` | 编辑器面板（多行 + `prefill`） |
-| `notify` | VS Code 通知 + 右下角 toast（可关，见 `extensionUiNotices`） |
+| `notify` | VS Code 原生通知（不弹界面内 toast） |
 | `setStatus` | 头部状态 chip（不打断） |
 | `setWidget` | 输入框上/下方的纯文本行区（不打断） |
 | `setTitle` / `set_editor_text` | 不打断，静默生效 |
@@ -419,7 +419,7 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | `confirm` | 阻塞 | `title` `message` `timeout?` | 内联卡：标题 + 正文 + 主/次按钮；`Enter` = 主按钮 | `{confirmed}` / `{cancelled:true}` |
 | `input` | 阻塞 | `title` `placeholder` `timeout?` `signal?` | 内联卡：单行输入，`Enter` 提交；提交空串时给一次"确认留空" | `{value}` / `{cancelled:true}` |
 | `editor` | 阻塞 | `title` `prefill` | 编辑器面板：等宽、`⌘/Ctrl+Enter` 提交，关闭保留草稿 | `{value}` / `{cancelled:true}` |
-| `notify` | 单向 | `message` `notifyType` | VS Code 通知 + 界面内 toast（info/warning/error），同文 10s 去重；消息流不写（§6.3） | 不回 |
+| `notify` | 单向 | `message` `notifyType` | VS Code 原生通知（info/warning/error），同文 10s 去重；不写消息流（§6.3） | 不回 |
 | `setStatus` | 单向 | `statusKey` `statusText?` | 头部状态 chip，按 `statusKey` 覆盖；`statusText` 缺失即清除 | 不回 |
 | `setWidget` | 单向 | `widgetKey` `widgetLines?` `widgetPlacement` | 输入框上/下的纯文本行区，多 key 纵向排列 | 不回 |
 | `setTitle` | 单向 | `title` | 不劫持窗口标题；写 OutputChannel，作为侧边栏 tooltip 附加信息 | 不回 |
@@ -465,8 +465,8 @@ pi 的扩展通过 `ctx.ui.*` 请求交互。在 RPC 模式下，这些调用变
 | 请求带 `timeout` | 以它为准；客户端在 `timeout - 500ms` 主动回 `{cancelled:true}`，UI 标注「已超时并自动取消」 |
 | 请求不带 `timeout` | 使用 `piBridge.dialogTimeoutMs`（默认 `0` = 不超时，等人）；后台会话的写盘提案强制 120s 兜底 |
 | 用户取消 / `Esc` | 立即回 `{cancelled:true}` |
-| 运行被 abort | 对该会话所有 pending 回 `{cancelled:true}` |
-| pi 进程退出 / 重启 | 清空队列，全部回 `{cancelled:true}`（管道仍在时），流里留一条「扩展交互已取消」分隔记录 |
+| 运行被 abort / pi 进程异常退出 | 存在待决请求时：清空队列，全部回 `{cancelled:true}`，并追加一条系统提示「请求已取消」（D33 `NoticeRow`） |
+| 手动重启 / 关闭 / teardown | 清空队列并全部回 `{cancelled:true}`，不额外写消息流提示 |
 | webview 不可见 | **不回包**，保留队列，等视图恢复后让用户回答；超过 `dialogTimeoutMs` 才按上一条处理 |
 
 ### 5.5 特殊路由：写盘审批

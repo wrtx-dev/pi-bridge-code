@@ -10,7 +10,6 @@ import { HOST_CALL_PREFIX, encodeHostCall, encodeHostReply } from "../src/shared
 function setup(
   options: {
     dialogTimeoutMs?: number;
-    notifyToast?: boolean;
     isActive?: () => boolean;
     hostCall?: (request: { tool: string; params: Record<string, unknown> }) => Promise<
       { ok: true; data: unknown } | { ok: false; error: string }
@@ -29,13 +28,12 @@ function setup(
     getLocale: () => "zh-CN",
     sendResponse: (id, response) => sent.push({ id, response }),
     notify: (level, text) => notified.push({ level, text }),
-    appendNotice: (level, text, options) => vm.addNotice(level, text, options),
+    appendNotice: (level, text) => vm.addNotice(level, text),
     setComposerText: (text) => {
       composerText = text;
     },
     log: (line) => logs.push(line),
     dialogTimeoutMs: options.dialogTimeoutMs ?? 0,
-    notifyToast: options.notifyToast ?? true,
     ...(options.isActive ? { isActive: options.isActive } : {}),
     ...(options.hostCall ? { hostCall: options.hostCall as never } : {}),
   });
@@ -274,7 +272,8 @@ describe("DialogBridge", () => {
     expect(sent).toEqual([{ id: "ui-1", response: { cancelled: true } }]);
     expect(vm.getState().dialogs).toHaveLength(0);
     const timeoutNotice = vm.getState().notices.find((notice) => notice.text.includes("超时"));
-    expect(timeoutNotice?.transient).toBe(true);
+    expect(timeoutNotice).toBeDefined();
+    expect(timeoutNotice?.level).toBe("info");
   });
 
   it("没有 timeout 时用 dialogTimeoutMs 兜底；0 表示一直等", () => {
@@ -312,22 +311,14 @@ describe("DialogBridge", () => {
     expect(vm.getState().notices.some((notice) => notice.text.includes("取消"))).toBe(true);
   });
 
-  it("notify 同文 10s 去重，warning 映射为 warn", () => {
+  it("notify 同文 10s 去重，warning 映射为 warn；只发原生通知不写流", () => {
     const { bridge, notified, vm } = setup();
 
     bridge.handleRequest(request({ id: "ui-1", method: "notify", message: "same", notifyType: "warning" }));
     bridge.handleRequest(request({ id: "ui-2", method: "notify", message: "same", notifyType: "warning" }));
     expect(notified).toHaveLength(1);
     expect(notified[0]?.level).toBe("warn");
-    expect(vm.getState().notices.some((notice) => notice.text === "same")).toBe(true);
-  });
-
-  it("extensionUiNotices=false 时只弹通知，不写流", () => {
-    const { bridge, notified, vm } = setup({ notifyToast: false });
-    bridge.handleRequest(request({ id: "ui-1", method: "notify", message: "only toast" }));
-
-    expect(notified).toHaveLength(1);
-    expect(vm.getState().notices.some((notice) => notice.text === "only toast")).toBe(false);
+    expect(vm.getState().notices.some((notice) => notice.text === "same")).toBe(false);
   });
 
   it("setStatus 按 key 覆盖，清除单个不影响其他", () => {
@@ -379,7 +370,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      notifyToast: true,
       loadProposal: async (toolCallId) => (toolCallId === "tc-1" ? proposal : null),
     });
 
@@ -416,7 +406,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      notifyToast: true,
       loadProposal: async () => ({ toolName: "edit", command: null, files: [] }),
       // 只有写盘提案被放行（策略由宿主判定，这里模拟"开了 write"）。
       autoDecide: (request) => {
@@ -450,7 +439,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      notifyToast: true,
       loadProposal: async () => ({ toolName: "write", command: null, files: [] }),
       // 新文件也是写入提案：自动批复后不该再让人看到审批面板。
       autoDecide: () => true,
@@ -480,7 +468,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      notifyToast: true,
       loadProposal: async () => ({ toolName: "write", command: null, files: [] }),
       autoDecide: () => false,
       onProposalAttached: (id) => {
@@ -512,7 +499,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      notifyToast: true,
       loadProposal: async () => ({ toolName: "bash", command: "ls", files: [] }),
       autoDecide: () => true,
     });
@@ -536,7 +522,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      notifyToast: true,
       loadProposal: async () => ({ toolName: "bash", command: "rm -rf /", files: [] }),
       autoDecide: () => {
         decided += 1;
@@ -573,7 +558,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: (line) => logs.push(line),
       dialogTimeoutMs: 0,
-      notifyToast: true,
       loadProposal: async () => ({ toolName: "bash", command: "ls", files: [] }),
       autoDecide: () => {
         decided += 1;
@@ -611,7 +595,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      notifyToast: true,
       isActive: () => false,
       loadProposal: async () => ({ toolName: "write", command: null, files: [] }),
       autoDecide: () => {
@@ -647,7 +630,6 @@ describe("DialogBridge", () => {
       setComposerText: () => undefined,
       log: () => undefined,
       dialogTimeoutMs: 0,
-      notifyToast: true,
       autoDecide: () => true,
     });
 

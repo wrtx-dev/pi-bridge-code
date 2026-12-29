@@ -14,7 +14,6 @@ import { QueueBar } from "./QueueBar";
 import { RetryBar } from "./RetryBar";
 import { StatusDrawer } from "./StatusDrawer";
 import { StatusLine } from "./StatusLine";
-import { Toasts } from "./Toasts";
 import { Transcript } from "./Transcript";
 import { WidgetLayer } from "./WidgetLayer";
 
@@ -31,8 +30,7 @@ export type SurfaceSlot =
   | "autoApprove"
   | "composer"
   | "widgetBelow"
-  | "statusline"
-  | "toasts";
+  | "statusline";
 
 export interface SurfaceDefinition {
   slot: SurfaceSlot;
@@ -53,5 +51,4 @@ export const SIDEBAR_SURFACES: readonly SurfaceDefinition[] = [
   { slot: "composer", component: Composer },
   { slot: "widgetBelow", component: () => <WidgetLayer placement="belowEditor" /> },
   { slot: "statusline", component: StatusLine },
-  { slot: "toasts", component: Toasts },
 ];

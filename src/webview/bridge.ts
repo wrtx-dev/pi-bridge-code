@@ -477,8 +477,7 @@ function isNotice(value: unknown): boolean {
     typeof value.id === "string" &&
     isOneOf(value.level, NOTICE_LEVELS) &&
     typeof value.text === "string" &&
-    isFiniteNumber(value.ts) &&
-    (value.transient === undefined || typeof value.transient === "boolean")
+    isFiniteNumber(value.ts)
   );
 }
 
