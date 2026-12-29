@@ -85,7 +85,7 @@
 │   │   ├─ ReadCard / EditCard / WriteCard / BashCard
 │   │   ├─ SearchCard (grep/find/ls) / McpCard / UnknownCard
 │   ├─ <Divider>            compaction / aborted / branch / trimmed
-│   ├─ <NoticeRow>          addNotice/flash 的系统提示行（.systemNotice + warning/error 色边）
+│   ├─ <NoticeRow>          addNotice/flash 的系统提示按创建锚点插入消息流时间线（info/warn 8s 过期，error 常驻）
 │   └─ <ErrorBlock>
 ├─ <InlineCard>             extension_ui_request 的内联形态（confirm / input / 短 select）
 ├─ <Drawer>                 同一队列的抽屉形态（长列表 select），从输入区上方滑出
@@ -127,7 +127,7 @@ interface SessionViewModel {
   dialogs: DialogRequest[];                          // FIFO，只渲染队首
   statusChips: Map<string, string>;                  // setStatus 的 statusKey → 文本
   widgets: Map<string, { lines: string[]; placement: "aboveEditor" | "belowEditor" }>;
-  notices: Notice[];                                 // { id, level: "info"|"warn"|"error", text, ts }，最近 20 条
+  notices: Notice[];                                 // { id, level: "info"|"warn"|"error", text, ts, ttlMs?, afterId? }，最近 20 条
 }
 ```
 
@@ -531,18 +531,17 @@ D33：webview 不再维护自研 toast；按是否需要跨出侧边栏可见分
 
 | 出口 | 放什么 | 生命周期 |
 | --- | --- | --- |
-| **消息流系统提示（`NoticeRow` / `.systemNotice`）** | `SessionViewModel.addNotice/flash`：一次性确认（切换会话、分叉、撤销成功、设置保存、斜杠命令反馈…）、等待/错误提示（单条失败、图片超限、shell 取消、对话框超时/取消、重启提示） | 直接渲染在消息流末尾（`.systemNotice` 行，warning/error 左侧色边）；保留最近 20 条、不自动消失；随会话状态恢复 |
-| **VS Code 原生通知** | 扩展 `notify`（info/warning/error，同文 10s 去重）、`report` 重要事件（进程崩溃/重启耗尽、协议失步、自动重试最终失败、撤销失败、设置写入失败、`allowUnsafe` 开启）、完成/目标通知（`notifyOnComplete`） | VS Code 通知中心管理；`report` 同时写 OutputChannel 永久留痕 |
+| **消息流系统提示（`NoticeRow` / `.systemNotice`）** | `SessionViewModel.addNotice/flash`：一次性确认（切换会话、分叉、撤销成功、设置保存、斜杠命令反馈…）、等待/错误提示（单条失败、图片超限、shell 取消、对话框超时/取消、重启提示） | 按创建锚点（`afterId`）插入消息流时间线随消息滚动；保留最近 20 条；**info/warn 8s 自动过期**（`ttlMs=8000`），**error 常驻**；无关闭按钮 |
+| **VS Code 原生通知** | 扩展 `notify`（info/warning/error，同文 10s 去重）、`report` 重要事件（进程崩溃/重启耗尽、协议失步、自动重试最终失败、撤销失败、设置写入失败、`allowUnsafe` 开启）、完成/目标通知（`notifyOnComplete`） | info/warn 用 `setStatusBarMessage` 自动消失（约 6s）；error 用 `showErrorMessage` 常驻；完成/目标通知走原生通知；`report` 同时写 OutputChannel 永久留痕 |
 | **OutputChannel（`Pi Bridge` / `Pi Bridge (pi)`）** | 诊断细节：未识别事件、spawn 参数、pi 的 stderr、扩展 UI 的无效请求，以及 `report` 的镜像 | 只记录，不打扰 |
 
 判断顺序：**需要跨出侧边栏/不操作也得注意 → VS Code 原生通知；只是当前对话的反馈 → 消息流系统提示；只是排障素材 → OutputChannel。**
 
 实现：
 
-- `SessionViewModel.addNotice/flash` 只写 `ChatState.notices`（保留最近 20 条）；`Transcript` 将其渲染为流内 `NoticeRow`（`.systemNotice`），并在 `App` 提供 `NoticeAnnouncer` 读屏播报；不自动消失、无关闭按钮。
+- `SessionViewModel.addNotice/flash` 只写 `ChatState.notices`（保留最近 20 条）：id 用模块级全局单调计数（webview 不随会话重建，id 必须跨 VM 唯一），info/warn 写入相对 `ttlMs = 8000`，error 不设过期；创建时记录 `afterId`（消息流最后一条消息的 id，无消息则缺省=最前）作为插入锚点（锚点已被裁剪/重置时同样归入流最前）。webview 内部以 `id:ts` 作为提示键（防跨会话 id 复用）。`Transcript` 将可见提示按锚点插到对应消息之后渲染为 `NoticeRow`（`.systemNotice`，warning/error 左侧色边，时间线内随消息滚动；同锚点保持创建顺序）；`App` 的 `NoticeAnnouncer` 只播报新出现的可见提示，过期消失不回退重播旧提示。过期后 webview 用本地时钟按 `ttlMs` 定时隐藏（避免远程工作区宿主/webview 时钟偏移；定时器可能提前触发，会按剩余时间重排），宿主 `getState` 按自己的时钟剪掉过期项。
 - `DialogBridge.handleNotify` 只调用宿主的 `notify`（VS Code 原生通知 + 10s 去重）；不再追加 notice。
-- 宿主 `report(level, text)` = OutputChannel + VS Code 原生通知，供“需要注意力”的事件使用
-  （`session.ts` 的崩溃/重试/协议、`host.ts` 的撤销/设置写入/`allowUnsafe`）。
+- 宿主 `notify`：info/warn 用 `window.setStatusBarMessage`（自动消失，不占通知中心）；error 用 `showErrorMessage`（常驻）；`report(level, text)` = OutputChannel + 同策略原生通知，按语义分层：error 用于安全/失败类事件（协议失步/监听器异常、崩溃或重启耗尽、自动重试最终失败、撤销失败、设置/guard 写入失败、`allowUnsafe` 开启）常驻原生错误通知；warn 仅用于提示类事件（如作用域覆盖、设置钳制、非 git 撤销）走状态栏 6s + OutputChannel 留痕。
 - `extensionUiNotices` 设置项与 `Toasts` 浮层已删除。
 
 ## 7. 空态与边界态

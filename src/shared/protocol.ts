@@ -255,6 +255,10 @@ export interface Notice {
   level: "info" | "warn" | "error";
   text: string;
   ts: number;
+  /** 相对生存期（毫秒）：info/warn 自动失效；缺省表示常驻（error 等必要提示）。 */
+  ttlMs?: number;
+  /** 插入位置锚点：创建时消息流最后一条消息的 id（无消息时缺省=插在最前）。 */
+  afterId?: string;
 }
 
 /** 自动重试状态（status-surfaces.md #15）。 */

@@ -51,6 +51,10 @@ function phaseKey(phase: RunPhase | null): string {
 type AgentState = "idle" | "running" | "aborted";
 
 const MAX_NOTICES = 20;
+/** info/warn 系统提示自动消失时间（D33）；error 不设过期（必要提示常驻）。 */
+const TRANSIENT_NOTICE_TTL_MS = 8_000;
+/** 全局单调计数器：每个会话各有独立 VM，但 webview 不重建，id 必须跨 VM 唯一（T225/T257）。 */
+let nextNoticeSeq = 0;
 
 export class SessionViewModel {
   private chat: ChatState;
@@ -60,8 +64,6 @@ export class SessionViewModel {
   private runStartedAt: number | null = null;
   private phase: RunPhase | null = null;
   private readonly listeners = new Set<Listener>();
-  /** notice id 的单调计数：notices 封顶 20 条后 length 不再增长，用时间戳+length 会同毫秒撞 id（T225）。 */
-  private noticeSeq = 0;
 
   constructor(locale: Locale) {
     this.chat = createInitialChatState(locale);
@@ -69,6 +71,19 @@ export class SessionViewModel {
 
   /** 当前界面状态（运行态已按对话框队列派生）。 */
   getState(): ChatState {
+    const now = Date.now();
+    const expired = this.chat.notices.some(
+      (notice) => notice.ttlMs !== undefined && now - notice.ts >= notice.ttlMs,
+    );
+    if (expired) {
+      // 过期项从宿主状态中移除，避免后续快照/重建时复活。webview 端的定时器负责即时隐藏。
+      this.chat = {
+        ...this.chat,
+        notices: this.chat.notices.filter(
+          (notice) => notice.ttlMs === undefined || now - notice.ts < notice.ttlMs,
+        ),
+      };
+    }
     const waiting = this.chat.dialogs.length > 0;
     const run: RunState = waiting ? "waiting-user" : this.agentState;
     return {
@@ -366,13 +381,20 @@ export class SessionViewModel {
    * （VS Code 原生通知 + OutputChannel，见 `docs/ui-and-state.md §6.3`）。
    */
   addNotice(level: Notice["level"], text: string): void {
+    const now = Date.now();
+    const lastMessage = this.transcript.messages.at(-1);
     const notice: Notice = {
-      id: `notice-${++this.noticeSeq}`,
+      id: `notice-${++nextNoticeSeq}`,
       level,
       text,
-      ts: Date.now(),
+      ts: now,
+      ...(level === "error" ? {} : { ttlMs: TRANSIENT_NOTICE_TTL_MS }),
+      ...(lastMessage ? { afterId: lastMessage.id } : {}),
     };
-    const notices = [...this.chat.notices, notice].slice(-MAX_NOTICES);
+    const live = this.chat.notices.filter(
+      (item) => item.ttlMs === undefined || now - item.ts < item.ttlMs,
+    );
+    const notices = [...live, notice].slice(-MAX_NOTICES);
     this.chat = { ...this.chat, notices };
     this.emit({ ops: [], stateChanged: true });
   }

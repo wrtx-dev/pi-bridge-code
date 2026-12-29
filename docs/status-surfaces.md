@@ -91,7 +91,7 @@ pi 的 RPC 模式能用的事件与命令，暴露的状态是**有上限**的�
 | 视图标题栏（会话名/菜单）、输入区动作行（模型/thinking）、输入框下方状态行（上下文图标 + used/window） | `chat-main.*.svg` ①⑥⑧ |
 | 队列条、压缩条、重试条 | `chat-main.*.svg` ⑤（队列）、折叠分隔条 |
 | 状态抽屉、扩展对话框队列、widget 行、消息流系统提示行 | `extension-ui.*.svg` |
-| VS Code 原生通知（`notify` / `report` / 完成通知） | 宿主 UI，不在侧边栏原型内 |
+| VS Code 原生通知（`notify` / `report` / 完成通知；非错误自动消失） | 宿主 UI，不在侧边栏原型内 |
 | 待审批徽标、审批状态 | `chat-main.*.svg` ③、`diff-review.*.svg` ② |
 | 会话统计、上下文条 | `history-fork.*.svg` ⑥ |
 | 能力与设置的生效层 | `settings.*.svg` ②③④⑥ |

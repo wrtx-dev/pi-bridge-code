@@ -41,7 +41,7 @@
 - [x] `framing` 单测包含 `U+2028` 用例并通过。
 - [x] 录制真实 pi 输出的 fixture 回放后，VM 快照与实时运行一致（`test/transcript.test.ts`；实时链路另由 `PI_BRIDGE_LIVE=1` 冒烟验证）。
 - [ ] 用一个最小测试扩展触发 `confirm` → 侧边栏弹出确认条，选「是」后扩展日志收到 `true`，选「否」收到 `false`。
-- [ ] 该扩展触发 `notify` → 出现 VS Code 原生通知，且同一文案 10s 内不重复弹（D33：不弹界面内 toast，不写消息流）。
+- [ ] 该扩展触发 `notify` → info/warning 以原生自动消失消息呈现（不常驻通知中心），error 常驻；同一文案 10s 内不重复弹（D33）。
 
 **不含**：`@` / `/` / 审批 / diff / 历史 / 设置面板；交互层的抽屉、编辑器面板与 `set_editor_text` 的"先确认再覆盖"细化在 M2。
 
@@ -235,7 +235,7 @@
 - [ ] 键盘全程可操作（不用鼠标完成一次对话）；无障碍树无缺失名。
 - [ ] 亮/暗主题下所有界面无对比度问题（原型与实机截图各一份）。
 - [ ] D30 C1 真机验收（`docs/todo.md` M10）：旧会话恢复后诊断/编辑器工具可调用；`otherApproval=confirm` 下读诊断/选区不弹审批且 spool 无提案；Output/webview/git diff 焦点下的无编辑器语义；untitled 路径；关开关后的错误文案。
-- [ ] T255 真机确认（`docs/todo.md` M13）：无自研 toast 浮层；消息流系统提示行与 VS Code 原生通知正常。
+- [ ] T255/T257 真机确认（`docs/todo.md` M13）：无自研 toast 浮层；系统提示行按创建锚点插入消息流时间线，info/warn 8s 自动过期、error 常驻；扩展 `notify` 的 info/warn 仅状态栏自动消失（约 6s）、error 原生常驻。
 - [x] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）——实测 265KB（0.0.22，`docs/todo.md` T256），`npm run check:package` 强制白名单与 40 文件上限（15MB 上限人工核对）。
 - [x] 图标四件套齐备且同源：`assets/icon.svg`（真源）、`icon-128.png`（市场）、`icon-activity.svg`（活动栏）、`icon-256.png`（文档与宣传素材），均由 `scripts/render-icons.sh` 从真源生成（T50）。
 - [x] 首个发布按流程完成：`main` 打 `v0.0.1` tag，同时创建 `release/v0.0.1` 分支，`CHANGELOG.md` 有对应条目，`.vsix` 由该 tag 构建（T07）。

@@ -283,8 +283,9 @@ export class PiSession {
       clock: this.clock,
       onInternalError: (error) => {
         this.deps.log(`[rpc] ${errorText(error)}`);
-        // 解析失步是唯一会写进流里的协议级错误，其余只进日志。
-        if (error instanceof ProtocolError) this.deps.report("warn", errorText(error));
+        // ProtocolError（解析失步、监听器/事件处理异常、未知响应 id 等）走 error 级常驻原生通知，
+        // 其余内部错误只进日志；不走消息流（D33）。
+        if (error instanceof ProtocolError) this.deps.report("error", errorText(error));
       },
     });
     this.client = client;

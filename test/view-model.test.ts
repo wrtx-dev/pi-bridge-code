@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SessionViewModel } from "../src/extension/core/session-view-model";
 
 describe("SessionViewModel 工具审批状态", () => {
@@ -146,12 +146,61 @@ describe("系统提示（消息流）", () => {
     });
   });
 
+  it("info/warn 带 8s 过期时间，error 常驻；过期后 getState 不再返回", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(100_000);
+      const vm = new SessionViewModel("zh-CN");
+      vm.addNotice("info", "已切换会话");
+      vm.addNotice("warn", "注意");
+      vm.addNotice("error", "错误");
+      const notices = vm.getState().notices;
+      expect(notices[0]?.ttlMs).toBe(8_000);
+      expect(notices[1]?.ttlMs).toBe(8_000);
+      expect(notices[2]?.ttlMs).toBeUndefined();
+      vi.advanceTimersByTime(8_001);
+      expect(vm.getState().notices.map((notice) => notice.text)).toEqual(["错误"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("notice 记录创建时消息流最后一条消息作为插入锚点", () => {
+    const vm = new SessionViewModel("zh-CN");
+    vm.addNotice("info", "无消息时");
+    expect(vm.getState().notices[0]?.afterId).toBeUndefined();
+
+    vm.applyEvent({
+      type: "message_start",
+      message: { role: "user", content: "hi", timestamp: 10 },
+    });
+    const first = vm.getMessages()[0];
+    vm.addNotice("info", "有消息时");
+    expect(vm.getState().notices[1]?.afterId).toBe(first?.id);
+
+    vm.applyEvent({
+      type: "message_start",
+      message: { role: "assistant", content: "", timestamp: 20 },
+    });
+    const second = vm.getMessages().at(-1);
+    vm.addNotice("warn", "第二条消息后");
+    expect(vm.getState().notices[2]?.afterId).toBe(second?.id);
+  });
+
   it("超过 20 条封顶后 notice id 仍唯一（T225）", () => {
     const vm = new SessionViewModel("zh-CN");
     for (let index = 0; index < 30; index += 1) vm.addNotice("info", `提示 ${index}`);
     const ids = vm.getState().notices.map((notice) => notice.id);
     expect(ids).toHaveLength(20);
     expect(new Set(ids).size).toBe(20);
+  });
+
+  it("不同会话 VM 的 notice id 也全局唯一（T257）", () => {
+    const firstVm = new SessionViewModel("zh-CN");
+    const secondVm = new SessionViewModel("zh-CN");
+    firstVm.addNotice("info", "a");
+    secondVm.addNotice("info", "b");
+    expect(firstVm.getState().notices[0]?.id).not.toBe(secondVm.getState().notices[0]?.id);
   });
 });
 
