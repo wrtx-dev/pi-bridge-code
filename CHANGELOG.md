@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.0.22 — 2026-12-29
+
+正式版：删除自研 toast，改用 VS Code 原生通知与消息流系统提示（T255 / D33）。
+
+### 变更
+
+- 删除 webview 自研 toast 浮层（`Toasts`）、toast CSS/文案与 `piBridge.extensionUiNotices` 设置。
+- 扩展 `notify` 只弹 VS Code 原生通知（保留同文 10s 去重），不再写进 webview 状态。
+- 本地提示（`addNotice/flash`、对话框超时/取消等）直接渲染在消息流内（`NoticeRow` / `.systemNotice`，warning/error 左侧色边，保留最近 20 条、不自动消失）；`App` 增加 polite 读屏播报；裁剪只保留唯一 `trimmed` 分隔条。
+- 契约/原型同步：`AGENTS.md D33`、`ui-and-state §6.3`、`rpc-adapter §5.3`、`settings-mapping`、`architecture`、`roadmap`、`proposals/tui-commands`、`extension-ui.*.svg`。
+
 ## 0.0.21 — 2026-12-29
 
 正式版：扩展 UI 长标题排版与卡片有界滚动（T252）。

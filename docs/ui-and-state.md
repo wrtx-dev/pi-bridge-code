@@ -17,7 +17,7 @@
 
 **采用范围（B 只做六类控件）**：Button、Input、Textarea、Checkbox、Select、Badge。且必须能被 `--vscode-*` 变量完全驱动。
 
-**自研范围**：消息流与虚拟列表、工具卡片、diff 视图与行内评论、抽屉、补全弹层、状态 chips、widget 行、toast、审批卡。
+**自研范围**：消息流与虚拟列表、工具卡片、diff 视图与行内评论、抽屉、补全弹层、状态 chips、widget 行、审批卡。
 
 **约束与退出条款**：
 
@@ -72,7 +72,9 @@
 
 ```
 <App>
-├─ <Transcript>             role="log" aria-live="polite"
+├─ <StatusAnnouncer>        运行态 assertive（sr-only）
+├─ <NoticeAnnouncer>        最新系统提示 polite（sr-only）
+├─ <Transcript>             role="log" aria-live="off"（T184：容器不 live，避免流式每帧重读）
 │   ├─ <EmptyState>         新会话空态：最近会话 + 新建会话（按当前工作目录过滤）
 │   ├─ <UserMessage>        文本 + ContextPill[]
 │   ├─ <AssistantMessage>    blocks[]
@@ -83,11 +85,11 @@
 │   │   ├─ ReadCard / EditCard / WriteCard / BashCard
 │   │   ├─ SearchCard (grep/find/ls) / McpCard / UnknownCard
 │   ├─ <Divider>            compaction / aborted / branch / trimmed
+│   ├─ <NoticeRow>          addNotice/flash 的系统提示行（.systemNotice + warning/error 色边）
 │   └─ <ErrorBlock>
 ├─ <InlineCard>             extension_ui_request 的内联形态（confirm / input / 短 select）
 ├─ <Drawer>                 同一队列的抽屉形态（长列表 select），从输入区上方滑出
 ├─ <WidgetLayer>            setWidget 的纯文本行区（aboveEditor / belowEditor）
-├─ <ToastLayer>             notify 的右下角浮层（最多 3 条）
 ├─ <QueueBar>               steer / followUp 队列
 ├─ <StatusLine>
 ├─ <Composer>
@@ -125,7 +127,7 @@ interface SessionViewModel {
   dialogs: DialogRequest[];                          // FIFO，只渲染队首
   statusChips: Map<string, string>;                  // setStatus 的 statusKey → 文本
   widgets: Map<string, { lines: string[]; placement: "aboveEditor" | "belowEditor" }>;
-  notices: { message: string; level: "info" | "warn" | "error"; ts: number }[];
+  notices: Notice[];                                 // { id, level: "info"|"warn"|"error", text, ts }，最近 20 条
 }
 ```
 
@@ -350,7 +352,6 @@ Pi Bridge 用**宿主命令**补齐其中"RPC 能实现"的两类（详见 `docs
 - **抽屉**：用顶部 1px 强调线 + 阴影表示层级，**不用全屏遮罩**——遮罩会让用户失去对消息流的参照。头部限高可滚（长标题折叠同上），`.drawerBody` 为唯一选项滚动区，底部动作固定。`Esc` 关闭等同于取消（回 `cancelled`），拖拽手柄支持键盘上下调整（`↑↓` 8px / `⇧↑↓` 32px），键盘松开按键或失焦时落盘高度（T244 决策 B）。
 - **排版**：标题 12px / 600 / 行高 1.5；展开正文回退 UI 字体（不用等宽，等宽只给代码/pre），行高 1.5、左侧 2px 边线；选项与说明行高 1.45；动作行顶部加分隔线并与 body 固定。
 - **面板**：`editor` / diff / 设置 / 历史都进编辑器区；关闭面板**不取消请求**，队列保留，侧边栏显示「有 1 个待处理请求」。
-- **toast**：右下角，最多 3 条，超出显示「+N」条数（不展开）；同文 10s 内去重；`error` 类不自动消失；每条带可聚焦关闭按钮。
 - **队列计数**：卡片或抽屉头部显示「还有 N 个待处理」，状态栏同步。
 
 键盘与可访问性：
@@ -470,7 +471,7 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 ## 6. 可访问性与 i18n
 
 - 所有图标按钮 `aria-label` + `title`（悬停显示快捷键）。
-- 消息流 `aria-live="polite"` + i18n 无障碍名；运行状态变化用 `aria-live="assertive"` 的隐藏区域播报（`StatusAnnouncer`）。
+- 消息流 `aria-live="off"`（T184：避免流式每帧重读整段）；运行态变化由 `StatusAnnouncer`（带 `aria-live="assertive"` 的隐藏区域）播报，最新一条系统提示由 `NoticeAnnouncer`（`aria-live="polite"`）播报；消息流与控件均有 i18n 无障碍名。
 - 焦点顺序：banner → 消息流 → 交互层 → 队列/抽屉 → 输入框；`F6` 在面板间切换（VS Code 惯例）。
 - 视图标题栏动作由 VS Code 渲染，不在 webview 的 Tab 顺序内；聊天视图聚焦时提供快捷键：
   `Alt+Ctrl/Cmd+H` 历史、`Alt+Ctrl/Cmd+N` 新建、`Alt+Ctrl/Cmd+Shift+R` 重启、
@@ -482,7 +483,7 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 | 项 | 状态 | 说明 |
 | --- | --- | --- |
 | 图标按钮有无障碍名 | ✅ | 附件/发送/停止/详情/关闭等均走 i18n aria-label |
-| 消息流播报 | ✅ | `role="log"` + polite；运行态 assertive 播报 |
+| 消息流播报 | ✅ | 容器 `aria-live="off"`（T184）；运行态由 `StatusAnnouncer` assertive、最新系统提示由 `NoticeAnnouncer` polite 播报 |
 | 对话框键盘 | ✅ | Esc/Enter/方向键；input Esc 不冒泡；抽屉选项 Enter 不重复 |
 | 补全键盘 | ✅ | ↑↓ / Tab / Enter / Esc |
 | 抽屉拖拽键盘 | ✅ | 手柄 ↑↓ 8px、Shift ↑↓ 32px |
@@ -514,7 +515,7 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 
 | 元素 | 指针 |
 | --- | --- |
-| 可点（按钮/链接/可展开项/会话行/补全项/可关闭 toast） | `pointer` |
+| 可点（按钮/链接/可展开项/会话行/补全项） | `pointer` |
 | 禁用中的按钮 | `not-allowed`（不是 `default`，否则看不出为什么点不动） |
 | 可复制文本（上表第一块） | `text` |
 | 抽屉手柄 | `ns-resize` |
@@ -524,28 +525,25 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 > 为什么正文要显式 `user-select: text`：宿主（VS Code webview）或用户主题可能在 `body` 上关掉选择，
 > 继承下来就变成"整块文字都选不中"；显式声明不依赖宿主默认值。
 
-### 6.3 通知的四个出口（消息流不承载通知）
+### 6.3 通知出口（不再使用自研 toast）
 
-消息流是**带时间线的对话记录**，里面只放"跟这一轮对话有关的内容"：消息、工具卡片、分隔条、错误块。
-任何"系统提示"都不再往流里写——写进去就是永久的，用户没法消除（T51/T52 的两个 bug 都出在这里）。
-例外：`trimmed` 分隔条不是系统提示，而是“历史窗口边界”的时间线标记；它随裁剪更新累计条数，常驻且不重复堆叠。
+D33：webview 不再维护自研 toast；按是否需要跨出侧边栏可见分三出口：
 
 | 出口 | 放什么 | 生命周期 |
 | --- | --- | --- |
-| **webview toast** | 一次性确认（切换会话、分叉、撤销成功、设置保存…）、以及**不需要用户立刻处理**的失败（单条命令失败、图片超限、shell 取消） | info/warn 8s 自动消失；error 留到用户点掉 |
-| **VS Code 系统通知 + OutputChannel** | **需要用户注意或处理**的事：进程崩溃/重启耗尽、协议失步、自动重试最终失败、撤销失败、设置写入失败、`allowUnsafe` 开启 | 系统通知由 VS Code 管理（可进通知中心），OutputChannel 永久留痕 |
-| **OutputChannel（`Pi Bridge` / `Pi Bridge (pi)`）** | 诊断细节：未识别事件、spawn 参数、pi 的 stderr、扩展 UI 的无效请求 | 只记录，不打扰 |
-| **消息流** | 只有对话本身；**没有任何 notice 行**（`trimmed` 分隔条属于对话时间线，不是 notice；常驻是有意为之） | 随会话存在 |
+| **消息流系统提示（`NoticeRow` / `.systemNotice`）** | `SessionViewModel.addNotice/flash`：一次性确认（切换会话、分叉、撤销成功、设置保存、斜杠命令反馈…）、等待/错误提示（单条失败、图片超限、shell 取消、对话框超时/取消、重启提示） | 直接渲染在消息流末尾（`.systemNotice` 行，warning/error 左侧色边）；保留最近 20 条、不自动消失；随会话状态恢复 |
+| **VS Code 原生通知** | 扩展 `notify`（info/warning/error，同文 10s 去重）、`report` 重要事件（进程崩溃/重启耗尽、协议失步、自动重试最终失败、撤销失败、设置写入失败、`allowUnsafe` 开启）、完成/目标通知（`notifyOnComplete`） | VS Code 通知中心管理；`report` 同时写 OutputChannel 永久留痕 |
+| **OutputChannel（`Pi Bridge` / `Pi Bridge (pi)`）** | 诊断细节：未识别事件、spawn 参数、pi 的 stderr、扩展 UI 的无效请求，以及 `report` 的镜像 | 只记录，不打扰 |
 
-判断顺序：**会不会影响用户当下的操作？**
-会 → 系统通知（用户可能没看侧边栏）；不会 → toast；只是排障素材 → Output。
+判断顺序：**需要跨出侧边栏/不操作也得注意 → VS Code 原生通知；只是当前对话的反馈 → 消息流系统提示；只是排障素材 → OutputChannel。**
 
 实现：
 
-- `SessionViewModel.addNotice/flash` 只负责 webview toast（前者常驻到点掉、后者 8s 自动消失），
-  `Transcript` **不渲染 notices**。
-- 宿主 `report(level, text)` = OutputChannel + VS Code 通知，供"需要注意力"的事件使用
+- `SessionViewModel.addNotice/flash` 只写 `ChatState.notices`（保留最近 20 条）；`Transcript` 将其渲染为流内 `NoticeRow`（`.systemNotice`），并在 `App` 提供 `NoticeAnnouncer` 读屏播报；不自动消失、无关闭按钮。
+- `DialogBridge.handleNotify` 只调用宿主的 `notify`（VS Code 原生通知 + 10s 去重）；不再追加 notice。
+- 宿主 `report(level, text)` = OutputChannel + VS Code 原生通知，供“需要注意力”的事件使用
   （`session.ts` 的崩溃/重试/协议、`host.ts` 的撤销/设置写入/`allowUnsafe`）。
+- `extensionUiNotices` 设置项与 `Toasts` 浮层已删除。
 
 ## 7. 空态与边界态
 
@@ -569,7 +567,7 @@ Pi Bridge 也把 pi 的能力暴露给 Copilot Chat（`docs/proposals/vscode-cap
 | 原型 | 覆盖内容 |
 | --- | --- |
 | `chat-main.*.svg` | 头部 / 消息流 / 工具卡片 / 审批入口 / 队列 / 输入区 / `@`·`/` 补全 |
-| `extension-ui.*.svg` | 交互层三形态（内联卡 / 抽屉 / 面板入口）、widget 行、toast、状态 chips |
+| `extension-ui.*.svg` | 交互层三形态（内联卡 / 抽屉 / 面板入口）、widget 行、系统提示行、状态 chips |
 | `diff-review.*.svg` | 多文件审批 / 并排 diff / 行内评论 / 全部应用与驳回 |
 | `history-fork.*.svg` | 会话列表 / fork 树 / 统计 / 导出与压缩 |
 | `settings.*.svg` | 三层设置映射 / 审批策略 / 资源与语言 |

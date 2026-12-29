@@ -2,7 +2,7 @@
   "name": "pi-bridge",
   "displayName": "Pi Bridge",
   "description": "Run the pi coding agent in your VS Code sidebar: auditable tool calls, review-before-write diffs, interruptible sessions.",
-  "version": "0.0.21",
+  "version": "0.0.22",
   "publisher": "khChen",
   "license": "MIT",
   "engines": {
@@ -330,11 +330,6 @@
           "default": 0,
           "minimum": 0,
           "markdownDescription": "%config.dialogTimeoutMs.description%"
-        },
-        "piBridge.extensionUiNotices": {
-          "type": "boolean",
-          "default": true,
-          "markdownDescription": "%config.extensionUiNotices.description%"
         },
         "piBridge.language": {
           "type": "string",

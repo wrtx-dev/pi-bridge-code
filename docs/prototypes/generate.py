@@ -809,7 +809,7 @@ def screen_settings(p, dark):
 
 # ----------------------------------------------------------------------------- screen 5
 def screen_extension_ui(p, dark):
-    """扩展交互层：内联卡 / 抽屉 / 面板入口 + 状态 chips + widget 行 + toast。"""
+    """扩展交互层：内联卡 / 抽屉 / 面板入口 + 状态 chips + widget 行 + 系统提示。"""
     W, H = 440, 930
     e = [R(0, 0, W, H, p["frame"])]
     e += titlebar(p, W)
@@ -844,34 +844,31 @@ def screen_extension_ui(p, dark):
     e.append(M(60, 215, "npm run review", 10.5, p["fg"]))
     e.append(T(412, 215, "0.9s", 9.5, p["dim"], "end"))
 
-    # ---- 内联卡：多选（checkbox）+ 长内容折叠提示
-    e.append(R(16, 238, 408, 168, p["card"], p["accent"], rx=8, sw=1.2))
-    e.append(C(32, 258, 8, p["accent_soft"]))
-    e.append(T(32, 261, "扩", 8.5, p["accent"], "middle", "600"))
-    e.append(T(46, 262, "哪些平台需要发布？", 10.5, p["fg_strong"], weight="600"))
-    e.append(T(412, 262, "还有 1 个", 9, p["dim"], "end"))
-    e.append(T(46, 277, "展开完整内容 ›（仅长标题）", 8.5, p["dim"]))
+    # ---- 系统提示：直接渲染在消息流内（D33，无自研 toast）
+    e.append(R(16, 230, 3, 16, p["warn"], None, rx=1.5))
+    e.append(T(26, 242, "提示：上下文已压缩 / 命令失败等系统提示进入消息流", 9.5, p["fg"]))
+
+    # ---- 内联卡：多选（checkbox）+ 长内容折叠提示（下移 20px 为系统提示行让位）
+    e.append(R(16, 258, 408, 168, p["card"], p["accent"], rx=8, sw=1.2))
+    e.append(C(32, 278, 8, p["accent_soft"]))
+    e.append(T(32, 281, "扩", 8.5, p["accent"], "middle", "600"))
+    e.append(T(46, 282, "哪些平台需要发布？", 10.5, p["fg_strong"], weight="600"))
+    e.append(T(412, 282, "还有 1 个", 9, p["dim"], "end"))
+    e.append(T(46, 297, "展开完整内容 ›（仅长标题）", 8.5, p["dim"]))
 
     multi = [("macOS", "桌面端", True), ("Windows", "桌面端", True), ("Linux", "服务器", False)]
     for i, (label, desc, on) in enumerate(multi):
-        y = 288 + i * 24
+        y = 308 + i * 24
         e += checkbox(40, y + 4, on, p)
         e.append(M(64, y + 12, label, 10, p["fg_strong"] if on else p["fg"]))
         e.append(T(150, y + 12, desc, 9.5, p["dim"]))
-    e.append(L(32, 358, 408, 358, p["hair"]))
-    e.append(T(46, 376, "自定义答案（可选）", 9.5, p["dim"]))
-    e += btn(46, 382, 52, 18, "取消", p, "secondary", 9)
-    e += btn(360, 382, 52, 18, "提交", p, "primary", 9)
-    e.append(T(104, 394, "勾选所有适用项；Esc 取消", 9, p["dim"], "start"))
+    e.append(L(32, 378, 408, 378, p["hair"]))
+    e.append(T(46, 396, "自定义答案（可选）", 9.5, p["dim"]))
+    e += btn(46, 402, 52, 18, "取消", p, "secondary", 9)
+    e += btn(360, 402, 52, 18, "提交", p, "primary", 9)
+    e.append(T(104, 414, "勾选所有适用项；Esc 取消", 9, p["dim"], "start"))
 
     e.append('<g transform="translate(0,110)">')
-
-    # ---- toast：notify
-    e.append(R(224, 324, 200, 46, p["panel"], p["warn"], rx=8, sw=1))
-    e.append(C(240, 340, 5, p["warn"]))
-    e.append(T(252, 334, "review-kit · 警告", 9.5, p["warn"], weight="600"))
-    e.append(T(252, 350, "3 个文件超出体积阈值", 9.5, p["muted"]))
-    e.append(T(406, 350, "忽略", 9, p["dim"], "end"))
 
     # ---- 抽屉：长列表 select
     e.append(R(8, 430, W - 16, 280, p["panel"], p["border"], rx=12))
@@ -924,14 +921,14 @@ def screen_extension_ui(p, dark):
 
     e.append("</g>")
 
-    pins = [(1, "l", 78), (2, "l", 276), (3, "l", 610), (4, "r", 598),
-            (5, "r", 456), (6, "l", 850), (7, "r", 578), (8, "l", 896)]
+    pins = [(1, "l", 78), (2, "l", 296), (3, "l", 610), (4, "r", 598),
+            (5, "r", 242), (6, "l", 850), (7, "r", 578), (8, "l", 896)]
     legend = [
         (1, "头部状态 chips：运行态、上下文占用、费用、待批准与待处理计数（模型/thinking 在输入区动作行，D20）"),
         (2, "内联卡：位于消息流下方固定槽位（常驻可见，不随消息流滚动）；多选降级用 checkbox 行（勾选后拼回 \"1,3\"），confirm/input/短 select 共用；标题超 3 行或 160 字符折叠为「展开完整内容」，卡体最高 55vh 内部滚动"),
         (3, "抽屉：长列表 select，可拖拽高度（默认 45%），底部固定取消与确认；头部限高可滚且长标题同样折叠，选项区独立滚动"),
         (4, "待处理计数：同一 FIFO 队列里其余的请求数，卡片与抽屉都要显示"),
-        (5, "toast：notify 的浮层，warning/error 不自动消失，同文 10 秒内去重"),
+        (5, "系统提示：addNotice/flash 直接渲染在消息流内（无浮空 toast；warning/error 左侧色边区分）"),
         (6, "widget 行：setWidget 的纯文本区，多个 key 纵向叠加，可带进度条"),
         (7, "编辑器面板：editor / diff / 设置 / 历史都进编辑器区，不挤占侧边栏"),
         (8, "抽屉打开时输入区置灰但保留内容，避免切走上下文"),

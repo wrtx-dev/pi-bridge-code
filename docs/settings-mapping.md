@@ -94,7 +94,6 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 | `piBridge.autoOpenDiffPanel` | `boolean` / `true` | 首个待审批提案到达时自动打开 diff 面板 |
 | `piBridge.maxPromptImages` | `number` / `4` | 单条消息图片上限 |
 | `piBridge.dialogTimeoutMs` | `number` / `0` | 扩展对话框（`select`/`confirm`/`input`/`editor`）的客户端超时；`0` = 等人。请求自带 `timeout` 时以请求为准（见 `rpc-adapter.md §5.3`） |
-| `piBridge.extensionUiNotices` | `boolean` / `true` | `notify` 是否在 VS Code 通知之外再弹界面内 toast（关闭后只弹 VS Code 通知；消息流不承载通知，见 `ui-and-state.md §6.3`） |
 | `piBridge.extensionUiLayout` | `"auto" \| "inline" \| "drawer"` / `"auto"` | 扩展交互的形态策略；`auto` 按 `docs/rpc-adapter.md §5.2` 的规则自动选择，强制 `inline` 会让长列表变成滚动内联卡 |
 | `piBridge.drawerHeight` | `number` / `45` | 抽屉默认高度（百分比 30–80），可拖拽覆盖 |
 | `piBridge.goalEnabled` | `boolean` / `false` | **实验性。** 开启后才注入 `/pi-goal` 的命令 shim（`-e`）并在消息流显示目标横幅；关闭时 pi 侧完全看不到这个命令。改完需重启 pi（启动参数） |
@@ -108,7 +107,7 @@ L2 修改后必须提示「需要重启 pi 进程生效」，并提供「立即�
 > 审批模式另有更快的入口：输入框上方的快捷条（T26），它与设置页读写同一组 `editApproval` / `bashApproval` / `otherApproval` 枚举，
 > 与这里写的是同一份配置。`autoApprove` 只作用于 pi 工具提案；输入框的 `!` 直通命令没有提案，仍会弹确认。
 >
-> 面板展示：审批（`editApproval`/`bashApproval`/`otherApproval`/`allowUnsafe`/`autoOpenDiffPanel`）、交互（`streamingDefault`/`queueModifier`/`language`/`showThinking`/`maxSelectionLines`/`maxPromptImages`/`dialogTimeoutMs`/`extensionUiNotices`）、启动（`executablePath`/`provider`/`model`/`thinkingLevel`/`enabledModels`/`agentDir`/`sessionPersistence`/`extraArgs`/`subagentTimeoutMs`/`goalEnabled`/`subagentEnabled`/`vscodeToolsEnabled`）与运行态 L1（队列模式/自动压缩/自动重试）。其余设置只在 `settings.json` 中配置：`bashDenyPatterns`、`protectedGlobs`、`sendKey`、`idleTimeoutMs`、`maxIdleProcesses`、`notifyOnComplete`、`extensionUiLayout`、`drawerHeight`、`sessionDir`、`terminalToolEnabled`、`subagentRoles`、`goalMaxRounds`（面板不重复搬一遍）。
+> 面板展示：审批（`editApproval`/`bashApproval`/`otherApproval`/`allowUnsafe`/`autoOpenDiffPanel`）、交互（`streamingDefault`/`queueModifier`/`language`/`showThinking`/`maxSelectionLines`/`maxPromptImages`/`dialogTimeoutMs`）、启动（`executablePath`/`provider`/`model`/`thinkingLevel`/`enabledModels`/`agentDir`/`sessionPersistence`/`extraArgs`/`subagentTimeoutMs`/`goalEnabled`/`subagentEnabled`/`vscodeToolsEnabled`）与运行态 L1（队列模式/自动压缩/自动重试）。其余设置只在 `settings.json` 中配置：`bashDenyPatterns`、`protectedGlobs`、`sendKey`、`idleTimeoutMs`、`maxIdleProcesses`、`notifyOnComplete`、`extensionUiLayout`、`drawerHeight`、`sessionDir`、`terminalToolEnabled`、`subagentRoles`、`goalMaxRounds`（面板不重复搬一遍）。
 
 > 子代理相关设置有两条读取时机：`/pi-agent` 命令在**每次调用时**读取（`agentTimeoutMs`、`agentRoles` 立即生效）；
 > `pi_subagent` 工具的参数在 **spawn pi 时**注入环境变量，改动后需要重启 pi 才生效（`agentEnabled` 本身也必须重启）。

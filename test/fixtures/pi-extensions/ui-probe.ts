@@ -11,7 +11,7 @@
  *
  * 用法：在聊天框输入 `/ui-probe all`（或 confirm / select / select-long / input / editor /
  * notify / status / widget / title / text）。每次交互结果会通过 notify 回显，
- * 所以同时也在验证 notification 去重与流内系统消息。
+ * 所以同时也在验证 VS Code 通知的 10s 同文去重（D33；流内系统提示由 addNotice/flash 单独覆盖）。
  *
  * 这个文件不参与构建，也不受仓库 tsconfig 约束（pi 用 jiti 直接加载 TS）。
  */

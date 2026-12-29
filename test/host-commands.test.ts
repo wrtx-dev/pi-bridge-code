@@ -70,7 +70,6 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
       notify: () => undefined,
       onComposerText: () => undefined,
       getDialogTimeoutMs: () => 0,
-      getNotifyToast: () => true,
       onLocalNewSession: () => undefined,
     });
     try {
@@ -114,7 +113,6 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
       notify: () => undefined,
       onComposerText: () => undefined,
       getDialogTimeoutMs: () => 0,
-      getNotifyToast: () => true,
       onLocalNewSession: () => undefined,
       onSessionFileChanged: (previousFile) => switched.push(previousFile),
     });
@@ -148,7 +146,6 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
       notify: () => undefined,
       onComposerText: () => undefined,
       getDialogTimeoutMs: () => 0,
-      getNotifyToast: () => true,
       onLocalNewSession: () => undefined,
     });
     try {
@@ -182,7 +179,6 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
       notify: () => undefined,
       onComposerText: () => undefined,
       getDialogTimeoutMs: () => 0,
-      getNotifyToast: () => true,
       onLocalNewSession: () => undefined,
     });
     try {
@@ -214,7 +210,6 @@ describe("宿主命令依赖的 RPC（fake pi）", () => {
       notify: () => undefined,
       onComposerText: () => undefined,
       getDialogTimeoutMs: () => 0,
-      getNotifyToast: () => true,
       onLocalNewSession: () => undefined,
       isGoalEnabled: () => true,
       runReview: async () => new Promise<string>(() => undefined),

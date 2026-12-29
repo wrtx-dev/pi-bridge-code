@@ -63,7 +63,7 @@ interface HostCommand {
 | --- | --- | --- |
 | 选模型 / thinking / 会话 / fork 消息 / 确认 | **VS Code QuickPick / InputBox / 确认框** | 命令是低频动作；不再往 webview 增加第二套对话框协议（现有 `ChatState.dialogs` 专属于 pi 扩展 UI，混用会破坏归属与超时语义） |
 | 树、会话详情 | **编辑器区只读面板**（沿用 history/diff 面板模式） | 数据量大、需要滚动/复制，不适合 400px 侧边栏卡片 |
-| 结果反馈 | toast（`vm.flash`）；需要用户注意的失败走 `report` | 与 `ui-and-state §6.3` 一致 |
+| 结果反馈 | 消息流系统提示（`vm.flash`）；需要用户注意的失败走 `report`（VS Code 原生通知） | 与 `ui-and-state §6.3` 一致（D33） |
 
 > 代价：命令的交互不在侧边栏内。可接受：它们不是每轮都要用的东西；换来的是不新增协议、不引入对话框串台。
 > 若以后要把 picker 搬进侧边栏，再单独立项（新增 `host-dialog` 通道 + 归属/超时测试）。
@@ -71,7 +71,7 @@ interface HostCommand {
 ### 1.4 通用执行约束
 
 - `requiresIdle` 的命令在 `run === "running" | "waiting-user"` 时直接拒绝，提示"等这一轮结束"（`aborted` 是一轮已结束，不拦）；
-- 所有 RPC 调用包一层超时（10s）与错误映射：`CommandRejected` / `ProtocolError` → toast + OutputChannel；
+- 所有 RPC 调用包一层超时（10s）与错误映射：`CommandRejected` / `ProtocolError` → 消息流系统提示 + OutputChannel；
 - 会话替换类命令（`fork` / `clone` / `switch_session` / `new_session`）执行后必须：
   1. 停掉当前 goal（`pause`）与子代理（取消）；
   2. `get_state` + `get_messages` 重建 VM（走现有 `replayMessages`）；
@@ -85,15 +85,15 @@ interface HostCommand {
 
 | 命令 | 行为 | RPC / 数据源 | 交互 | 失败与降级 | 测试 |
 | --- | --- | --- | --- | --- | --- |
-| `/model` | `/model` 打开模型 QuickPick；`/model <provider/id>` 直接切换 | `get_available_models`、`set_model`（`cycle_model` 仅保留快捷键） | QuickPick（VM.models 已有，不重复拉） | 无模型→提示；`set_model` 失败→toast；成功后同步 VM 头部/状态行 | 解析、无模型、成功、失败、与 pi 同名命令冲突 |
+| `/model` | `/model` 打开模型 QuickPick；`/model <provider/id>` 直接切换 | `get_available_models`、`set_model`（`cycle_model` 仅保留快捷键） | QuickPick（VM.models 已有，不重复拉） | 无模型→提示；`set_model` 失败→系统提示；成功后同步 VM 头部/状态行 | 解析、无模型、成功、失败、与 pi 同名命令冲突 |
 | `/thinking` | `/thinking <level>` 直接设；无参数 QuickPick | `get_available_thinking_levels`、`set_thinking_level` | QuickPick | 不支持推理→禁用并提示；非法等级→提示合法集合 | 同上 |
 | `/compact [说明]` | **已有**（`LOCAL_COMMANDS`），补"自定义说明"文档与用例 | `compact { customInstructions }` | 无 | 已有 | 已有 |
 | `/new` | **已有**（换进程） | — | 无 | 已有 | 已有 |
 | `/fork` | 选一条用户消息 → 在新分支继续 | `get_fork_messages` + `fork { entryId }`（默认 position=before） | QuickPick（消息首行 + 时间）；确认 | 未保存会话 / 非用户消息 / 空闲检查失败→提示；成功后按 §1.4 重建 | 解析、取消、失败、成功重建 |
-| `/clone` | 从当前 leaf 克隆一个新会话 | `clone` | 确认框 | 无 leaf → pi 返回错误→toast | 成功/失败 |
-| `/name [名字]` | 无参数显示当前名；有参数设置 | `get_state.sessionName`、`set_session_name` | InputBox（无参数时显示当前值） | 空名→提示；失败→toast | 解析/成功 |
-| `/copy` | 复制最后一条助手文本 | `get_last_assistant_text` | 无 | 空文本→提示；剪贴板失败→toast | 成功/空 |
-| `/session` | 会话详情面板：名称/文件/id/消息数/token/费用/上下文/工具数；按模型拆分由 `get_entries` 计算 | `get_state`、`get_session_stats`、`get_entries` | 只读编辑器面板 | RPC 失败→面板显示 `—` 并 toast | 面板 HTML、统计计算 |
+| `/clone` | 从当前 leaf 克隆一个新会话 | `clone` | 确认框 | 无 leaf → pi 返回错误→系统提示 | 成功/失败 |
+| `/name [名字]` | 无参数显示当前名；有参数设置 | `get_state.sessionName`、`set_session_name` | InputBox（无参数时显示当前值） | 空名→提示；失败→系统提示 | 解析/成功 |
+| `/copy` | 复制最后一条助手文本 | `get_last_assistant_text` | 无 | 空文本→提示；剪贴板失败→系统提示 | 成功/空 |
+| `/session` | 会话详情面板：名称/文件/id/消息数/token/费用/上下文/工具数；按模型拆分由 `get_entries` 计算 | `get_state`、`get_session_stats`、`get_entries` | 只读编辑器面板 | RPC 失败→面板显示 `—` 并系统提示 | 面板 HTML、统计计算 |
 | `!` / `!!` | `!` 已有；`!!` = `excludeFromContext:true` | `bash { command, excludeFromContext }`、`abort_bash` | 无（结果进流/卡片） | 危险命令仍走现有审批 | `!!` 解析、excludeFromContext 传参 |
 | `/quit`（可选） | 停止当前 pi 进程（不自动重启），显示引导/状态 | 进程控制（`session.dispose`） | 确认框 | 运行中→先确认/中止 | 进程状态 |
 
@@ -104,7 +104,7 @@ interface HostCommand {
 | 命令 | 行为 | 实现方式 | 缺口/风险 | 测试 |
 | --- | --- | --- | --- | --- |
 | `/resume` | 列出当前目录/全部会话 → 切换 | 复用 `session-index` 扫描 `sessionDir`（已在用）；`switch_session { sessionPath }`；成功后 §1.4 重建 | 会话列表不是 RPC；cwd 不匹配的会话要提示 | 扫描排序、切换、失败、cwd 不匹配 |
-| `/export [path]` | 导出 HTML；`.jsonl` 导出 | `.html` → `export_html { outputPath }`；`.jsonl` → 复制 `get_state.sessionFile`（pi 会话文件本身是 JSONL） | 覆盖确认；远程工作区写盘失败→toast；导出路径需在允许范围内（保存对话框自然满足） | HTML/JSONL 两条路径、取消、失败 |
+| `/export [path]` | 导出 HTML；`.jsonl` 导出 | `.html` → `export_html { outputPath }`；`.jsonl` → 复制 `get_state.sessionFile`（pi 会话文件本身是 JSONL） | 覆盖确认；远程工作区写盘失败→系统提示；导出路径需在允许范围内（保存对话框自然满足） | HTML/JSONL 两条路径、取消、失败 |
 | `/tree` | 查看会话树；从某个 entry **fork 新分支** | `get_tree` 读树；面板渲染缩进树；动作 "从此处 fork" 调 `fork { entryId, position: "at" }` | **不能在同一会话内跳转 leaf**（`navigateTree` 不是 RPC）；用 fork 是显式的新会话，文案必须写清 | 树渲染、fork、空树、失败 |
 | `/import <path>` | 导入 JSONL 并切换 | 复制/校验 JSONL → 放到 `sessionDir` → `switch_session` | 没有 `importFromJsonl` RPC；cwd 元数据缺失时可能打不开；需确认覆盖当前会话 | 复制、非法 JSONL、cwd 缺失提示、切换 |
 | `/settings` | 打开 Pi Bridge 设置面板 | 调现有 `piBridge.openSettingsPanel` 命令（无 RPC） | 与 TUI 的 pi settings 不是同一套；文案要说明"这是 Pi Bridge 设置"（pi 自己的 `/settings` 写 `settings.json`，仍不做） | 命令映射、面板打开 |
@@ -146,7 +146,7 @@ interface HostCommand {
 ## 6. 测试矩阵
 
 - **纯函数**：每个命令的 `parse`（含空参数、非法参数、引号路径）；
-- **宿主集成（fake pi）**：拦截后**不发 prompt**、调用正确 RPC、成功后 VM 更新、失败 toast；
+- **宿主集成（fake pi）**：拦截后**不发 prompt**、调用正确 RPC、成功后 VM 更新、失败系统提示；
 - **会话替换**：fork/clone/resume 后消息树/统计/名称重建；旧对话框不串；goal/子代理停止；
 - **面板**：tree/session 面板 HTML（转义、空态、深树缩进）；
 - **文件操作**：export 覆盖确认、JSONL 识别、import 非法文件；

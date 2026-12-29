@@ -2,10 +2,10 @@
  * 消息流：唯一的滚动容器（决策 D2）。
  *
  * - 只在用户停留在底部时自动跟随；否则显示"有新消息"按钮，避免抢滚动位置
- * - 系统通知（`notify`）也在这里留痕，保证不只靠会消失的 toast
+ * - 系统提示（`addNotice/flash`）直接渲染在流内（D33），不再使用自研浮层 toast
  */
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
-import type { MessageNode } from "../../shared/protocol";
+import type { MessageNode, Notice } from "../../shared/protocol";
 import { useT } from "../i18n";
 import { useAppStore } from "../state/store";
 import styles from "../styles/app.module.css";
@@ -56,8 +56,24 @@ const MessageRow = memo(function MessageRow({
   );
 });
 
+/** 系统提示行：直接渲染在消息流内（D33，替代浮层 toast）；warning/error 用左侧色边区分。 */
+function NoticeRow({ notice }: { notice: Notice }): ReactNode {
+  const levelClass =
+    notice.level === "warn" ? styles.warn : notice.level === "error" ? styles.error : "";
+  return (
+    <div
+      className={`${styles.systemNotice} ${levelClass}`.trim()}
+      data-notice-id={notice.id}
+      data-notice-level={notice.level}
+    >
+      {notice.text}
+    </div>
+  );
+}
+
 export function Transcript(): ReactNode {
   const messages = useAppStore((store) => store.messages);
+  const notices = useAppStore((store) => store.state.notices);
   // 工具卡集合由 store 维护：只在工具节点变化时换 Set 引用，不再每次 delta 扫描全量消息（T184/T221）。
   const toolCallIds = useAppStore((store) => store.toolCallIds);
   const t = useT();
@@ -84,7 +100,7 @@ export function Transcript(): ReactNode {
     if (!element) return;
     if (atBottomRef.current) element.scrollTop = element.scrollHeight;
     else setShowJump(true);
-  }, [messages]);
+  }, [messages, notices]);
 
   const isEmpty = messages.length === 0;
 
@@ -102,6 +118,9 @@ export function Transcript(): ReactNode {
       ) : (
         messages.map((node) => <MessageRow key={node.id} node={node} toolCallIds={toolCallIds} />)
       )}
+      {notices.map((notice) => (
+        <NoticeRow key={notice.id} notice={notice} />
+      ))}
 
       {showJump ? (
         <button

@@ -54,7 +54,7 @@ function capStreamText(text: string, limit = MAX_STREAM_TEXT_CHARS): string {
  * 单会话消息节点上限（performance.md §1.3）。
  *
  * 超过后按批丢弃最旧的节点：一次减 200，避免每来一条就重排/发 reset；
- * SessionViewModel 会据此发一次"已丢弃 N 条"提示。
+ * 归约器据此插入唯一的 `trimmed` 分隔条记录累计条数（T99，D33 不再另发系统提示）。
  */
 export const MAX_TRANSCRIPT_MESSAGES = 2000;
 const TRIM_BATCH = 200;

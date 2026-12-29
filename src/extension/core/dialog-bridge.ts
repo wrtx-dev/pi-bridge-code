@@ -38,10 +38,10 @@ export interface DialogBridgePorts {
   getLocale: () => Locale;
   /** 回包通道；进程已退出时实现方自行忽略。 */
   sendResponse(id: string, response: DialogResponse): void;
-  /** 展示 VS Code 通知（`notify` 方法）。 */
+  /** 展示 VS Code 原生通知（`notify` 方法，D33）。 */
   notify(level: Notice["level"], text: string): void;
-  /** 追加通知；transient 时只弹 toast（不长期留在消息流）。 */
-  appendNotice(level: Notice["level"], text: string, options?: { transient?: boolean }): void;
+  /** 追加系统提示（消息流内的系统提示行，D33）。 */
+  appendNotice(level: Notice["level"], text: string): void;
   /** 写入输入框（`set_editor_text`）。 */
   setComposerText(text: string): void;
   /** `editor` 请求：在编辑器区打开面板（关闭面板不取消请求）。 */
@@ -61,8 +61,6 @@ export interface DialogBridgePorts {
   log(line: string): void;
   /** 无 timeout 的请求在此毫秒后主动取消；0 表示一直等。 */
   dialogTimeoutMs: number;
-  /** `notify` 是否额外弹 webview toast（false 时只弹 VS Code 通知，T52）。 */
-  notifyToast: boolean;
   /** 宿主桥（D30）：`pi-bridge:host:` 的 `input` 在入队前分流，不进对话框 FIFO。 */
   hostCall?: (request: HostCallRequest) => Promise<HostCallReply>;
 }
@@ -314,8 +312,7 @@ export class DialogBridge {
       // 在 pi 侧超时前 500ms 主动取消，避免两边同时动作（§5.4）。
       const localTimeout = Math.max(0, timeout - 500);
       item.timer = this.ports.clock.setTimeout(() => {
-        // 超时是一次性结果：只弹 toast，不留在消息流里等用户点掉。
-        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"), { transient: true });
+        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"));
         this.respond(wire.id, { cancelled: true });
       }, localTimeout);
     } else if (
@@ -326,7 +323,7 @@ export class DialogBridge {
     ) {
       // 后台提案没有 wire timeout 时也必须兜底，否则队列/进程会一直挂着。
       item.timer = this.ports.clock.setTimeout(() => {
-        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"), { transient: true });
+        this.ports.appendNotice("info", t(this.ports.getLocale(), "dialog.timedOut"));
         this.respond(wire.id, { cancelled: true });
       }, 120_000);
       item.backgroundTimer = true;
@@ -386,7 +383,7 @@ export class DialogBridge {
     this.vm.setDialogs(this.queue.map((item) => item.request));
   }
 
-  /** `notify`：VS Code 通知 + 流内消息，同文 10s 去重。 */
+  /** `notify`：只发 VS Code 原生通知，同文 10s 去重（D33；不再写 webview toast/状态）。 */
   private handleNotify(wire: ExtensionUiRequestRecord): void {
     const text = wire.message ?? "";
     if (!text) return;
@@ -400,7 +397,6 @@ export class DialogBridge {
 
     const level = notifyLevel(wire.notifyType);
     this.ports.notify(level, text);
-    if (this.ports.notifyToast) this.ports.appendNotice(level, text);
   }
 
   private clearTimer(item: QueuedDialog): void {

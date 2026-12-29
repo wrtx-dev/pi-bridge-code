@@ -66,6 +66,16 @@ function StatusAnnouncer(): ReactNode {
   );
 }
 
+/** 系统提示（消息流内 NoticeRow）的读屏播报：只报最新一条，避免重读整段消息流（D33）。 */
+function NoticeAnnouncer(): ReactNode {
+  const latest = useAppStore((store) => store.state.notices.at(-1));
+  return (
+    <div className={styles.srOnly} aria-live="polite" aria-atomic="true">
+      {latest ? <span key={latest.id}>{latest.text}</span> : null}
+    </div>
+  );
+}
+
 export function App(): ReactNode {
   const connection = useAppStore((store) => store.state.connection);
   const guide = useAppStore((store) => store.state.guide);
@@ -82,6 +92,7 @@ export function App(): ReactNode {
   return (
     <div className={styles.app}>
       <StatusAnnouncer />
+      <NoticeAnnouncer />
       {showGuide ? (
         <Guide />
       ) : (

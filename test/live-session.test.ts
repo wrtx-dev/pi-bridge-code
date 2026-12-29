@@ -104,11 +104,10 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: (line) => logs.push(line),
         logPi: () => undefined,
-      report: () => undefined,
+        report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -150,11 +149,10 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
-      report: () => undefined,
+        report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -176,11 +174,10 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
-      report: () => undefined,
+        report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -231,7 +228,6 @@ describe.skipIf(!LIVE)("live pi session", () => {
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
         extraEnv: { PI_BRIDGE_GUARD_CONFIG_FILE: configPath },
       });
@@ -263,11 +259,10 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
-      report: () => undefined,
+        report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -308,11 +303,10 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
-      report: () => undefined,
+        report: () => undefined,
         notify: () => undefined,
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -345,6 +339,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
       if (!probe) return;
 
       const vm = new SessionViewModel("zh-CN");
+      const notified: Array<{ level: string; text: string }> = [];
       const session = new PiSession({
         vm,
         executable: probe.path,
@@ -353,11 +348,10 @@ describe.skipIf(!LIVE)("live pi session", () => {
         getLocale: () => "zh-CN",
         log: () => undefined,
         logPi: () => undefined,
-      report: () => undefined,
-        notify: () => undefined,
+        report: () => undefined,
+        notify: (level, text) => notified.push({ level, text }),
         onComposerText: () => undefined,
         getDialogTimeoutMs: () => 0,
-        getNotifyToast: () => true,
         onLocalNewSession: () => undefined,
       });
 
@@ -374,7 +368,7 @@ describe.skipIf(!LIVE)("live pi session", () => {
           expect(vm.getState().run).toBe("waiting-user");
           session.respondDialog(dialog.id, response);
         }
-        await waitFor(() => vm.getState().notices.some((notice) => notice.text.includes(expected)), 20_000);
+        await waitFor(() => notified.some((item) => item.text.includes(expected)), 20_000);
         await promptDone;
         await waitFor(() => vm.getState().dialogs.length === 0, 10_000);
       };
@@ -388,12 +382,13 @@ describe.skipIf(!LIVE)("live pi session", () => {
         await runCase("input", { value: "hello" }, 'input → "hello"');
         await runCase("editor", { value: "edited line" }, 'editor → "edited line"');
 
-        // notify：三种级别各一条，同文第二条应被 10s 去重。
+        // notify：三种级别各一条，同文第二条应被 10s 去重；只发 VS Code 原生通知，不写消息流。
+        const noticeCountBefore = vm.getState().notices.length;
         await runCase("notify", null, "warning 通知");
-        const notices = vm.getState().notices;
-        expect(notices.filter((notice) => notice.text.includes("info 通知"))).toHaveLength(1);
-        expect(notices.some((notice) => notice.level === "warn" && notice.text.includes("warning 通知"))).toBe(true);
-        expect(notices.some((notice) => notice.level === "error" && notice.text.includes("error 通知"))).toBe(true);
+        expect(notified.filter((item) => item.text.includes("info 通知"))).toHaveLength(1);
+        expect(notified.some((item) => item.level === "warn" && item.text.includes("warning 通知"))).toBe(true);
+        expect(notified.some((item) => item.level === "error" && item.text.includes("error 通知"))).toBe(true);
+        expect(vm.getState().notices).toHaveLength(noticeCountBefore);
       } finally {
         await session.dispose();
       }

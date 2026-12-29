@@ -72,7 +72,6 @@ async function setup(
     notify: () => undefined,
     onComposerText: () => undefined,
     getDialogTimeoutMs: () => 0,
-    getNotifyToast: () => true,
     onLocalNewSession: () => undefined,
     isGoalEnabled: () => options.enabled ?? true,
     getGoalMaxRounds: () => options.maxRounds ?? 50,
