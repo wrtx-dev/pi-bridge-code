@@ -4,7 +4,7 @@
  *
  * 重点不是像素，而是：消息补丁能渲染、交互按钮能回意图、引导页可操作。
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createInitialChatState, type ChatState, type MessageNode } from "../src/shared/protocol";
 import { useAppStore } from "../src/webview/state/store";
@@ -16,8 +16,10 @@ import { postMessage } from "./setup-webview";
 async function mountWith(state: ChatState, messages: MessageNode[] = []): Promise<void> {
   const { App } = await import("../src/webview/App");
   render(<App />);
-  window.dispatchEvent(new MessageEvent("message", { data: { kind: "state", state } }));
-  window.dispatchEvent(new MessageEvent("message", { data: { kind: "transcript", ops: [{ kind: "reset", nodes: messages }] } }));
+  await act(async () => {
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "state", state } }));
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "transcript", ops: [{ kind: "reset", nodes: messages }] } }));
+  });
 }
 
 /** 基础可用状态。 */
@@ -993,6 +995,136 @@ describe("webview App", () => {
     );
     expect(document.querySelector('[data-notice-id="n-empty"]')?.textContent).toContain("已切换会话");
     expect(screen.getByText("开始新对话")).toBeTruthy();
+  });
+
+  it("系统提示按锚点插在工具卡之间，并保持同锚点创建顺序", async () => {
+    await mountWith(
+      readyState({
+        notices: [
+          { id: "n-mid", level: "info", text: "切换提示", ts: 2000, afterId: "t1" },
+          { id: "n-mid2", level: "info", text: "第二条提示", ts: 2001, afterId: "t1" },
+        ],
+      }),
+      [
+        {
+          kind: "tool",
+          id: "t1",
+          toolCallId: "c1",
+          toolName: "read",
+          args: { path: "a.ts" },
+          status: "ok",
+          output: "a",
+          isError: false,
+          ts: 1,
+        },
+        {
+          kind: "tool",
+          id: "t2",
+          toolCallId: "c2",
+          toolName: "read",
+          args: { path: "b.ts" },
+          status: "ok",
+          output: "b",
+          isError: false,
+          ts: 2,
+        },
+      ],
+    );
+    const order = Array.from(
+      screen.getByRole("log").querySelectorAll("[data-node-id],[data-notice-id]"),
+    ).map((element) => element.getAttribute("data-node-id") ?? element.getAttribute("data-notice-id"));
+    expect(order).toEqual(["t1", "n-mid", "n-mid2", "t2"]);
+  });
+
+  it("锚点已被裁剪/缺失的提示归入消息流最前", async () => {
+    await mountWith(
+      readyState({ notices: [{ id: "n-lost", level: "error", text: "旧错误", ts: 1000, afterId: "gone" }] }),
+      [
+        { kind: "user", id: "u1", text: "第一条消息", ts: 2000 },
+        { kind: "user", id: "u2", text: "第二条消息", ts: 3000 },
+      ],
+    );
+    const order = Array.from(
+      screen.getByRole("log").querySelectorAll("[data-node-id],[data-notice-id]"),
+    ).map((element) => element.getAttribute("data-node-id") ?? element.getAttribute("data-notice-id"));
+    expect(order).toEqual(["n-lost", "u1", "u2"]);
+  });
+
+  it("系统提示到期自动消失；error 常驻，且不再回退播报旧错误", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(100_000);
+      await mountWith(
+        readyState({
+          notices: [
+            { id: "n-err-old", level: "error", text: "旧错误", ts: 50_000 },
+            { id: "n-exp", level: "info", text: "已切换会话", ts: 100_000, ttlMs: 8_000 },
+          ],
+        }),
+      );
+      expect(document.querySelector('[data-notice-id="n-exp"]')).not.toBeNull();
+      expect(document.querySelector('[data-notice-id="n-err-old"]')).not.toBeNull();
+      expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain("已切换会话");
+      act(() => {
+        vi.advanceTimersByTime(8_000);
+      });
+      expect(document.querySelector('[data-notice-id="n-exp"]')).toBeNull();
+      expect(document.querySelector('[data-notice-id="n-err-old"]')).not.toBeNull();
+      const polite = document.querySelector('[aria-live="polite"]')?.textContent ?? "";
+      expect(polite).not.toContain("已切换会话");
+      expect(polite).not.toContain("旧错误");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("跨会话复用相同提示 id 时仍按 id+ts 识别新提示并播报", async () => {
+    const base = readyState({
+      notices: [{ id: "notice-1", level: "info", text: "旧会话提示", ts: 1000 }],
+    });
+    await mountWith(base);
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain("旧会话提示");
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: {
+            kind: "state",
+            state: {
+              ...base,
+              notices: [
+                { id: "notice-1", level: "info", text: "新会话提示", ts: 2000, ttlMs: 8_000 },
+              ],
+            },
+          },
+        }),
+      );
+    });
+    const polite = document.querySelector('[aria-live="polite"]')?.textContent ?? "";
+    expect(polite).toContain("新会话提示");
+    expect(polite).not.toContain("旧会话提示");
+  });
+
+  it("宿主状态里的非法 ttlMs / afterId 被拦截", async () => {
+    const base = readyState();
+    await mountWith(base);
+    const invalid = [
+      { id: "n-bad-str", level: "info", text: "x", ts: 1, ttlMs: "8s" },
+      { id: "n-bad-neg", level: "info", text: "x", ts: 1, ttlMs: -1 },
+      { id: "n-bad-float", level: "info", text: "x", ts: 1, ttlMs: 0.5 },
+      { id: "n-bad-after", level: "info", text: "x", ts: 1, afterId: "" },
+      { id: "n-bad-after2", level: "info", text: "x", ts: 1, afterId: 42 },
+    ];
+    for (const notice of invalid) {
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: { kind: "state", state: { ...base, notices: [notice] } },
+          }),
+        );
+      });
+      expect(useAppStore.getState().state.notices).toEqual(base.notices);
+    }
   });
 
   it("危险命令审批卡：显示命中规则，选项本地化为「运行 / 编辑后运行」", async () => {

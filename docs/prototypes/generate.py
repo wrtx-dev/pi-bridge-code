@@ -928,7 +928,7 @@ def screen_extension_ui(p, dark):
         (2, "内联卡：位于消息流下方固定槽位（常驻可见，不随消息流滚动）；多选降级用 checkbox 行（勾选后拼回 \"1,3\"），confirm/input/短 select 共用；标题超 3 行或 160 字符折叠为「展开完整内容」，卡体最高 55vh 内部滚动"),
         (3, "抽屉：长列表 select，可拖拽高度（默认 45%），底部固定取消与确认；头部限高可滚且长标题同样折叠，选项区独立滚动"),
         (4, "待处理计数：同一 FIFO 队列里其余的请求数，卡片与抽屉都要显示"),
-        (5, "系统提示：addNotice/flash 直接渲染在消息流内（无浮空 toast；warning/error 左侧色边区分）"),
+        (5, "系统提示：addNotice/flash 按创建锚点插入消息流时间线（info/warn 8s 自动过期，error 常驻；无浮空 toast；warning/error 左侧色条区分）"),
         (6, "widget 行：setWidget 的纯文本区，多个 key 纵向叠加，可带进度条"),
         (7, "编辑器面板：editor / diff / 设置 / 历史都进编辑器区，不挤占侧边栏"),
         (8, "抽屉打开时输入区置灰但保留内容，避免切走上下文"),

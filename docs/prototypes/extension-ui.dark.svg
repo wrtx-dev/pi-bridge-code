@@ -168,19 +168,20 @@
 <circle cx="532.0" cy="405.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
 <text x="532.0" y="408.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">5</text>
 <text x="548.0" y="409.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">系统提示：addNotice/flash</text>
-<text x="548.0" y="424.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">直接渲染在消息流内（无浮空 toast；warning/error</text>
-<text x="548.0" y="439.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">左侧色边区分）</text>
-<circle cx="532.0" cy="460.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
-<text x="532.0" y="463.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
-<text x="548.0" y="464.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">widget 行：setWidget 的纯文本区，多个 key</text>
-<text x="548.0" y="479.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">纵向叠加，可带进度条</text>
-<circle cx="532.0" cy="500.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
-<text x="532.0" y="503.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
-<text x="548.0" y="504.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">编辑器面板：editor / diff / 设置 /</text>
-<text x="548.0" y="519.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">历史都进编辑器区，不挤占侧边栏</text>
-<circle cx="532.0" cy="540.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
-<text x="532.0" y="543.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
-<text x="548.0" y="544.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">抽屉打开时输入区置灰但保留内容，避免切走上下文</text>
+<text x="548.0" y="424.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">按创建锚点插入消息流时间线（info/warn 8s</text>
+<text x="548.0" y="439.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">自动过期，error 常驻；无浮空 toast；warning/error</text>
+<text x="548.0" y="454.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">左侧色条区分）</text>
+<circle cx="532.0" cy="475.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
+<text x="532.0" y="478.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">6</text>
+<text x="548.0" y="479.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">widget 行：setWidget 的纯文本区，多个 key</text>
+<text x="548.0" y="494.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">纵向叠加，可带进度条</text>
+<circle cx="532.0" cy="515.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
+<text x="532.0" y="518.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">7</text>
+<text x="548.0" y="519.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">编辑器面板：editor / diff / 设置 /</text>
+<text x="548.0" y="534.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#9a9a9a" font-weight="400">历史都进编辑器区，不挤占侧边栏</text>
+<circle cx="532.0" cy="555.0" r="9.5" fill="#0a84ff" stroke="#101010" stroke-width="2.5"/>
+<text x="532.0" y="558.6" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#ffffff" font-weight="700" text-anchor="middle">8</text>
+<text x="548.0" y="559.0" font-family="'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',system-ui,sans-serif" font-size="10.5" fill="#cccccc" font-weight="400">抽屉打开时输入区置灰但保留内容，避免切走上下文</text>
 <line x1="524.0" y1="988.0" x2="820.0" y2="988.0" stroke="#3c3c3c" stroke-width="1"/>
 <text x="524.0" y="1004.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#6f6f6f" font-weight="400">extension-ui.dark.svg</text>
 <text x="820.0" y="1004.0" font-family="'SF Mono','Menlo','Consolas','Liberation Mono',monospace" font-size="9.5" fill="#6f6f6f" font-weight="400" text-anchor="end">prototypes/generate.py</text>

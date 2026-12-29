@@ -3,10 +3,11 @@
  *
  * 唯一职责是组装；业务逻辑在宿主，交互意图通过 `postToHost` 发出。
  */
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { HostToWebview } from "../shared/protocol";
 import { onHostMessage, postToHost } from "./bridge";
 import { useT } from "./i18n";
+import { noticeKey, useVisibleNotices } from "./notices";
 import { useAppStore } from "./state/store";
 import { Guide } from "./surfaces/Guide";
 import { SIDEBAR_SURFACES } from "./surfaces/registry";
@@ -66,12 +67,31 @@ function StatusAnnouncer(): ReactNode {
   );
 }
 
-/** 系统提示（消息流内 NoticeRow）的读屏播报：只报最新一条，避免重读整段消息流（D33）。 */
+/** 系统提示（消息流内 NoticeRow）的读屏播报：只播报新出现提示，过期时不回退重播旧提示（D33）。 */
 function NoticeAnnouncer(): ReactNode {
-  const latest = useAppStore((store) => store.state.notices.at(-1));
+  const notices = useAppStore((store) => store.state.notices);
+  const visible = useVisibleNotices(notices);
+  const seenRef = useRef(new Set<string>());
+  const [announcement, setAnnouncement] = useState<{ key: string; text: string } | null>(null);
+
+  useEffect(() => {
+    const fresh = visible.filter((notice) => !seenRef.current.has(noticeKey(notice)));
+    // 只保留当前可见的 key，不让已过期/已移除提示永久占内存。
+    seenRef.current = new Set(visible.map(noticeKey));
+    if (fresh.length > 0) {
+      const latest = fresh[fresh.length - 1];
+      if (latest) setAnnouncement({ key: noticeKey(latest), text: latest.text });
+      return;
+    }
+    // 当前播报的提示过期后清空区域，不回退去播报更早的常驻错误（那会重复打断读屏）。
+    if (announcement && !visible.some((notice) => noticeKey(notice) === announcement.key)) {
+      setAnnouncement(null);
+    }
+  }, [visible, announcement]);
+
   return (
     <div className={styles.srOnly} aria-live="polite" aria-atomic="true">
-      {latest ? <span key={latest.id}>{latest.text}</span> : null}
+      {announcement ? <span key={announcement.key}>{announcement.text}</span> : null}
     </div>
   );
 }

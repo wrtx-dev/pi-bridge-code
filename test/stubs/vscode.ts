@@ -63,6 +63,10 @@ export const __stub = {
   config: new Map<string, unknown>(),
   /** `showInformationMessage` 记录的消息（通知接线用例）。 */
   infoMessages: [] as string[],
+  /** `showWarningMessage` / `showErrorMessage` 记录；`setStatusBarMessage` 记录时长。 */
+  warningMessages: [] as string[],
+  errorMessages: [] as string[],
+  statusBarMessages: [] as Array<{ text: string; timeout?: number }>,
   /** `createTerminal` 创建的终端参数记录（T210/T211）。 */
   terminals: [] as Array<{ name: string; cwd: string }>,
   /** 已 dispose 的终端数。 */
@@ -252,8 +256,18 @@ export const window = {
     __stub.infoMessages.push(message);
     return undefined;
   },
-  showWarningMessage: async () => undefined,
-  showErrorMessage: async () => undefined,
+  showWarningMessage: async (message: string) => {
+    __stub.warningMessages.push(message);
+    return undefined;
+  },
+  showErrorMessage: async (message: string) => {
+    __stub.errorMessages.push(message);
+    return undefined;
+  },
+  setStatusBarMessage(text: string, timeout?: number) {
+    __stub.statusBarMessages.push({ text, ...(timeout === undefined ? {} : { timeout }) });
+    return disposable();
+  },
   /** 文件选择器（📎 附件入口）：测试通过 `__stub.openDialogResult` 注入返回值。 */
   showOpenDialog: async () => __stub.openDialogResult,
   /** 编辑器区面板（diff / editor 对话框）：记录实例，测试通过 `__receive` 注入消息。 */

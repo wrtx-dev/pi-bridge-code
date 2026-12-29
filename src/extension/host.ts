@@ -97,6 +97,8 @@ import { SidebarViewProvider } from "./views/sidebar";
 import { StatusBar } from "./views/status-bar";
 
 const INSTALL_COMMAND = "npm i -g @earendil-works/pi-coding-agent";
+/** 非必要原生通知自动消失时长（状态栏消息，D33）。 */
+const TRANSIENT_NOTIFY_MS = 6_000;
 
 /**
  * Copilot 入口的硬超时上限（5 分钟）。
@@ -2829,7 +2831,8 @@ export class PiBridgeHost implements vscode.Disposable {
       void this.writeGuardConfig(nextGuard).then((written) => {
         // 写失败时 guard 仍在用旧策略，不能再报"守卫已关闭"。
         if (written && nextGuard.allowUnsafe) {
-          this.report("warn", t(this.vm.getState().locale, "notice.allowUnsafe"));
+          // 关闭全部写入/命令拦截属于安全相关状态，用 error 级常驻通知提醒。
+          this.report("error", t(this.vm.getState().locale, "notice.allowUnsafe"));
         }
       });
     }
@@ -2898,19 +2901,25 @@ export class PiBridgeHost implements vscode.Disposable {
   }
 
   /**
-   * 重要事件上报（T52）：VS Code 原生通知 + OutputChannel。
-   * 非阻塞本地反馈走 `vm.addNotice/flash`（消息流系统提示，D33）。
+   * 重要事件上报（T52）：OutputChannel + VS Code 原生通知。
+   * error 常驻原生错误通知；warn 用自动消失的状态栏消息（D33）。
    */
   private report(level: "info" | "warn" | "error", text: string): void {
     this.outputs.log(`[${level}] ${text}`);
     this.notify(level, text);
   }
 
-  /** 宿主通知：VS Code 原生消息通知（info/warn/error，D33）。 */
+  /**
+   * 宿主原生通知（D33）：error 走常驻错误通知；info/warn 用状态栏消息定时消失，
+   * 不占用通知中心（非必要不常驻）。
+   */
   private notify(level: "info" | "warn" | "error", text: string): void {
-    if (level === "error") void vscode.window.showErrorMessage(text);
-    else if (level === "warn") void vscode.window.showWarningMessage(text);
-    else void vscode.window.showInformationMessage(text);
+    if (level === "error") {
+      void vscode.window.showErrorMessage(text);
+      return;
+    }
+    const message = level === "warn" ? `$(warning) ${text}` : text;
+    vscode.window.setStatusBarMessage(message, TRANSIENT_NOTIFY_MS);
   }
 
   /** 释放全部会话进程（扩展停用 / 窗口关闭）。 */

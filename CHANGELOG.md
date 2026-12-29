@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.23 — 2026-12-30
+
+正式版：系统提示进消息流时间线并分级过期，VS Code 原生 info/warn 通知改为自动消失（T257 / D33 修订）。
+
+### 修复
+
+- **消息流系统提示位置与生命周期**：`addNotice/flash` 按创建时锚点（`afterId`）插入消息时间线，随消息滚动；info/warn 8s 自动过期、error 常驻（相对 `ttlMs`，webview 本地时钟计时；notice id 跨 VM 全局唯一，webview 用 `id:ts` 定位；过期不触发「有新消息」跳转与旧提示重播；锚点被裁剪时归入流最前）。
+- **VS Code 原生通知常驻**：`notify`/`report` 的 info/warn 改用状态栏消息 6s 自动消失（不占通知中心），error 保持原生错误通知常驻；协议失步与 `allowUnsafe` 开启提升为 error 级；10s 同文去重与完成/目标通知策略保留。
+
+### 工程
+
+- 契约/原型/测试同步：`AGENTS.md D33`、`docs/ui-and-state.md §3/§6.3`、`docs/rpc-adapter.md §5.3`、`docs/roadmap.md`、`docs/status-surfaces.md`、`docs/prototypes/extension-ui.*.svg`；新增/更新宿主通知、VM 过期/常驻/锚点、webview 时间线/aria-live/跨会话与非法字段回归用例。
+
 ## 0.0.22 — 2026-12-29
 
 正式版：删除自研 toast，改用 VS Code 原生通知与消息流系统提示（T255 / D33）。
