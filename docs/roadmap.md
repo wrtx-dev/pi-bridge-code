@@ -4,7 +4,7 @@
 > 验收标准写成可勾选的、能被第三方复现的步骤；「看起来能用」不算通过。
 >
 > 勾选口径：逐项状态与可复现证据以 `docs/todo.md` 为准（R11）；`- [x]` 只标已有自动化/可复现证据的项，
-> 未勾项中含人工验收项（`docs/todo.md` M01–M04、M09、M10），不代表功能未实现。
+> 未勾项中含人工验收项（`docs/todo.md` M01–M04、M09、M10、M12），不代表功能未实现。
 
 ---
 
@@ -194,11 +194,11 @@
 > - 假 pi 集成测试（`test/fixtures/fake-pi.mjs` + `test/fake-pi.test.ts`）：不装 pi、不花 token，
 >   覆盖 spawn → 握手 → 能力探测 → prompt → fixture 回放 → 空闲
 > - GitHub Actions（`typecheck → lint → test → build → bench → package`，上传 vsix）
-> 已发布：Marketplace pre-release `0.0.1`、`0.0.4` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）；
-> 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`、`0.0.19`、`0.0.20`；`0.0.12` 是未发布的历史流程 tag（T89 已取消该预发布并改走 T105 流程）；`0.0.6` 是 hotfix 演练 tag，未上架。
-> `0.0.13`–`0.0.17` 均为 pre-release（`pre-release/v<版本>` 分支，不打 tag；早期分支已提前删除，严格按流程应在下一个稳定版发布后删），`0.0.18` 未发出预发布。
-> 本批以 **`0.0.21` 正式版** 收口（承接 0.0.20 全部改动 + 扩展 UI 优化 T252，口径见 `docs/git-workflow.md §6`）。
-> 待做：可访问性人工巡检与干净环境验收（`docs/todo.md` M01–M04 / M09 / M10）；Marketplace 发布待 Actions 手动跑 `publish.yml`（`docs/todo.md` M11）；hotfix 演练已完成（`docs/todo.md` T49）。
+> 已发布：Marketplace pre-release `0.0.1`、`0.0.4`、`0.0.13`–`0.0.17` 与 stable `0.0.1`（`khChen.pi-bridge`，2026-12-01）；
+> 打过 tag 的 stable：`0.0.1`、`0.0.2`、`0.0.4`、`0.0.5`、`0.0.7`、`0.0.19`、`0.0.20`、`0.0.21`；`0.0.12` 是未发布的历史流程 tag（T89 已取消该预发布并改走 T105 流程）；`0.0.6` 是 hotfix 演练 tag，未上架。
+> `0.0.13`–`0.0.15` 为早期 pre-release（当时尚未采用 `pre-release/v` 分支流程）；`0.0.16`–`0.0.17` 来自 `pre-release/v0.0.16`、`pre-release/v0.0.17` 分支（不打 tag，分支仍待清理，见 T254）；`0.0.18` 未发出预发布（`pre-release/v0.0.18` 分支仍在，待清理，见 T254）。
+> 本批以 **`0.0.21` 正式版** 收口（承接 0.0.20 全部改动 + 扩展 UI 优化 T252 + 打包/CI 修正 T253，口径见 `docs/git-workflow.md §6`）。
+> 待做：人工验收项（`docs/todo.md` M01–M04 / M09 / M10 / M12）；Marketplace 发布待 Actions 手动跑 `publish.yml`（`docs/todo.md` M11）；hotfix 演练已完成（`docs/todo.md` T49）。
 
 ### M5 收口计划（执行中）
 
@@ -212,7 +212,7 @@
 | B | 可访问性巡检：键盘全路径、aria、亮暗对比度 | 不用鼠标完成一次对话；截图与清单 | 进行中（代码侧已补；键盘/对比度需人工，见 `todo.md` M02） |
 | C | 并排 diff：实现 split + 窄窗口降级 unified，或统一改口径 | README/原型/实现一致 | ✅ 完成（默认 ≥720px split，按钮可切换） |
 | D | 集成与 CI：宿主完整链路、`smoke:vscode`、Windows job | 审批→撤销→切换会话端到端；CI 可重复 | ✅ 完成（假 pi 启动→prompt→工具、双会话切换、真实临时 git 仓库的审批→撤销；`smoke:vscode` 进 `publish.yml`；Windows job 与 bench 的长期红已修，`main` CI 全绿） |
-| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7` 已打 tag（`0.0.3` 未发布即撤回；`0.0.12` 为未发布的历史流程 tag，见 `docs/todo.md` T89）；`0.0.13`–`0.0.17` 已作为 pre-release 发布，`0.0.18` 未发布，`0.0.19` 已建 tag/`release/v0.0.19`，`0.0.20` 正式版已建 tag/`release/v0.0.20`（Marketplace 发布待 Actions，见 `docs/todo.md` T251/M11）；`0.0.21` 发版准备就绪，待合并/tag/推送后回写；release 分支齐备；hotfix 演练已完成（`docs/todo.md` T49）） |
+| E | 发布收口：CHANGELOG/roadmap 校正、tag/release 分支、pre-release、hotfix 演练 | 流程清单全绿 | 进行中（stable `0.0.1`/`0.0.2`/`0.0.4`/`0.0.5`/`0.0.7` 已打 tag（`0.0.3` 未发布即撤回；`0.0.12` 为未发布的历史流程 tag，见 `docs/todo.md` T89）；`0.0.13`–`0.0.17` 已作为 pre-release 发布，`0.0.18` 未发布，`0.0.19` 已建 tag/`release/v0.0.19`，`0.0.20` 正式版已建 tag/`release/v0.0.20`，`0.0.21` 正式版已建 tag/`release/v0.0.21`（Marketplace 发布待 Actions，见 `docs/todo.md` T253/M11）；release 分支齐备；hotfix 演练已完成（`docs/todo.md` T49）） |
 | F | Marketplace：publisher 注册、OIDC trusted publishing、干净环境安装 | 市场页可安装、激活无错误 | 进行中（已上架且能安装；干净环境无 pi 的引导页验证见 `todo.md` M01/M03） |
 
 
@@ -234,7 +234,8 @@
 - [ ] 冷启动到可输入 ≤ 1.2s（p50）/ 2.0s（p95），与 `docs/performance.md §1.1` 一致。
 - [ ] 键盘全程可操作（不用鼠标完成一次对话）；无障碍树无缺失名。
 - [ ] 亮/暗主题下所有界面无对比度问题（原型与实机截图各一份）。
-- [x] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）——实测 ~218KB（`docs/todo.md` T72），`npm run check:package` 强制白名单与 40 文件上限（15MB 上限人工核对）。
+- [ ] D30 C1 真机验收（`docs/todo.md` M10）：旧会话恢复后诊断/编辑器工具可调用；`otherApproval=confirm` 下读诊断/选区不弹审批且 spool 无提案；Output/webview/git diff 焦点下的无编辑器语义；untitled 路径；关开关后的错误文案。
+- [x] `vsce package` 产物 ≤ 15MB（不含 node_modules 冗余）——实测 265.5KB（0.0.21，`docs/todo.md` T253），`npm run check:package` 强制白名单与 40 文件上限（15MB 上限人工核对）。
 - [x] 图标四件套齐备且同源：`assets/icon.svg`（真源）、`icon-128.png`（市场）、`icon-activity.svg`（活动栏）、`icon-256.png`（文档与宣传素材），均由 `scripts/render-icons.sh` 从真源生成（T50）。
 - [x] 首个发布按流程完成：`main` 打 `v0.0.1` tag，同时创建 `release/v0.0.1` 分支，`CHANGELOG.md` 有对应条目，`.vsix` 由该 tag 构建（T07）。
 - [ ] Marketplace 上架成功：市场页图标 / README / LICENSE 渲染正常，干净环境安装后无激活错误（待 `todo.md` M03）；`vsce ls` 产物 ≤ 15MB。
